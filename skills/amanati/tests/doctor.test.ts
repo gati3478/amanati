@@ -1,0 +1,338 @@
+// doctor.ts end to end, sealed: a stand-in Boxette, Chromium, himalaya and password manager. Then
+// the verdicts that are decided without a machine: a token's days, an installed plugin's version.
+
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { browser, forwarder, pluginVerdicts, render, tokenVerdict, versionIn } from "../scripts/checks.ts";
+import { install, upgrade } from "../scripts/machine.ts";
+import { ParcelError } from "../scripts/errors.ts";
+import type { ParcelSource } from "../scripts/parcel.ts";
+import type { Profile } from "../scripts/profile.ts";
+import { startFakeBoxette, type FakeState } from "./fake-boxette.ts";
+import { startFakeChromium, type FakeChromium } from "./fake-chromium.ts";
+import { fakeBin, passItem, runScript, secret, tempDir } from "./harness.ts";
+
+const PASSWORD = secret("invented-password");
+const PASS_CLI = `echo "pass-cli $*" >> "$CALLS"
+case "$*" in --version) echo "Proton Pass CLI 9.8.7 (stand-in)";; *"--item-title Boxette "*) echo '${passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://boxette.ge"] })}';; *"--item-title Mail "*) echo '${passItem({ email: "someone@example.test", password: PASSWORD })}';; *"--item-title Second "*) echo '${passItem({ username: "other@example.test", password: PASSWORD })}';; "vault list"*) echo '{"vaults":[]}';; *) exit 1;; esac`;
+// Every folder answers one envelope, bar the folder named in $BROKEN.
+const HIMALAYA = `case "$*" in --version) echo "himalaya v9.8.7 +imap"; exit 0;; esac
+echo "$*" >> "$CALLS"
+m=""; prev=""; for a in "$@"; do if [ "$prev" = "-m" ]; then m="$a"; fi; prev="$a"; done
+if [ -n "$BROKEN" ] && [ "$m" = "$BROKEN" ]; then echo "Error: cannot select mailbox $m" >&2; exit 1; fi
+echo '{"envelopes":[{"id":"1"}]}'`;
+// As the real one: -v prints the version on standard error, and any other word is a file to open.
+const PDFTOTEXT = `case "$1" in -v) echo "pdftotext version 9.8.7" >&2;; *) echo "I/O Error: Couldn't open file '$1'" >&2;; esac`;
+
+// What Amazon's page probe answers: an order list when signed in, the sign-in's email step when not.
+const amazonPage = (host: string, signedIn: boolean) => ({
+  host: `www.${host}`,
+  path: signedIn ? "/your-orders/orders" : "/ap/signin",
+  visible: signedIn ? [] : ["#ap_email"],
+  text: "",
+});
+
+let stops: (() => void)[] = [];
+afterEach(() => {
+  stops.splice(0).forEach((stop) => stop());
+});
+
+type Options = { bins?: Record<string, string | null>; env?: Record<string, string>; secrets?: string; signedOut?: string[]; browser?: boolean; binary?: boolean; api?: string; cachedToken?: boolean };
+
+async function setup(o: Options = {}) {
+  const state: FakeState = { token: "t", roomCode: "BX5555", parcels: [{ shipmentId: 1, commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY", onlineShop: "shop.example", declaredUsd: "20.00", isDeclared: true, services: [113, 209], trCode: null, description: "", shipmentTypeId: 3 }] };
+  const boxette = startFakeBoxette(state);
+  const chromium: FakeChromium = startFakeChromium();
+  stops.push(boxette.stop, chromium.stop);
+
+  let navigated = "";
+  chromium.evaluate = (expression) => {
+    if (expression === "location.href") {
+      return undefined;
+    }
+
+    navigated = String(chromium.sent.findLast((s) => s.method === "Page.navigate")?.params.url ?? "");
+    const host = new URL(navigated).hostname.replace(/^www\./, "");
+    return amazonPage(host, !(o.signedOut ?? []).includes(host));
+  };
+
+  const dir = tempDir();
+  const bins: Record<string, string | null> = { "pass-cli": PASS_CLI, himalaya: HIMALAYA, pdftotext: PDFTOTEXT, ...o.bins };
+  for (const [name, body] of Object.entries(bins)) {
+    if (body !== null) {
+      fakeBin(dir, name, body);
+    }
+  }
+
+  if (o.binary) {
+    fakeBin(dir, "chromium-binary", "exit 0");
+  }
+
+  if (o.cachedToken) {
+    mkdirSync(join(dir, ".cache", "amanati"), { recursive: true });
+    writeFileSync(join(dir, ".cache", "amanati", "boxette.json"), JSON.stringify({ token: "t", at: new Date().toISOString() }));
+  }
+
+  writeFileSync(join(dir, "profile.toml"), `[secrets]
+manager = "proton-pass"
+${o.secrets ?? ""}
+
+[browser]
+cdp_url = "${o.browser === false ? "http://127.0.0.1:1" : chromium.url}"
+chromium = "${join(dir, o.binary ? "chromium-binary" : "no-such-chromium")}"
+
+[amazon]
+login = "Test/Amazon"
+
+[declare]
+shipping = false
+gift_cards = false
+
+[forwarders.boxette]
+name = "Boxette"
+login = "Test/Boxette"
+api = "${o.api ?? boxette.url}"
+from_country_id = 2
+delivery_type_id = 1
+pickup_office_id = 1
+always_on_services = [113, 39, 203, 209]
+insurance_top_up = true
+customs_service = true
+
+[[mailboxes]]
+name = "mail"
+imap = "imaps://imap.example.test:993"
+user = "someone@example.test"
+password = "Test/Mail"
+search = ["All Mail", "Trash"]
+
+[[mailboxes]]
+name = "second"
+imap = "imaps://imap.example.test:993"
+user = "other@example.test"
+password = "Test/Second"
+search = ["INBOX"]
+`);
+  const calls = join(dir, "calls");
+  const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), CALLS: calls, ...o.env };
+  const run = await runScript("doctor.ts", [], env);
+  const lines = run.out.trim().split("\n");
+  return { ...run, lines, dir, boxette, chromium, calls: existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [] };
+}
+
+const line = (lines: string[], name: string): string => lines.find((l) => l.slice(7).startsWith(name)) ?? `no line for ${name}`;
+
+describe("doctor.ts", () => {
+  test("a manager that does not answer is one fix, and what needs it is not asked", async () => {
+    const t = await setup({ bins: { "pass-cli": `case "$*" in --version) echo "Proton Pass CLI 9.8.7";; *) echo "Error: SessionLocked" >&2; exit 1;; esac` } });
+    expect(line(t.lines, "Proton Pass")).toBe("  FIX  Proton Pass: Proton Pass is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks (reference/credentials.md)");
+    expect(line(t.lines, "Boxette")).toBe("  --   Boxette: not checked (the password manager did not answer)");
+    expect(line(t.lines, "mail")).toBe("  --   mail: not checked (the password manager did not answer)");
+    expect(line(t.lines, "amazon.com")).toBe("  ok   amazon.com: signed in");
+    expect(t.lines.at(-1)).toBe("1 to fix.");
+    expect(t.code).toBe(1);
+    expect(t.calls).toEqual([]);
+    expect(t.boxette.requests).toEqual([]);
+  });
+
+  test("a program that is not installed is a fix with how to install it, and its checks are left", async () => {
+    const t = await setup({ bins: { himalaya: null, pdftotext: null } });
+    expect(line(t.lines, "himalaya")).toBe(`  FIX  himalaya: not installed → ${install("himalaya")}`);
+    expect(line(t.lines, "pdftotext")).toBe(`  FIX  pdftotext: not installed → ${install("pdftotext")}`);
+    expect(line(t.lines, "mail")).toBe("  --   mail: not checked (himalaya is not installed)");
+    expect(t.lines.at(-1)).toBe("2 to fix.");
+  });
+
+  // himalaya 2 reads the search's `date:D..` as words to find: every search lists nothing, exit 0.
+  test("a himalaya older than 3 is a fix: it does not read the search's query", async () => {
+    const t = await setup({ bins: { himalaya: `case "$*" in --version) echo "himalaya v2.2.1 +imap"; exit 0;; esac\n${HIMALAYA}` } });
+    expect(line(t.lines, "himalaya")).toBe(`  FIX  himalaya: 2.2.1, older than 3 → ${upgrade("himalaya")}`);
+  });
+
+  test("a mailbox whose item is not its login is that mailbox's fix, and no folder of it is asked for", async () => {
+    const other = PASS_CLI.replace("other@example.test", "another@example.test");
+    expect(other).not.toBe(PASS_CLI);
+    const t = await setup({ bins: { "pass-cli": other } });
+    expect(line(t.lines, "second")).toBe("  FIX  second: Proton Pass Test/Second is not the login other@example.test: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it");
+    expect(line(t.lines, "mail")).toBe("  ok   mail: 2 folders answer");
+    expect(t.calls.filter((c) => c.startsWith("-a second"))).toEqual([]);
+  });
+
+  test("a folder that does not answer is that mailbox's fix, naming the folder; the other mailbox is still asked", async () => {
+    const t = await setup({ env: { BROKEN: "Trash" } });
+    expect(line(t.lines, "mail")).toBe('  FIX  mail: folder "Trash": Error: cannot select mailbox Trash');
+    expect(line(t.lines, "second")).toBe("  ok   second: 1 folder answers");
+    expect(t.code).toBe(1);
+  });
+
+  test("a forwarder that cannot be reached is a fix in its own words", async () => {
+    const t = await setup({ api: "http://127.0.0.1:1/" });
+    expect(line(t.lines, "Boxette")).toMatch(/^  FIX  Boxette: cannot reach http:\/\/127\.0\.0\.1:1\//);
+    expect(line(t.lines, "mail")).toBe("  ok   mail: 2 folders answer");
+  });
+
+  test("a forwarder's line proves its login item: a sign-in kept from an earlier run does not stand in for it", async () => {
+    // Boxette's token from an earlier run is in the cache, and the item the profile names is gone.
+    const gone = `case "$*" in --version) echo "Proton Pass CLI 9.8.7";; "vault list"*) echo '{"vaults":[]}';; *Boxette*) echo "Error: no such item" >&2; exit 1;; *"--item-title Boxette "*) echo '${passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://boxette.ge"] })}';; *"--item-title Mail "*) echo '${passItem({ email: "someone@example.test", password: PASSWORD })}';; *"--item-title Second "*) echo '${passItem({ username: "other@example.test", password: PASSWORD })}';; *) exit 1;; esac`;
+    const t = await setup({ bins: { "pass-cli": gone }, cachedToken: true });
+    expect(line(t.lines, "Boxette")).toBe("  FIX  Boxette: could not read the login from Proton Pass Test/Boxette: Error: no such item");
+    expect(t.code).toBe(1);
+  });
+
+  test("an Amazon site that is signed out is a note, never a fix: a read signs in by itself", async () => {
+    const t = await setup({ signedOut: ["amazon.de"] });
+    expect(line(t.lines, "amazon.de")).toBe("  --   amazon.de: signed out (the next order read signs in by itself)");
+    expect(line(t.lines, "amazon.es")).toBe("  ok   amazon.es: signed in");
+    expect(t.lines.at(-1)).toBe("All good.");
+    expect(t.code).toBe(0);
+  });
+
+  test("a browser that is only stopped is a note: the scripts start it", async () => {
+    const t = await setup({ browser: false, binary: true });
+    expect(line(t.lines, "Chromium")).toBe("  --   Chromium: not running (the scripts start it, with port 1)");
+    expect(t.lines.at(-1)).toBe("All good.");
+    expect(t.code).toBe(0);
+  });
+
+  test("a token's days come from the profile: plenty is ok, under thirty a fix naming setup", async () => {
+    const day = (ahead: number): string => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
+    const token = (expires: string): string => `token_command = ["print-token"]\ntoken_expires = "${expires}"`;
+    const plenty = await setup({ secrets: token(day(200)) });
+    expect(line(plenty.lines, "Proton Pass:")).toBe("  ok   Proton Pass: the token signs in");
+    expect(line(plenty.lines, "Proton Pass token")).toMatch(/^  ok   Proton Pass token: (199|200) days left \(expires \d{1,2} \w{3} \d{4}\)$/);
+    const few = await setup({ secrets: token(day(10)) });
+    expect(line(few.lines, "Proton Pass token")).toMatch(/^  FIX  Proton Pass token: (9|10) days left \(expires \d{1,2} \w{3} \d{4}\) → `setup\.ts add secrets --renew y`, your own Proton Pass session unlocked$/);
+    expect(few.code).toBe(1);
+  });
+
+  test("no profile: the programs are still checked and the fix is setup", async () => {
+    const dir = tempDir();
+    fakeBin(dir, "pass-cli", PASS_CLI);
+    const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, CALLS: join(dir, "calls") });
+    const lines = r.out.trim().split("\n");
+    expect(line(lines, "profile")).toMatch(/^  FIX  profile: no profile at .*profile\.toml → set it up: `setup\.ts add secrets` first \(reference\/setup\.md\), or setup\.ts alone in a terminal$/);
+    expect(line(lines, "pass-cli")).toBe("  ok   pass-cli: 9.8.7");
+    expect(line(lines, "himalaya")).toBe(`  FIX  himalaya: not installed → ${install("himalaya")}`);
+    expect(r.code).toBe(1);
+  });
+
+  test("the manager's program is the profile's: with 1Password, op is asked and pass-cli never", async () => {
+    const dir = tempDir();
+    fakeBin(dir, "op", `case "$*" in --version) echo "9.8.7";; "vault list"*) echo "[]";; *) exit 1;; esac`);
+    writeFileSync(join(dir, "profile.toml"), '[secrets]\nmanager = "1password"\n');
+    const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
+    // No sheet, Amazon login or mailbox: nothing in this profile uses a browser, so none is asked about.
+    expect(r.out.trim().split("\n").slice(1)).toEqual([expect.stringMatching(/^  ok   bun: /), "  ok   op: 9.8.7", "  ok   1Password: its app answers", "All good."]);
+  });
+
+  test("a profile the scripts refuse is a fix in the refusal's words", async () => {
+    const t = await setup({ secrets: 'tokn_command = ["x"]' });
+    expect(line(t.lines, "profile")).toBe('  FIX  profile: secrets: unknown key "tokn_command" (known: manager, token_command, token_expires)');
+    expect(t.code).toBe(1);
+  });
+
+  test("an installed plugin older than its source is a fix with the update command", async () => {
+    const dir = tempDir();
+    const source = join(dir, "source");
+    mkdirSync(join(source, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(source, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "amanati", version: "9.9.9" }));
+    writeFileSync(join(source, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "market", plugins: [{ name: "amanati", source: "./" }] }));
+    const t = await setup({ env: { CLAUDE_CONFIG_DIR: join(dir, "claude") } });
+    expect(t.lines.some((l) => l.includes("plugin"))).toBe(false);
+    mkdirSync(join(dir, "claude", "plugins"), { recursive: true });
+    writeFileSync(join(dir, "claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "amanati@market": [{ scope: "local", projectPath: "/somewhere/Notes", version: "9.9.8" }] } }));
+    writeFileSync(join(dir, "claude", "plugins", "known_marketplaces.json"), JSON.stringify({ market: { installLocation: source } }));
+    const again = await setup({ env: { CLAUDE_CONFIG_DIR: join(dir, "claude") } });
+    expect(line(again.lines, "plugin")).toBe("  FIX  plugin: Claude Code runs 9.9.8 in Notes, its source is 9.9.9 → claude plugin update amanati@market --scope local, from that project; a session already open runs the older copy until restarted");
+    expect(again.code).toBe(1);
+  });
+});
+
+describe("tokenVerdict", () => {
+  const A_TOKEN = { command: ["print-token"], sessionDir: "/unused" };
+  const NO_TOKEN = { manager: "proton-pass", token: null } as const;
+  const PROTON_TOKEN = { manager: "proton-pass", token: A_TOKEN } as const;
+
+  test("a 1Password service account's token is named as that, and its fix is the user's: setup renews no such token", () => {
+    expect(tokenVerdict({ manager: "1password", token: A_TOKEN }, "2026-11-24", NOW)).toEqual({ state: "fix", name: "1Password token", fact: "expired on 24 Nov 2026", fix: "make the service account a new token and put it where secrets.token_command reads it (reference/credentials.md)" });
+  });
+
+  const NOW = Date.parse("2026-11-25T12:00:00Z");
+
+  test("no token, no line", () => {
+    expect(tokenVerdict(NO_TOKEN, null, NOW)).toBeNull();
+  });
+
+  test("a token with no day recorded is a note naming setup", () => {
+    expect(tokenVerdict(PROTON_TOKEN, null, NOW)).toEqual({ state: "note", name: "Proton Pass token", fact: "its expiry is not recorded (`setup.ts add secrets` records it)" });
+  });
+
+  test("thirty days is still fine, twenty-nine is a fix, a past day says expired", () => {
+    expect(tokenVerdict(PROTON_TOKEN, "2026-12-25", NOW)).toMatchObject({ state: "ok", fact: "30 days left (expires 25 Dec 2026)" });
+    expect(tokenVerdict(PROTON_TOKEN, "2026-12-24", NOW)).toMatchObject({ state: "fix", fact: "29 days left (expires 24 Dec 2026)" });
+    expect(tokenVerdict(PROTON_TOKEN, "2026-11-26", NOW)).toMatchObject({ state: "fix", fact: "1 day left (expires 26 Nov 2026)" });
+    expect(tokenVerdict(PROTON_TOKEN, "2026-11-25", NOW)).toMatchObject({ state: "fix", fact: "0 days left (expires 25 Nov 2026)" });
+    expect(tokenVerdict(PROTON_TOKEN, "2026-11-24", NOW)).toMatchObject({ state: "fix", fact: "expired on 24 Nov 2026" });
+  });
+});
+
+describe("pluginVerdicts", () => {
+  const install = (version: string, scope = "user", projectPath?: string) => ({ scope, version, projectPath });
+
+  test("the installed version equal to the source's is ok, per install", () => {
+    expect(pluginVerdicts("p", { "p@m": [install("1.2.0"), install("1.1.0", "local", "/a/Vault")] }, { m: "1.2.0" })).toEqual([
+      { state: "ok", name: "plugin", fact: "Claude Code runs 1.2.0, as its source" },
+      { state: "fix", name: "plugin", fact: "Claude Code runs 1.1.0 in Vault, its source is 1.2.0", fix: "claude plugin update p@m --scope local, from that project; a session already open runs the older copy until restarted" },
+    ]);
+  });
+
+  test("another plugin's installs are not this one's, and a source that cannot be read is a note", () => {
+    expect(pluginVerdicts("p", { "q@m": [install("0.1.0")], "p@gone": [install("1.0.0")] }, {})).toEqual([
+      { state: "note", name: "plugin", fact: "Claude Code runs 1.0.0; its source (marketplace gone) could not be read" },
+    ]);
+  });
+});
+
+describe("a check alone", () => {
+  const source = (parcels: ParcelSource["parcels"]): ParcelSource => ({ parcels } as ParcelSource);
+  const profile = (over: Partial<Profile>): Profile => ({ secrets: { manager: "proton-pass", token: null }, mailboxes: [], amazon: null, browser: { cdpUrl: "http://127.0.0.1:1", chromium: "/nowhere" }, ...over } as Profile);
+
+  test("an expected failure is a fix in its own words; anything else is a bug and is thrown", async () => {
+    expect(await forwarder("Shipper", source(async () => { throw new ParcelError("refused the sign-in"); }))).toEqual({ state: "fix", name: "Shipper", fact: "refused the sign-in" });
+    expect(forwarder("Shipper", source(async () => { throw new TypeError("a bug"); }))).rejects.toThrow(TypeError);
+  });
+
+  test("a Chromium running without its port is a fix: quit it, the scripts start it with the port", async () => {
+    expect(await browser(profile({ amazon: { login: "x/y" }, browser: { cdpUrl: "http://127.0.0.1:9000", chromium: "/nowhere" } }), async () => "no-port")).toEqual({
+      state: "fix", name: "Chromium", fact: "running without its debugging port", fix: "quit it (⌘Q); the scripts start it with --remote-debugging-port=9000",
+    });
+  });
+
+  test("the browser is asked about only when a part uses it: its port for the sheet or Amazon, its binary alone for mail", async () => {
+    const never = async (): Promise<never> => {
+      throw new Error("the port was asked");
+    };
+    const mailbox = { name: "mail", search: ["INBOX"] } as Profile["mailboxes"][number];
+    expect(await browser(profile({}), never)).toBeNull();
+    expect(await browser(profile({ mailboxes: [mailbox] }), never)).toEqual({ state: "fix", name: "Chromium", fact: "no binary at /nowhere", fix: install("chromium") });
+    expect(await browser(profile({ mailboxes: [mailbox], browser: { cdpUrl: "http://127.0.0.1:1", chromium: process.execPath } }), never)).toEqual({ state: "ok", name: "Chromium", fact: "its binary is there, to print mail as invoices" });
+    expect(await browser(profile({ amazon: { login: "x/y" } }), async () => "answers")).toMatchObject({ state: "ok", fact: "answers on port 1" });
+  });
+});
+
+test("versionIn: the first dotted number a --version prints", () => {
+  expect(versionIn("himalaya v2.2.1 +imap +gmail")).toBe("2.2.1");
+  expect(versionIn("Proton Pass CLI 2.7.1 (unknown)")).toBe("2.7.1");
+  expect(versionIn("pdftotext version 26.02\nCopyright")).toBe("26.02");
+  expect(versionIn("no number")).toBe("");
+});
+
+test("render: ok, a fix with its arrow, a note; then the count", () => {
+  expect(render([{ state: "ok", name: "a", fact: "fine" }, { state: "fix", name: "b", fact: "broken", fix: "mend it" }, { state: "fix", name: "c", fact: "refused" }, { state: "note", name: "d", fact: "stopped" }])).toEqual([
+    "  ok   a: fine",
+    "  FIX  b: broken → mend it",
+    "  FIX  c: refused",
+    "  --   d: stopped",
+  ]);
+});

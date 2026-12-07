@@ -1,0 +1,2 @@
+[test]
+preload = ["./skills/amanati/tests/setup.ts"]

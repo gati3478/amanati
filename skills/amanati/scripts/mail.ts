@@ -1,0 +1,312 @@
+#!/usr/bin/env bun
+// mail.ts — order and shipping mail across the profile's mailboxes, through the himalaya IMAP
+// client: read-only, save `archive`, which moves a received order's mail out of an inbox. himalaya's config is generated from the profile on every run
+// (profile.ts), and each password is a command it runs against the profile's password manager.
+//
+//   mail.ts find --since YYYY-MM-DD [--account NAME]   one JSON line per message, oldest first
+//   mail.ts eml <account> <mailbox> <id> <out.eml>     saves one raw message
+//   mail.ts pdf <in.eml> <out.pdf>                     prints a saved message to an A4 PDF, the
+//                                                      invoice for a shop that mails none
+//   mail.ts inbox <account> <query>                    what `archive` could move: the inbox's matches
+//                                                      (himalaya 3's query: `body:1234567 or from:@shop.com`;
+//                                                      terms side by side are all required)
+//   mail.ts archive <account> <id,id,…>                moves them to the mailbox's archive folder
+
+import { chmodSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { openTab, printPage, withTab } from "./browser.ts";
+import { launchHeadless } from "./browser-launch.ts";
+import { die, parseArgs, runMain, type Shape } from "./cli.ts";
+import { emailToHtml, pdfAttachments } from "./eml.ts";
+import { OWNER_FILE, writeOwnerOnly } from "./files.ts";
+import { run } from "./proc.ts";
+import { markFound } from "./mail-orders.ts";
+import { bodyQuery, checkSince, daysBefore, type Envelope, listAll, MAX_PAGES, merge, ORDER_MAIL_WINDOW_DAYS, PAGE_SIZE, subjectMatches, windowQuery } from "./mail-search.ts";
+import { parseBody, readBodies } from "./mail-bodies.ts";
+import { saveState } from "./state.ts";
+import { ParcelError } from "./errors.ts";
+import { DAY_MS } from "./calendar.ts";
+import { MAIL_WINDOW_DAYS } from "./status-items.ts";
+import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger.ts";
+import { readDismissals, readLedger } from "./ledger-store.ts";
+import { writePrivate } from "./cache.ts";
+import { CONFIG_FILE, himalaya } from "./mail-driver.ts";
+import { himalayaConfig, loadProfile, type Mailbox, type Profile } from "./profile.ts";
+import { install } from "./machine.ts";
+import { ensureMailboxes, ensureSignedIn, mailboxItem } from "./secrets.ts";
+
+const OUTPUT_EXCERPT = 200; // of a tool output quoted in an error
+const MESSAGE_ID = /^\d+$/; // an IMAP UID, as himalaya prints it
+
+const USAGE: Record<string, Shape> = {
+  find: { args: [], flags: ["--all"], options: { "--since": "YYYY-MM-DD", "--account": "name" }, required: ["--since"] },
+  invoice: { args: ["account", "mailbox", "id", "dir"], flags: [] },
+  eml: { args: ["account", "mailbox", "id", "out.eml"], flags: [] },
+  pdf: { args: ["in.eml", "out.pdf"], flags: [] },
+  inbox: { args: ["account", "query"], flags: [] },
+  archive: { args: ["account", "ids"], flags: [] },
+};
+
+
+// The profile's mailboxes as himalaya's config, owner-only: it names servers and accounts.
+function writeConfig(profile: Profile): string {
+  return writePrivate(CONFIG_FILE, himalayaConfig(profile));
+}
+
+// The ledger only widens the search and marks what is filed: one that cannot be read leaves the
+// subject terms and marks nothing, with a warning.
+function safeLedgerRead(profile: Profile): { ledger: Map<string, LedgerEntry>; dismissed: Dismissal[] } {
+  try {
+    return { ledger: readLedger(profile.ledgerPath), dismissed: readDismissals(profile.ledgerPath) };
+  } catch (e) {
+    if (!(e instanceof ParcelError)) {
+      throw e;
+    }
+
+    console.error(`mail: ${e.message}; searching subjects only`);
+    return { ledger: new Map(), dismissed: [] };
+  }
+}
+
+async function find(profile: Profile, since: string, only: string | null, all: boolean): Promise<void> {
+  // Before the ledger is read, so a mistyped day says only that; the queries check their own for any caller.
+  checkSince(since);
+  const { ledger, dismissed } = safeLedgerRead(profile);
+  const window = windowQuery(since);
+  const bodies = bodyQuery(since, recentOrderIds(ledger, since, ORDER_MAIL_WINDOW_DAYS));
+  const mailboxes = only ? profile.mailboxes.filter((m) => m.name === only) : profile.mailboxes;
+  if (!mailboxes.length) {
+    die(only ? `no mailbox "${only}" in the profile` : "the profile has no [[mailboxes]] to search");
+  }
+
+  const searches = mailboxes.flatMap((m) => m.search.map((mailbox) => ({ account: m.name, mailbox })));
+
+  // Every search below starts its own password read: one check that the manager answers, before
+  // them, and each mailbox's item held against its login, which its own searches wait on.
+  await ensureSignedIn(profile.secrets);
+  const held = new Map(mailboxes.map((m) => [m.name, mailboxItem(profile.secrets, m)]));
+  const config = writeConfig(profile);
+
+  const search = async (account: string, mailbox: string, query: string, page: number): Promise<Envelope[]> => {
+    const out = await himalaya(config, ["-a", account, "--json", "envelope", "search", "-m", mailbox, "-s", String(PAGE_SIZE), "-p", String(page), query]);
+    const text = new TextDecoder().decode(out);
+    try {
+      return JSON.parse(text).envelopes;
+    } catch {
+      die(`himalaya printed no JSON for ${account}/${mailbox}: ${text.trim().slice(0, OUTPUT_EXCERPT)}`);
+    }
+  };
+
+  // Each search stands alone: a mailbox that fails (Bridge not running, an item that is not its
+  // login) costs only its own messages. One connection per mailbox: its body search follows its listing.
+  let cut = false;
+  const settled = await Promise.allSettled(
+    searches.map(async ({ account, mailbox }) => {
+      await held.get(account);
+      const listed = await listAll((page) => search(account, mailbox, window, page));
+      const named = bodies ? await listAll((page) => search(account, mailbox, bodies, page)) : { envelopes: [], cut: false };
+
+      if (listed.cut || named.cut) {
+        console.error(`mail: ${account}/${mailbox} holds more than ${PAGE_SIZE * MAX_PAGES} messages since ${since}, so the oldest are missing: search again with a later --since`);
+        cut = true;
+      }
+
+      return { account, mailbox, listed: listed.envelopes.length, envelopes: [...listed.envelopes.filter((e) => subjectMatches(e.subject)), ...named.envelopes] };
+    }),
+  );
+
+  const batches = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
+  const read = await readBodies(profile.mailboxes.map((m) => m.user), merge(batches), daysBefore(since, ORDER_MAIL_WINDOW_DAYS), {
+    read: (m) => himalaya(config, ["-a", m.account, "message", "read", "-m", m.mailbox, "--raw", m.id]),
+    parse: parseBody,
+  }, process.env);
+  const { messages, unfiled } = markFound(read.found, ledger, dismissed);
+  const folded = all ? [] : messages.filter((m) => m.settled);
+  for (const m of messages.filter((m) => !folded.includes(m))) {
+    console.log(JSON.stringify({ account: m.account, mailbox: m.mailbox, id: m.id, date: m.date, from: m.from, fromName: m.fromName, subject: m.subject, orders: m.orders, filed: m.filed }));
+  }
+
+  if (folded.length) {
+    const one = folded.length === 1;
+    console.error(`mail: ${folded.length} message${one ? " is" : "s are"} settled (filed, dismissed, or from a dismissed sender) and folded: --all lists ${one ? "it" : "them"}`);
+  }
+
+  if (read.locked) {
+    console.error("mail: the password manager locked during the body reads: unlock it and run again");
+  }
+
+  for (const [where, count] of read.unreadable) {
+    console.error(`mail: ${count} message${count === 1 ? " of" : "s of"} ${where} could not be read: ${count === 1 ? "its orders are" : "their orders are"} unknown`);
+  }
+
+  if (read.cacheUnwritten) {
+    console.error("mail: the id cache could not be written: bodies will be read again next time");
+  }
+
+  // status reads the stored unfiled orders as the whole picture, so only a whole search is stored.
+  const failed = settled.flatMap((s, i) => (s.status === "rejected" ? [{ search: searches[i], reason: s.reason }] : []));
+  const windowStart = new Date(Date.now() - MAIL_WINDOW_DAYS * DAY_MS).toISOString().slice(0, 10);
+  // No folder listing one message in a month is a query himalaya read as something else, as its
+  // 2-to-3 change did on 27-11-2026: stored, it would say no order waits.
+  const silent = batches.length > 0 && batches.every((b) => b.listed === 0);
+  const partial = [
+    only && "one account searched",
+    silent && "no folder listed a message: check that himalaya reads the query (doctor.ts)",
+    since > windowStart && `--since is inside its ${MAIL_WINDOW_DAYS}-day window`,
+    cut && "a listing was cut",
+    failed.length && "a search failed",
+    read.unreadable.size && "a body could not be read",
+  ].filter(Boolean);
+  if (partial.length) {
+    console.error(`mail: not stored for status: ${partial.join(", ")}`);
+  } else {
+    saveState("mail", { at: new Date().toISOString(), unfiled });
+  }
+
+  for (const { search, reason } of failed) {
+    if (!(reason instanceof ParcelError)) {
+      throw reason;
+    }
+
+    console.error(`mail: ${search.account}/${search.mailbox} was not searched: ${reason.message}`);
+  }
+
+  if (failed.length) {
+    die(`${failed.length} of ${searches.length} searches failed (above); the messages printed are from the rest`);
+  }
+}
+
+async function eml(profile: Profile, account: string, mailbox: string, id: string, path: string): Promise<void> {
+  await ensureMailboxes(profile.secrets, profile.mailboxes.filter((m) => m.name === account));
+  const raw = await himalaya(writeConfig(profile), ["-a", account, "message", "read", "-m", mailbox, "--raw", id]);
+  writeOwnerOnly(path, raw);
+  console.log(`${path} ${raw.length} bytes`);
+}
+
+// One message's invoice in one step: its PDF attachment, else the message printed, as
+// <dir>/<account>-<id>.pdf, and the text pdftotext reads from it beside it, for the spec.
+async function invoice(profile: Profile, account: string, mailbox: string, id: string, dir: string): Promise<void> {
+  if (!Bun.which("pdftotext")) {
+    die(`pdftotext is not installed (${install("pdftotext")})`);
+  }
+
+  await ensureMailboxes(profile.secrets, profile.mailboxes.filter((m) => m.name === account));
+  const raw = await himalaya(writeConfig(profile), ["-a", account, "message", "read", "-m", mailbox, "--raw", id]);
+  const base = join(dir, `${account}-${id}`.replace(/[^\w.-]/g, "_"));
+  const attached = pdfAttachments(raw);
+  if (attached.length) {
+    writeOwnerOnly(`${base}.pdf`, attached[0]);
+  } else {
+    writeOwnerOnly(`${base}.eml`, raw);
+    await pdf(profile, `${base}.eml`, `${base}.pdf`, true);
+  }
+
+  const text = await run(["pdftotext", "-layout", `${base}.pdf`, `${base}.txt`]);
+  if (text.code !== 0) {
+    die(`pdftotext could not read ${base}.pdf: ${text.err.trim()}`);
+  }
+
+  chmodSync(`${base}.txt`, OWNER_FILE);
+
+  console.log(`${base}.pdf${attached.length > 1 ? ` (the first of ${attached.length} PDFs attached)` : ""}`);
+  console.log(`${base}.txt`);
+}
+
+// Archiving is the user's opt-in, per mailbox: only one the profile gives an `archive` folder.
+function archivable(profile: Profile, account: string): Mailbox & { archive: string } {
+  const mailbox = profile.mailboxes.find((m) => m.name === account);
+  if (!mailbox) {
+    die(`no mailbox "${account}" in the profile`);
+  }
+
+  if (mailbox.archive === null) {
+    die(`mailbox "${account}" has no archive folder in the profile: its mail is never moved`);
+  }
+
+  return { ...mailbox, archive: mailbox.archive };
+}
+
+async function inbox(profile: Profile, account: string, query: string): Promise<void> {
+  const mailbox = archivable(profile, account);
+  await ensureMailboxes(profile.secrets, profile.mailboxes.filter((m) => m.name === account));
+  const out = await himalaya(writeConfig(profile), ["-a", account, "--json", "envelope", "search", "-m", mailbox.inbox, "-s", String(PAGE_SIZE), "-p", "1", query]);
+  const text = new TextDecoder().decode(out);
+  let envelopes: Envelope[];
+  try {
+    envelopes = JSON.parse(text).envelopes;
+  } catch {
+    die(`himalaya printed no JSON for ${account}/${mailbox.inbox}: ${text.trim().slice(0, OUTPUT_EXCERPT)}`);
+  }
+
+  for (const e of envelopes) {
+    console.log(JSON.stringify({ id: e.id, date: e.date, from: e.from[0]?.email ?? null, subject: e.subject }));
+  }
+}
+
+async function archive(profile: Profile, account: string, ids: string): Promise<void> {
+  const mailbox = archivable(profile, account);
+  const list = ids.split(",");
+  if (list.some((id) => !MESSAGE_ID.test(id))) {
+    die(`archive takes the inbox's message ids as inbox prints them, comma-separated; got ${ids}`);
+  }
+
+  await ensureMailboxes(profile.secrets, profile.mailboxes.filter((m) => m.name === account));
+  await himalaya(writeConfig(profile), ["-a", account, "message", "move", "-f", mailbox.inbox, "-t", mailbox.archive, ...list]);
+  console.log(`${list.length} moved from ${account}/${mailbox.inbox} to ${mailbox.archive}`);
+}
+
+async function pdf(profile: Profile, emlPath: string, pdfPath: string, quiet = false): Promise<void> {
+  const eml = Bun.file(emlPath);
+  if (!(await eml.exists())) {
+    die(`no message at ${emlPath}`);
+  }
+
+  const page = emailToHtml(await eml.bytes());
+  const browser = await launchHeadless(profile.browser.chromium);
+  let dir: string | null = null;
+
+  try {
+    dir = await mkdtemp(join(tmpdir(), "parcel-eml-"));
+    const htmlPath = join(dir, "message.html");
+    await Bun.write(htmlPath, page);
+
+    const tab = await openTab(browser.base);
+    const printed = await withTab(tab, () => printPage(tab, pathToFileURL(htmlPath).href));
+
+    writeOwnerOnly(pdfPath, printed);
+    if (!quiet) {
+      console.log(`${pdfPath} ${printed.length} bytes`);
+    }
+  } finally {
+    await browser.stop();
+    if (dir) {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+}
+
+async function main(): Promise<void> {
+  const { cmd, pos, flags, opts } = parseArgs(USAGE, process.argv.slice(2), import.meta.path);
+  const profile = await loadProfile(process.env);
+
+  if (cmd === "find") {
+    await find(profile, opts.get("--since")!, opts.get("--account") ?? null, flags.has("--all"));
+  } else if (cmd === "eml") {
+    await eml(profile, pos[0], pos[1], pos[2], pos[3]);
+  } else if (cmd === "invoice") {
+    await invoice(profile, pos[0], pos[1], pos[2], pos[3]);
+  } else if (cmd === "inbox") {
+    await inbox(profile, pos[0], pos[1]);
+  } else if (cmd === "archive") {
+    await archive(profile, pos[0], pos[1]);
+  } else {
+    await pdf(profile, pos[0], pos[1]);
+  }
+}
+
+if (import.meta.main) {
+  await runMain("mail", main);
+}

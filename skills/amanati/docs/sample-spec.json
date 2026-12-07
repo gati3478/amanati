@@ -1,0 +1,35 @@
+{
+  "shipTo": [
+    "Ana Example",
+    "1 Warehouse Rd BX5555",
+    "Wilmington, DE 19801"
+  ],
+  "invoice": "invoice.pdf",
+  "trackCode": "1Z999AA10000000001",
+  "orders": [
+    {
+      "shop": "toyshop.example",
+      "orderId": "1001",
+      "currency": "USD",
+      "tax": 0,
+      "shipping": 6.5,
+      "total": 48.5,
+      "lines": [
+        {
+          "title": "Wooden train",
+          "categoryId": 3,
+          "qty": 1,
+          "price": 36,
+          "description": "სათამაშო"
+        },
+        {
+          "title": "Building blocks",
+          "categoryId": 3,
+          "qty": 2,
+          "price": 6,
+          "description": "სათამაშო"
+        }
+      ]
+    }
+  ]
+}

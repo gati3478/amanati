@@ -1,0 +1,59 @@
+# Every command, and what to do when one fails
+
+## Commands
+
+`S` is the `scripts` folder, as in `SKILL.md`.
+
+```bash
+bun $S/doctor.ts                            # every program, sign-in and mailbox, a line each with its fix; files nothing
+bun $S/setup.ts show                        # the profile, a line a part; add, set and remove are in reference/setup.md
+bun $S/boxette.ts me                        # room code, user id
+bun $S/boxette.ts list                      # parcels in flight; --status expected | warehouse | transit | arrived | all; --json
+bun $S/boxette.ts show <shipmentId>         # the edit form; once shipped, the read-only view
+bun $S/boxette.ts arrived [--all]           # in Tbilisi: freight unpaid, held at customs, not declared
+bun $S/boxette.ts check-track <code>        # exists | new
+bun $S/boxette.ts limits                    # 300 GEL line, NBG rate, service prices; --json
+bun $S/boxette.ts update <shipmentId> spec.json                 # a preview; --yes sends
+bun $S/boxette.ts delete <shipmentId>       # a preview; --yes deletes (expected parcels only, on the user's yes)
+bun $S/boxette.ts ledger                    # a verdict, then entries Boxette contradicts and live parcels the ledger lacks
+bun $S/boxette.ts ledger-add entry.json     # a preview; --yes appends an entry by hand (reference/ledger.md)
+bun $S/camex.ts list [--all]                # Camex's parcels on their way; --all adds its history
+bun $S/camex.ts types                       # Camex's package types, a spec's categoryId there
+bun $S/camex.ts update <id> spec.json       # a preview; --yes sends (a parcel not flown yet, or not declared yet)
+bun $S/camex.ts ledger-add entry.json       # the order lines of a parcel declared by hand; a preview until --yes
+bun $S/camex.ts arrived <advance> <id>      # a parcel declared in advance and listed under a new id on arrival: its ledger lines move there; a preview until --yes
+bun $S/usa2georgia.ts list [--all]          # USA2Georgia's parcels on their way; --all adds its latest received
+bun $S/usa2georgia.ts codes                 # USA2Georgia's product codes, a spec's categoryId there, with what was filed under each
+bun $S/usa2georgia.ts update <id> spec.json # a preview; --yes sends (a parcel still expected, or not declared yet)
+bun $S/usa2georgia.ts ledger-add entry.json # the order lines of a parcel declared there by hand; a preview until --yes
+bun $S/usa2georgia.ts comment               # each parcel on its way with the comment its ledger lines give; --yes writes it where none is
+bun $S/boxette.ts login                     # signs in and caches the token; prints where, never the token
+bun $S/boxette.ts categories [--refresh]    # Boxette's category list; --refresh reads it again into the cache
+bun $S/boxette.ts dismiss <id | forwarder:id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; another forwarder's parcel as status prints it, camex:2000000
+bun $S/mail.ts eml <account> <mailbox> <id> <out.eml>          # one raw message
+bun $S/mail.ts pdf <in.eml> <out.pdf>                           # a saved message, printed
+bun $S/mail.ts inbox <account> <query>                          # the inbox's matches, for archive (an opted-in mailbox only)
+bun $S/mail.ts archive <account> <id,id,…>                      # moves them to the mailbox's archive folder
+```
+
+A parcel added without tracking, or one Boxette added itself on arrival (`NOT DECLARED`), is finished with `update`: a full replacement, so the spec carries everything again; `"invoice": null` keeps the stored invoice. Read the dry run's change list before filing. "My US address" is the Pass item `Boxette Address` (or the Boxette profile); `me` prints the room number its line 2 carries.
+
+## When something goes wrong
+
+| Symptom | What to do |
+|---|---|
+| A sign-in fails, a program is missing, or the skill behaves like older code | `doctor.ts`: relay each `FIX` line. A `plugin` line names the update that brings the installed copy up to its source. |
+| "… token: … days left" as a `FIX` | The token nears its end: the line says how it is renewed (`reference/setup.md` § Changing it later). |
+| "amazon: … finish it in the Chromium window brought forward" | Amazon wants something only the user can give (captcha, SMS code, approval): tell the user; the run waits up to five minutes. Exit 2 means the wait ran out: the user finishes in the tab left open, then run it again (`stores/amazon.md`). |
+| "Chromium is running without its debugging port" | the user's Chromium was started without the port: the user quits it (⌘Q), then run again. When no Chromium runs at all, the scripts start it themselves, with the port, in a session of its own. |
+| "… may be this filing" | A live parcel of the same shop and total is not in the ledger: `ledger-add` it, or `dismiss` it if it is another order, then file again. |
+| "… sends mail for many shops" | The host is a mail relay, not the shop: use the shop's own site (from the invoice or the display name) as the spec's `shop` or an order dismissal's host. |
+| "the ledger could not be read" | Fix the line it names in `ledger.jsonl` (append-only: never rewrite filed entries) before filing. |
+| A filing warns the ledger append failed, or the new id is unknown | Save the line after the warning as `entry.json` (when its `"parcel"` is null, put in the id `list --status expected` shows), run `boxette.ts ledger-add entry.json`, check it, then add `--yes`. |
+| "Proton Pass … is locked" | The user's own session locked: the user runs `pass-cli session unlock` in a terminal of their own (a command run through the harness has none), then run it again. A profile with an access token never meets this (`reference/credentials.md`). |
+| "… is not the login for …", "… carries no address", "… neither its email nor its user name says so" | The item the profile names is another site's or mailbox's, or does not say whose it is, so nothing of it was read out (`reference/credentials.md` § Whose login an item is). Tell the user which item and what the message says to add; never name another item to get past it. |
+| "… took no sign-in with the token" | The token expired or was revoked, or there is no network: `reference/setup.md` § Changing it later says how it is renewed. |
+
+## Where the files are
+
+- `~/.config/amanati/profile.toml` — every per-user value, written and added to by `setup.ts` (`reference/setup.md`). `~/.local/share/amanati/ledger.jsonl` — parcels ↔ order lines, and dismissals (`reference/ledger.md`). `~/.cache/amanati/` — what can be rebuilt: Boxette's token, himalaya's config, a Proton Pass token's session, refreshed categories, the order ids each mail's body named, and `state.json`, the last results `status` reads. They follow `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` when set. The data the scripts write (plans, exports, mail, invoices, the ledger, the cache) is created readable by the user alone.

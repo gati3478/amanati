@@ -1,0 +1,303 @@
+// fake-camex.ts — a stand-in for camex.ge on loopback: the sign-in form, the profile page's parcel
+// tabs with their declaration form, a parcel's stored declaration, and the two writes of a filing,
+// rendered from and applied to `state`.
+//
+// Captured from the live site on 19-11-2026: the tab bar with its counters, a flight's box, a
+// parcel row's cells in a stage tab and in the history, the redirect a signed-out profile request
+// gets, and the redirect and cookie names of a sign-in that worked. On 20-11-2026: the box and row
+// in tab 6 of a parcel declared before Camex received it, and its stored declaration. Not captured:
+// what a refused sign-in answers (here: the form again, HTTP 200), a row of class to-be-paid or
+// needs-to-declared outside the history, and a parcel Camex registered itself in tab 6 or 1. A
+// test that leans on one of those proves the script's logic, not Camex's behaviour.
+
+export type FakeParcel = {
+  id: number;
+  tab: number;
+  track?: string;
+  shop?: string;
+  amount?: string; // as printed: "39", "37.2", ""
+  currency?: string; // "EUR"; "" as the history prints it
+  state?: string; // the row's class
+  freight?: string; // "36.53 ₾"; "" before a weight
+  flight?: string;
+  origin?: string; // the cc of the flight's countrys<cc> class
+  handedOver?: string; // the history's day, "Nov 3, 2026"
+  comment?: string; // the declaration's other fields, as ?module=predeclare&id= gives them
+  type?: string;
+  quantity?: string | null;
+  invoice?: boolean; // a file is stored
+  pre?: boolean; // declared before Camex received it: its own box and row, as captured
+  declaredAt?: string; // a pre-declared parcel's box: "20.11.2026 14:50"
+  wasPre?: boolean; // declared in advance and since received: its row keeps the track code as plain text, as captured
+};
+
+export type FakeCamex = {
+  username: string;
+  password: string;
+  parcels: FakeParcel[];
+  counters?: Record<number, number>; // a tab's counter, in place of its true count
+  tabAnswer?: Record<number, { status: number; body: string }>; // a tab's whole answer
+  signInCookies?: string[]; // what a working sign-in sets, in order, in place of the session's three cookies
+  hangs?: boolean; // the tabs never answer
+  form?: string; // the declaration form's markup, in place of DECL_FORM
+  declare?: { answer?: string; status?: number; stores?: boolean; hidden?: boolean; breaksTabs?: boolean }; // a write's answer in place of "1"; whether it is stored all the same (default: not); a new parcel no tab shows; every tab failing once the write is in
+  upload?: { status?: number; stores?: boolean }; // an upload's answer; whether the file is kept (default: yes)
+};
+
+// The declaration form as every tab of the live site carried it on 19-11-2026, its 33 package
+// types cut to four. Not captured: the answers to its two writes (shaped after the site's own
+// script: "1" done, "2" the track code exists).
+export const DECL_FORM = `
+              <div class="form-box">
+                <form id="decl" method="post" enctype="multipart/form-data">
+                  <input type="text" name="tracking" id="tracking" placeholder="Tracking code*" required/>
+                  <input class="name" type="text" name="shop" id="shop" placeholder="Shop Name*" required/>
+                  <select data-live-search="true" id="product_type" name="product_type">
+                    <option value="">Package Type *</option>
+                    <option value="9">Other</option>
+                    <option value="1">Clothing</option>
+                    <option value="23">CD/ DVD</option>
+                    <option value="8">Books</option>
+                  </select>
+                  <input class="price" type="text" name="price" id="price" placeholder="Price*" required>
+                  <select name="currency" class="usd-choose" id="currency">
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                    <option value="GBP">GBP</option>
+                    <option value="TRY">TRY</option>
+                  </select>
+                  <input class="items" type="text" name="quantity" id="quantity" value="" placeholder="Number of Items in the package">
+                  <textarea name="comment" id="comment" placeholder="Comment"></textarea>
+                  <input type="file" name="invoice" id="invoice" placeholder="">
+                  <input type="file" name="receipt_file" id="receipt_file" placeholder="">
+                  <input type="submit" value="Save" id="submit" name="submit" class="btn">
+                  <input type="hidden" name="id" id="id" />
+                </form>
+              </div>`;
+
+const HANG_MS = 10_000;
+const TAB_NAMES: [number, string][] = [[6, "On the way to our warehouse"], [1, "In our warehouse"], [2, "On the way"], [3, "Received"]];
+const SESSION = "PHPSESSID=s1; id=1; hash=h1";
+
+const row = (p: FakeParcel): string => `
+            <div class="item-box">
+              <div class="item ${p.state ?? "paid"}">
+                <div class="check-box">
+                  <div style="display:inline-block;"><table><tr><td><span>&nbsp;&nbsp;</span></td></tr></table></div>
+                </div>
+                <div class="box size1" style="background-image: url(//camex.ge/modules/fav.php?shop=${p.shop ?? "shop.example"});">
+                  <span>${p.wasPre ? "" : `<a href='?module=tracking&order_id=${p.id}' class="trackorder">`}${p.track ?? "UK0000000001"}${p.wasPre ? "" : "</a>"}</span>
+                  <span>${p.shop ?? "shop.example"} (${p.amount ?? "39"} ${p.currency ?? "EUR"})</span> ${p.tab === 7 ? "" : "<span><i>წიგნი</i></span>"} </div>
+                <div class="box size2"><span>&nbsp;</span></div>
+                <div class="box size3"><span>1.4 kg</span></div>
+                <div class="box size4"><span>${p.freight ?? "36.53 ₾"}</span></div>
+                <div class="box size5 "><span>Digomi Office</span></div>
+                <div class="box size6"> <form action="" method="" class="edit">
+                  ${p.tab === 7 ? p.handedOver ?? "Nov 3, 2026" : `<a href="#declaration" id="declare" data-id="${p.id}"><button class="reset" type="reset" value="Reset" title="Declaration"></button></a>`} <div class="clear"></div>
+                  </form>
+                  <div></div>
+                </div>
+                <div class="clear"></div>
+              </div>
+            </div>`;
+
+// A parcel declared before Camex received it: no class, the track code as plain text, no weight,
+// freight or office, and the id only in its declaration and delete links.
+const preRow = (p: FakeParcel): string => `
+            <div class="item-box">
+                            <div class="item ">
+                <div class="check-box">
+                  <div style="display:inline-block;"><table><tr><td>
+                                                                            </td></tr></table></div>
+                </div>
+                <div class="box size1" style="background-image: url(//camex.ge/modules/fav.php?shop=${p.shop ?? "shop.example"});">
+                  <span>${p.track ?? "UK0000000001"}</span>
+                  <span>${p.shop ?? "shop.example"} (${p.amount ?? "39"} ${p.currency ?? "EUR"})</span>                                                                      </div>
+                <div class="box size2"><span>&nbsp;</span></div>
+                <div class="box size3"><span></span></div>
+                <div class="box size4"><span></span></div>
+                <div class="box size5 empty"><span></span></div>
+                <div class="box size6">                  <form action="" method="" class="edit">
+                                        <a href="#declaration" id="declare" data-id="${p.id}">
+                      <button class="reset" type="reset" value="Reset" title="Declaration"></button>
+                    </a>
+                    <button class="delete" type="submit" value="delete" id="delete" data-order_id="${p.id}"></button>                                        <div class="clear"></div>
+                  </form>
+                  <div>
+                                      </div>
+                </div>
+                <div class="clear"></div>
+              </div>
+            </div>`;
+
+// Its box: a `countryss` class naming no origin, the declaration's time, and the column headings.
+const preBox = (declaredAt: string, rows: FakeParcel[]): string => `
+          <div class="arrival-box ">
+            <div class="branch-row">
+              <div class="col-lg-6 lg-pl-0 col-xs-12">
+                                <div class="countryss">
+                  <span>${declaredAt}</span>
+                </div>
+              </div>
+              <div class="clear"></div>
+            </div>
+            <div class="feature-row">
+              <div class="check-box">
+                <div style="display:inline-block;"><table><tr><td>
+                                              </td></tr></table></div>
+              </div>
+              <span class="size1">Tracking code</span>
+              <span class="size2"></span>
+              <span class="size3"></span>
+              <span class="size4"></span>
+              <span class="size5"></span>
+              <span class="size6">Editგატანილი </span>
+            </div>${rows.map(preRow).join("")}
+          </div>`;
+
+const PRE_DECLARED_AT = "20.11.2026 14:50";
+
+// A tab as the site prints it: the tab bar, then one box per flight, each with a modal that itself
+// holds `<div class="item …">`-like markup, as the live boxes do.
+export function tabPage(state: FakeCamex, tab: number): string {
+  const mine = state.parcels.filter((p) => p.tab === tab);
+  const count = (t: number): number => state.counters?.[t] ?? state.parcels.filter((p) => p.tab === t).length;
+  const bar = TAB_NAMES.map(([t, name]) => `
+              <div class="item ${t === tab ? "active" : ""}">
+                <a href="?module=profile&lang=en&t=${t}"><span>${name}</span>
+                <span class="num">${count(t)}</span></a>
+              </div>`).join("");
+  const pre = mine.filter((p) => p.pre);
+  const preBoxes = [...new Set(pre.map((p) => p.declaredAt ?? PRE_DECLARED_AT))].map((at) => preBox(at, pre.filter((p) => (p.declaredAt ?? PRE_DECLARED_AT) === at))).join("");
+  const arrived = mine.filter((p) => !p.pre);
+  const flights = [...new Set(arrived.map((p) => p.flight ?? "DE 01.01.2026"))];
+  const boxes = preBoxes + flights.map((flight, n) => {
+    const rows = arrived.filter((p) => (p.flight ?? "DE 01.01.2026") === flight);
+    return `
+          <div class="arrival-box ${n ? "arrival-box2" : ""}">
+            <div class="branch-row">
+              <div class="col-lg-6 lg-pl-0 col-xs-12">
+                <div class="countrys${rows[0].origin ?? "eu"}">
+                  <span>${flight}${tab === 7 ? "   (სავარაუდო ჩამოსვლის თარიღი 04/01/26) " : ` <a href="#offices-modal" id="offices" data-id="${flight}"><img src="img/pencil.png">Pick-up office location</a>`}</span>
+                </div>
+              </div>
+              <div class="declaration" id="offices-modal"><div class="head-row"><div class="item "><h1>Pick-up office location</h1></div></div></div>
+              <div class="clear"></div>
+            </div>${rows.map(row).join("")}
+          </div>`;
+  }).join("");
+
+  return `<html><body><main class="page-dashboard">
+          <div class="status-box">
+            <div class="head-row">${bar}
+              <div class="item ">
+                <a href="?module=profile&amp;lang=ge&amp;t=7"><span><i class="fa fa-history"></i></span><span class="num">&nbsp;</span></a>
+              </div>
+              <div class="clear"></div>
+            </div>
+          </div>
+          <div class="arrival-container">${boxes}
+          </div>${state.form ?? DECL_FORM}</main></body></html>`;
+}
+
+const LOGIN_FORM = '<html><body><form action="?module=login&lang=en" method="post"><input type="email" name="username"><input type="password" name="password"><input type="hidden" name="submited" value="1" /></form></body></html>';
+
+export function startFakeCamex(state: FakeCamex): { url: string; requests: { method: string; query: string; body: string }[]; stop: () => void } {
+  const requests: { method: string; query: string; body: string }[] = [];
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      const url = new URL(req.url);
+      // NBG's rates for the commands that need the customs line; not a Camex request, so not logged.
+      if (url.pathname === "/nbg") {
+        return Response.json([{ date: new Date().toISOString(), currencies: [["GBP", 3.5], ["EUR", 3.1], ["USD", 2.7]].map(([code, rate]) => ({ code, quantity: 1, rate })) }]);
+      }
+
+      const body = await req.text();
+      requests.push({ method: req.method, query: url.search, body });
+      const module = url.searchParams.get("module");
+      if (module === "login" && req.method === "POST") {
+        const form = new URLSearchParams(body);
+        const ok = form.get("username") === state.username && form.get("password") === state.password && form.get("submited") === "1";
+        return ok
+          ? new Response("", { status: 302, headers: [["Location", `${url.origin}/?module=profile&lang=en`], ...(state.signInCookies ?? SESSION.split("; ")).map((c): [string, string] => ["Set-Cookie", `${c}; path=/`])] })
+          : new Response(LOGIN_FORM, { headers: { "Set-Cookie": "PHPSESSID=anon; path=/" } });
+      }
+
+      if (module === "profile" && req.method === "GET") {
+        if (req.headers.get("cookie") !== SESSION) {
+          return new Response("", { status: 302, headers: { Location: `${url.origin}/?module=login&lang=en` } });
+        }
+
+        const tab = Number(url.searchParams.get("t"));
+        if (state.hangs) {
+          await Bun.sleep(HANG_MS);
+        }
+
+        const answer = state.tabAnswer?.[tab];
+        return answer ? new Response(answer.body, { status: answer.status }) : new Response(tabPage(state, tab), { headers: { "Content-Type": "text/html; charset=UTF-8" } });
+      }
+
+      const signedIn = req.headers.get("cookie") === SESSION;
+      const fromPage = req.headers.get("x-requested-with") === "XMLHttpRequest";
+      const parcel = state.parcels.find((p) => String(p.id) === url.searchParams.get("id"));
+      // The two JSON reads: "Error!" to a request that is not the page's own script, nothing for
+      // a parcel in the history.
+      if (module === "predeclare" && req.method === "GET") {
+        if (!signedIn || !fromPage) {
+          return new Response("Error!");
+        }
+
+        return new Response(!parcel || parcel.tab === 7 ? "" : JSON.stringify({
+          id: String(parcel.id), track: parcel.track ?? "UK0000000001", shop: parcel.shop ?? "shop.example", shen: parcel.amount ?? "39", invoice_ccy: parcel.currency ?? "EUR",
+          comment: parcel.comment ?? "წიგნი", package_type_id: parcel.type ?? "8", item_count: parcel.quantity === undefined ? "1" : parcel.quantity,
+          invoice_file: parcel.invoice ? `${url.origin}/?module=invoice&package_id=${parcel.id}` : null, receipt_file: null, is_pre: parcel.pre ? 1 : 0, country_id: parcel.pre ? "0" : 1,
+        }));
+      }
+
+      if (module === "check_invoice" && req.method === "GET") {
+        return new Response(signedIn && fromPage ? JSON.stringify({ invoice: parcel?.invoice ? 1 : 0 }) : "Error!");
+      }
+
+      if (module === "predeclare" && req.method === "POST" && signedIn) {
+        const form = new URLSearchParams(body);
+        const d = state.declare ?? {};
+        const edited = state.parcels.find((p) => String(p.id) === form.get("id"));
+        const taken = !edited && state.parcels.some((p) => (p.track ?? "").toLowerCase() === (form.get("tracking") ?? "").toLowerCase());
+        if (taken && d.answer === undefined) {
+          return new Response("2");
+        }
+
+        if (d.answer === undefined || d.stores) {
+          const fields = { shop: form.get("shop") ?? "", amount: form.get("price") ?? "", currency: form.get("currency") ?? "", comment: form.get("comment") ?? "", type: form.get("product_type") ?? "", quantity: form.get("quantity") };
+          if (edited) {
+            Object.assign(edited, fields, { state: "paid" }, form.has("tracking") ? { track: form.get("tracking")! } : {});
+          } else {
+            // As seen 20-11-2026: a declaration sent before Camex has the parcel is its own row in tab 6.
+            state.parcels.push({ id: Math.max(20000100, ...state.parcels.map((p) => p.id + 1)), tab: d.hidden ? 0 : 6, pre: true, track: form.get("tracking")!, ...fields });
+          }
+        }
+
+        if (d.breaksTabs) {
+          state.tabAnswer = Object.fromEntries([6, 1, 2, 3, 7].map((t) => [t, { status: 500, body: "" }]));
+        }
+
+        return new Response(d.answer ?? "1", { status: d.status ?? 200 });
+      }
+
+      if (module === "upload" && req.method === "POST" && signedIn) {
+        const target = state.parcels.find((p) => new RegExp(`name="package_id"\\r\\n\\r\\n${p.id}\\r\\n`).test(body));
+        if (target && state.upload?.stores !== false && (state.upload?.status ?? 200) === 200) {
+          target.invoice = true;
+        }
+
+        return new Response('{"status":"ok"}', { status: state.upload?.status ?? 200 });
+      }
+
+      return new Response("not found", { status: 404 });
+    },
+  });
+
+  return { url: `http://127.0.0.1:${server.port}/`, requests, stop: () => server.stop(true) };
+}

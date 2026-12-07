@@ -1,0 +1,76 @@
+// boxette-profile.ts — the [forwarders.boxette] table: Boxette's login and filing settings, beside
+// the name and room codes every forwarder's table has. Pure.
+
+import { SERVICE, type BoxetteSettings, type Limits } from "./boxette-rules.ts";
+import { apiUrl, bool, fail, int, list, optionalStr, str, type ForwarderTable, type Question, type Table } from "./toml-check.ts";
+
+const USD_DECIMALS = 2;
+const DEFAULT_BOXETTE_API = "https://api.boxette.ge/api/v1/";
+
+// Boxette's own settings from its [forwarders.boxette] table.
+function boxetteSettings(t: Table, at: string, roomCodes: string[], ref: (v: unknown, at: string) => string): BoxetteSettings {
+  // [] is a choice, e.g. no insurance; the key itself is required (ruled 17-11-2026).
+  const alwaysOn = list(t.always_on_services, `${at}.always_on_services`, int, 0);
+  const twiceOn = alwaysOn.find((id, i) => alwaysOn.indexOf(id) !== i);
+  if (twiceOn !== undefined) {
+    fail(`${at}.always_on_services lists ${twiceOn} twice`);
+  }
+
+  if (alwaysOn.includes(SERVICE.customs)) {
+    fail(`${at}.always_on_services must not list ${SERVICE.customs}: the 300 GEL line and customs_service decide it per parcel`);
+  }
+
+  return {
+    name: str(t.name, `${at}.name`),
+    roomCodes,
+    login: ref(t.login, `${at}.login`),
+    api: apiUrl(optionalStr(t.api, `${at}.api`, DEFAULT_BOXETTE_API), `${at}.api`),
+    fromCountryId: int(t.from_country_id, `${at}.from_country_id`),
+    deliveryTypeId: int(t.delivery_type_id, `${at}.delivery_type_id`),
+    pickupOfficeId: int(t.pickup_office_id, `${at}.pickup_office_id`),
+    alwaysOnServices: alwaysOn,
+    insuranceTopUp: bool(t.insurance_top_up, `${at}.insurance_top_up`),
+    customsService: bool(t.customs_service, `${at}.customs_service`),
+  };
+}
+
+// What setup writes for a new account: from the USA (2), by air (1), the one lane the skill files
+// through, to pick-up office 1, a line to change in the profile (no office list is mapped).
+const SETUP_DEFAULTS = { from_country_id: 2, delivery_type_id: 1, pickup_office_id: 1 };
+
+// The user's own rulings, asked; yes keeps a parcel insured and declared through customs. The
+// services are Boxette's own list as the signed-in account gets it, its customs service left out:
+// the 300 GEL line and `customs_service` decide that one per parcel.
+const QUESTIONS: Question[] = [
+  {
+    key: "always_on_services",
+    ask: "Which Boxette services go on every parcel? Its own list and prices.",
+    choices: (line) => Object.values((line as Limits).services)
+      .filter((s) => s.serviceId !== SERVICE.customs)
+      .map((s) => ({ id: s.serviceId, label: s.labelEn, note: "$" + s.servicePriceUsd.toFixed(USD_DECIMALS) })),
+  },
+  {
+    key: "insurance_top_up",
+    ask: "When a parcel is worth more than Boxette's insurance covers, pay its extra insurance?",
+    yes: "the whole value is insured",
+    no: "the rest stays uninsured",
+  },
+  {
+    key: "customs_service",
+    ask: "At 300 GEL or more, have Boxette file the customs declaration?",
+    yes: "its customs service is added to that parcel",
+    no: "you clear customs yourself",
+  },
+];
+
+export const BOXETTE_TABLE: ForwarderTable = {
+  name: "Boxette",
+  site: "boxette.ge",
+  ships: "from the USA",
+  defaults: SETUP_DEFAULTS,
+  questions: QUESTIONS,
+  roomCode: "none", // read live on every filing
+  required: ["login", "from_country_id", "delivery_type_id", "pickup_office_id", "always_on_services", "insurance_top_up", "customs_service"],
+  optional: ["api"],
+  parse: boxetteSettings,
+};

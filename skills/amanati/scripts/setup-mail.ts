@@ -1,0 +1,84 @@
+// setup-mail.ts — what setup works out for a mailbox without asking: its IMAP server from the
+// provider's published autoconfig (Thunderbird's database, asked by domain, format read
+// 25-11-2026), its folders from the marks the server itself gives them (RFC 6154), and a name. Pure.
+
+export type Server = { imap: string; starttls: boolean; user: string };
+
+// One folder of `himalaya imap list --all --json`: its name and the server's marks on it.
+export type Listed = { name: string; attributes: string[] };
+
+export function addressParts(address: string): { local: string; domain: string } | null {
+  const parts = address.trim().split("@");
+  return parts.length === 2 && parts[0] && /^[^.\s]+(\.[^.\s]+)+$/.test(parts[1]) ? { local: parts[0], domain: parts[1].toLowerCase() } : null;
+}
+
+// Asked by domain alone: the address never leaves the machine.
+export const autoconfigUrl = (domain: string): string => `https://autoconfig.thunderbird.net/v1.1/${domain}`;
+
+// Proton serves IMAP only through its Bridge, on this machine, under a certificate of its own.
+const PROTON_DOMAINS = ["proton.me", "protonmail.com", "protonmail.ch", "pm.me"];
+export const isProton = (domain: string): boolean => PROTON_DOMAINS.includes(domain);
+export const BRIDGE = { imap: "imap://127.0.0.1:1143", starttls: true } as const;
+
+const HOST = /^[a-z0-9.-]+$/i;
+const PORT = /^\d{1,5}$/;
+const tag = (xml: string, name: string): string => new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)?.[1].trim() ?? "";
+
+function server(host: string, port: string, starttls: boolean, user: string): Server | null {
+  return HOST.test(host) && PORT.test(port) ? { imap: `${starttls ? "imap" : "imaps"}://${host}:${port}`, starttls, user } : null;
+}
+
+// The IMAP server an autoconfig answer names, or null: none there, or one that would take the
+// password unencrypted.
+export function imapFromAutoconfig(xml: string, address: string): Server | null {
+  const block = /<incomingServer type="imap">([\s\S]*?)<\/incomingServer>/.exec(xml)?.[1];
+  const parts = addressParts(address);
+  if (!block || !parts) {
+    return null;
+  }
+
+  const socket = tag(block, "socketType");
+  if (socket !== "SSL" && socket !== "STARTTLS") {
+    return null;
+  }
+
+  const user = tag(block, "username").replace("%EMAILADDRESS%", address).replace("%EMAILLOCALPART%", parts.local);
+  return server(tag(block, "hostname"), tag(block, "port"), socket === "STARTTLS", user || address);
+}
+
+// A server the user typed: "host:port", with "starttls" after it for a plain connection upgraded.
+export function serverFrom(typed: string, address: string): Server | null {
+  const [where = "", mode] = typed.trim().split(/\s+/);
+  const [host, port = ""] = where.split(":");
+  return server(host, port, mode?.toLowerCase() === "starttls", address);
+}
+
+// The first label of the domain, as a himalaya account name; a second mailbox there is numbered.
+export function mailboxName(domain: string, taken: string[]): string {
+  const base = domain.split(".")[0].toLowerCase().replace(/[^a-z0-9_-]/g, "") || "mail";
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base : `${base}${n}`;
+    if (!taken.includes(name)) {
+      return name;
+    }
+  }
+}
+
+const INBOX = "INBOX";
+const ARCHIVE_NAME = "archive";
+
+// The folders the mail search reads, and where a received order's mail could be archived. With an
+// all-mail folder, that and the trash hold everything; without one, the inbox, the archive and the
+// trash do. Processed order mail is archived or deleted, so both are searched.
+export function foldersFrom(listed: Listed[]): { search: string[]; archive: string | null } {
+  const usable = listed.filter((f) => !f.attributes.includes("\\Noselect"));
+  const marked = (mark: string): string | undefined => usable.find((f) => f.attributes.includes(mark))?.name;
+  const all = marked("\\All");
+  const trash = marked("\\Trash");
+  const archive = marked("\\Archive") ?? usable.find((f) => f.name.toLowerCase() === ARCHIVE_NAME)?.name;
+  const inbox = usable.find((f) => f.name.toUpperCase() === INBOX)?.name ?? INBOX;
+
+  return all
+    ? { search: [all, ...(trash ? [trash] : [])], archive: archive ?? all }
+    : { search: [inbox, ...(archive ? [archive] : []), ...(trash ? [trash] : [])], archive: archive ?? null };
+}

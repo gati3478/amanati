@@ -1,0 +1,346 @@
+#!/usr/bin/env bun
+// usa2georgia.ts — a USA2Georgia account (forwarders/usa2georgia.md): its parcels, a declaration
+// filed or corrected through its API, the ledger entry for a parcel declared there by hand, and a
+// parcel's comment.
+//
+//   usa2georgia.ts list [--all]                      parcels on their way; --all adds the latest received
+//   usa2georgia.ts codes                             its product codes, for a spec's categoryId, with what was filed under each
+//   usa2georgia.ts create <spec.json> [--yes]        a preview; --yes adds the parcel, declares it, uploads its invoice, writes its comment
+//   usa2georgia.ts update <id> <spec.json> [--yes]   the same for a parcel still expected, or one not declared yet
+//   usa2georgia.ts ledger-add <entry.json> [--yes]   record which order lines a parcel holds
+//   usa2georgia.ts comment [--yes]                   each parcel on its way with the comment its ledger lines give; --yes writes it where none is
+//
+// The spec is the invoice transcribed as printed, as for any forwarder;
+// forwarders/usa2georgia-rulings.md says what is declared from it.
+
+import { extname } from "node:path";
+import { die, parseArgs, runMain, type Shape } from "./cli.ts";
+import { gel, rateOf, type Line300 } from "./customs.ts";
+import { AmbiguousWrite, NotFiled, ParcelError } from "./errors.ts";
+import { backfill, expectedView, filedAddons, ledgerForChecks, NEW_PARCEL, now, previewAddons, printLines, readEntry, readSpec, record, recordNotFiled, refuseHeldLines } from "./filing.ts";
+import { parseLedgerInput, type LedgerInput } from "./ledger-entry.ts";
+import { ledgerId, type LedgerEntry } from "./ledger.ts";
+import { formatMinor, formatMoney, type Currency } from "./money.ts";
+import { parseSpec } from "./order.ts";
+import { u2gSource } from "./parcel-sources.ts";
+import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
+import { normalizeStored, sameTrack } from "./track.ts";
+import { Usa2Georgia } from "./usa2georgia-client.ts";
+import { changesAgainst, commentAction, parcelComment, planU2gFiling, type U2gFacts, type U2gPlan } from "./usa2georgia-plan.ts";
+import type { U2gSettings } from "./usa2georgia-profile.ts";
+import { codeOf, U2G_ID, U2G_NAME, type Flight, type Read, type Stored, type U2gParcel } from "./usa2georgia-rules.ts";
+
+const SCRIPT = "usa2georgia";
+
+const USAGE: Record<string, Shape> = {
+  list: { args: [], flags: ["--all"] },
+  codes: { args: [], flags: [] },
+  create: { args: ["spec.json"], flags: ["--yes"] },
+  update: { args: ["id", "spec.json"], flags: ["--yes"] },
+  "ledger-add": { args: ["entry.json"], flags: ["--yes"] },
+  comment: { args: [], flags: ["--yes"] },
+};
+
+function list(parcels: U2gParcel[], flights: ReadonlyMap<string, Flight>, all: boolean): void {
+  const shown = parcels.filter((p) => all || p.stage !== "delivered");
+  console.log(`${shown.length} parcel${shown.length === 1 ? "" : "s"}${all ? "" : " on their way"}`);
+  for (const p of shown) {
+    const value = p.declared !== null && p.currency ? formatMoney(p.declared, p.currency) : "-";
+    const f = p.flight ? flights.get(p.flight) : undefined;
+    const days = f ? [f.left, ...(f.eta ? [`due ${f.eta}`] : [])].join(", ") : null;
+    const flight = p.flight ? p.flight + (days ? ` (${days})` : "") : "-";
+    console.log([p.id, p.stage, p.track ?? "-", p.shop ?? "-", value, p.origin, flight, ...(p.priced ? [] : ["NOT DECLARED"])].join("  "));
+  }
+}
+
+function ledgerAdd(parcels: U2gParcel[], profile: Profile, input: LedgerInput, yes: boolean): void {
+  const p = parcels.find((x) => x.id === input.parcel) ?? die(`no parcel ${input.parcel} in this account's lists (of the received, only the latest are read)`);
+  if (!p.priced) {
+    die(`parcel ${p.id} is not declared at ${U2G_NAME}: declare it there first`);
+  }
+
+  if (p.declared === null || p.currency === null) {
+    die(`parcel ${p.id} is declared in a currency this skill holds no rate for (its warehouse is ${p.origin})`);
+  }
+
+  backfill(profile, { forwarder: U2G_ID, name: U2G_NAME, id: p.id, track: p.track, declared: p.declared, currency: p.currency }, input, yes);
+}
+
+function warn(msg: string): void {
+  console.error(`${SCRIPT}: warning: ${msg}`);
+}
+
+// Every product code with its name and, under it, the titles the ledger has filed there under
+// that code: the precedent for a new item's code.
+function codes(all: ReadonlyMap<string, string>, profile: Profile): void {
+  const filed = new Map<string, Set<string>>();
+  for (const entry of ledgerForChecks(profile).values()) {
+    for (const l of entry.forwarder === U2G_ID ? entry.lines : []) {
+      const code = codeOf(l.categoryId);
+      if (code !== null) {
+        filed.set(code, (filed.get(code) ?? new Set()).add(l.title));
+      }
+    }
+  }
+
+  for (const [code, name] of [...all].sort(([a], [b]) => a.localeCompare(b))) {
+    console.log(`${code}  ${name}`);
+    filed.get(code)?.forEach((title) => console.log(`      filed: ${title}`));
+  }
+}
+
+const items = (plan: U2gPlan, all: ReadonlyMap<string, string>): string[] => plan.body.items.map((i) => `  ${i.code} ${all.get(i.code)}: ${i.unitCount} × ${formatMinor(i.unitPrice)}`);
+
+// The approval view: the lines from the invoice to the declaration, the parcel against the customs
+// line, the declaration as it will be sent, and on an update what differs from the stored one.
+function preview(plan: U2gPlan, all: ReadonlyMap<string, string>, line: Line300, invoice: string | null, onFile: number): void {
+  const { declaration: d, body, ledger } = plan;
+  printLines(d.lines);
+  console.log(`declared ${formatMinor(d.declaredCents)} ${ledger.currency} = ${gel(d.declaredCents, ledger.currency, line).toFixed(2)} GEL at NBG ${rateOf(line, ledger.currency)} (line ${line.limitGel})`);
+  plan.warnings.forEach(warn);
+  console.log(`track code ${plan.trackCode}, warehouse ${body.country}, shop ${body.shipperName} (${body.shipper})`);
+  items(plan, all).forEach((x) => console.log(x));
+  const held = onFile ? ` (${onFile} already on file stay${onFile === 1 ? "s" : ""})` : "";
+  console.log(invoice === null ? `invoice: none uploaded${held}` : `invoice: ${invoice}, uploaded once the declaration is stored, for the site's AI to read${held}`);
+  console.log(`comment: ${JSON.stringify(plan.comment)}, written last unless the parcel has its own`);
+  if (plan.changes) {
+    console.log(plan.changes.length ? `--- changes against the declaration as ${U2G_NAME} has it:` : `--- no change against the declaration as ${U2G_NAME} has it`);
+    plan.changes.forEach((x) => console.log(`  ${x}`));
+  }
+}
+
+// The invoice goes up after the declaration, which by then is filed: the site's AI reading is
+// printed beside what was declared, and a difference or a failed upload is a warning, never a
+// reason to fail the run (forwarders/usa2georgia-rulings.md).
+async function upload(ug: Usa2Georgia, id: number, path: string, declared: number, currency: Currency, again: string): Promise<void> {
+  let reading: Read[] | null;
+  try {
+    reading = await ug.uploadInvoice(id, await Bun.file(path).bytes(), extname(path).slice(1).toLowerCase());
+  } catch (e) {
+    if (!(e instanceof ParcelError)) {
+      throw e;
+    }
+
+    // Sending it again would add a second file if this one went up: the parcel's own count says.
+    const onFile = await ug.files(id).catch(() => null);
+    warn(`the declaration is filed, but its invoice may not have gone up (${e.message}): the parcel has ${onFile ?? "an unknown number of"} file${onFile === 1 ? "" : "s"} on record; if this one is not among them, ${again}`);
+    return;
+  }
+
+  console.log("invoice on file");
+  if (!reading?.length) {
+    console.log("the site's AI gave no reading of it");
+    return;
+  }
+
+  console.log("the site's AI read it as:");
+  reading.forEach((r) => console.log(`  ${r.category}: ${r.unitCount} × ${r.unitPrice === null ? "?" : formatMinor(r.unitPrice)}`));
+  const total = reading.reduce((s, r) => s + (r.unitPrice ?? 0) * r.unitCount, 0);
+  if (reading.some((r) => r.unitPrice === null) || total !== declared) {
+    warn(`the site's AI reads the invoice at ${formatMoney(total, currency)}, the declaration is ${formatMoney(declared, currency)}: look at both; \`update\` corrects the declaration`);
+  }
+}
+
+// The parcel's card shows a declaration only by its codes' names: the comment says what is inside
+// (forwarders/usa2georgia-rulings.md). Informative only: the user's own text is kept, and a failure
+// is a warning naming the command that writes it, never a failed filing.
+async function writeComment(ug: Usa2Georgia, id: number, ours: string): Promise<void> {
+  try {
+    const current = await ug.comment(id);
+    const action = commentAction(current, ours);
+    if (action === "write") {
+      await ug.setComment(id, ours);
+      console.log(`comment on file: ${JSON.stringify(ours)}`);
+    } else {
+      console.log(action === "already set" ? "comment already on file" : `comment kept: the parcel has its own, ${JSON.stringify(current)}`);
+    }
+  } catch (e) {
+    if (!(e instanceof ParcelError)) {
+      throw e;
+    }
+
+    warn(`the declaration is filed, but its comment may not be on file (${e.message}): \`comment --yes\` writes it`);
+  }
+}
+
+// Every parcel on its way with the comment its latest ledger entry gives it, and what --yes does
+// there: write it where the parcel has none, keep the user's own. Each one written is read back.
+async function comments(ug: Usa2Georgia, parcels: U2gParcel[], ledger: ReadonlyMap<string, LedgerEntry>, yes: boolean): Promise<void> {
+  const onTheirWay = parcels.filter((p) => p.stage !== "delivered");
+  const todo: { id: number; ours: string }[] = [];
+  console.log(`${onTheirWay.length} parcel${onTheirWay.length === 1 ? "" : "s"} on their way`);
+  for (const p of onTheirWay) {
+    const entry = ledger.get(ledgerId(U2G_ID, p.id));
+    const current = await ug.comment(p.id);
+    const ours = entry ? parcelComment(entry.lines) : null;
+    const action = ours === null ? "not in ledger" : commentAction(current, ours);
+    console.log([p.id, p.track ? `…${p.track.slice(-4)}` : "-", current === null ? "-" : JSON.stringify(current), ours === null ? "-" : JSON.stringify(ours), action].join("  "));
+    if (ours !== null && action === "write") {
+      todo.push({ id: p.id, ours });
+    }
+  }
+
+  if (!todo.length || !yes) {
+    console.log(todo.length ? "nothing sent: on the user's yes, run it again with --yes" : "nothing to write");
+    return;
+  }
+
+  let missing = 0;
+  for (const { id, ours } of todo) {
+    try {
+      await ug.setComment(id, ours);
+    } catch (e) {
+      if (!(e instanceof ParcelError)) {
+        throw e;
+      }
+
+      warn(`parcel ${id}: ${e.message}`);
+    }
+
+    // Read back after any answer: an unclear one may have stored it.
+    const holds = await ug.comment(id).catch((e) => (e instanceof ParcelError ? undefined : Promise.reject(e)));
+    missing += holds === ours ? 0 : 1;
+    console.log(`${id}: ${holds === ours ? "holds it" : holds === undefined ? "could not be read back" : holds === null ? "holds no comment" : `holds ${JSON.stringify(holds)}`}`);
+  }
+
+  if (missing) {
+    die(`${missing} of ${todo.length} comment${todo.length === 1 ? "" : "s"} not confirmed on file: \`comment\` shows where each stands`);
+  }
+}
+
+async function file(ug: Usa2Georgia, profile: Profile, cmd: "create" | "update", pos: string[], yes: boolean): Promise<void> {
+  const id = cmd === "update" ? Number(pos[0]) : null;
+  const specPath = pos[pos.length - 1];
+  // Read before the sign-in: a mistyped path or a spec that does not add up costs no session.
+  const spec = parseSpec(await readSpec(specPath));
+  if (spec.invoice !== null && !((await Bun.file(spec.invoice).exists()) && Bun.file(spec.invoice).size > 0)) {
+    die(`no invoice at ${spec.invoice} (or it is empty)`);
+  }
+
+  const parcels = await ug.parcels();
+  const parcel = id === null ? null : parcels.find((p) => p.id === id) ?? die(`no parcel ${id} in this account's lists`);
+  // What the site answers for a parcel never declared has not been seen, and `update` is the
+  // repair for one: nothing of it is read.
+  const NONE: Stored = { shop: null, items: [] };
+
+  const all = await ug.codes();
+  const line = await u2gSource(ug).line();
+  const own = profile.forwarders.find((f) => f.id === U2G_ID)!;
+  const facts: U2gFacts = { cmd, id, spec, own, others: profile.forwarders.filter((f) => f.id !== U2G_ID), parcels, codes: all, shops: await ug.shops(spec.shop), stored: parcel ? (parcel.priced ? await ug.stored(parcel.id) : NONE) : null, line, policy: declarePolicy(profile) };
+  let plan: U2gPlan;
+  try {
+    plan = planU2gFiling(facts);
+  } catch (e) {
+    if (e instanceof NotFiled && cmd === "create") {
+      recordNotFiled(profile, spec, e, SCRIPT);
+    }
+
+    throw e;
+  }
+
+  refuseHeldLines(ledgerForChecks(profile), plan.ledger.lines.map((l) => l.key), id === null ? null : ledgerId(U2G_ID, id));
+  const entry = (parcel: number): LedgerEntry => ({ ...plan.ledger, at: now(), parcel, event: cmd });
+  if (!yes) {
+    preview(plan, all, line, spec.invoice, parcel?.priced ? await ug.files(parcel.id) : 0);
+    await previewAddons(profile, specPath, cmd, entry(id ?? NEW_PARCEL), id === null ? expectedView(plan.ledger, NEW_PARCEL) : null);
+
+    console.log("nothing sent: on the user's yes, run it again with --yes");
+    return;
+  }
+
+  plan.warnings.forEach(warn);
+  // A read that fails after a write must not hide what the write may have done.
+  const orNothing = <T>(read: Promise<T>): Promise<T | undefined> => read.catch((e) => (e instanceof ParcelError ? undefined : Promise.reject(e)));
+  let filedId = id;
+  if (filedId === null) {
+    let sent = "the track code was sent";
+    try {
+      await ug.addTrack(plan.trackCode, plan.body.country);
+    } catch (e) {
+      if (!(e instanceof AmbiguousWrite)) {
+        throw e;
+      }
+
+      sent = e.answer;
+    }
+
+    // The new parcel's id is found by its track code: the account itself says whether it was added.
+    const added = (await orNothing(ug.parcels()))?.find((p) => sameTrack(plan.trackCode, normalizeStored(p.track)));
+    filedId = added?.id ?? die(`${sent}, but the parcel was not found in the lists, and nothing is declared: run \`list\`; if it shows the parcel, \`update <id> ${specPath} --yes\` declares it, else run this again`);
+  }
+
+  const again = `\`update ${filedId} ${specPath} --yes\``;
+  try {
+    await ug.declare(filedId, plan.body);
+  } catch (e) {
+    if (!(e instanceof ParcelError)) {
+      throw e;
+    }
+
+    // The site may hold it: its stored declaration decides. Sending it again is safe either way.
+    const unclear = e instanceof AmbiguousWrite ? e.answer : null;
+    const held = unclear === null ? undefined : await orNothing(ug.stored(filedId));
+    if (!held || changesAgainst(held, plan.body).length) {
+      const left = id === null ? `parcel ${filedId} is added but not declared` : `parcel ${filedId} is as it was`;
+      die(unclear === null ? `${e.message}: ${left}: once what it names is fixed, run ${again}` : `${unclear}: parcel ${filedId}${id === null ? " is added, and" : ":"} its declaration may not be stored: run ${again}, which declares it again`);
+    }
+
+    console.log(`${unclear}, but ${U2G_NAME} holds the declaration`);
+  }
+
+  record(profile, entry(filedId), SCRIPT, "list");
+  if (spec.invoice !== null) {
+    await upload(ug, filedId, spec.invoice, plan.declaration.declaredCents, plan.ledger.currency, `run ${again}, or upload it at its site`);
+  }
+
+  await writeComment(ug, filedId, plan.comment);
+  // No answer to a write has been seen, and whether the upload's reading touches the declaration
+  // is not known: what the site now holds is read back once.
+  const holds = await orNothing(ug.stored(filedId));
+  const drift = holds ? changesAgainst(holds, plan.body) : ["it could not be read back"];
+  if (drift.length) {
+    warn(`the declaration ${U2G_NAME} now holds is not the one sent (${drift.join("; ")}): look at it at its site; ${again} sends it again`);
+  }
+
+  console.log(`filed: ${[filedId, plan.trackCode, plan.body.shipperName, formatMoney(plan.declaration.declaredCents, plan.ledger.currency)].join("  ")}`);
+  await filedAddons(profile, specPath, cmd, entry(filedId), null);
+}
+
+async function main(): Promise<void> {
+  const { cmd, pos, flags } = parseArgs(USAGE, process.argv.slice(2), import.meta.path);
+  if (cmd === "update" && !/^\d+$/.test(pos[0])) {
+    die(`update: id must be a number, got ${pos[0]}`);
+  }
+
+  const profile = await loadProfile(process.env);
+  const settings = (profile.settings.get(U2G_ID) as U2gSettings | undefined) ?? die("the profile has no [forwarders.usa2georgia] table with a login");
+  const ug = new Usa2Georgia(settings, profile.secrets);
+  if (cmd === "create" || cmd === "update") {
+    await file(ug, profile, cmd, pos, flags.has("--yes"));
+    return;
+  }
+
+  if (cmd === "codes") {
+    codes(await ug.codes(), profile);
+    return;
+  }
+
+  if (cmd === "comment") {
+    const ledger = ledgerForChecks(profile);
+    await comments(ug, await ug.parcels(), ledger, flags.has("--yes"));
+    return;
+  }
+
+  // Read before the sign-in: a mistyped path or a malformed entry costs no sign-in.
+  const input = cmd === "ledger-add" ? parseLedgerInput(await readEntry(pos[0]), pos[0]) : null;
+  const parcels = await ug.parcels();
+  if (input) {
+    ledgerAdd(parcels, profile, input, flags.has("--yes"));
+  } else {
+    list(parcels, await ug.flights(), flags.has("--all"));
+  }
+}
+
+if (import.meta.main) {
+  await runMain("usa2georgia", main);
+}

@@ -1,0 +1,75 @@
+// setup.ts set: one key of the profile written by name, with no question asked, so a harness can
+// record what the user answered it. The profile's reader checks the result before a byte is written.
+
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { runScript, tempDir } from "./harness.ts";
+
+const FIXTURE = readFileSync(join(import.meta.dir, "fixtures", "profile-proton.toml"), "utf8");
+const URL = "https://claude.ai/artifact/abc";
+
+function world(text: string | null = FIXTURE) {
+  const dir = tempDir();
+  const profile = join(dir, "profile.toml");
+  if (text !== null) {
+    writeFileSync(profile, text);
+  }
+
+  const set = (...args: string[]) => runScript("setup.ts", ["set", ...args], { PATH: dir, HOME: dir, AMANATI_PROFILE: profile });
+  return { profile, set, text: () => readFileSync(profile, "utf8") };
+}
+
+describe("setup.ts set", () => {
+  test("a key of a table the profile lacks: the table is added under what is there, which stays as written, and the line is said", async () => {
+    const w = world();
+    const r = await w.set("dashboard.url", URL);
+    expect(r.err).toBe("");
+    expect(r.out.trim()).toBe(`dashboard.url = "${URL}" written to ${w.profile}`);
+    expect(w.text()).toBe(`${FIXTURE.trimEnd()}\n\n[dashboard]\nurl = "${URL}"\n`);
+  });
+
+  test("a key that stands is replaced where it stands, and one the table lacks goes after its last key; comments stay", async () => {
+    const w = world(`${FIXTURE.trimEnd()}\n\n# my page\n[dashboard]\n# declined once\nartifact = false\n\n[ledger]\npath = "l.jsonl"\n`);
+    await w.set("dashboard.url", URL);
+    expect(w.text()).toBe(`${FIXTURE.trimEnd()}\n\n# my page\n[dashboard]\n# declined once\nartifact = false\nurl = "${URL}"\n\n[ledger]\npath = "l.jsonl"\n`);
+    await w.set("dashboard.url", `${URL}d`);
+    expect(w.text()).toContain(`artifact = false\nurl = "${URL}d"\n\n[ledger]`);
+  });
+
+  test("a look is an answer too, and one that is not there is refused", async () => {
+    const w = world();
+    expect((await w.set("dashboard.look", "gruvbox-hard")).out.trim()).toBe(`dashboard.look = "gruvbox-hard" written to ${w.profile}`);
+    const r = await w.set("dashboard.look", "solarized");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("dashboard.look: no look named solarized");
+    expect(w.text()).toContain('look = "gruvbox-hard"');
+  });
+
+  test("true and false are written as TOML's, not as text", async () => {
+    const w = world();
+    expect((await w.set("dashboard.artifact", "false")).out.trim()).toBe(`dashboard.artifact = false written to ${w.profile}`);
+    expect(w.text()).toEndWith("\n\n[dashboard]\nartifact = false\n");
+  });
+
+  test("a value the profile's reader refuses is refused in its words, and the file is as it was", async () => {
+    const w = world();
+    const r = await w.set("dashboard.artifact", "true");
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe("setup: profile: dashboard.artifact says only false (no page of the user's own is wanted): leave it out otherwise");
+    expect(w.text()).toBe(FIXTURE);
+  });
+
+  test("with no profile yet it writes none: the interview makes one", async () => {
+    const w = world(null);
+    const r = await w.set("dashboard.url", URL);
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(`setup: no profile at ${w.profile}: begin with \`setup.ts add secrets\``);
+    expect(existsSync(w.profile)).toBe(false);
+  });
+
+  test("a key and a value, no fewer", async () => {
+    const r = await world().set("dashboard.url");
+    expect(r.err.trim()).toStartWith("setup: usage: setup.ts show | add ");
+  });
+});

@@ -1,0 +1,13 @@
+{
+  "name": "amanati",
+  "owner": {
+    "name": "Gati Petriashvili"
+  },
+  "description": "Amanati: parcel forwarding to Georgia, for coding agents.",
+  "plugins": [
+    {
+      "name": "amanati",
+      "source": "./"
+    }
+  ]
+}

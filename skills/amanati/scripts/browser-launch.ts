@@ -1,0 +1,170 @@
+// browser-launch.ts — a Chromium to talk to: a headless one of its own on an empty throwaway
+// profile (launchHeadless, the profile's browser.chromium), or the user's, started from its binary
+// with the debugging port when none runs and never killed (ensureBrowser, the profile's
+// browser.cdp_url). browser.ts opens the tabs.
+
+import { BrowserError, NoBrowserError } from "./browser.ts";
+import { run } from "./proc.ts";
+import type { Subprocess } from "bun";
+import { spawn } from "node:child_process";
+import { accessSync, constants, rmSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Chromium writes the port it picked for --remote-debugging-port=0 into this profile file.
+const PORT_FILE = "DevToolsActivePort";
+const HEADLESS = "--headless";
+const LAUNCH_TIMEOUT_MS = 15_000;
+const LAUNCH_POLL_MS = 100;
+const EXIT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+const BLANK_PAGE = "about:blank";
+const MS_PER_SECOND = 1000;
+
+export type Headless = { base: string; stop: () => Promise<void> };
+
+// A headless Chromium of its own, on a new empty profile that stop() deletes; open tabs on `base`.
+export async function launchHeadless(binary: string, timeoutMs: number = LAUNCH_TIMEOUT_MS): Promise<Headless> {
+  if (!(await Bun.file(binary).exists())) {
+    throw new BrowserError(`no Chromium at ${binary}: install it, or set browser.chromium in the profile`);
+  }
+
+  const profile = await mkdtemp(join(tmpdir(), "parcel-chromium-"));
+  let proc: Subprocess;
+  try {
+    proc = Bun.spawn(
+      [binary, HEADLESS, "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", BLANK_PAGE],
+      { stdout: "ignore", stderr: "ignore" },
+    );
+  } catch (e) {
+    await rm(profile, { recursive: true, force: true });
+    throw new BrowserError(`cannot run ${binary}: ${(e as Error).message}`);
+  }
+
+  // A script that exits or is interrupted before stop() still ends the browser: Chromium shuts its
+  // helpers down on SIGTERM by itself. On exit nothing can wait, so the profile goes at once; on a
+  // signal it goes once Chromium is gone, since Chromium writes to it while shutting down. The
+  // signal is then re-raised with the handlers off, so the script still dies of it.
+  const abandon = (): void => {
+    proc.kill();
+    rmSync(profile, { recursive: true, force: true });
+  };
+
+  const onSignal = (signal: NodeJS.Signals): void => {
+    release();
+    proc.kill();
+    proc.exited.then(() => {
+      rmSync(profile, { recursive: true, force: true });
+      process.kill(process.pid, signal);
+    });
+  };
+
+  const release = (): void => {
+    process.off("exit", abandon);
+    EXIT_SIGNALS.forEach((s) => process.off(s, onSignal));
+  };
+
+  process.once("exit", abandon);
+  EXIT_SIGNALS.forEach((s) => process.once(s, onSignal));
+
+  const stop = async (): Promise<void> => {
+    release();
+    proc.kill();
+    await proc.exited;
+    await rm(profile, { recursive: true, force: true });
+  };
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    // A fresh handle each pass: one made before the file existed keeps reading it as empty.
+    const portFile = Bun.file(join(profile, PORT_FILE));
+    const port = (await portFile.exists()) ? (await portFile.text()).split("\n")[0].trim() : "";
+    if (port) {
+      return { base: `http://127.0.0.1:${port}`, stop };
+    }
+
+    if (proc.exitCode !== null) {
+      break;
+    }
+
+    await Bun.sleep(LAUNCH_POLL_MS);
+  }
+
+  await stop();
+  throw new BrowserError(`headless Chromium did not start within ${timeoutMs / MS_PER_SECOND} s`);
+}
+
+// How ensureBrowser looks at the machine; the tests pass stand-ins.
+export type BrowserProbe = {
+  answers: () => Promise<boolean>; // the debugging port answers
+  running: () => Promise<boolean>; // a Chromium runs at all
+  launch: () => Promise<void>; // starts the binary with the port, detached from this script
+  sleep: (ms: number) => Promise<void>;
+};
+
+const ATTACH_WAIT_MS = 15_000; // a started Chromium answers its port within this
+const ATTACH_POLL_MS = 500;
+
+// A process's command line is the user's browser when it runs the binary itself, not headless (as
+// launchHeadless runs it for printing). A path compared as text: no pattern can match by accident.
+export function isUsersChromium(args: string, chromium: string): boolean {
+  return (args === chromium || args.startsWith(`${chromium} `)) && !args.includes(HEADLESS);
+}
+
+// Started in a session of its own (setsid), so it outlives this script and no signal sent to the
+// script's process group, a timeout's included, reaches it.
+export function launchDetached(binary: string, args: string[]): void {
+  const path = binary.includes("/") ? binary : Bun.which(binary, { PATH: process.env.PATH ?? "" });
+  try {
+    accessSync(path ?? binary, constants.X_OK);
+  } catch {
+    throw new NoBrowserError(`no Chromium at ${binary}: set [browser] chromium in the profile to its binary`);
+  }
+
+  spawn(path ?? binary, args, { detached: true, stdio: "ignore" }).unref();
+}
+
+// The machine as it is (never `open -a`, which can attach to a running app without the port).
+function realProbe(cdpUrl: string, chromium: string, port: string): BrowserProbe {
+  return {
+    answers: async () => fetch(`${cdpUrl}/json/version`).then((r) => r.ok, () => false),
+    running: async () => (await run(["/bin/ps", "-axo", "args="])).out.split("\n").some((line) => isUsersChromium(line.trim(), chromium)),
+    launch: async () => launchDetached(chromium, [`--remote-debugging-port=${port}`]),
+    sleep: (ms) => Bun.sleep(ms),
+  };
+}
+
+// Where the debugging Chromium stands: its port answers, it runs without the port, or none runs.
+export type BrowserState = "answers" | "no-port" | "stopped";
+
+export async function browserState(cdpUrl: string, chromium: string, probe?: BrowserProbe): Promise<BrowserState> {
+  const p = probe ?? realProbe(cdpUrl, chromium, new URL(cdpUrl).port);
+  return (await p.answers()) ? "answers" : (await p.running()) ? "no-port" : "stopped";
+}
+
+// The debugging Chromium, answering: started from its binary when no Chromium runs; when one runs
+// without the port it is the user's browser, never killed, and the user is told what to do.
+export async function ensureBrowser(cdpUrl: string, chromium: string, probe?: BrowserProbe): Promise<void> {
+  const port = new URL(cdpUrl).port;
+  const p = probe ?? realProbe(cdpUrl, chromium, port);
+  const state = await browserState(cdpUrl, chromium, p);
+  if (state === "answers") {
+    return;
+  }
+
+  if (state === "no-port") {
+    throw new NoBrowserError(`Chromium is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=${port}`);
+  }
+
+  await p.launch();
+  for (let waited = 0; waited < ATTACH_WAIT_MS; waited += ATTACH_POLL_MS) {
+    if (await p.answers()) {
+      return;
+    }
+
+    await p.sleep(ATTACH_POLL_MS);
+  }
+
+  throw new NoBrowserError(`started ${chromium} with --remote-debugging-port=${port}, but it did not answer in ${ATTACH_WAIT_MS / 1_000} s`);
+}

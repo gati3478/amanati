@@ -1,0 +1,55 @@
+# Adding a forwarder
+
+A forwarder is an addition: five files of its own, three lines in shared ones, and no change to a neutral file (the order model, customs, the ledger, status, the dashboard). USA2Georgia is the newest and the one to copy; `<id>` below is the new forwarder's table name in the profile, lower case.
+
+Do it in this order. The read side is useful alone: Camex joined on it first, and filed only once that was live and reviewed.
+
+## 1. The read side: its parcels everywhere
+
+| File | What it holds | Layer |
+|---|---|---|
+| `scripts/<id>-profile.ts` | Its `ForwarderTable` (`scripts/toml-check.ts`): the name and site, the keys of `[forwarders.<id>]`, the defaults setup writes, the questions setup asks, how its room code is known (`asked`, `read` from the account, or `none`) | domain |
+| `scripts/<id>-rules.ts` | Pure: its statuses mapped to the shared stages, a listed parcel as a `ParcelView` (`scripts/parcel.ts`) | domain |
+| `scripts/<id>-client.ts` | The only file that talks to its site: sign in, list parcels, later write one. Takes its address from the profile, so a test points it at a stand-in | driver |
+
+Then, in shared files:
+
+- `scripts/forwarders.ts`: its table in `FORWARDER_TABLES`. Setup, `show`, `set` and `remove` now know it.
+- `scripts/parcel-sources.ts`: a `ParcelSource` for it, and its line in `sourcesFor`. `status`, the dashboard, the ledger check and any add-on now show its parcels.
+- `scripts/credentials.ts`: its name in `Purpose` and the reason a token's log gives for reading its login.
+
+A question in its table is a ruling of the user's (a paid service on every parcel, a customs option), never a default of the plugin's: anything that changes what is paid or declared is asked.
+
+Rules all three hold to:
+
+- **A list is read whole or refused.** Check the list against a count the site itself gives. A parcel silently missing reads as "nothing on its way".
+- **An unknown status keeps its own name** as the stage; it is never dropped or guessed.
+- **Money is integer minor units with its currency** from the client inwards.
+
+## 2. Filing through it
+
+| File | What it holds | Layer |
+|---|---|---|
+| `scripts/<id>-plan.ts` | Pure: a spec and its declaration turned into what the site is sent, with its own form rules (what it requires of a description, a category, a price) | domain |
+| `scripts/<id>.ts` | The command: `list`, and `create` and `update` (`delete` where the site has one), each write a preview without `--yes` | command |
+
+The command uses what every forwarder shares and adds nothing of its own to it: `readSpec` and the ledger record (`scripts/filing.ts`), the address gate (`scripts/forwarder.ts`: the ship-to address must carry this forwarder's room code), the declaration (`scripts/invoice.ts`) and the customs warnings (`scripts/customs.ts`). There is no filing interface to implement, by decision: three forwarders file too differently for one.
+
+- **Nothing is sent without `--yes`**, and a dry run prints exactly what would be sent.
+- **A write whose answer is unclear is never repeated blind:** the command reads the list to learn whether it landed (`reference/filing.md`, the guard against filing twice).
+- **A filed parcel is recorded in the ledger** before the command says it is done; when the ledger refuses, the entry is printed for the user to keep.
+
+## 3. Its prose
+
+- `forwarders/<id>.md`: its account, its address, the spec fields it adds, what its commands print. `forwarders/<id>-rulings.md`: what was learnt from its site and its support, dated.
+- `SKILL.md`: its row in the table, its name in the description. `reference/filing.md`: its differences.
+- `docs/DESIGN.md`: the decisions, as they are made.
+
+## 4. Its tests
+
+- `tests/fake-<id>.ts`: a stand-in of its site that a test starts on a local port, recording every request.
+- `tests/<id>.test.ts`: the command end to end against the stand-in. `tests/<id>-filing.test.ts`: the plan and rules, pure.
+- `tests/layers.test.ts`: each new file's layer, and the client's only users. `tests/leaks.test.ts`: the shape of its parcel ids, so a real one cannot be committed.
+- The page it lists parcels from is saved once, with every code, name and address replaced by a made-up one, and the stand-in serves that.
+
+`bun run check` and the differential (`docs/MAINTAINING.md`) before it is used; then one live dry run and one live filing, each on the user's yes.

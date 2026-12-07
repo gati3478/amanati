@@ -1,0 +1,49 @@
+// machine.ts — what differs by operating system, in one table: where Chromium is, and how each
+// program the scripts run is installed. macOS is the system this was built on; every other one is
+// read as Linux, where nothing here has run: Chromium's and himalaya's packages are from the
+// distributions' indexes (07-12-2026), the paths and the other package names from memory of them.
+
+export type Os = "darwin" | "linux";
+const osOf = (platform: string): Os => (platform === "darwin" ? "darwin" : "linux");
+
+// Chromium's binary, most likely first. Ubuntu's is a snap behind a shim.
+const CHROMIUM: Record<Os, string[]> = {
+  darwin: ["/Applications/Chromium.app/Contents/MacOS/Chromium"],
+  linux: ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/snap/bin/chromium"],
+};
+
+// The profile's default for [browser] chromium: the first place that holds one, else the first.
+export function chromiumAt(platform: string, exists: (path: string) => boolean): string {
+  const places = CHROMIUM[osOf(platform)];
+  return places.find(exists) ?? places[0];
+}
+
+const OWN_BINARY = "or set [browser] chromium in the profile to the binary of one you have";
+
+// How each program is installed. One line for both systems where the maker ships it itself.
+const INSTALL: Record<string, string | Record<Os, string>> = {
+  himalaya: {
+    darwin: "brew install himalaya",
+    linux: "cargo install himalaya, or its release binary (github.com/pimalaya/himalaya): distributions carry an older one or none",
+  },
+  pdftotext: {
+    darwin: "brew install poppler",
+    linux: "install poppler's tools (apt install poppler-utils, dnf install poppler-utils, pacman -S poppler)",
+  },
+  chromium: {
+    darwin: `install Chromium (chromium.org; Homebrew carries none), ${OWN_BINARY}`,
+    linux: `install Chromium (apt install chromium, on Ubuntu chromium-browser; dnf install chromium; pacman -S chromium), ${OWN_BINARY}`,
+  },
+  // Linux's keyring tool; macOS has its Keychain.
+  "secret-tool": "install libsecret's tools (apt install libsecret-tools, dnf install libsecret, pacman -S libsecret)",
+  "pass-cli": "install Proton Pass's CLI, pass-cli",
+  op: "install the 1Password CLI, op",
+};
+
+export function install(program: string, platform: string = process.platform): string {
+  const how = INSTALL[program];
+  return typeof how === "string" ? how : how[osOf(platform)];
+}
+
+// Homebrew upgrades by name; elsewhere a newer one is installed as a first one is.
+export const upgrade = (program: string, platform: string = process.platform): string => (osOf(platform) === "darwin" ? `brew upgrade ${program}` : install(program, platform));

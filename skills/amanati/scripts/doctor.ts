@@ -1,0 +1,87 @@
+#!/usr/bin/env bun
+// doctor.ts — whether everything the skill leans on is there and answers: each program, the
+// browser, the password manager and its token's days, each forwarder's sign-in, each mailbox,
+// Google and Amazon in the browser, the installed plugin's version. A line each, in the order
+// things depend on, with what to do beside a failure. It files, moves and sends nothing, and
+// starts no browser; exit 1 when anything is to fix.
+//
+//   doctor.ts
+
+import { addons } from "./addon.ts";
+import { tbilisiTime } from "./calendar.ts";
+import { amazon, browser, forwarder, installed, mailbox, mailConfig, manager, NO_BROWSER, notChecked, plugin, programs, render, tokenVerdict, type Verdict } from "./checks.ts";
+import { parseArgs, runMain, type Shape } from "./cli.ts";
+import { sourcesFor } from "./parcel-sources.ts";
+import { loadProfile, ProfileError, type Profile } from "./profile.ts";
+
+const USAGE: Record<string, Shape> = { doctor: { args: [], flags: [] } };
+const SETUP = "set it up: `setup.ts add secrets` first (reference/setup.md), or setup.ts alone in a terminal";
+const NO_PROFILE = /^no profile at /;
+
+const NO_MANAGER = "the password manager did not answer";
+
+// The profile, or why there is none as a verdict.
+async function profileOr(): Promise<Profile | Verdict> {
+  try {
+    return await loadProfile(process.env);
+  } catch (e) {
+    if (!(e instanceof ProfileError)) {
+      throw e;
+    }
+
+    const fact = e.message.replace(/^profile: /, "");
+    return { state: "fix", name: "profile", fact, ...(NO_PROFILE.test(fact) ? { fix: SETUP } : {}) };
+  }
+}
+
+async function main(): Promise<void> {
+  parseArgs(USAGE, ["doctor", ...process.argv.slice(2)], import.meta.path);
+  const all: Verdict[] = [];
+  // Each group is said as soon as it is known: the checks behind it can take seconds.
+  const say = (verdicts: (Verdict | null)[]): void => {
+    const known = verdicts.filter((v): v is Verdict => v !== null);
+    all.push(...known);
+    render(known).forEach((l) => console.log(l));
+  };
+
+  console.log(`doctor — ${tbilisiTime(new Date())}`);
+  const found = await profileOr();
+  if (!("secrets" in found)) {
+    say([found, ...(await programs(null)), ...plugin(process.env)]);
+  } else {
+    const profile = found;
+    say(await programs(profile));
+    const on = await addons();
+    const web = await browser(profile, undefined, profile.amazon !== null || on.some((a) => a.usesBrowser(profile)));
+    const vault = await manager(profile);
+    say([web, vault, tokenVerdict(profile.secrets, profile.tokenExpires, Date.now())]);
+
+    // What follows waits on other machines: asked together, said in order.
+    const signedIn = vault.state === "ok";
+    const names = new Map(profile.forwarders.map((f) => [f.id, f.name]));
+    const sources = sourcesFor(profile).map((s) => ({ name: names.get(s.forwarder) ?? s.forwarder, source: s }));
+    const forwarders = Promise.all(sources.map(({ name, source }) => (signedIn ? forwarder(name, source) : notChecked(name, NO_MANAGER))));
+
+    const mailWhy = !signedIn ? NO_MANAGER : installed("himalaya") ? null : "himalaya is not installed";
+    const config = mailWhy || !profile.mailboxes.length ? "" : mailConfig(profile);
+    const mailboxes = Promise.all(profile.mailboxes.map((m) => (mailWhy ? notChecked(m.name, mailWhy) : mailbox(config, m, profile.secrets))));
+
+    const answers = web?.state === "ok";
+    const added = Promise.all(on.map((a) => a.checks(profile, answers)));
+    const shops = answers || !profile.amazon ? amazon(profile) : [notChecked("Amazon", NO_BROWSER)];
+
+    say(await forwarders);
+    say(await mailboxes);
+    say((await added).flat());
+    say(await shops);
+    say(plugin(process.env));
+  }
+
+  const fixes = all.filter((v) => v.state === "fix").length;
+  console.log(fixes ? `${fixes} to fix.` : "All good.");
+  process.exitCode = fixes ? 1 : 0;
+}
+
+if (import.meta.main) {
+  await runMain("doctor", main);
+}

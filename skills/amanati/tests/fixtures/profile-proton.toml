@@ -1,0 +1,41 @@
+[secrets]
+manager = "proton-pass"
+
+[amazon]
+login = "Test/Amazon"
+
+[declare]
+shipping = false
+gift_cards = false
+
+[forwarders.boxette]
+name = "Boxette"
+login = "Test/Boxette"
+api = "http://127.0.0.1:1/api/v1/"
+from_country_id = 2
+delivery_type_id = 1
+pickup_office_id = 1
+always_on_services = [113, 39, 203, 209]
+insurance_top_up = true
+customs_service = true
+
+[forwarders.other]
+name = "OtherForwarder"
+room_codes = ["OF1234"]
+
+[[mailboxes]]
+name = "mail"
+imap = "imaps://imap.example.test:993"
+user = "someone@example.test"
+password = "Test/Mail \"main\" box"
+search = ["INBOX", "Trash"]
+
+[[mailboxes]]
+name = "bridge"
+imap = "imap://127.0.0.1:1143"
+starttls = true
+cert = "bridge-cert.pem"
+user = "someone@proton.test"
+password = "Test/Bridge"
+search = ["All Mail"]
+archive = "Archive"

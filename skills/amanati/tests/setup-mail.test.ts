@@ -1,0 +1,121 @@
+// What setup works out for a mailbox without asking: the server from the provider's published
+// autoconfig, the folders from the marks the server itself gives them, a name for the profile.
+
+import { describe, expect, test } from "bun:test";
+import { addressParts, autoconfigUrl, BRIDGE, foldersFrom, imapFromAutoconfig, isProton, mailboxName, serverFrom, type Listed } from "../scripts/setup-mail.ts";
+
+// The autoconfig format as Thunderbird's database serves it (read 25-11-2026 for two providers).
+const config = (imap: string): string => `<clientConfig version="1.1">
+  <emailProvider id="provider.test">
+    <domain>provider.test</domain>
+    <incomingServer type="pop3">
+      <hostname>pop.provider.test</hostname>
+      <port>995</port>
+      <socketType>SSL</socketType>
+      <username>%EMAILADDRESS%</username>
+    </incomingServer>
+    ${imap}
+    <outgoingServer type="smtp">
+      <hostname>smtp.provider.test</hostname>
+      <port>465</port>
+      <socketType>SSL</socketType>
+      <username>%EMAILADDRESS%</username>
+    </outgoingServer>
+  </emailProvider>
+</clientConfig>`;
+const imap = (port: number, socket: string, username: string): string => `<incomingServer type="imap">
+      <hostname>imap.provider.test</hostname>
+      <port>${port}</port>
+      <socketType>${socket}</socketType>
+      <username>${username}</username>
+      <authentication>password-cleartext</authentication>
+    </incomingServer>`;
+
+describe("imapFromAutoconfig", () => {
+  test("the IMAP server, never the POP or SMTP one, with the login as the provider writes it", () => {
+    expect(imapFromAutoconfig(config(imap(993, "SSL", "%EMAILADDRESS%")), "someone@provider.test")).toEqual({ imap: "imaps://imap.provider.test:993", starttls: false, user: "someone@provider.test" });
+    expect(imapFromAutoconfig(config(imap(993, "SSL", "%EMAILLOCALPART%")), "someone@provider.test")?.user).toBe("someone");
+  });
+
+  test("STARTTLS is a plain connection upgraded", () => {
+    expect(imapFromAutoconfig(config(imap(143, "STARTTLS", "%EMAILADDRESS%")), "someone@provider.test")).toEqual({ imap: "imap://imap.provider.test:143", starttls: true, user: "someone@provider.test" });
+  });
+
+  test("a server that takes the password in the clear, or an answer with no IMAP server, is nothing", () => {
+    expect(imapFromAutoconfig(config(imap(143, "plain", "%EMAILADDRESS%")), "someone@provider.test")).toBeNull();
+    expect(imapFromAutoconfig(config(""), "someone@provider.test")).toBeNull();
+    expect(imapFromAutoconfig("<html>Not Found</html>", "someone@provider.test")).toBeNull();
+  });
+
+  test("a host or port that is not one is nothing: the answer goes into a config", () => {
+    expect(imapFromAutoconfig(config(imap(993, "SSL", "%EMAILADDRESS%")).replace("imap.provider.test", 'x" y'), "someone@provider.test")).toBeNull();
+    expect(imapFromAutoconfig(config(imap(993, "SSL", "%EMAILADDRESS%")).replace("<port>993", "<port>abc"), "someone@provider.test")).toBeNull();
+  });
+});
+
+describe("serverFrom", () => {
+  test("a server typed by hand: host and port, TLS unless it says starttls", () => {
+    expect(serverFrom("mail.example.test:993", "a@example.test")).toEqual({ imap: "imaps://mail.example.test:993", starttls: false, user: "a@example.test" });
+    expect(serverFrom("mail.example.test:143 starttls", "a@example.test")).toEqual({ imap: "imap://mail.example.test:143", starttls: true, user: "a@example.test" });
+    expect(serverFrom("mail.example.test", "a@example.test")).toBeNull();
+    expect(serverFrom("", "a@example.test")).toBeNull();
+  });
+});
+
+describe("an address", () => {
+  test("its two parts, the domain in lower case; anything else is no address", () => {
+    expect(addressParts("Some.One@Provider.Test")).toEqual({ local: "Some.One", domain: "provider.test" });
+    expect(addressParts("no-at-sign")).toBeNull();
+    expect(addressParts("two@signs.test@signs.test")).toBeNull();
+    expect(addressParts("someone@nodot")).toBeNull();
+  });
+
+  test("the autoconfig is asked by domain: nothing of the address is in its address", () => {
+    expect(autoconfigUrl("provider.test")).toBe("https://autoconfig.thunderbird.net/v1.1/provider.test");
+  });
+
+  test("a Proton address is read through the local Bridge", () => {
+    expect(["proton.me", "protonmail.com", "pm.me"].map(isProton)).toEqual([true, true, true]);
+    expect(isProton("provider.test")).toBe(false);
+    expect(BRIDGE).toEqual({ imap: "imap://127.0.0.1:1143", starttls: true });
+  });
+});
+
+describe("mailboxName", () => {
+  test("the provider's own word, numbered from the second mailbox there", () => {
+    expect(mailboxName("gmail.com", [])).toBe("gmail");
+    expect(mailboxName("gmail.com", ["gmail"])).toBe("gmail2");
+    expect(mailboxName("gmail.com", ["gmail", "gmail2"])).toBe("gmail3");
+    expect(mailboxName("proton.me", ["gmail"])).toBe("proton");
+    expect(mailboxName("mail.co.uk", [])).toBe("mail");
+    expect(mailboxName("Über-Post.example", [])).toBe("ber-post");
+  });
+});
+
+describe("foldersFrom", () => {
+  const f = (name: string, ...attributes: string[]): Listed => ({ name, attributes });
+
+  test("a server with an all-mail folder: that and its trash are searched, and its archive is all mail when it marks no other", () => {
+    const gmail = [f("Inbox", "\\HasNoChildren"), f("Orders"), f("[Gmail]", "\\Noselect"), f("[Gmail]/All Mail", "\\All", "\\HasNoChildren"), f("[Gmail]/Trash", "\\HasNoChildren", "\\Trash"), f("[Gmail]/Spam", "\\Junk")];
+    expect(foldersFrom(gmail)).toEqual({ search: ["[Gmail]/All Mail", "[Gmail]/Trash"], archive: "[Gmail]/All Mail" });
+  });
+
+  test("an all-mail folder beside a marked archive: the archive is the archive", () => {
+    const bridge = [f("Archive", "\\Archive"), f("Inbox"), f("Trash", "\\Trash"), f("All Mail", "\\All"), f("Spam", "\\Junk")];
+    expect(foldersFrom(bridge)).toEqual({ search: ["All Mail", "Trash"], archive: "Archive" });
+  });
+
+  test("no all-mail folder: the inbox, the archive by its name, and the trash", () => {
+    const icloud = [f("Archive"), f("Junk"), f("Inbox", "\\Noinferiors"), f("Deleted Messages", "\\Trash"), f("Sent Messages", "\\Sent")];
+    expect(foldersFrom(icloud)).toEqual({ search: ["Inbox", "Archive", "Deleted Messages"], archive: "Archive" });
+  });
+
+  test("a bare server: its inbox alone, and nothing to archive to", () => {
+    expect(foldersFrom([f("INBOX"), f("Sent", "\\Sent")])).toEqual({ search: ["INBOX"], archive: null });
+    expect(foldersFrom([])).toEqual({ search: ["INBOX"], archive: null });
+  });
+
+  test("a folder that cannot be selected is never one of them", () => {
+    expect(foldersFrom([f("INBOX"), f("Archive", "\\Noselect"), f("Archive/2026")])).toEqual({ search: ["INBOX"], archive: null });
+  });
+});

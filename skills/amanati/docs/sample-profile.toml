@@ -1,0 +1,25 @@
+[secrets]
+manager = "proton-pass"
+
+[declare]
+shipping = false
+gift_cards = false
+
+[forwarders.boxette]
+name = "Boxette"
+login = "Parcels/Boxette"
+room_codes = ["BX5555"]
+from_country_id = 2
+delivery_type_id = 1
+pickup_office_id = 1
+api = "https://api.boxette.ge/api/v1/"
+always_on_services = [113, 209]
+insurance_top_up = true
+customs_service = true
+
+[[mailboxes]]
+name = "provider"
+imap = "imaps://imap.provider.test:993"
+user = "ana"
+password = "Parcels/Mail"
+search = ["Everything", "Bin"]

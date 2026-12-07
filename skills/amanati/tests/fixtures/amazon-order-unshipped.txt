@@ -1,0 +1,25 @@
+Order Details
+Order placed November 12, 2026
+Order # 222-0000000-0000002
+View invoice
+Ship to
+Alex Example
+100 Test Street
+SPRINGFIELD, OR 97477
+United States
+Payment method
+Visa ending in 0000
+View related transactions
+Order Summary
+Item(s) Subtotal:	$18.00
+Shipping & Handling:	$4.25
+Total before tax:	$22.25
+Estimated tax to be collected:	$0.00
+Grand Total:	$22.25
+Not yet shipped
+Ceramic Plant Pot, 6 inch
+Sold by: Green Shelf
+$18.00
+$18.00
+Cancel items
+Items from Your List

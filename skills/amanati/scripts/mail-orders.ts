@@ -1,0 +1,199 @@
+// mail-orders.ts — which orders an order or shipping mail names, and which of them a parcel already
+// holds: what `mail.ts find` marks and folds, and the unfiled orders `status` raises. Pure.
+
+import type { Dismissal, LedgerEntry } from "./ledger.ts";
+import { AMAZON_BRAND, HOSTNAME, hasWordRun, isMailRelay, parseKey, shopBrand } from "./order.ts";
+import { plain } from "./plain.ts";
+import type { UnfiledOrder } from "./status-items.ts";
+
+// `from` the address, `fromName` the display name ("MoMA Design Store"), "" when there is none.
+// `bodyOrders`: the ids its body names, read only when the subject names none and the sender is not
+// the user; [] otherwise.
+export type Found = { account: string; mailbox: string; id: string; date: string; from: string; fromName: string; subject: string; bodyOrders: string[] };
+// `settled`: every order it names is filed or dismissed, so `find` folds it.
+export type Marked = Found & { orders: string[]; filed: number[]; settled: boolean };
+
+// Amazon's "111-1234567-1234567", or an id after "#" with a digit in it and four characters or more:
+// "#M0000000001", "#MPR-0000001"; not "#12" ("issue #12").
+const AMAZON_ORDER = /\b\d{3}-\d{7}-\d{7}\b/g;
+const AMAZON_ID = /^\d{3}-\d{7}-\d{7}$/;
+const HASH_ORDER = /#([A-Z0-9][A-Z0-9-]{3,})\b/gi;
+const HAS_DIGIT = /\d/;
+
+export function orderIdsIn(subject: string): string[] {
+  const ids = [...subject.matchAll(AMAZON_ORDER)].map((m) => m[0]);
+  for (const m of subject.matchAll(HASH_ORDER)) {
+    if (HAS_DIGIT.test(m[1]) && !ids.includes(m[1])) {
+      ids.push(m[1]);
+    }
+  }
+
+  return ids;
+}
+
+// A body is prose, so an id there must be told from a word. Uppercase letters, digits and hyphens
+// only, also after a label: "order #abc12" and "order 11th" name nothing. The label is read in any
+// case, the id is not, so each match is taken loosely and judged by the id's own case. An id past
+// ORDER_ID_MAX is a run of something else, not a long id to cut short.
+export const ORDER_ID_MAX = 40;
+// Bump when the reader's output can change for the same mail: mail-ids.ts discards ids cached by
+// another version.
+export const READER_VERSION = 5;
+const BODY_RUN = "[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?";
+// Spaces and tabs; a line ends a phrase (eml.ts's emailText ends one at each block of markup).
+const GAP = "[ \\t]*";
+// "Order #35001", "Order: #35001", "Order #: 35001", "Order Number: M0000000001", "ORDER ID
+// MQ5T0000AA": a label or a # before the id. One line break may part them, as cells of a table do:
+// after the label ("Order Number" | "M0000000001") or the # ("Order #" | "4000000001"); before the
+// # only under a line that is the label alone ("Order" | "#35001"), never a sentence ending in
+// "order" ("…your next order" | "#WINTER2026").
+const LABELLED_ORDER = new RegExp(
+  `(?:\\border(?:[ \\t]+(?:number|no|id)\\b\\.?${GAP}(?::${GAP})?(?:#${GAP})?|${GAP}(?::${GAP})?#${GAP}(?::${GAP})?)(?:\\n${GAP})?` +
+    `|(?<![^\\n])${GAP}order${GAP}(?::${GAP})?\\n${GAP}#${GAP}(?::${GAP})?)(${BODY_RUN})`,
+  "gi",
+);
+// "(order 05001)", "Order: 35001": no label, so the id is on the same line and stricter. "order"
+// is no anchor as a word's tail ("pre-order", "reorder", "mail-order") or a verb ("Call to order").
+const BARE_ORDER = new RegExp(`(?<!\\bto\\s+)(?<![\\w-])order(?:${GAP}:|[ \\t])${GAP}(${BODY_RUN})`, "gi");
+const MIN_LABELLED_ID = 4;
+const UPPERCASE_ID = /^[A-Z0-9-]+$/;
+// Three groups or more of up to four digits is a date or a phone number, also after a label, as in
+// a label whose own cell is empty ("Order ID" | "" | "18-11-2026"). Amazon's are matched on their own.
+const DATE_OR_PHONE = /^(?:\d{1,4}-){2,}\d{1,4}$/;
+// A bare id is one letter at most, then 5 to 15 digits: "05001", "M0000000001". Real bare ids seen
+// are digits or one letter and digits; a longer letter prefix is what coupons and SKUs look like
+// ("BF20261", "SKU12345"). A labelled id may have more. Nor is it a UPS or USPS tracking number
+// ("1Z…", 20 digits or more), or a date, phone number or ZIP+4: the run takes in their hyphens.
+const BARE_ID = /^[A-Z]?\d{5,15}$/;
+// An id followed by ".00", ",999" or "/11" is a price, a grouped number or a date.
+const NUMBER_TAIL = /^[.,/]\d/;
+const TAIL_LENGTH = 2;
+// A bare id ends the line or a word, punctuation and closing quotes after it allowed: "05001).",
+// "05001?", "05001”"; not "15000%", "12345€" or "12999.00". Sticky: tested at the id's end.
+const BARE_END = /[.,;:?!)\]"'”’»]*(?:\s|$)/y;
+
+// The ids a mail body names, in the order it names them. An Amazon id counts from any sender; an
+// Amazon sender's mail yields only those, as its other numbers are not orders of a shop.
+export function orderIdsInBody(text: string, senderHost: string): string[] {
+  // `end`: where the id ends in the text.
+  const named = (re: RegExp, isId: (id: string, end: number) => boolean): { at: number; id: string }[] =>
+    [...text.matchAll(re)]
+      .filter((m) => m[1].length <= ORDER_ID_MAX && isId(m[1], m.index + m[0].length))
+      .map((m) => ({ at: m.index, id: m[1] }));
+  const bareEnd = (end: number): boolean => {
+    BARE_END.lastIndex = end;
+    return BARE_END.test(text);
+  };
+  const found = [
+    ...[...text.matchAll(AMAZON_ORDER)].map((m) => ({ at: m.index, id: m[0] })),
+    ...named(LABELLED_ORDER, (id, end) => id.length >= MIN_LABELLED_ID && HAS_DIGIT.test(id) && UPPERCASE_ID.test(id) && !DATE_OR_PHONE.test(id) && !NUMBER_TAIL.test(text.slice(end, end + TAIL_LENGTH))),
+    ...named(BARE_ORDER, (id, end) => BARE_ID.test(id) && bareEnd(end)),
+  ];
+
+  const ids = found.sort((a, b) => a.at - b.at).map((f) => f.id);
+  const wanted = shopBrand(senderHost) === AMAZON_BRAND ? ids.filter((id) => AMAZON_ID.test(id)) : ids;
+
+  return [...new Set(wanted)];
+}
+
+// What a mail says is data that reaches Claude's reading of status: a sender becomes a plain
+// hostname or "unknown-sender", and a subject loses quotes, backticks and control characters and
+// is capped, so neither can pass for a command or an instruction.
+export const SUBJECT_MAX = 300;
+
+export const senderHost = (from: string): string => {
+  const host = from.split("@")[1]?.trim().toLowerCase() ?? "";
+  return HOSTNAME.test(host) ? host : "unknown-sender";
+};
+
+const plainSubject = (subject: string): string => plain(subject, SUBJECT_MAX);
+
+// Shops reuse short ids ("#1001"), so an id is an order of a shop only when the mail names that
+// shop: its brand as whole words of the sender's address or name, or of the subject, alone or run
+// together ("Brand Name" names brandname.com; "Pineapple Store" does not name apple.com). A brand
+// too short to tell from a word ("hm") counts only as the sender's own. Amazon's ids are unique.
+// Through a relay, the display name may also be the brand's start: "ZEB" names zebtec.com.
+const MIN_BRAND = 3;
+const WORD = /[\p{L}\p{N}]+/gu;
+const NOT_WORD = /[^\p{L}\p{N}]/gu;
+
+// The display name's leading words, joined, one more word at a time: "ZEB Store" → "zeb", "zebstore".
+// A lone filler word is no run: "The Ordinary" does not start thebookshop.com.
+const FILLER = new Set(["the", "shop", "store", "official"]);
+
+function leadingRuns(name: string): string[] {
+  const words = name.toLowerCase().match(WORD) ?? [];
+  return words.map((_, n) => words.slice(0, n + 1).join("")).filter((run, n) => n > 0 || !FILLER.has(run));
+}
+
+function namesShop(f: Found, host: string, id: string): boolean {
+  if (AMAZON_ID.test(id)) {
+    return true;
+  }
+
+  const brand = shopBrand(host).toLowerCase().replace(NOT_WORD, "");
+  if (brand.length < MIN_BRAND) {
+    return shopBrand(senderHost(f.from)) === brand;
+  }
+
+  const relayed = isMailRelay(senderHost(f.from)) && leadingRuns(f.fromName).some((r) => r.length >= MIN_BRAND && brand.startsWith(r));
+  return relayed || hasWordRun(`${f.from} ${f.fromName} ${f.subject}`, brand);
+}
+
+// Each message with its orders and the parcels filed for them; and the orders no parcel holds and
+// no dismissal (of the order or its sender) silences, once each per shop (an Amazon order once, whichever Amazon address sent it).
+export function markFound(found: Found[], ledger: Map<string, LedgerEntry>, dismissed: Dismissal[]): { messages: Marked[]; unfiled: UnfiledOrder[] } {
+  const filedAs = new Map<string, { host: string; parcel: number }[]>();
+  for (const e of ledger.values()) {
+    for (const l of e.lines) {
+      const k = parseKey(l.key);
+      if (k) {
+        filedAs.set(k.orderId, [...(filedAs.get(k.orderId) ?? []), { host: k.host, parcel: e.parcel }]);
+      }
+    }
+  }
+
+  const silences = dismissed.flatMap((d) => {
+    const [host, id] = "order" in d ? d.order.split(" #") : [];
+    return host && id ? [{ host, id }] : [];
+  });
+  const silencedSenders = new Set(dismissed.flatMap((d) => ("shop" in d ? [d.shop] : [])));
+  const parcelsFor = (f: Found, id: string): number[] => (filedAs.get(id) ?? []).filter((x) => namesShop(f, x.host, id)).map((x) => x.parcel);
+  const isSilenced = (f: Found, id: string): boolean => silences.some((s) => s.id === id && namesShop(f, s.host, id));
+
+  const hosts = found.map((f) => senderHost(f.from));
+  const messages = found.map((f, i): Marked => {
+    const inSubject = orderIdsIn(f.subject);
+    const orders = inSubject.length ? inSubject : f.bodyOrders;
+    const settled = silencedSenders.has(hosts[i]) || (orders.length > 0 && orders.every((o) => parcelsFor(f, o).length > 0 || isSilenced(f, o)));
+    return { ...f, orders, filed: [...new Set(orders.flatMap((o) => parcelsFor(f, o)))], settled };
+  });
+
+  const unfiled = new Map<string, UnfiledOrder>();
+  for (const [i, m] of messages.entries()) {
+    const host = hosts[i];
+    if (silencedSenders.has(host)) {
+      continue;
+    }
+
+    for (const o of m.orders.filter((x) => !parcelsFor(m, x).length && !isSilenced(m, x))) {
+      const order = `${host} #${o}`;
+      // The messages come oldest first: an order keeps the name its first mail gave it (an Amazon
+      // order's host), and is otherwise its newest mail, whose day is the order's.
+      const once = AMAZON_ID.test(o) ? o : order;
+      unfiled.set(once, { order: unfiled.get(once)?.order ?? order, from: m.from, fromName: m.fromName, subject: plainSubject(m.subject), date: m.date, account: m.account });
+    }
+  }
+
+  return { messages, unfiled: [...unfiled.values()] };
+}
+
+// A stored unfiled order, read again later as `find` read it: still unfiled unless the ledger now
+// holds it for the shop the mail named, or a dismissal now names it.
+export function stillUnfiled(ledger: Map<string, LedgerEntry>, dismissed: Dismissal[]): (u: UnfiledOrder) => boolean {
+  return (u) => {
+    const id = u.order.split(" #")[1];
+    const again: Found = { account: u.account, mailbox: "", id: "", date: u.date, from: u.from, fromName: u.fromName, subject: `${u.subject} #${id}`, bodyOrders: [] };
+    return markFound([again], ledger, dismissed).unfiled.some((x) => x.order === u.order);
+  };
+}

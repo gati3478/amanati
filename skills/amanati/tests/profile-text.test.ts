@@ -1,0 +1,51 @@
+// The profile as setup writes it: tables as text, appended, and one key set in place.
+
+import { describe, expect, test } from "bun:test";
+import { append, setSecret, table } from "../scripts/profile-text.ts";
+
+describe("table", () => {
+  test("each value in TOML's form, a key with no value left out", () => {
+    expect(table("[forwarders.x]", { name: 'A "quoted" \\ name', count: 3, on: true, off: false, list: ["a", "b"], numbers: [1, 2], none: [], cert: null, later: undefined })).toBe(
+      '[forwarders.x]\nname = "A \\"quoted\\" \\\\ name"\ncount = 3\non = true\noff = false\nlist = ["a", "b"]\nnumbers = [1, 2]\nnone = []\n',
+    );
+  });
+
+  test("what it writes reads back as it was given", () => {
+    const values = { title: 'Mail "main" box / one', line: "two\nlines\ttabbed", list: ["[Gmail]/All Mail", "ქართული"] };
+    expect(Bun.TOML.parse(table("[t]", values))).toEqual({ t: values });
+  });
+});
+
+describe("append", () => {
+  test("under what is there, a blank line between, whatever the file ended with", () => {
+    expect(append("", "[a]\nk = 1\n")).toBe("[a]\nk = 1\n");
+    expect(append("# only a comment\n[a]\nk = 1", "[b]\n")).toBe("# only a comment\n[a]\nk = 1\n\n[b]\n");
+    expect(append("[a]\nk = 1\n\n\n", "[b]\n")).toBe("[a]\nk = 1\n\n[b]\n");
+  });
+});
+
+describe("setSecret", () => {
+  const PROFILE = '# mine\n[secrets]\nmanager = "proton-pass"\n# a comment on the token\ntoken_command = ["print-token"]\n\n# the dashboard\n[dashboard]\nurl = "x"\n';
+
+  test("a new key goes after the table's last key, and nothing else moves", () => {
+    expect(setSecret(PROFILE, "token_expires", "2027-11-25")).toBe(
+      '# mine\n[secrets]\nmanager = "proton-pass"\n# a comment on the token\ntoken_command = ["print-token"]\ntoken_expires = "2027-11-25"\n\n# the dashboard\n[dashboard]\nurl = "x"\n',
+    );
+  });
+
+  test("a key that is there is replaced where it stands, and only under [secrets]", () => {
+    const other = `${PROFILE}\n[ledger]\ntoken_expires = "elsewhere"\n`;
+    const once = setSecret(other, "token_expires", "2027-11-25");
+    expect(setSecret(once, "token_expires", "2028-01-02")).toBe(once.replace('token_expires = "2027-11-25"', 'token_expires = "2028-01-02"'));
+    expect(once).toContain('[ledger]\ntoken_expires = "elsewhere"');
+  });
+
+  test("a table with no key yet, and a table that ends the file", () => {
+    expect(setSecret("[secrets]\n[dashboard]\n", "manager", "1password")).toBe('[secrets]\nmanager = "1password"\n[dashboard]\n');
+    expect(setSecret('[secrets]\nmanager = "proton-pass"', "token_command", ["a", "b"])).toBe('[secrets]\nmanager = "proton-pass"\ntoken_command = ["a", "b"]');
+  });
+
+  test("a profile with no [secrets] is refused", () => {
+    expect(() => setSecret("[dashboard]\n", "manager", "x")).toThrow(/the profile has no \[secrets\] table/);
+  });
+});

@@ -1,0 +1,168 @@
+// fake-boxette.ts — a stand-in for api.boxette.ge/api/v1 on loopback: the endpoints boxette.ts
+// calls, answering from `state`, recording every request. Any token but state.token gets 401.
+//
+// Dated as captured from the live API: the escaped 400 refusal (NO_INVOICE) and code 30 for a
+// shipped parcel's edit form (17-11-2026). Every other answer is shaped after the client's types,
+// not a capture: a create's {shipmentId} (the field seen in the first live filing, 17-11-2026,
+// its envelope not kept), a delete's empty answer, the 401's plain text,
+// check-track's {exists}, the view, and LIMITS' figures. A test that leans on one proves the
+// script's logic, not Boxette's behaviour.
+
+export type Request = { method: string; path: string; body: unknown };
+
+export type FakeState = {
+  token: string;
+  roomCode: string;
+  parcels: Record<string, unknown>[];
+  refuseWrites?: boolean; // every create/update answers with Boxette's escaped 400
+  createAnswer?: unknown; // the data a create answers with; { shipmentId: 999 } when unset
+  createAdds?: Record<string, unknown> | Record<string, unknown>[]; // the parcels a create adds to the list, as Boxette's list shows them
+  deleteStays?: boolean; // a delete is answered and not applied
+  loginAnswer?: { status: number; body: string }; // what the login answers with, in place of a token
+  failListAfterCreate?: boolean; // the parcel list answers 500 once a create has happened
+  writeAnswer?: { status: number; body: string }; // a create/update/delete is applied, then answered with this
+  writeStalls?: boolean; // a create/update is applied, its headers sent, and its body never ends
+  updateApplies?: boolean; // an update replaces the parcel's edit form with the body sent
+  hangs?: string[]; // paths that never answer (the client's timeout ends the wait)
+  meAnswer?: unknown; // what the account endpoint answers with, in place of the room code and id
+  listAnswer?: unknown; // what the parcel list answers with, in place of the parcels
+  editAnswer?: { status: number; body: string }; // what every edit form answers with
+};
+
+const HANG_MS = 10_000;
+
+const EDITABLE = ["COMMON_STATUS_STATUS_WAITING_TO_RECEIVE", "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK", "COMMON_STATUS_PROCESSED_AT_THE_INSTOCK", "COMMON_STATUS_PREPARED_SHIPPING_FROM_FCOUNTRY"];
+
+const SERVICES = Object.fromEntries([2, 39, 113, 201, 203, 208, 209].map((id) => [id, { serviceId: id, labelEn: `service ${id}`, servicePriceUsd: 0 }]));
+
+export const LIMITS = {
+  customPriceLimitNational: 300,
+  currentRateNationalBank: 2.7,
+  shipmentDeclaredCostForMinInsuranceInUsd: 300,
+  parcelDutyPercent: 18,
+  shipmentServices: SERVICES,
+};
+
+const ok = (data: unknown) => Response.json({ data });
+
+// Boxette is PHP: json_encode escapes every non-ASCII character, so a Georgian message is six
+// bytes a letter and pushes error_fields far down the body.
+const php = (v: unknown, status: number) => new Response(
+  JSON.stringify(v).replace(/[\u0080-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
+  { status, headers: { "Content-Type": "application/json" } },
+);
+
+const EMPTY = "მნიშვნელობა არ უნდა იყოს ცარიელი.";
+
+// What the live API answered on 17-11-2026 to an update of a parcel with 208 that carried no
+// invoiceFile.
+export const NO_INVOICE = {
+  error: {
+    code: 30,
+    message: "მონაცემები არასწორია. გთხოვთ, შეამოწმოთ ველები.",
+    initiator: "App\\Exception\\ValidateInputDataException",
+    error_fields: [{ fileExtension: EMPTY }, { fileContentInBase64: EMPTY }],
+  },
+};
+
+const CUSTOMS = 208;
+
+export function startFakeBoxette(state: FakeState) {
+  const requests: Request[] = [];
+
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+
+    async fetch(req) {
+      const url = new URL(req.url);
+      const path = url.pathname.replace(/^\/api\/v1\//, "");
+      const text = await req.text();
+      requests.push({ method: req.method, path, body: text ? JSON.parse(text) : null });
+
+      if (path === "common/log-in") {
+        return state.loginAnswer ? new Response(state.loginAnswer.body, { status: state.loginAnswer.status }) : ok({ token: state.token });
+      }
+
+      if (req.headers.get("authorization") !== `Bearer ${state.token}`) {
+        return new Response("unauthorized", { status: 401 });
+      }
+
+      if (state.hangs?.includes(path)) {
+        await Bun.sleep(HANG_MS);
+      }
+
+      const id = url.searchParams.get("shipmentId");
+      const parcel = state.parcels.find((p) => String(p.shipmentId) === id);
+
+      switch (path) {
+        case "common/get-basic-user-data":
+          return ok("meAnswer" in state ? state.meAnswer : { roomNumberToShow: state.roomCode, userId: 1 });
+        case "common/get-data-for-calculate-shipment-price":
+          return ok(LIMITS);
+        case "shipment/get-shipment-list":
+          return state.failListAfterCreate && requests.some((r) => r.path === "shipment/create-shipment")
+            ? new Response("upstream down", { status: 500 })
+            : ok("listAnswer" in state ? state.listAnswer : state.parcels);
+        case "shipment/get-check-exists-track-code":
+          return ok({ exists: state.parcels.some((p) => p.trCode === url.searchParams.get("trackCode")) });
+        case "shipment/get-data-about-shipment-for-edit-shipment":
+          if (state.editAnswer) {
+            return new Response(state.editAnswer.body, { status: state.editAnswer.status });
+          }
+
+          return parcel && EDITABLE.includes(parcel.commonStatusCode as string)
+            ? ok({ ...(parcel.editForm as object), shipmentId: parcel.shipmentId })
+            // Boxette's own answer once a parcel has shipped, read live 17-11-2026: code 30 inside the error.
+            : Response.json({ error: { code: 30, message: "editing this parcel is impossible", initiator: "App\\Exception\\ValidateInputDataException" } }, { status: 400 });
+        case "shipment/get-data-about-shipment-for-view":
+          return parcel ? ok({ view: true, shipmentId: parcel.shipmentId }) : new Response("", { status: 404 });
+        case "shipment/create-shipment":
+        case "shipment/update-shipment": {
+          const body = JSON.parse(text) as { shipmentServiceIds?: number[]; invoiceFile?: unknown };
+          if (state.refuseWrites || (body.shipmentServiceIds?.includes(CUSTOMS) && !body.invoiceFile)) {
+            return php(NO_INVOICE, 400);
+          }
+
+          if (path === "shipment/update-shipment" && state.updateApplies) {
+            const target = state.parcels.find((p) => p.shipmentId === (body as { shipmentId?: number }).shipmentId);
+            if (target) {
+              target.editForm = { ...(body as object) };
+            }
+          }
+
+          if (path === "shipment/create-shipment" && state.createAdds) {
+            state.parcels.push(...[state.createAdds].flat());
+          }
+
+          if (state.writeAnswer) {
+            return new Response(state.writeAnswer.body, { status: state.writeAnswer.status });
+          }
+
+          if (state.writeStalls) {
+            return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"data":')); } }), { status: 200 });
+          }
+
+          return ok(path === "shipment/create-shipment" && "createAnswer" in state ? state.createAnswer : { shipmentId: 999 });
+        }
+        case "shipment/delete-shipment": {
+          const gone = (JSON.parse(text) as { shipmentId: number }).shipmentId;
+          if (!state.deleteStays) {
+            state.parcels = state.parcels.filter((p) => p.shipmentId !== gone);
+          }
+          return state.writeAnswer ? new Response(state.writeAnswer.body, { status: state.writeAnswer.status }) : ok(null);
+        }
+        case "dictionary/get-shipments-types":
+          return ok([{ shipmentTypeId: 3, shipmentTypeName: "სხვა" }, { shipmentTypeId: 21, shipmentTypeName: "სათამაშოები" }]);
+        default:
+          return new Response(`no ${path}`, { status: 404 });
+      }
+    },
+  });
+
+  return { url: `http://127.0.0.1:${server.port}/api/v1/`, requests, stop: () => server.stop(true) };
+}
+
+// Everything but reads and the login: what a preview and every refusal must never send.
+export const writes = (requests: Request[]): Request[] =>
+  requests.filter((r) => r.method !== "GET" && r.path !== "common/log-in");

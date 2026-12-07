@@ -1,0 +1,47 @@
+// What differs by operating system sits in one table: where Chromium is, and how a program the
+// scripts run is installed. Doctor and setup say a hint from it beside what is missing.
+
+import { describe, expect, test } from "bun:test";
+import { chromiumAt, install, upgrade } from "../scripts/machine.ts";
+
+describe("where Chromium is", () => {
+  const MAC = "/Applications/Chromium.app/Contents/MacOS/Chromium";
+
+  test("the first place of the system's that holds one", () => {
+    expect(chromiumAt("darwin", (p) => p === MAC)).toBe(MAC);
+    expect(chromiumAt("linux", (p) => p === "/usr/bin/chromium-browser" || p === "/snap/bin/chromium")).toBe("/usr/bin/chromium-browser");
+    expect(chromiumAt("linux", (p) => p === "/snap/bin/chromium")).toBe("/snap/bin/chromium");
+  });
+
+  test("with none anywhere, the system's first place: what doctor then says is missing", () => {
+    expect(chromiumAt("darwin", () => false)).toBe(MAC);
+    expect(chromiumAt("linux", () => false)).toBe("/usr/bin/chromium");
+  });
+
+  test("a system that is not macOS is read as Linux", () => {
+    expect(chromiumAt("freebsd", () => false)).toBe("/usr/bin/chromium");
+  });
+});
+
+describe("how a program is installed", () => {
+  test("by the system's own means, and a program with one way everywhere says that", () => {
+    expect(install("himalaya", "darwin")).toBe("brew install himalaya");
+    // Distributions carry himalaya 2 or none (repology, 07-12-2026); the mail search needs 3.
+    expect(install("himalaya", "linux")).toBe("cargo install himalaya, or its release binary (github.com/pimalaya/himalaya): distributions carry an older one or none");
+    expect(install("pdftotext", "darwin")).toBe("brew install poppler");
+    expect(install("pdftotext", "linux")).toBe("install poppler's tools (apt install poppler-utils, dnf install poppler-utils, pacman -S poppler)");
+    expect(install("secret-tool", "linux")).toBe("install libsecret's tools (apt install libsecret-tools, dnf install libsecret, pacman -S libsecret)");
+    expect(install("pass-cli", "linux")).toBe(install("pass-cli", "darwin"));
+    expect(install("op", "linux")).toBe("install the 1Password CLI, op");
+  });
+
+  test("Chromium: Homebrew's cask is disabled, so macOS names the download; Linux its package", () => {
+    expect(install("chromium", "darwin")).toBe("install Chromium (chromium.org; Homebrew carries none), or set [browser] chromium in the profile to the binary of one you have");
+    expect(install("chromium", "linux")).toBe("install Chromium (apt install chromium, on Ubuntu chromium-browser; dnf install chromium; pacman -S chromium), or set [browser] chromium in the profile to the binary of one you have");
+  });
+
+  test("an older one is upgraded the same way", () => {
+    expect(upgrade("himalaya", "darwin")).toBe("brew upgrade himalaya");
+    expect(upgrade("himalaya", "linux")).toBe(install("himalaya", "linux"));
+  });
+});

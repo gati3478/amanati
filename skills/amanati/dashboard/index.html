@@ -1,0 +1,772 @@
+<meta name="dash-one-writer">
+<style>
+  /* A verdict, then two columns from 880px: what waits and the parcels; customs, the months and the rules.
+     Every colour, face and size is a token of the type's, which the stored look fills. */
+  .pd { display: grid; gap: var(--cds-gap-xl); min-width: 0; container-type: inline-size; font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-body); font-variant-numeric: oldstyle-nums slashed-zero; }
+  /* Figures that stand under one another are lining and tabular; in a sentence they are old-style. */
+  .pd-amount, .pd-when, .pd-table, .pd-cell b, .pd-run, .pd-tail, .pd-ref { font-variant-numeric: lining-nums tabular-nums slashed-zero; }
+  .pd-head { display: grid; gap: var(--cds-gap-sm); }
+  .pd-fresh { margin: 0; font-size: var(--cds-font-size-caption); font-weight: 400; color: var(--color-fg-muted); }
+  .pd-verdict { margin: 0; font-size: var(--cds-font-size-title); font-weight: 600; line-height: 1.15; text-wrap: balance; }
+  .pd-verdict b { font-weight: inherit; color: var(--color-warn); }
+  .pd-lede { margin: 0; max-width: 60ch; }
+  .pd-lede b, .pd-sum b { font-weight: var(--cds-font-weight-medium); }
+  .pd-cols { display: grid; gap: var(--cds-gap-xl); min-width: 0; align-items: start; }
+  .pd-main, .pd-rail { display: grid; gap: var(--cds-gap-xl); min-width: 0; }
+  .pd-sec { display: grid; gap: var(--cds-gap-md); min-width: 0; }
+  .pd-sec h2 { margin: 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
+  .pd-count { color: var(--color-fg-muted); font-weight: 400; }
+  .pd-muted, .pd-sum { margin: 0; }
+  .pd-muted, .pd-note { color: var(--color-fg-muted); }
+  .pd-note { margin: 0; font-size: var(--cds-font-size-caption); max-width: 75ch; }
+
+  /* What waits. Gold marks whose move it is, the user's; red marks what is blocked. Only a row the user must act on is a card. */
+  .pd-todo { list-style: none; margin: 0; padding: 0; display: grid; }
+  .pd-todo li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--cds-gap-xs) var(--cds-gap-sm); min-width: 0; padding: var(--cds-pad-sm) 0; border-bottom: 1px solid var(--color-border-line); }
+  .pd-todo li.pd-card { margin-bottom: var(--cds-gap-sm); padding: var(--cds-pad-sm) var(--cds-pad-md); background: var(--color-panel); border: 1px solid var(--color-border-line); border-left: 3px solid var(--color-warn); border-radius: var(--cds-radius); }
+  .pd-todo li.pd-card[data-tone="bad"] { border-left-color: var(--color-bad); }
+  /* The square sits on the first line's baseline, so a row that wraps keeps it beside its verb. */
+  .pd-dot { flex: none; position: relative; top: -0.1em; width: 0.5rem; height: 0.5rem; background: var(--color-warn); }
+  [data-tone="bad"] > .pd-dot { background: var(--color-bad); }
+  .pd-verb { font-weight: var(--cds-font-weight-medium); white-space: nowrap; }
+  .pd-ref { overflow-wrap: anywhere; }
+  .pd-text { min-width: 0; flex: 1 1 14rem; overflow-wrap: anywhere; color: var(--color-fg-muted); }
+
+  /* Where the parcels are, as four counts. A zero is quiet; a parcel in Tbilisi is here. */
+  .pd-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--cds-gap-sm); }
+  .pd-cell { display: grid; padding-top: var(--cds-pad-xs); border-top: 2px solid var(--color-fg); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .pd-cell b { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); color: var(--color-fg); }
+  .pd-cell.pd-zero { border-top-color: var(--color-border-line); }
+  .pd-cell.pd-zero b { color: var(--color-fg-muted); }
+  .pd-cell.pd-here { border-top-color: var(--color-ok); }
+  .pd-cell.pd-here b { color: var(--color-ok); }
+
+  .pd-groups { display: grid; gap: var(--cds-gap-lg); min-width: 0; }
+  .pd-group { min-width: 0; }
+  .pd-group h3 { display: inline; margin: 0; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
+  .pd-run { margin: var(--cds-gap-md) 0 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .pd-parcel, .pd-ordered li { min-width: 0; border-bottom: 1px solid var(--color-border-line); }
+  /* A row is one line; the marker's column is kept on every row, so the names stand under one another. */
+  .pd-row { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 var(--cds-gap-sm); box-sizing: border-box; min-height: 2.75rem; padding: var(--cds-pad-sm) 0 var(--cds-pad-sm) 1rem; }
+  summary.pd-row, .pd-ordered > summary { cursor: pointer; list-style: none; }
+  summary.pd-row::-webkit-details-marker, .pd-ordered > summary::-webkit-details-marker { display: none; }
+  summary.pd-row::before, .pd-ordered > summary::before { content: "▸"; color: var(--color-fg-muted); }
+  summary.pd-row::before { position: absolute; left: 0; }
+  .pd-ordered > summary::before { display: inline-block; width: 1rem; }
+  details[open] > summary.pd-row::before, .pd-ordered[open] > summary::before { content: "▾"; }
+  /* A parcel's label never loses its …NNNN: the shop's name gives way first. */
+  .pd-label { display: flex; min-width: 0; }
+  .pd-name { font-weight: var(--cds-font-weight-medium); }
+  .pd-shop { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pd-tail { flex: none; white-space: pre; }
+  .pd-flags { display: contents; }
+  .pd-flag { font-size: var(--cds-font-size-caption); white-space: nowrap; }
+  .pd-flag[data-tone="bad"] { color: var(--color-bad); }
+  .pd-flag[data-tone="warn"] { color: var(--color-warn); }
+  .pd-when { margin-left: auto; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); white-space: nowrap; }
+  .pd-amount { min-width: 5.5rem; text-align: right; white-space: nowrap; }
+  .pd-body { display: grid; gap: var(--cds-gap-sm); padding: 0 0 var(--cds-pad-sm) 1rem; }
+  .pd-scroll { overflow-x: auto; min-width: 0; }
+  .pd-id { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+  .pd-flat > .pd-id { padding: 0 0 var(--cds-pad-sm) 1rem; }
+  .pd-ordered ul { list-style: none; margin: 0; padding: 0; }
+  .pd-ordered li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--cds-gap-sm); padding: var(--cds-pad-sm) 0 var(--cds-pad-sm) 1rem; }
+
+  .pd-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); }
+  .pd-table th, .pd-table td { text-align: left; padding: var(--cds-pad-xs) var(--cds-pad-sm); border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  .pd-table th:first-child, .pd-table td:first-child { padding-left: 0; }
+  .pd-table th { color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); }
+  .pd-table .pd-num { text-align: right; }
+  .pd-table .pd-wrap { white-space: normal; min-width: 9rem; }
+  .pd-months .pd-aside { color: var(--color-fg-muted); }
+
+  /* Customs: a parcel that pays, with what; one near the line, with the one chart left, a meter. */
+  .pd-customs { list-style: none; margin: 0; padding: 0; display: grid; }
+  .pd-customs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--cds-gap-md); padding: var(--cds-pad-sm) 0; border-bottom: 1px solid var(--color-border-line); }
+  .pd-why { grid-column: 1 / -1; margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+  .pd-meter { grid-column: 1 / -1; position: relative; height: 4px; margin: var(--cds-gap-sm) 0 var(--cds-gap-xs); background: var(--color-border-line); }
+  .pd-fill, .pd-ghost { position: absolute; inset: 0 auto 0 0; min-width: 1px; }
+  .pd-fill { background: var(--color-warn); }
+  .pd-ghost { opacity: 0.4; }
+  .pd-tick { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--color-fg); }
+
+  /* The timeline: a lane per flight, full width under the verdict. A lane is its forwarder's one hue:
+     solid has happened, hatched is projected, dotted is not known; the third chart colour is late.
+     Every day drawn is printed in the lane, so the drawing is hidden from a screen reader. */
+  .pd-flights { list-style: none; margin: 0; padding: 0; display: grid; }
+  .pd-lane, .pd-axis { display: grid; grid-template-columns: 10rem minmax(0, 1fr) 11rem; gap: 0 var(--cds-gap-md); align-items: center; }
+  .pd-lane { min-height: 2.75rem; padding: var(--cds-pad-xs) 0; cursor: pointer; list-style: none; }
+  .pd-lane::-webkit-details-marker { display: none; }
+  .pd-lane-name::before { content: "▸"; display: inline-block; width: 1rem; color: var(--color-fg-muted); font-weight: 400; }
+  details[open] > .pd-lane .pd-lane-name::before { content: "▾"; }
+  /* Unfolded: the flight's parcels, each with its value and its items. */
+  .pd-cargo-list { list-style: none; margin: 0 0 var(--cds-gap-sm); padding: 0 0 0 1rem; display: grid; }
+  .pd-cargo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--cds-gap-md); padding: var(--cds-pad-xs) 0; border-bottom: 1px solid var(--color-border-line); }
+  .pd-items { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .pd-lane-who, .pd-lane-when { display: grid; min-width: 0; }
+  .pd-lane-name, .pd-lane-arrival { font-weight: var(--cds-font-weight-medium); }
+  .pd-lane-when { text-align: right; }
+  .pd-lane-arrival, .pd-scale { font-variant-numeric: lining-nums tabular-nums slashed-zero; }
+  .pd-lane-cap, .pd-lane-says, .pd-scale { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .pd-track { position: relative; height: 24px; }
+  .pd-track > span { position: absolute; }
+  .pd-grid, .pd-now { top: -10px; bottom: -10px; width: 1px; }
+  .pd-grid { background: var(--cds-chart-grid); }
+  .pd-now { background: var(--cds-chart-reference); }
+  .pd-window { top: 6px; height: 12px; box-sizing: border-box; border-left: 1px solid currentColor; background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 6px); opacity: 0.6; }
+  .pd-flown, .pd-late { top: 9px; height: 6px; background: currentColor; }
+  .pd-takeoff { top: 6px; height: 12px; width: 2px; background: currentColor; }
+  .pd-plane { top: 7px; width: 10px; height: 10px; margin-left: -5px; background: currentColor; border-radius: var(--cds-radius); }
+  .pd-likely { top: 8px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); background: var(--color-fg); outline: 1px solid var(--color-bg); }
+  .pd-expected { top: 4px; height: 16px; width: 2px; margin-left: -1px; background: var(--color-fg); }
+  .pd-open { top: 11px; height: 2px; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 8px); }
+  .pd-axis .pd-scale { grid-column: 2; position: relative; height: 1.5em; }
+  .pd-scale > span { position: absolute; white-space: nowrap; }
+  .pd-scale > .pd-today { transform: translateX(-50%); color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+
+  .pd :focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
+
+  @container (min-width: 880px) {
+    .pd-cols { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  }
+
+  /* Narrow: a parcel's name, day and value on one line, what is true of it on the next. A lane's
+     words stand above its track, which takes the whole width. */
+  @container (max-width: 560px) {
+    .pd-lane, .pd-axis { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name when" "track track"; }
+    .pd-lane { padding: var(--cds-pad-sm) 0; border-bottom: 1px solid var(--color-border-line); }
+    .pd-lane-who { grid-area: name; }
+    .pd-lane-when { grid-area: when; }
+    .pd-track { grid-area: track; height: 20px; margin-top: var(--cds-gap-xs); }
+    .pd-axis .pd-scale { grid-area: track; }
+    .pd-grid, .pd-now { top: 0; bottom: 0; }
+    .pd-flags { display: flex; flex-wrap: wrap; gap: 0 var(--cds-gap-sm); order: 1; flex-basis: 100%; }
+    .pd-amount { min-width: 0; }
+  }
+</style>
+
+<!-- Words the page's drawings put beside the data. {name} is filled in by the drawing. -->
+<template id="pd-words">
+  <span data-word="failed">Failed to load</span>
+  <span data-word="verb-customs">At customs</span>
+  <span data-word="verb-declare">Declare</span>
+  <span data-word="verb-pay-freight">Pay freight</span>
+  <span data-word="verb-pick-up">Pick up</span>
+  <span data-word="verb-stuck">Stuck</span>
+  <span data-word="verb-ledger-gap">Identify</span>
+  <span data-word="verb-unfiled-mail">File</span>
+  <span data-word="verb-fix-record">Fix record</span>
+  <span data-word="verb-import">Import</span>
+  <span data-word="verb-answer">Answer</span>
+  <span data-word="verb-check">Check</span>
+  <span data-word="verb-sync">Sync the sheet</span>
+  <span data-word="verb-stale">Search the mail</span>
+  <span data-word="strip-tbilisi">Tbilisi</span>
+  <span data-word="strip-transit">In transit</span>
+  <span data-word="strip-abroad">Abroad</span>
+  <span data-word="strip-ordered">Ordered</span>
+  <span data-word="group">{name} · {n}</span>
+  <span data-word="place-other">Elsewhere</span>
+  <span data-word="place-tbilisi">In Tbilisi</span>
+  <span data-word="place-transit">In transit</span>
+  <span data-word="place-abroad">Abroad, with the forwarder</span>
+  <span data-word="place-ordered">Ordered, not shipped</span>
+  <span data-word="since">{stage} since {day}</span>
+  <span data-word="held-customs">held at customs</span>
+  <span data-word="not-declared">not declared</span>
+  <span data-word="freight-unpaid">freight unpaid</span>
+  <span data-word="pays">pays about {vat} ₾</span>
+  <span data-word="near-line">near the line</span>
+  <span data-word="why-pays">about {vat} ₾ VAT and fee</span>
+  <span data-word="why-near">within {pct} % under the line: the arrival day's rate decides</span>
+  <span data-word="why-group">with {others}: {sum} ₾ if they share a flight</span>
+  <span data-word="per">{rate} ₾ per {currency}</span>
+  <span data-word="before-ledger">Filed before the ledger: no order lines on record.</span>
+  <span data-word="no-lines">Its order lines are not shown: the ledger holds none, or they did not load.</span>
+  <span data-word="parcel-id">{forwarder} parcel {n}</span>
+  <span data-word="col-title">Item</span>
+  <span data-word="col-qty">Qty</span>
+  <span data-word="col-paid">Paid</span>
+  <span data-word="col-month">Budgeted in</span>
+  <span data-word="col-state">State</span>
+  <span data-word="not-budgeted">not budgeted</span>
+  <span data-word="planned">planned</span>
+  <span data-word="n-parcel">{n} parcel</span>
+  <span data-word="n-parcels">{n} parcels</span>
+  <span data-word="flew">{parcels} · flew {day}</span>
+  <span data-word="no-flight-day">{parcels} · no flight day</span>
+  <span data-word="lane-ahead">most likely {day}</span>
+  <span data-word="lane-likely">most likely today</span>
+  <span data-word="lane-due">due by {day}</span>
+  <span data-word="lane-due-today">due today</span>
+  <span data-word="lane-late">expected {day}</span>
+  <span data-word="lane-open">no arrival day given</span>
+  <span data-word="lane-unknown">no arrival day given</span>
+  <span data-word="n-day-late">{n} day late</span>
+  <span data-word="n-days-late">{n} days late</span>
+  <span data-word="open-day">day {n}</span>
+  <span data-word="in-transit">in transit</span>
+  <span data-word="today">today</span>
+  <span data-word="not-flown-one">{n} parcel has not flown yet.</span>
+  <span data-word="not-flown">{n} parcels have not flown yet.</span>
+  <span data-word="record">{forwarder}: {inside} % of its last {basis} parcels landed inside the window, on or before the day it expected.</span>
+  <span data-word="next">Next in Tbilisi: {parcels}, by {day}.</span>
+  <span data-word="next-late">Late: {parcels}, expected {day}.</span>
+  <span data-word="item-qty">{title} × {qty}</span>
+</template>
+
+<div class="pd">
+  <header class="pd-head" id="top">
+    <h1 class="pd-fresh">Parcels · <span data-draw="exported" data-source="limits" data-field="exportedAt" data-row="0">—</span></h1>
+    <p class="pd-verdict" data-read lang="en">
+      <span class="pd-v" data-variant="you-none" hidden>Nothing needs you.</span>
+      <span class="pd-v" data-variant="you-one" hidden><b>1</b> thing needs you.</span>
+      <span class="pd-v" data-variant="you-many"><b class="dash-skeleton" data-draw="n-you" data-source="summary" data-field="you" data-row="0">—</b> things need you.</span>
+      <span class="pd-v" data-variant="stale" hidden>This picture is <b data-draw="stale-days">—</b> days old.</span>
+    </p>
+    <p class="pd-lede" data-read lang="en">
+      <span class="pd-v" data-variant="yes-one" hidden>1 thing waits for your yes.</span>
+      <span class="pd-v" data-variant="yes-many" hidden><b data-draw="n-yes" data-source="summary" data-field="yes" data-row="0">—</b> things wait for your yes.</span>
+      <span class="pd-v" data-variant="more-one" hidden>1 more waits for your yes.</span>
+      <span class="pd-v" data-variant="more-many" hidden><b data-draw="n-yes" data-source="summary" data-field="yes" data-row="0">—</b> more wait for your yes.</span>
+      <span class="pd-v" data-variant="next" hidden><span data-draw="next" data-source="flights">—</span></span>
+      <span class="pd-v" data-variant="vat"><b class="dash-skeleton" data-draw="n-vat" data-source="summary" data-field="vatParcels" data-row="0">—</b> of <b class="dash-skeleton" data-draw="n-flight" data-source="summary" data-field="inFlight" data-row="0">—</b> parcels will pay about <b class="dash-skeleton" data-draw="vat-sum" data-source="summary" data-field="vatGel" data-row="0">—</b>&nbsp;₾ at customs.</span>
+      <span class="pd-v" data-variant="vat-only" hidden>The one parcel on its way will pay about <b data-draw="vat-sum" data-source="summary" data-field="vatGel" data-row="0">—</b>&nbsp;₾ at customs.</span>
+      <span class="pd-v" data-variant="no-vat" hidden>No parcel on its way reaches the <b data-draw="line-a" data-source="limits" data-field="line" data-row="0">—</b>&nbsp;₾ line.</span>
+      <span class="pd-v" data-variant="none" hidden>No parcel is on its way.</span>
+      <span class="pd-v" data-variant="stale" hidden>It is the picture of <b data-draw="stale-day" data-source="limits" data-field="exportedAt" data-row="0">—</b>. Ask for a refresh.</span>
+    </p>
+  </header>
+
+  <section class="pd-sec" id="flights">
+    <h2>Flights <span class="pd-count">· <span data-draw="c-lanes" data-source="summary" data-field="lanes" data-row="0">—</span></span></h2>
+    <div class="pd-timeline dash-skeleton" data-draw="flights" data-source="flights parcels lines summary"></div>
+  </section>
+
+  <div class="pd-cols">
+    <div class="pd-main">
+      <section class="pd-sec" id="needs">
+        <h2>Needs you <span class="pd-count">· <span data-draw="c-you" data-source="summary" data-field="you" data-row="0">—</span></span></h2>
+        <ul class="pd-todo dash-skeleton" data-draw="todo-you" data-source="todo"></ul>
+      </section>
+
+      <section class="pd-sec" id="yes">
+        <h2>Needs your yes <span class="pd-count">· <span data-draw="c-yes" data-source="summary" data-field="yes" data-row="0">—</span></span></h2>
+        <ul class="pd-todo dash-skeleton" data-draw="todo-yes" data-source="todo"></ul>
+      </section>
+
+      <section class="pd-sec" id="parcels">
+        <h2>Parcels <span class="pd-count">· <span data-draw="c-flight" data-source="summary" data-field="inFlight" data-row="0">—</span></span></h2>
+        <ul class="pd-strip dash-skeleton" data-draw="strip" data-source="summary"></ul>
+        <div class="pd-groups dash-skeleton" data-draw="parcels" data-source="parcels lines todo summary"></div>
+        <p class="pd-muted" id="parcels-empty" hidden>No parcel is on its way.</p>
+      </section>
+    </div>
+
+    <div class="pd-rail">
+      <section class="pd-sec" id="customs">
+        <h2>Customs</h2>
+        <p class="pd-sum" data-read lang="en">
+          <span class="pd-r" data-variant="pay-one" hidden>1 parcel pays about <b data-draw="vat-sum" data-source="summary" data-field="vatGel" data-row="0">—</b>&nbsp;₾ in VAT and fee.</span>
+          <span class="pd-r" data-variant="pay-many" hidden><b data-draw="n-vat" data-source="summary" data-field="vatParcels" data-row="0">—</b> parcels pay about <b data-draw="vat-sum" data-source="summary" data-field="vatGel" data-row="0">—</b>&nbsp;₾ in VAT and fees.</span>
+          <span class="pd-r" data-variant="rest-one" hidden>1 parcel is under the line, at <b data-draw="rest-max" data-source="summary" data-field="restMax" data-row="0">—</b>&nbsp;₾.</span>
+          <span class="pd-r" data-variant="rest-many" hidden><b data-draw="n-rest" data-source="summary" data-field="rest" data-row="0">—</b> parcels are under the line; the closest is at <b data-draw="rest-max" data-source="summary" data-field="restMax" data-row="0">—</b>&nbsp;₾.</span>
+          <span class="pd-r" data-variant="none-declared" hidden>No parcel on its way has a declared value.</span>
+        </p>
+        <ul class="pd-customs dash-skeleton" id="customs-rows" data-draw="customs" data-source="parcels limits"></ul>
+      </section>
+
+      <section class="pd-sec" id="money">
+        <h2>Months</h2>
+        <div class="pd-scroll" id="money-table">
+          <table class="pd-table pd-months" data-source="months" data-row-key="month">
+            <thead>
+              <tr>
+                <th data-field="month">Month</th>
+                <th class="pd-num" data-field="total">Parcels</th>
+                <th class="pd-num pd-aside" data-field="imports">Items</th>
+                <th class="pd-num pd-aside" data-field="vat">VAT and fee</th>
+                <th class="pd-num pd-aside" data-field="freight">Freight</th>
+                <th class="pd-num pd-aside" data-field="owed">Month owes</th>
+              </tr>
+            </thead>
+            <tbody data-draw="months"></tbody>
+          </table>
+        </div>
+        <p class="pd-muted" id="money-empty" hidden>No month from this one on holds parcel money.</p>
+      </section>
+
+      <p class="pd-note" id="rules">A parcel declared at or over <span data-draw="line-b" data-source="limits" data-field="line" data-row="0">—</span>&nbsp;₾ pays <span data-draw="vat-pct" data-source="limits" data-field="vatPercent" data-row="0">—</span> % VAT and a <span data-draw="fee" data-source="limits" data-field="feeGel" data-row="0">—</span>&nbsp;₾ fee. Values are at the export day's NBG rate, <span data-draw="rates" data-source="rates">—</span>; customs uses the arrival day's, and may sum same-shop parcels that share a flight.<span id="rules-months"> The months are the budget's that hold parcel money: imported items at their ₾ value, VAT with the customs fee, and freight. "Month owes" is what the whole month still owes, parcels or not.</span></p>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Each dataset is one part of the exported dashboard.json.
+  for (const id of ["parcels", "lines", "months", "todo", "limits", "rates", "flights"]) {
+    dash.loader(id, {
+      description: `The ${id} part of dashboard.json.`,
+      fn: ({ answer }) => ({ data: answer[id].rows, columns: Object.keys(answer[id].rows[0] || {}), truncated: false, meta: answer[id].meta }),
+    });
+  }
+
+  // An element as a view describes it; `build` below makes the real one. Text is always a text
+  // node, so nothing the data holds can run.
+  const h = (tag, attrs = {}, ...children) => ({ tag, attrs, children: children.flat().filter((c) => c !== null && c !== "") });
+
+  const HOUR_MS = 3600000;
+  const DAY_MS = 86400000;
+  const CAP = 1.5; // a meter's scale ends at 1.5 × the line; a sum past it runs to the edge
+  const HEADROOM = 1.05;
+  const DRAWN = ["pays", "near", "group"];
+  const BLOCKED = ["customs", "stuck"]; // red; every other row is the user's gold
+  const PLACES = ["other", "tbilisi", "transit", "abroad"];
+  const SAYS_STAGE = ["other", "abroad"]; // where a group holds more than one stage, a row names its own
+  const HUES = 2; // forwarders past the second are drawn muted: the third chart colour means late
+  const LATE = 2;
+  const AHEAD = ["ahead", "likely"]; // a likely day is drawn while a lane's words still print it
+  const MIN_DAYS = 14; // the timeline shows two weeks at least
+  const BACK_DAYS = 21; // and reaches no further back than three weeks before today
+  const AHEAD_DAYS = 3;
+  const FLIP = 0.85; // a label past this share of the width stands to the left of its day
+
+  // Marked numbers print without thousands separators, so they read as their data does.
+  const num = (x) => x.toFixed(2);
+  const pct = (share) => `${+(Math.min(1, Math.max(0, share)) * 100).toFixed(2)}%`;
+  const month = (ym) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "short", year: "numeric" }).format(new Date(`${ym}-01T00:00:00Z`));
+  const day = (ymd) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${ymd}T00:00:00Z`));
+  // In Tbilisi, where the parcels land and whose day the rate is of, wherever the page is read.
+  const when = (iso, withTime) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tbilisi", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+    return withTime ? `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute} ${parts.dayPeriod}` : `${parts.day} ${parts.month}`;
+  };
+
+  // A value's mark: which cell of which dataset an element shows.
+  const cell = (source, field, where) => ({ "data-source": source, "data-field": field, ...where });
+  const enc = (v) => String(v).replace(/[%&=]/g, encodeURIComponent);
+  const ofParcel = (p) => ({ "data-where": `ref=${enc(p.ref)}` });
+  const ofSummary = (field) => cell("summary", field, { "data-row": "0" });
+  const ofLane = (r) => ({ "data-where": `lane=${enc(r.lane)}` });
+
+  // The timeline's days as numbers, and its domain: from the day before the first flight (three
+  // weeks back at most) to the day after the last expected one (today + 3 at least), two weeks at
+  // least. A day sits in the middle of its column.
+  const serial = (ymd) => Date.parse(`${ymd}T00:00:00Z`) / DAY_MS;
+  const domain = (rows) => {
+    const today = serial(rows[0].today);
+    const flew = rows.filter((r) => r.flew).map((r) => serial(r.flew));
+    const from = flew.length ? Math.max(Math.min(...flew) - 1, today - BACK_DAYS) : today - AHEAD_DAYS - 1;
+    const last = Math.max(today + AHEAD_DAYS, ...rows.filter((r) => r.expected).map((r) => serial(r.expected))) + 1;
+    const days = Math.max(MIN_DAYS, last - from + 1);
+    return { from, days, today, at: (ymd) => (typeof ymd === "number" ? ymd : serial(ymd)) - from + 0.5 };
+  };
+  const share = (dom, ymd) => dom.at(ymd) / dom.days;
+
+  // A sentence from the page's words, with elements in place of its {names}.
+  // A part may itself be a phrase: it is spread in place, so the tree stays elements and strings.
+  const phrase = (text, parts) => text.split(/(\{\w+\})/).flatMap((bit) => (/^\{\w+\}$/.test(bit) && bit.slice(1, -1) in parts ? parts[bit.slice(1, -1)] : bit));
+
+  // "MoMA …2075" as the shop and the tail, so a narrow column cuts the shop and keeps the digits.
+  const label = (p, cls) => {
+    const cut = p.label.lastIndexOf(" …");
+    return h("span", { class: cls, ...cell("parcels", "label", ofParcel(p)) }, h("span", { class: "pd-shop" }, cut < 0 ? p.label : p.label.slice(0, cut)), cut < 0 ? null : h("span", { class: "pd-tail" }, p.label.slice(cut)));
+  };
+
+  const views = {
+    summary(parcels, todo, flights = []) {
+      const under = parcels.filter((p) => p.lineState === "under");
+      const at = (place) => parcels.filter((p) => p.place === place).length;
+      const of = (tier) => todo.filter((t) => t.tier === tier).length;
+      return [{
+        inFlight: parcels.length, tbilisi: at("tbilisi"), transit: at("transit"), abroad: at("abroad"), other: at("other"), ordered: of("wait"),
+        you: of("you"), yes: of("yes"), lanes: flights.length,
+        vatParcels: parcels.filter((p) => p.lineState === "pays").length,
+        vatGel: parcels.reduce((s, p) => s + (p.vatGel || 0), 0),
+        charted: parcels.filter((p) => DRAWN.includes(p.lineState)).length,
+        rest: under.length,
+        restMax: under.length ? Math.max(...under.map((p) => p.declaredGel)) : null,
+      }];
+    },
+
+    // Which sentences of the verdict and the lede show. The verdict counts only what the user must
+    // do; what waits for a yes is the next sentence. Past its freshness the page makes no claim about now.
+    lede(summary, limits, now, next = null) {
+      if (!summary || !limits) {
+        return ["you-many", "vat"];
+      }
+
+      if (now - Date.parse(limits.exportedAt) > limits.staleHours * HOUR_MS) {
+        return ["stale"];
+      }
+
+      const many = (n, one, more) => (n === 1 ? one : more);
+      return [
+        summary.you === 0 ? "you-none" : many(summary.you, "you-one", "you-many"),
+        summary.yes === 0 ? null : summary.you === 0 ? many(summary.yes, "yes-one", "yes-many") : many(summary.yes, "more-one", "more-many"),
+        next && next.expected ? "next" : null,
+        summary.inFlight === 0 ? "none" : summary.vatParcels === 0 ? "no-vat" : summary.inFlight === 1 ? "vat-only" : "vat",
+      ].filter(Boolean);
+    },
+
+    // Which of Customs's sentences show: who pays, then the parcels under the line.
+    customsSays(summary) {
+      if (!summary) {
+        return [];
+      }
+
+      return [
+        summary.vatParcels === 0 ? null : summary.vatParcels === 1 ? "pay-one" : "pay-many",
+        summary.rest === 0 ? (summary.charted === 0 && summary.inFlight > 0 ? "none-declared" : null) : summary.rest === 1 ? "rest-one" : "rest-many",
+      ].filter(Boolean);
+    },
+
+    // One tier's rows, each marked by its place in the whole list.
+    todo(rows, tier, w) {
+      return rows.map((r, i) => [r, { "data-row": String(i) }]).filter(([r]) => r.tier === tier).map(([r, at]) => h("li", { class: tier === "you" ? "pd-card" : null, "data-tone": BLOCKED.includes(r.kind) ? "bad" : "warn" },
+        h("span", { class: "pd-dot" }),
+        h("b", { class: "pd-verb" }, w(`verb-${r.kind}`)),
+        r.label ? h("span", { class: "pd-ref", ...cell("todo", "label", at) }, r.label) : null,
+        h("span", { class: "pd-text", ...cell("todo", "text", at) }, r.text)));
+    },
+
+    strip(summary, w) {
+      return ["tbilisi", "transit", "abroad", "ordered"].map((key) => h("li", { class: `pd-cell${summary[key] ? "" : " pd-zero"}${key === "tbilisi" && summary[key] ? " pd-here" : ""}` },
+        h("b", ofSummary(key), String(summary[key])), h("span", {}, w(`strip-${key}`))));
+    },
+
+    // Every parcel, in the data's order: a group per place, a run per forwarder, a row per parcel.
+    // One with order lines opens onto them; one the ledger lacks is a plain row, so nothing opens
+    // onto nothing. Last, closed, the orders their shops have not shipped.
+    parcels(parcels, lines, todo, w) {
+      // No line an add-on gave a month or a state: no budget columns.
+      const budgeted = lines.some((x) => x.month || x.state);
+      const heading = (key, n) => h("h3", {}, phrase(w("group"), { name: w(`place-${key}`), n: h("span", ofSummary(key), String(n)) }));
+      const row = (p) => {
+        const mark = (field, text) => h("span", cell("parcels", field, ofParcel(p)), text);
+        const flag = (text, tone) => h("span", { class: "pd-flag", "data-tone": tone || null }, text);
+        const stage = mark("stage", p.stage);
+        const head = [
+          label(p, "pd-name pd-label"),
+          h("span", { class: "pd-flags" },
+            p.heldAtCustoms ? flag(w("held-customs"), "bad") : null,
+            p.notDeclared ? flag(w("not-declared"), "warn") : null,
+            p.stage === "arrived" && !p.freightPaid ? flag(w("freight-unpaid"), "warn") : null,
+            p.lineState === "pays" ? flag(phrase(w("pays"), { vat: mark("vatGel", String(p.vatGel)) })) : p.lineState === "near" || p.lineState === "group" ? flag(w("near-line")) : null),
+          h("span", { class: "pd-when" }, !SAYS_STAGE.includes(p.place) ? (p.since ? mark("since", day(p.since)) : null) : p.since ? phrase(w("since"), { stage, day: mark("since", day(p.since)) }) : stage),
+          h("span", { class: "pd-amount" }, p.declaredGel === null ? "—" : [mark("declaredGel", num(p.declaredGel)), " ₾"]),
+        ];
+        const id = phrase(w("parcel-id"), { forwarder: mark("forwarder", p.forwarder), n: mark("parcel", String(p.parcel)) });
+        const mine = lines.filter((x) => x.ref === p.ref);
+        if (!mine.length) {
+          return h("div", { class: "pd-parcel pd-flat" }, h("div", { class: "pd-row" }, head), h("p", { class: "pd-id" }, w(p.inLedger ? "no-lines" : "before-ledger"), " ", id));
+        }
+
+        const columns = [["title", w("col-title"), "pd-wrap"], ["qty", w("col-qty"), "pd-num"], ["paid", `${w("col-paid")} ${p.currency}`, "pd-num"], ...(budgeted ? [["month", w("col-month")], ["state", w("col-state")]] : [])];
+        const table = h("table", { class: "pd-table", "data-source": "lines", "data-row-key": "id" },
+          h("thead", {}, h("tr", {}, columns.map(([field, text, cls]) => h("th", { "data-field": field, class: cls || null }, text)))),
+          h("tbody", {}, mine.map((x) => h("tr", { "data-key": encodeURIComponent(x.id) },
+            h("td", { class: "pd-wrap" }, x.title),
+            h("td", { class: "pd-num" }, String(x.qty)),
+            h("td", { class: "pd-num" }, x.paid === null ? "—" : num(x.paid)),
+            budgeted ? [h("td", {}, x.month ? month(x.month) : w("not-budgeted")), h("td", {}, x.state || (x.month ? w("planned") : "—"))] : []))));
+        return h("details", { class: "pd-parcel" }, h("summary", { class: "pd-row" }, head), h("div", { class: "pd-body" }, h("div", { class: "pd-scroll" }, table), h("p", { class: "pd-id" }, id)));
+      };
+
+      const groups = PLACES.map((place) => [place, parcels.filter((p) => p.place === place)]).filter(([, rows]) => rows.length).map(([place, rows]) => {
+        const runs = rows.filter((p, n) => n === 0 || rows[n - 1].forwarder !== p.forwarder).map((first) => rows.filter((p) => p.forwarder === first.forwarder));
+        return h("section", { class: "pd-group" }, heading(place, rows.length),
+          runs.flatMap((run) => [h("p", { class: "pd-run" }, h("span", cell("parcels", "forwarder", ofParcel(run[0])), run[0].forwarder), ` · ${run.length}`), ...run.map(row)]));
+      });
+
+      const ordered = todo.map((r, i) => [r, { "data-row": String(i) }]).filter(([r]) => r.tier === "wait");
+      return ordered.length === 0 ? groups : [...groups, h("details", { class: "pd-group pd-ordered" }, h("summary", {}, heading("ordered", ordered.length)),
+        h("ul", {}, ordered.map(([r, at]) => h("li", {}, h("span", { class: "pd-ref", ...cell("todo", "label", at) }, r.label), h("span", { class: "pd-text", ...cell("todo", "text", at) }, r.text)))))];
+    },
+
+    // The parcels at or near the line: one that pays first, with its VAT; then near, then with its
+    // same-shop group, the higher first, each with a meter on a scale of its own that ends just past the line.
+    customs(parcels, limits, colors, w) {
+      const reach = (p) => Math.max(p.groupGel || 0, p.declaredGel);
+      const rows = parcels.filter((p) => DRAWN.includes(p.lineState))
+        .sort((a, b) => DRAWN.indexOf(a.lineState) - DRAWN.indexOf(b.lineState) || reach(b) - reach(a) || b.declaredGel - a.declaredGel);
+      if (!rows.length || !limits) {
+        return [];
+      }
+
+      const line = limits.line;
+      const why = {
+        pays: (p) => phrase(w("why-pays"), { vat: h("span", cell("parcels", "vatGel", ofParcel(p)), String(p.vatGel)) }),
+        near: () => phrase(w("why-near"), { pct: h("span", cell("limits", "nearPercent", { "data-row": "0" }), String(limits.nearPercent)) }),
+        group: (p) => phrase(w("why-group"), { others: h("span", cell("parcels", "groupWith", ofParcel(p)), p.groupWith), sum: h("span", cell("parcels", "groupGel", ofParcel(p)), num(p.groupGel)) }),
+      };
+      const meter = (p) => {
+        const max = Math.min(line * CAP, Math.max(line, reach(p)) * HEADROOM);
+        return h("div", { class: "pd-meter" },
+          p.groupGel === null ? null : h("div", { class: "pd-ghost", style: { width: pct(p.groupGel / max), background: colors[0] } }),
+          h("div", { class: "pd-fill", style: { width: pct(p.declaredGel / max) } }),
+          h("div", { class: "pd-tick", style: { left: pct(line / max) } }));
+      };
+
+      return rows.map((p) => h("li", {},
+        label(p, "pd-name pd-label"),
+        h("span", { class: "pd-amount" }, h("span", cell("parcels", "declaredGel", ofParcel(p)), num(p.declaredGel)), " ₾"),
+        h("p", { class: "pd-why" }, why[p.lineState](p)),
+        p.lineState === "pays" ? null : meter(p)));
+    },
+
+    // A row per month, the parcels' total second: it stays on a narrow screen while the rest scrolls.
+    months(rows) {
+      const figure = (v, cls) => h("td", { class: cls }, v === null ? "—" : num(v));
+      return rows.map((m) => h("tr", { "data-key": m.month },
+        h("td", {}, month(m.month)),
+        figure(m.total, "pd-num"), figure(m.imports, "pd-num pd-aside"), figure(m.vat, "pd-num pd-aside"), figure(m.freight, "pd-num pd-aside"), figure(m.owed, "pd-num pd-aside")));
+    },
+
+    // The axis above the lanes: a label each Monday; and below them, today.
+    axis(rows, w) {
+      const dom = domain(rows);
+      const mondays = Array.from({ length: dom.days }, (_, n) => dom.from + n).filter((s) => new Date(s * DAY_MS).getUTCDay() === 1);
+      const at = (s) => (share(dom, s) > FLIP ? { right: pct(1 - share(dom, s)) } : { left: pct(share(dom, s)) });
+      return {
+        ticks: mondays.map((s) => h("span", { style: at(s) }, day(new Date(s * DAY_MS).toISOString().slice(0, 10)))),
+        today: [h("span", { class: "pd-today", style: { left: pct(share(dom, dom.today)) } }, w("today"))],
+      };
+    },
+
+    // The lede's sentence on the first flight with an expected day.
+    next(r, w) {
+      const parcels = phrase(w(r.parcels === 1 ? "n-parcel" : "n-parcels"), { n: h("span", cell("flights", "parcels", ofLane(r)), String(r.parcels)) });
+      return phrase(w(r.state === "late" ? "next-late" : "next"), { parcels, day: h("span", cell("flights", "expected", ofLane(r)), day(r.expected)) });
+    },
+
+    // A lane per flight, in the data's order, between the axis and today, each unfolding onto its
+    // parcels and their items; then what has not flown and what each forwarder's window rests on.
+    flights(rows, parcels, lines, summary, colors, w) {
+      const dom = domain(rows);
+      const mondays = Array.from({ length: dom.days }, (_, n) => dom.from + n).filter((s) => new Date(s * DAY_MS).getUTCDay() === 1);
+      // A bar that starts before the axis is cut at its edge.
+      const edge = (ymd) => Math.min(1, Math.max(0, share(dom, ymd)));
+      const left = (ymd) => pct(edge(ymd));
+      const span = (a, b) => pct(Math.max(0, edge(b) - edge(a)));
+      const mark = (r, field, text) => h("span", cell("flights", field, ofLane(r)), text);
+      const month = (ymd) => ymd.slice(0, 7);
+      const range = (r) => (r.earliest === r.expected ? mark(r, "expected", day(r.expected))
+        : month(r.earliest) === month(r.expected) ? [mark(r, "earliest", String(+r.earliest.slice(8))), "–", mark(r, "expected", day(r.expected))]
+          : [mark(r, "earliest", day(r.earliest)), " – ", mark(r, "expected", day(r.expected))]);
+
+      const lane = (r) => {
+        const hue = r.hue < HUES ? colors[r.hue] : "var(--cds-chart-muted)";
+        const late = r.state === "late";
+        const now = dom.today;
+        const count = phrase(w(r.parcels === 1 ? "n-parcel" : "n-parcels"), { n: mark(r, "parcels", String(r.parcels)) });
+        const when = r.expected
+          ? late ? h("b", { class: "pd-lane-arrival", style: { color: colors[LATE] } }, phrase(w(r.days === 1 ? "n-day-late" : "n-days-late"), { n: mark(r, "days", String(r.days)) })) : h("b", { class: "pd-lane-arrival" }, range(r))
+          : h("b", { class: "pd-lane-arrival" }, r.state === "open" ? phrase(w("open-day"), { n: mark(r, "days", String(r.days)) }) : w("in-transit"));
+        const says = r.state === "ahead" ? phrase(w("lane-ahead"), { day: mark(r, "likely", day(r.likely)) })
+          : ["due", "late"].includes(r.state) ? phrase(w(`lane-${r.state}`), { day: mark(r, "expected", day(r.expected)) })
+            : w(`lane-${r.state}`);
+        const track = h("div", { class: "pd-track", "aria-hidden": "true", style: { color: hue } },
+          mondays.map((s) => h("span", { class: "pd-grid", style: { left: left(s) } })),
+          h("span", { class: "pd-now", style: { left: left(now) } }),
+          r.expected && !late ? h("span", { class: "pd-window", style: { left: left(r.earliest), width: span(r.earliest, r.expected) } }) : null,
+          r.flew ? h("span", { class: "pd-flown", style: { left: left(r.flew), width: span(r.flew, late ? r.expected : now) } }) : null,
+          late ? h("span", { class: "pd-late", style: { left: left(r.expected), width: span(r.expected, now), background: colors[LATE] } }) : null,
+          r.flew && dom.at(r.flew) >= 0 ? h("span", { class: "pd-takeoff", style: { left: left(r.flew) } }) : null,
+          r.expected ? null : h("span", { class: "pd-open", style: r.flew ? { left: left(now), right: "0" } : { left: "0", right: "0" } }),
+          // Still to fly, to the window or the lone expected day.
+          r.expected && now < serial(r.earliest) ? h("span", { class: "pd-open", style: { left: left(now), width: span(now, r.earliest) } }) : null,
+          r.likely && AHEAD.includes(r.state) ? h("span", { class: "pd-likely", style: { left: left(r.likely) } }) : null,
+          r.expected ? h("span", { class: "pd-expected", style: { left: left(r.expected) } }) : null,
+          h("span", { class: "pd-plane", style: late ? { left: left(now), background: colors[LATE] } : { left: left(now) } }));
+        const row = h("summary", { class: "pd-lane" },
+          h("div", { class: "pd-lane-who" }, h("b", { class: "pd-lane-name" }, mark(r, "forwarder", r.forwarder)),
+            h("span", { class: "pd-lane-cap" }, r.flew ? phrase(w("flew"), { parcels: count, day: mark(r, "flew", day(r.flew)) }) : phrase(w("no-flight-day"), { parcels: count }))),
+          track,
+          h("div", { class: "pd-lane-when" }, when, h("span", { class: "pd-lane-says" }, says)));
+        return h("li", { class: "pd-flight" }, h("details", {}, row, h("ul", { class: "pd-cargo-list" }, parcels.filter((p) => p.lane === r.lane).map(cargo))));
+      };
+
+      // A parcel of the flight: its label and value, and the items the ledger holds for it.
+      const cargo = (p) => {
+        const mine = lines.filter((x) => x.ref === p.ref);
+        const at = (x) => ({ "data-where": `id=${enc(x.id)}` });
+        const item = (x) => h("li", {}, x.qty > 1
+          ? phrase(w("item-qty"), { title: h("span", cell("lines", "title", at(x)), x.title), qty: h("span", cell("lines", "qty", at(x)), String(x.qty)) })
+          : h("span", cell("lines", "title", at(x)), x.title));
+        return h("li", { class: "pd-cargo" },
+          label(p, "pd-name pd-label"),
+          h("span", { class: "pd-amount" }, p.declaredGel === null ? "—" : [h("span", cell("parcels", "declaredGel", ofParcel(p)), num(p.declaredGel)), " ₾"]),
+          h("ul", { class: "pd-items" }, mine.length ? mine.map(item) : h("li", {}, w(p.inLedger ? "no-lines" : "before-ledger"))));
+      };
+
+      const { ticks, today } = views.axis(rows, w);
+      const waiting = summary ? summary.abroad : 0;
+      const records = rows.filter((r, n) => r.basis !== null && rows.findIndex((x) => x.forwarder === r.forwarder && x.basis !== null) === n);
+      return [
+        h("div", { class: "pd-axis", "aria-hidden": "true" }, h("div", { class: "pd-scale" }, ticks)),
+        h("ul", { class: "pd-flights" }, rows.map(lane)),
+        h("div", { class: "pd-axis", "aria-hidden": "true" }, h("div", { class: "pd-scale" }, today)),
+        waiting ? h("p", { class: "pd-note" }, phrase(w(waiting === 1 ? "not-flown-one" : "not-flown"), { n: h("span", ofSummary("abroad"), String(waiting)) })) : null,
+        ...records.map((r) => h("p", { class: "pd-note" }, phrase(w("record"), { forwarder: mark(r, "forwarder", r.forwarder), inside: mark(r, "inside", String(r.inside)), basis: mark(r, "basis", String(r.basis)) }))),
+      ].filter(Boolean);
+    },
+
+    rates(rows, w) {
+      return rows.flatMap((r, n) => [
+        n ? ", " : null,
+        ...phrase(w("per"), { rate: h("span", cell("rates", "rate", { "data-where": `currency=${enc(r.currency)}` }), String(r.rate)), currency: r.currency }),
+      ]).filter((x) => x !== null);
+    },
+  };
+  window.pd = views;
+
+  dash.calc("summary", {
+    inputs: ["parcels", "todo", "flights"],
+    title: "Summary",
+    description: "Parcels on their way and where they are, the flights in the air, orders not shipped yet, how many things need you and how many wait for your yes, the parcels that will pay VAT and about what in all, and the closest of those under the customs line.",
+    fn: (parcels, todo, flights) => views.summary(parcels, todo, flights),
+  });
+
+  // From here on the page touches the document: a view's tree becomes elements, inside a drawing.
+  const build = (n) => {
+    if (typeof n === "string") {
+      return document.createTextNode(n);
+    }
+
+    const el = document.createElement(n.tag);
+    for (const [name, value] of Object.entries(n.attrs)) {
+      if (name === "style") {
+        Object.entries(value).forEach(([prop, v]) => el.style.setProperty(prop, v));
+      } else if (value !== null && value !== undefined) {
+        el.setAttribute(name, String(value));
+      }
+    }
+
+    el.append(...n.children.map(build));
+    return el;
+  };
+  const put = (el, nodes) => el.replaceChildren(...[nodes].flat().map(build));
+
+  // A word from the page's HTML, with its {names} filled in.
+  const word = (key, fill = {}) => {
+    let text = key;
+    document.querySelectorAll("#pd-words").forEach((t) => t.content.querySelectorAll(`[data-word="${key}"]`).forEach((el) => { text = el.textContent.trim(); }));
+    return text.replace(/\{(\w+)\}/g, (all, name) => (name in fill ? String(fill[name]) : all));
+  };
+
+  const first = (id) => {
+    const d = dash.data(id);
+    return d.status === "ok" && d.data && d.data[0] ? d.data[0] : null;
+  };
+
+  // The loading placeholder comes off once a source is no longer loading; what stands in for the
+  // data until then, and when it fails.
+  const settle = (el, d) => {
+    if (d.status !== "loading") {
+      el.classList.remove("dash-skeleton");
+    }
+
+    if (d.status !== "ok") {
+      put(el, d.status === "error" ? word("failed") : "—");
+    }
+
+    return d.status === "ok";
+  };
+
+  // Runs before the drawings, so what it shows draws: the sentences of the verdict, the lede and
+  // Customs, and the sections that have nothing to show.
+  dash.onData(() => {
+    const summary = first("summary");
+    const shown = new Set([...views.lede(summary, first("limits"), Date.now(), first("flights")), ...views.customsSays(summary)]);
+    document.querySelectorAll(".pd-v, .pd-r").forEach((v) => { v.hidden = !shown.has(v.dataset.variant); });
+    const none = (field) => summary !== null && summary[field] === 0;
+    document.querySelectorAll("#needs").forEach((sec) => { sec.hidden = none("you"); });
+    document.querySelectorAll("#yes").forEach((sec) => { sec.hidden = none("yes"); });
+    document.querySelectorAll("#flights").forEach((sec) => { sec.hidden = none("lanes"); });
+    document.querySelectorAll("#customs").forEach((sec) => { sec.hidden = none("inFlight"); });
+    document.querySelectorAll("#customs-rows").forEach((box) => { box.hidden = none("charted"); });
+    document.querySelectorAll("#parcels-empty").forEach((p) => { p.hidden = !(none("inFlight") && none("ordered")); });
+    const months = dash.data("months");
+    const bare = months.status === "ok" && months.data.length === 0;
+    // With no add-on that reads a budget, the page says nothing of months.
+    const limits = dash.data("limits");
+    const unbudgeted = limits.status === "ok" && !limits.data[0].budget;
+    document.querySelectorAll("#money, #rules-months").forEach((el) => { el.hidden = unbudgeted; });
+    document.querySelectorAll("#money-empty").forEach((p) => { p.hidden = !bare; });
+    document.querySelectorAll("#money-table").forEach((el) => { el.hidden = bare; });
+  });
+
+  // One value each: a cell of the summary or of the customs line, as it is or formatted.
+  const values = [
+    ["n-you", "summary", (s) => String(s.you)], ["c-you", "summary", (s) => String(s.you)], ["n-yes", "summary", (s) => String(s.yes)], ["c-yes", "summary", (s) => String(s.yes)],
+    ["c-lanes", "summary", (s) => String(s.lanes)], ["n-vat", "summary", (s) => String(s.vatParcels)], ["n-flight", "summary", (s) => String(s.inFlight)], ["c-flight", "summary", (s) => String(s.inFlight)], ["vat-sum", "summary", (s) => String(s.vatGel)],
+    ["n-rest", "summary", (s) => String(s.rest)], ["rest-max", "summary", (s) => (s.restMax === null ? "—" : num(s.restMax))],
+    ["line-a", "limits", (l) => String(l.line)], ["line-b", "limits", (l) => String(l.line)], ["vat-pct", "limits", (l) => String(l.vatPercent)], ["fee", "limits", (l) => String(l.feeGel)],
+    ["stale-day", "limits", (l) => when(l.exportedAt, false)], ["exported", "limits", (l) => when(l.exportedAt, true)],
+    ["stale-days", "limits", (l) => String(Math.floor((Date.now() - Date.parse(l.exportedAt)) / DAY_MS))],
+  ];
+  for (const [name, source, show] of values) {
+    dash.draw(name, (el) => {
+      const row = first(source);
+      if (dash.data(source).status !== "loading") {
+        el.classList.remove("dash-skeleton");
+      }
+
+      put(el, row ? show(row) : "—");
+    });
+  }
+
+  for (const tier of ["you", "yes"]) {
+    dash.draw(`todo-${tier}`, (ul) => {
+      const d = dash.data("todo");
+      if (settle(ul, d)) {
+        put(ul, views.todo(d.data, tier, word));
+      }
+    });
+  }
+
+  dash.draw("strip", (ul) => {
+    const d = dash.data("summary");
+    if (settle(ul, d)) {
+      put(ul, views.strip(d.data[0], word));
+    }
+  });
+
+  dash.draw("next", (el) => {
+    const r = first("flights");
+    put(el, r && r.expected ? views.next(r, word) : "—");
+  });
+
+  dash.draw("flights", (box) => {
+    const d = dash.data("flights");
+    if (settle(box, d) && d.data.length) {
+      const ok = (id) => (dash.data(id).status === "ok" ? dash.data(id).data : []);
+      put(box, views.flights(d.data, ok("parcels"), ok("lines"), first("summary"), dash.colors, word));
+    }
+  });
+
+  dash.draw("rates", (el) => {
+    const d = dash.data("rates");
+    put(el, d.status === "ok" && d.data.length ? views.rates(d.data, word) : "—");
+  });
+
+  dash.draw("customs", (box) => {
+    const d = dash.data("parcels");
+    if (settle(box, d)) {
+      put(box, views.customs(d.data, first("limits"), dash.colors, word));
+    }
+  });
+
+  dash.draw("parcels", (box) => {
+    const d = dash.data("parcels");
+    const ok = (id) => (dash.data(id).status === "ok" ? dash.data(id).data : []);
+    if (settle(box, d)) {
+      put(box, views.parcels(d.data, ok("lines"), ok("todo"), word));
+    }
+  });
+
+  dash.draw("months", (body) => {
+    const d = dash.data("months");
+    put(body, d.status === "ok" ? views.months(d.data) : []);
+  });
+</script>

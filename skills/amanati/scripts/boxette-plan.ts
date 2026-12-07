@@ -1,0 +1,220 @@
+// boxette-plan.ts — every decision of a Boxette filing, on facts the CLI has already fetched: the address
+// gate, what an update may still change, duplicate track codes, the services, the invoice to send,
+// the body, the change list and the ledger entry. Pure; a filing it refuses throws Refusal.
+
+import { BOXETTE_CURRENCY as CURRENCY, BOXETTE_ID, boxetteRules, buildBody, checkDeclaration, type BoxetteSettings, type CheckedDeclaration, diffBodies, neighbours, OPEN_STATUS, parcelCents, resolveServices, SERVICE, stage, type EditForm, type InvoiceFile, type Limits, type ListedParcel } from "./boxette-rules.ts";
+import { gel, nearLimitWarning, neighbourWarnings, rateOf, reachesLimit } from "./customs.ts";
+import { NotFiled, ParcelError, Refusal } from "./errors.ts";
+import { forwarderOf, shipToRefusal, type ForwarderProfile } from "./forwarder.ts";
+import { declare, type DeclarePolicy } from "./invoice.ts";
+import type { Dismissal, LedgerDraft, LedgerEntry } from "./ledger.ts";
+import { formatMinor } from "./money.ts";
+import { parseKey, shopBrand, type Spec } from "./order.ts";
+import { normalizeStored, sameTrack } from "./track.ts";
+
+export type FilingFacts = {
+  cmd: "create" | "update";
+  id: number | null; // update: the parcel
+  spec: Spec;
+  roomCode: string; // the account's, live from `me`
+  others: ForwarderProfile[]; // the profile's other forwarders, for the gate's "ships to X instead"
+  limits: Limits;
+  parcels: ListedParcel[];
+  status: string; // update: the parcel's commonStatusCode, "" when not in the account; create: OPEN_STATUS
+  form: EditForm | null; // update: the edit form, null once shipped; create: null
+  trackTaken: boolean; // Boxette's own check of the spec's track code; false when it has none
+  invoiceFile: InvoiceFile; // the spec's invoice read from disk; null when the spec keeps the stored one
+  settings: BoxetteSettings;
+  policy: DeclarePolicy; // the profile's [declare]
+  categoryIds: Set<number>;
+};
+
+export type FilingPlan = {
+  declaration: CheckedDeclaration;
+  services: number[];
+  body: Record<string, unknown>;
+  warnings: string[];
+  changes: string[] | null; // update only: what differs from the edit form
+  invoiceNote: string | null; // update with the stored invoice: whether it is sent back
+  ledger: LedgerDraft;
+};
+
+function refuse(msg: string): never {
+  throw new Refusal(msg);
+}
+
+function storedInvoice(form: EditForm): InvoiceFile {
+  const f = form.invoiceFile as { fileExtension?: unknown; fileContentInBase64?: unknown } | null | undefined;
+  return typeof f?.fileExtension === "string" && typeof f.fileContentInBase64 === "string" && f.fileContentInBase64
+    ? { ext: f.fileExtension, base64: f.fileContentInBase64 }
+    : null;
+}
+
+export function planFiling(f: FilingFacts): FilingPlan {
+  const { cmd, id, spec, settings: s } = f;
+  // The address gate: a parcel is filed only for an order shipped to this account's room code,
+  // read from the account itself. Required on create; on update only when given. It comes before
+  // the declaration is worked out: an order shipped elsewhere is not this forwarder's, whatever
+  // its money or its lines.
+  if (cmd === "create" && !spec.shipTo) {
+    refuse("create needs shipTo: the order's ship-to address as printed, one string per line");
+  }
+
+  // A check of the account, not the address: it runs on every filing.
+  if (s.roomCodes.length && !s.roomCodes.includes(f.roomCode)) {
+    refuse(`the account's room code ${f.roomCode} is not in [forwarders.boxette] room_codes (${s.roomCodes.join(", ")}): is the profile for this account?`);
+  }
+
+  if (spec.shipTo) {
+    const refusal = shipToRefusal(spec.shipTo, { id: BOXETTE_ID, name: s.name, roomCodes: [f.roomCode] }, f.others);
+    if (refusal) {
+      const other = forwarderOf(spec.shipTo, f.others);
+      throw new NotFiled(`not filed: the order ${refusal}`, other ? `ships to ${other}` : "ships to an address with no forwarder's room code", other ?? null);
+    }
+  }
+
+  const d = checkDeclaration(declare(spec, CURRENCY, f.policy), boxetteRules(f.categoryIds));
+  if (cmd === "create" && spec.invoice === null) {
+    refuse("create needs an invoice file (null keeps the stored one, on update only)");
+  }
+
+  let services = resolveServices(spec.services, d.declaredCents, f.limits, s);
+  // The command stops an id that is not the account's before it asks for the edit form; this
+  // keeps the plan whole for any other caller.
+  if (cmd === "update" && !f.status) {
+    refuse(`no parcel ${id} in this account`);
+  }
+
+  const current = cmd === "update" ? f.form : null;
+  if (cmd === "update" && current === null) {
+    refuse(`parcel ${id} can no longer be edited (Boxette serves the edit form only for parcels not yet shipped)`);
+  }
+
+  const storedTrack = normalizeStored(current?.trackCode);
+  let trackCode = d.trackCode;
+
+  // On update a track code left out (or null) keeps the stored one, clearing it is never wanted,
+  // and the other USPS form of the stored code is no change.
+  if (current && (trackCode === null || sameTrack(trackCode, storedTrack))) {
+    trackCode = storedTrack;
+  }
+
+  // Past the warehouse door the web app locks the track code and services and re-sends the
+  // stored ones; a body that changes them is one the web app would never send. A parcel already
+  // declared stays as declared there (the refund ruling, forwarders/boxette-rulings.md); only a NOT DECLARED one
+  // Boxette registered itself is declared through this path.
+  if (current && f.status !== OPEN_STATUS) {
+    if (current.isDeclared) {
+      refuse(`parcel ${id} is ${stage(f.status)} and already declared: past expected the declaration stays as it is — tell the user`);
+    }
+
+    const stored = ((current.shipmentServiceIds as number[] | null) ?? []).map(Number).sort((a, b) => a - b);
+    if (JSON.stringify([...services].sort((a, b) => a - b)) !== JSON.stringify(stored)) {
+      refuse(`parcel ${id} is ${stage(f.status)}: its services are locked at ${stored.join(", ") || "none"}, but this declaration needs ${services.join(", ")} — ask Boxette`);
+    }
+
+    if (!sameTrack(trackCode, storedTrack) && trackCode !== storedTrack) {
+      refuse(`parcel ${id} is ${stage(f.status)}: its track code is locked at ${current.trackCode}`);
+    }
+
+    services = stored;
+    trackCode = storedTrack;
+  }
+
+  // Boxette's own check matches exactly; a USPS code may be stored with or without its 420+ZIP
+  // routing prefix, so the account's list is searched for either form too.
+  if (trackCode && !(current && sameTrack(trackCode, storedTrack))) {
+    const twin = f.parcels.find((p) => p.shipmentId !== id && sameTrack(trackCode, normalizeStored(p.trCode)));
+    if (f.trackTaken || twin) {
+      refuse(`track code ${trackCode} is already on ${twin ? `parcel ${twin.shipmentId} (${twin.trCode})` : "a parcel"}; update that one instead`);
+    }
+  }
+
+  const declaration = { ...d, trackCode };
+  const warnings = [...d.warnings, ...neighbourWarnings(d.shop, d.declaredCents, CURRENCY, services.includes(SERVICE.splitFlights), f.limits, neighbours(f.parcels), id ?? undefined)];
+  const near = nearLimitWarning(d.declaredCents, CURRENCY, f.limits);
+  if (near) {
+    warnings.push(near);
+  }
+
+  // Without the profile's customs service nothing else says that this parcel will be taxed.
+  if (!s.customsService && reachesLimit(d.declaredCents, CURRENCY, f.limits)) {
+    warnings.push(`${gel(d.declaredCents, CURRENCY, f.limits).toFixed(2)} GEL at NBG ${rateOf(f.limits, CURRENCY)} reaches the ${f.limits.limitGel} GEL line: customs will charge this parcel, and your profile files it without Boxette's customs declaration (${SERVICE.customs}): clear it with the Revenue Service yourself`);
+  }
+
+  // Keeping the stored invoice means sending it back: Boxette refuses an update of a parcel with
+  // 208 that carries no invoiceFile (HTTP 400, 17-11-2026).
+  const keepStored = spec.invoice === null && current !== null;
+  const invoice = keepStored ? storedInvoice(current) : f.invoiceFile;
+  if (!invoice && services.includes(SERVICE.customs)) {
+    refuse(`parcel ${id} has no invoice stored and 208 needs one: give the spec an invoice file`);
+  }
+
+  const body: Record<string, unknown> = {
+    ...(id !== null ? { shipmentId: id } : {}),
+    ...buildBody(declaration, services, f.limits, invoice, s),
+    ...(current ? { departIdPreDelivery: current.departIdPreDelivery, addressIdPreDelivery: current.addressIdPreDelivery } : {}),
+  };
+
+  const here = d.lines.filter((l) => !l.otherParcel);
+
+  return {
+    declaration,
+    services,
+    body,
+    warnings,
+    changes: current ? diffBodies(current, body) : null,
+    invoiceNote: keepStored ? (invoice ? "invoiceFile: the stored one, sent back unchanged" : "invoiceFile: none stored, none sent") : null,
+    ledger: {
+      forwarder: BOXETTE_ID,
+      trackCode,
+      currency: CURRENCY,
+      declared: d.declaredCents,
+      lines: here.map((l) => ({ key: l.key, title: l.title, qty: l.qty, paid: l.paid, declared: l.declared, categoryId: l.categoryId })),
+    },
+  };
+}
+
+// A line on another parcel Boxette lists, delivered ones included, is filed already; one deleted
+// since is not. A line the ledger holds on another forwarder's parcel is filed there, whatever
+// that forwarder's list still shows. `own` is the parcel being written; `advice` what to do
+// instead, given the other.
+export function refuseFiledLines(ledger: Map<string, LedgerEntry>, keys: string[], parcels: ListedParcel[], own: number | null, advice: (filed: number) => string): void {
+  const listed = new Set(parcels.map((p) => p.shipmentId));
+  for (const [id, entry] of ledger) {
+    const taken = entry.lines.find((l) => keys.includes(l.key));
+    if (taken && entry.forwarder !== BOXETTE_ID) {
+      throw new ParcelError(`${taken.key} is already in the ledger on ${id}: one order line is in one parcel`);
+    }
+
+    if (taken && listed.has(entry.parcel) && entry.parcel !== own) {
+      throw new ParcelError(`${taken.key} is already filed as parcel ${entry.parcel}: ${advice(entry.parcel)}`);
+    }
+  }
+}
+
+// A create Boxette applied but the ledger never got (an unclear answer, a failed append) leaves a
+// live parcel outside the ledger. With no track code to tell them apart, one from the same shop
+// declaring the same total may be this filing: refused until it is ledgered or dismissed.
+export function refuseUnledgeredTwin(ledger: Map<string, LedgerEntry>, dismissals: Dismissal[], entry: Pick<LedgerEntry, "lines" | "declared">, parcels: ListedParcel[]): void {
+  const ledgered = new Set([...ledger.values()].filter((e) => e.forwarder === BOXETTE_ID).map((e) => e.parcel));
+  const dismissed = new Set(dismissals.flatMap((d) => ("parcel" in d && d.forwarder === BOXETTE_ID ? [d.parcel] : [])));
+  const brands = new Set(entry.lines.map((l) => shopBrand(parseKey(l.key)?.host)));
+  const twin = parcels.find((p) => p.commonStatusCode === OPEN_STATUS && !ledgered.has(p.shipmentId) && !dismissed.has(p.shipmentId)
+    && brands.has(shopBrand(p.onlineShop)) && parcelCents(p) === entry.declared);
+  if (twin) {
+    throw new ParcelError(`parcel ${twin.shipmentId} (${twin.onlineShop}, $${formatMinor(entry.declared)}) is not in the ledger and may be this filing: \`ledger-add\` it, or \`dismiss ${twin.shipmentId} --reason …\`, then file again`);
+  }
+}
+
+// The one expected parcel the list gained with this filing's track code (or with none, when it
+// has none): not one Boxette registered on its own meanwhile. null for zero or several.
+export function addedParcel(before: ListedParcel[], after: ListedParcel[], trackCode: string | null): number | null {
+  const known = new Set(before.map((p) => p.shipmentId));
+  const ours = (p: ListedParcel): boolean => {
+    const code = normalizeStored(p.trCode);
+    return trackCode ? sameTrack(code, trackCode) : code === null;
+  };
+  const added = after.filter((p) => !known.has(p.shipmentId) && p.commonStatusCode === OPEN_STATUS && ours(p));
+  return added.length === 1 ? added[0].shipmentId : null;
+}

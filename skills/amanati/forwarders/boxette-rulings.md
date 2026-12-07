@@ -1,0 +1,24 @@
+# Rulings for Boxette
+
+What the scripts do by a ruling, where Boxette's web app and the law would allow another. `boxette.md` beside this file holds what is true of Boxette for anyone. Each ruling carries its date and its reason, so you can test whether the reason still holds.
+
+A ruling marked **profile** is yours: a key in your `profile.toml` that `setup` asks for, with no answer shipped in the plugin, and a profile without it is refused by name. One marked **skill** is enforced by the scripts (`invoice.ts`, `boxette-rules.ts`, `boxette-plan.ts`) and tested in `tests/`: changing it is a change to the skill. `[declare]` is every forwarder's; Camex and USA2Georgia follow it too.
+
+## What is declared
+
+- **Postage and its tax: `[declare] shipping`.** Profile, 29-11-2026. `true` declares the postage and all of the tax, spread over the lines in proportion to what each paid. That is the law's customs value: Customs Code Art. 44 §6 and Boxette's own FAQ count transport in it. `false` declares the items after discount plus their share of the tax; with `shippingTaxed`, only tax × items ÷ (items + shipping) is theirs, which on an eBay best offer can keep a parcel under the 300 GEL line.
+- **Gift cards: `[declare] gift_cards`.** Profile, 29-11-2026. `true` declares what was charged before a gift card, store credit or points, as customs' transaction value counts it. `false` takes the whole `credit` off what is declared (the items, and the postage where it is declared), in proportion. With `false`, the script cannot notice a credit left out: `total` is the invoice's figure before the card, so the check passes and the full price is declared. Look for a gift-card or points row on every invoice.
+- **An order's discount is spread over its lines in proportion to their prices; its tax then in proportion to the discounted prices.** Skill, 16-11-2026. In whole cents: each share is rounded down and the leftover cents go to the largest remainders.
+- **A free item is not declared.** Skill, 16-11-2026. Boxette refuses a line at $0, so buy-one-get-one is one line with `qty: 2` at the paid price, and a free gift or sample is left out of the spec.
+- **One order in several parcels declares to the cent what the order cost.** Skill, 16-11-2026. Each box's spec lists the whole order, with `otherParcel: true` on the lines in another box, so discount, tax, declared postage and credit are spread once over the whole order. The lists must be in the same order in every box's spec (copy one, flip the flags): a rounding tie goes to the earlier line.
+- **Several orders in one box are one parcel.** Skill, 17-11-2026. One spec with an `orders` entry per order, their invoices merged into one PDF. Each order's discount, tax and credit stay on its own lines: a four-order box once spread one order's promotion over the others' lines and had to be declared again by hand.
+- **After a refund or a price change, the declaration is corrected only while the parcel is still expected.** Skill, 16-11-2026. `update` it after reading the dry run. Past that the declaration stays as filed and you are told: the script refuses to declare a declared parcel again once it has reached the warehouse. Kept in the skill on 29-11-2026, though Camex's window is wider: an edit of a declared parcel in Boxette's warehouse has never been sent live.
+- **An invoice in a currency other than dollars has no ruling.** The script refuses it; decide before it is filed.
+
+## Services
+
+- **On every parcel: `always_on_services`.** Profile, 15-11-2026; asked by `setup` since 29-11-2026. The scripts refuse a spec that drops one. An explicit `[]` means none (17-11-2026); the key itself is required, so a misspelt one cannot silently drop insurance. 208 is never on the list: the line decides it per parcel.
+- **209 keeps one store's parcels apart.** Customs sums one recipient's parcels from the same store on the same flight (`reference/customs.md`); 209 on the list ships them on different flights, worth keeping even on a parcel that pays VAT anyway (15-11-2026).
+- **The additional insurance: `insurance_top_up`.** Profile, 29-11-2026. Above the declared value Boxette insures (its limits say $300), the web app asks whether to pay more; `true` answers yes (`isInsuranceAddPayment`), `false` no.
+- **208, the customs declaration: `customs_service`.** Profile, 29-11-2026. The web app refuses 208 below the 300 GEL line. `true` requires it at and above, so a parcel that will be taxed is never filed without its declaration; `false` leaves it to the spec, and a parcel at the line is filed with a warning: you clear customs with the Revenue Service yourself. Whether Boxette takes a parcel at the line without 208 has not been seen.
+- **2 (decrease the box) and 201 (content photo) only when you ask.** The script accepts any service `limits` lists in a spec's `services`; nothing adds these two for you.
