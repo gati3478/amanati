@@ -1,6 +1,6 @@
 {
   "name": "amanati",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "Files online orders with a parcel forwarder for delivery to Georgia: finds the order in the mailboxes, builds the customs declaration, files it after a dry run, and keeps a ledger and a dashboard. An add-on skill, spending-sheet, keeps a Google Sheet in step.",
   "author": {
     "name": "Gati Petriashvili"
