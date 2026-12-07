@@ -52,9 +52,14 @@ test("with a [sheet], the stored sheet questions and notes are items, and its ag
   ]);
 });
 
+// No browser answers and none can be started: without a [browser] the plan would reach the
+// machine's own debugging Chromium where one runs, and start one where none does (found by the
+// first run on a clean machine, 07-12-2026).
+const NO_BROWSER = '[browser]\ncdp_url = "http://127.0.0.1:1"\nchromium = "/nonexistent/chromium"\n';
+
 const withSheet = (dir: string, state: object): void => {
   const profile = join(dir, "profile.toml");
-  writeFileSync(profile, `${readFileSync(profile, "utf8")}\n[sheet]\nspreadsheet_id = "SHEET"\nplanner_gid = 11\nincoming_gid = 22\n`);
+  writeFileSync(profile, `${readFileSync(profile, "utf8")}\n[sheet]\nspreadsheet_id = "SHEET"\nplanner_gid = 11\nincoming_gid = 22\n\n${NO_BROWSER}`);
   mkdirSync(join(dir, ".cache", "amanati"), { recursive: true });
   writeFileSync(join(dir, ".cache", "amanati", "state.json"), JSON.stringify(state));
 };
