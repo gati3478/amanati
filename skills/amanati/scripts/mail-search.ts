@@ -18,11 +18,13 @@ const ADDRESS_MAX = 254; // RFC 5321's longest address
 // ("ship" finds "Shipped: …" and "shipment"). No server is asked to match a subject: Gmail's IMAP
 // search matches whole words and others substrings (seen 20-11-2026), so one query gave different
 // mail per server. MoMA's second shipping notice (17-11-2026) was subjected "Good Design Is On Its Way",
-// Moonrise Crystals' (27-11-2026) "Your Crystals Are In The Mail!".
+// Moonrise Crystals' (27-11-2026) "Your Crystals Are In The Mail!". German too, since Camex ships
+// from Germany: Banzaï Editions' carrier (08-12-2026) wrote "Ihre Bestellung #… wurde versandt".
 export const SUBJECT_TERMS = [
   "order", "ship", "dispatch", "despatch", "deliver",
   "tracking", "receipt", "invoice", "purchase",
   "on its way", "on the way", "on their way", "in the mail",
+  "bestell", "versand", "versendet", "sendung", "lieferung", "rechnung", "zugestellt",
 ];
 // Shipping mail follows an order within weeks; older ledger entries add no body term, which keeps
 // the IMAP command short as the ledger grows.

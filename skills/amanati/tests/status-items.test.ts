@@ -221,3 +221,10 @@ test("a subject says the parcel has left the shop, or does not: what tells an or
   shipped.forEach((subject) => expect([subject, saysShipped(subject)]).toEqual([subject, true]));
   waiting.forEach((subject) => expect([subject, saysShipped(subject)]).toEqual([subject, false]));
 });
+
+// The same two mails of 08-12-2026: "versandbereit" is ready to ship, "versandt" is shipped.
+test("a German subject says shipped once the parcel has left, not while it is being readied", () => {
+  ["Ihre Bestellung #M0000000007 wurde versandt", "Ihr Paket wurde versendet", "Ihre Sendung ist unterwegs", "Ihr Paket wurde zugestellt"]
+    .forEach((subject) => expect([subject, saysShipped(subject)]).toEqual([subject, true]));
+  ["Ihre Bestellung #M0000000007 ist versandbereit", "Bestellbestätigung #M0000000007"].forEach((subject) => expect([subject, saysShipped(subject)]).toEqual([subject, false]));
+});

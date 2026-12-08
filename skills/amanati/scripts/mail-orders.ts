@@ -2,7 +2,7 @@
 // holds: what `mail.ts find` marks and folds, and the unfiled orders `status` raises. Pure.
 
 import type { Dismissal, LedgerEntry } from "./ledger.ts";
-import { AMAZON_BRAND, HOSTNAME, hasWordRun, isMailRelay, parseKey, shopBrand } from "./order.ts";
+import { AMAZON_BRAND, folded, HOSTNAME, hasWordRun, isMailRelay, parseKey, shopBrand } from "./order.ts";
 import { plain } from "./plain.ts";
 import type { UnfiledOrder } from "./status-items.ts";
 
@@ -122,7 +122,7 @@ const NOT_WORD = /[^\p{L}\p{N}]/gu;
 const FILLER = new Set(["the", "shop", "store", "official"]);
 
 function leadingRuns(name: string): string[] {
-  const words = name.toLowerCase().match(WORD) ?? [];
+  const words = folded(name).match(WORD) ?? [];
   return words.map((_, n) => words.slice(0, n + 1).join("")).filter((run, n) => n > 0 || !FILLER.has(run));
 }
 

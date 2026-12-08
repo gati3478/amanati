@@ -213,3 +213,11 @@ test("one Message-ID rule: a padded id is the same message as its trimmed twin, 
 
   expect(seen.map((s) => [s.message.id, s.messageId])).toEqual([["1", "<m1>"], ["8", null]]);
 });
+
+// Camex ships from Germany, and a German shop's carrier mails in German: Banzaï Editions' notice
+// through Sendcloud (08-12-2026) was "Ihre Bestellung #… wurde versandt", and the search missed it.
+test("a German order or shipping subject matches", () => {
+  ["Ihre Bestellung #M0000000007 wurde versandt", "Ihre Bestellung #M0000000007 ist versandbereit", "Bestellbestätigung #M0000000007", "Versandbestätigung", "Ihre Sendung ist unterwegs", "Ihre Lieferung", "Rechnung 12", "Ihr Paket wurde zugestellt"]
+    .forEach((subject) => expect([subject, subjectMatches(subject)]).toEqual([subject, true]));
+  expect(subjectMatches("Willkommen bei uns")).toBe(false);
+});

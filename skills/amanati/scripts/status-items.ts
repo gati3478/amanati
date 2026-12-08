@@ -142,12 +142,14 @@ export const rank = (items: Item[]): Item[] => [...items].sort((a, b) => rankOf(
 
 
 // What a subject says once the parcel has left the shop. Read on an order's newest mail, it tells
-// an order to file from one still waiting on its shop (unfiledItem). English and a list, as the
-// search's stems are (mail-search.ts); "Shipping soon" and "Delivery estimate update" (both seen 26-11-2026) say it has not.
+// an order to file from one still waiting on its shop (unfiledItem). English and German, and a
+// list, as the search's stems are (mail-search.ts); "Shipping soon", "Delivery estimate update"
+// (both seen 26-11-2026) and "versandbereit" (08-12-2026) say it has not.
 export const SHIPPED_TERMS = [
   "shipped", "dispatched", "despatched", "delivered", "out for delivery",
   "shipment", "tracking", "shipping confirmation",
   "on its way", "on the way", "on their way", "in the mail",
+  "versandt", "versendet", "zugestellt", "unterwegs",
 ];
 export const saysShipped = (subject: string): boolean => SHIPPED_TERMS.some((term) => subject.toLowerCase().includes(term));
 

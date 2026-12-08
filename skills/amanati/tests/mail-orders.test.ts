@@ -349,3 +349,15 @@ test("an order named by several mails is kept once, as its newest mail", () => {
   const { unfiled } = markFound([mail("1", "2026-10-03 09:00+00:00", "Order #NEW123 confirmed"), mail("2", "2026-11-14 09:00+00:00", "Order #NEW123 has shipped")], new Map(), []);
   expect(unfiled).toEqual([{ order: "new.example #NEW123", from: "orders@new.example", fromName: "", subject: "Order #NEW123 has shipped", date: "2026-11-14 09:00+00:00", account: "mail" }]);
 });
+
+// Banzaï Editions (08-12-2026): Shopify mailed as "Banzaï Editions", its carrier's relay Sendcloud
+// as "BANZAI Editions", and the order was filed under banzai-editions.com. Status kept listing it.
+test("a display name with an accent names the shop spelt without it, and Sendcloud is a relay", () => {
+  const ledger = filedAt("banzai-editions.com #M0000000007 /1");
+  const settled = (from: string, name: string, subject: string) => markFound([mail("1", from, name, subject)], ledger, []).messages[0].settled;
+  expect(settled("store+9@t.shopifyemail.com", "Banzaï Editions", "Order #M0000000007 confirmed")).toBe(true);
+  expect(settled("no-reply@sendcloud.com", "BANZAI Editions", "Ihre Bestellung #M0000000007 wurde versandt")).toBe(true);
+  expect(settled("no-reply@sendcloud.com", "Banzaï", "Ihre Bestellung #M0000000007 wurde versandt")).toBe(true);
+  expect(settled("hello@mailer.example", "Banzaï Editions", "Order #M0000000007 confirmed")).toBe(true); // no relay: its whole name
+  expect(settled("store+9@t.shopifyemail.com", "Bonsaï Editions", "Order #M0000000007 confirmed")).toBe(false);
+});

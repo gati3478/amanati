@@ -88,7 +88,7 @@ export function shopHost(raw: string | null | undefined): string {
 
 // Hosts that send mail for many shops: an order under one names no shop, so a key or a dismissal
 // under it would stand for all of them.
-const MAIL_RELAYS = ["shopifyemail.com", "squarespace.info", "getpurpledot.com"];
+const MAIL_RELAYS = ["shopifyemail.com", "squarespace.info", "getpurpledot.com", "sendcloud.com"];
 
 // A plain lowercase hostname with at least one dot: what a sender or a dismissed shop is held as.
 export const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
@@ -99,8 +99,11 @@ export const isMailRelay = (host: string): boolean => MAIL_RELAYS.some((r) => ho
 // "bearthreads", "Brand Name" names brandname.com; "Pink Hoodie" does not hold "ink".
 const WORD = /[\p{L}\p{N}]+/gu;
 
+// Lowercase with accents dropped: a shop named "Banzaï" keeps its site at banzai-editions.com.
+export const folded = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 export function hasWordRun(text: string, run: string): boolean {
-  const words = text.toLowerCase().match(WORD) ?? [];
+  const words = folded(text).match(WORD) ?? [];
   return words.some((_, start) => {
     let joined = "";
     for (const w of words.slice(start)) {
