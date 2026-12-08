@@ -513,7 +513,7 @@ Every finding not closed, by what closes it. Phase 3 is the plugin shared with o
 
 **Filing through Camex, 19-11-2026.** Built and previewed live; the first declaration sent 20-11-2026 (§ The declaration and its safety).
 - A pre-declared parcel arrives under a new id (seen 21-11-2026, 583322 → 2339899): closed 30-11-2026 by `camex.ts arrived`, which `status` offers by track code, and the parcel of no origin now groups with either origin (§ The seam). Not seen: `arrived` on a live arrival, and whether Camex ever changes the track code on one.
-- The upload's answer: the 20-11-2026 filing stopped before it (the reader refused the tab); the invoice went up through `update`.
+- The upload's answer: the 20-11-2026 filing stopped before it (the reader refused the tab); the invoice went up through `update`. Seen through `create` on 08-12-2026: the invoice was on file by `check_invoice` and the parcel listed once with its amount. Left: the upload's own body, which no run has printed.
 - Not seen, and safe either way: whether Camex stores `shop`, `comment` and `price` exactly as sent (an unclear update is settled by comparing them; a field Camex rewrites reads as "may have been stored"), and whether its own track-code check knows a USPS code's two forms.
 - The catch around the stored declaration's read-back after an unclear update has no test: the stand-in cannot fail that one read.
 
