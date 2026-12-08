@@ -868,6 +868,26 @@ describe("dismissals", () => {
     expect(existsSync(ledgerFile(t.dir)) ? notFiledLines(t) : []).toEqual([]);
   });
 
+  // A dismissed host silences its subdomains, so a host many shops sit under would silence them all.
+  test("a sender host is refused when many shops share it (a store platform, a bare suffix) or the user's own mailbox is under it", async () => {
+    const t = await setup({ profile: (toml) => toml.replace("someone@proton.test", "someone@mail.proton.test") });
+    const refused = async (target: string, line: string) => {
+      const r = await t.run(["dismiss", target, "--reason", "digital", "--yes"]);
+      expect([r.code, r.err.trim().split("\n").at(-1)]).toEqual([1, `boxette: ${line}`]);
+    };
+    await refused("myshopify.com", "myshopify.com is shared by many shops: dismiss the shop's own host");
+    await refused("co.uk", "co.uk is shared by many shops: dismiss the shop's own host");
+    await refused("proton.test", "proton.test is the user's own mailbox, not a shop");
+    expect(existsSync(ledgerFile(t.dir)) ? notFiledLines(t) : []).toEqual([]);
+
+    // A shop's own host on the platform or under the suffix is one shop, as is a host that only starts like a suffix.
+    for (const host of ["brand.myshopify.com", "brand.co.uk", "co.brand.test"]) {
+      expect((await t.run(["dismiss", host, "--reason", "digital", "--yes"])).code).toBe(0);
+    }
+
+    expect(notFiledLines(t)).toMatchObject([{ shop: "brand.myshopify.com" }, { shop: "brand.co.uk" }, { shop: "co.brand.test" }]);
+  });
+
   // Review 18-11-2026, M3: Amazon's senders mail every Amazon order, so dismissing one silences them all.
   test("an Amazon sender host is refused: it mails real orders", async () => {
     const t = await setup();
@@ -909,6 +929,17 @@ describe("dismissals", () => {
       expect(r.out.trim()).toBe("email.shop.test is already dismissed: digital");
     }
     expect(notFiledLines(t)).toHaveLength(1);
+  });
+
+  test("a sender under a host already dismissed is said so, naming that host, and nothing is appended; the host above a dismissed one still is", async () => {
+    const t = await setup();
+    await t.run(["dismiss", "email.shop.test", "--reason", "digital", "--yes"]);
+    const under = await t.run(["dismiss", "eu.email.shop.test", "--reason", "again", "--yes"]);
+    expect([under.code, under.out.trim()]).toEqual([0, "eu.email.shop.test is already dismissed, under email.shop.test: digital"]);
+    expect(notFiledLines(t)).toHaveLength(1);
+
+    expect((await t.run(["dismiss", "shop.test", "--reason", "all of it", "--yes"])).code).toBe(0);
+    expect(notFiledLines(t)).toMatchObject([{ shop: "email.shop.test" }, { shop: "shop.test" }]);
   });
 
   test("a sender dismissal in the ledger marks no order known: the gate's refusal is still recorded", async () => {

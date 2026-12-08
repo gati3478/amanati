@@ -291,11 +291,19 @@ describe("a dismissal that names a sender", () => {
     expect(unfiled.map((u) => u.order)).toEqual(["shop.test #A0001", "pineshop.test #A0001"]);
   });
 
-  test("the host must equal the dismissed one: a parent host does not silence a subdomain, nor the reverse", () => {
+  // 08-12-2026: status named a sender by its site while its mail came from a subdomain, so the
+  // dismissal by the name shown silenced nothing.
+  test("a dismissed host silences its subdomains at any depth: never the host above it, one beside it, or one that only ends in its letters", () => {
+    const settled = (shop: string, from: string) => markFound([mail("1", from, "", "Order #A0001 receipt")], new Map(), [{ at: "x", event: "not-filed", shop, reason: "r" }]).messages[0].settled;
+    expect(["a@shop.test", "a@email.shop.test", "a@eu.email.shop.test"].map((from) => settled("shop.test", from))).toEqual([true, true, true]);
+    expect([settled("email.shop.test", "a@shop.test"), settled("email.shop.test", "a@news.shop.test"), settled("shop.test", "a@pineshop.test"), settled("shop.test", "a@shop.test.example")]).toEqual([false, false, false, false]);
+  });
+
+  test("an order mailed from a subdomain of a dismissed host is not raised, and a stored one is dropped", () => {
     const parent: Dismissal[] = [{ at: "x", event: "not-filed", shop: "shop.test", reason: "digital" }];
-    expect(markFound([mail("1", "a@email.shop.test", "", "Order #A0001 receipt")], new Map(), parent).messages[0].settled).toBe(false);
-    expect(markFound([mail("1", "a@pineshop.test", "", "Order #A0001 receipt")], new Map(), parent).messages[0].settled).toBe(false);
-    expect(markFound([mail("1", "a@shop.test", "", "Order #A0001 receipt")], new Map(), [{ at: "x", event: "not-filed", shop: "email.shop.test", reason: "r" }]).messages[0].settled).toBe(false);
+    const { unfiled } = markFound([mail("1", "a@email.shop.test", "", "Order #A0001 receipt"), mail("2", "a@pineshop.test", "", "Order #A0002 receipt")], new Map(), parent);
+    expect(unfiled.map((u) => u.order)).toEqual(["pineshop.test #A0002"]);
+    expect(stillUnfiled(new Map(), parent)({ order: "email.shop.test #A0001", from: "a@email.shop.test", fromName: "", subject: "Order confirmed", date: "2026-11-13", account: "mail" })).toBe(false);
   });
 
   test("a stored unfiled order is dropped once its sender is dismissed", () => {

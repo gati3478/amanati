@@ -2,7 +2,7 @@
 // holds: what `mail.ts find` marks and folds, and the unfiled orders `status` raises. Pure.
 
 import type { Dismissal, LedgerEntry } from "./ledger.ts";
-import { AMAZON_BRAND, folded, HOSTNAME, hasWordRun, isMailRelay, parseKey, shopBrand } from "./order.ts";
+import { AMAZON_BRAND, folded, HOSTNAME, hasWordRun, isMailRelay, isUnder, parseKey, shopBrand } from "./order.ts";
 import { plain } from "./plain.ts";
 import type { UnfiledOrder } from "./status-items.ts";
 
@@ -157,7 +157,9 @@ export function markFound(found: Found[], ledger: Map<string, LedgerEntry>, dism
     const [host, id] = "order" in d ? d.order.split(" #") : [];
     return host && id ? [{ host, id }] : [];
   });
-  const silencedSenders = new Set(dismissed.flatMap((d) => ("shop" in d ? [d.shop] : [])));
+  // A dismissed sender is its host and every subdomain: status names a sender by its site.
+  const silencedHosts = dismissed.flatMap((d) => ("shop" in d ? [d.shop] : []));
+  const fromSilenced = (host: string): boolean => silencedHosts.some((s) => isUnder(host, s));
   const parcelsFor = (f: Found, id: string): number[] => (filedAs.get(id) ?? []).filter((x) => namesShop(f, x.host, id)).map((x) => x.parcel);
   const isSilenced = (f: Found, id: string): boolean => silences.some((s) => s.id === id && namesShop(f, s.host, id));
 
@@ -165,14 +167,14 @@ export function markFound(found: Found[], ledger: Map<string, LedgerEntry>, dism
   const messages = found.map((f, i): Marked => {
     const inSubject = orderIdsIn(f.subject);
     const orders = inSubject.length ? inSubject : f.bodyOrders;
-    const settled = silencedSenders.has(hosts[i]) || (orders.length > 0 && orders.every((o) => parcelsFor(f, o).length > 0 || isSilenced(f, o)));
+    const settled = fromSilenced(hosts[i]) || (orders.length > 0 && orders.every((o) => parcelsFor(f, o).length > 0 || isSilenced(f, o)));
     return { ...f, orders, filed: [...new Set(orders.flatMap((o) => parcelsFor(f, o)))], settled };
   });
 
   const unfiled = new Map<string, UnfiledOrder>();
   for (const [i, m] of messages.entries()) {
     const host = hosts[i];
-    if (silencedSenders.has(host)) {
+    if (fromSilenced(host)) {
       continue;
     }
 

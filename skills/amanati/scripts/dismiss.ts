@@ -3,7 +3,7 @@
 
 import { die } from "./cli.ts";
 import { BOXETTE_ID } from "./boxette-rules.ts";
-import { AMAZON_BRAND, HOSTNAME, isMailRelay, parseKey, shopBrand, shopHost } from "./order.ts";
+import { AMAZON_BRAND, HOSTNAME, isMailRelay, isSharedByShops, isUnder, parseKey, shopBrand, shopHost } from "./order.ts";
 import type { Dismissal } from "./ledger.ts";
 import { appendDismissal, readDismissals, readLedger } from "./ledger-store.ts";
 import { senderHost } from "./mail-orders.ts";
@@ -15,8 +15,8 @@ const ORDER_REF = /^[^\s#/*?]+ #[^\s#/*?]+$/;
 const PARCEL_REF = /^(?:([a-z0-9-]+):)?(\d+)$/;
 
 // An order ("shop #orderId"), a parcel (its id) or a sender (its host, for a shop whose mail is
-// never a shipment) status should stop raising: shipped elsewhere, filed before the ledger with
-// nothing to add, digital. Appended only with --yes.
+// never a shipment; its subdomains go with it) status should stop raising: shipped elsewhere,
+// filed before the ledger with nothing to add, digital. Appended only with --yes.
 export function dismiss(profile: Profile, target: string, reason: string, yes: boolean): void {
   if (!reason.trim()) {
     die("dismiss needs a --reason that says why: another forwarder's warehouse, an address abroad, filed before the ledger…");
@@ -42,17 +42,22 @@ export function dismiss(profile: Profile, target: string, reason: string, yes: b
       die(`${d.shop} sends mail for many shops: dismiss its orders one by one`);
     }
 
+    // A dismissed host silences its subdomains too, so one that many shops sit under silences them all.
+    if (isSharedByShops(d.shop)) {
+      die(`${d.shop} is shared by many shops: dismiss the shop's own host`);
+    }
+
     if (shopBrand(d.shop) === AMAZON_BRAND) {
       die(`${d.shop} mails real orders: dismiss an order, not the sender`);
     }
 
-    const earlier = readDismissals(profile.ledgerPath).find((x) => "shop" in x && x.shop === d.shop);
+    const earlier = readDismissals(profile.ledgerPath).flatMap((x) => ("shop" in x && isUnder(d.shop, x.shop) ? [x] : []))[0];
     if (earlier) {
-      console.log(`${d.shop} is already dismissed: ${earlier.reason}`);
+      console.log(`${d.shop} is already dismissed${earlier.shop === d.shop ? "" : `, under ${earlier.shop}`}: ${earlier.reason}`);
       return;
     }
 
-    if (profile.mailboxes.some((m) => senderHost(m.user) === d.shop)) {
+    if (profile.mailboxes.some((m) => isUnder(senderHost(m.user), d.shop))) {
       die(`${d.shop} is the user's own mailbox, not a shop`);
     }
 

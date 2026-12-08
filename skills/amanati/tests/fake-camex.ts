@@ -40,7 +40,7 @@ export type FakeCamex = {
   signInCookies?: string[]; // what a working sign-in sets, in order, in place of the session's three cookies
   hangs?: boolean; // the tabs never answer
   form?: string; // the declaration form's markup, in place of DECL_FORM
-  declare?: { answer?: string; status?: number; stores?: boolean; hidden?: boolean; breaksTabs?: boolean }; // a write's answer in place of "1"; whether it is stored all the same (default: not); a new parcel no tab shows; every tab failing once the write is in
+  declare?: { answer?: string; status?: number; stores?: boolean; hidden?: boolean; breaksTabs?: boolean; breaksStored?: boolean }; // a write's answer in place of "1"; whether it is stored all the same (default: not); a new parcel no tab shows; every tab failing once the write is in; the stored declaration's read failing once it is in
   upload?: { status?: number; stores?: boolean }; // an upload's answer; whether the file is kept (default: yes)
 };
 
@@ -204,6 +204,7 @@ const LOGIN_FORM = '<html><body><form action="?module=login&lang=en" method="pos
 
 export function startFakeCamex(state: FakeCamex): { url: string; requests: { method: string; query: string; body: string }[]; stop: () => void } {
   const requests: { method: string; query: string; body: string }[] = [];
+  let declared = false;
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -245,7 +246,7 @@ export function startFakeCamex(state: FakeCamex): { url: string; requests: { met
       // The two JSON reads: "Error!" to a request that is not the page's own script, nothing for
       // a parcel in the history.
       if (module === "predeclare" && req.method === "GET") {
-        if (!signedIn || !fromPage) {
+        if (!signedIn || !fromPage || (declared && state.declare?.breaksStored)) {
           return new Response("Error!");
         }
 
@@ -279,6 +280,7 @@ export function startFakeCamex(state: FakeCamex): { url: string; requests: { met
           }
         }
 
+        declared = true;
         if (d.breaksTabs) {
           state.tabAnswer = Object.fromEntries([6, 1, 2, 3, 7].map((t) => [t, { status: 500, body: "" }]));
         }

@@ -93,7 +93,10 @@ const MAIL_RELAYS = ["shopifyemail.com", "squarespace.info", "getpurpledot.com",
 // A plain lowercase hostname with at least one dot: what a sender or a dismissed shop is held as.
 export const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
-export const isMailRelay = (host: string): boolean => MAIL_RELAYS.some((r) => host === r || host.endsWith(`.${r}`));
+// Whether `host` is `site` or a subdomain of it: mail.shop.com is under shop.com, pineshop.com is not.
+export const isUnder = (host: string, site: string): boolean => host === site || host.endsWith(`.${site}`);
+
+export const isMailRelay = (host: string): boolean => MAIL_RELAYS.some((r) => isUnder(host, r));
 
 // Whether some run of the text's whole words, joined, is `run`: "Bear Threads Drop" holds
 // "bearthreads", "Brand Name" names brandname.com; "Pink Hoodie" does not hold "ink".
@@ -122,6 +125,12 @@ const STORE_PLATFORMS = ["myshopify.com"];
 
 // Second-level labels under a country code ("amazon.co.uk"): the shop's name sits one label higher.
 const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "gov"]);
+
+// A host many shops sit under, which names none of them: a store platform, or a bare suffix ("co.uk").
+export function isSharedByShops(host: string): boolean {
+  const labels = host.split(".");
+  return STORE_PLATFORMS.includes(host) || (labels.length === 2 && SECOND_LEVEL.has(labels[0]));
+}
 
 // Amazon's brand, whichever of its hosts: its ids are unique across its stores and senders.
 export const AMAZON_BRAND = "amazon";

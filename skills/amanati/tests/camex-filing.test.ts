@@ -379,6 +379,14 @@ describe("camex.ts create and update", () => {
     expect([r.code, r.out.trim().split("\n"), s.entries().map((e) => [e.parcel, e.event, e.declared])]).toEqual([0, ['Camex answered "?", but Camex holds the declaration', "filed: 20000001"], [[20000001, "update", 3000]]]);
   });
 
+  // The stored declaration is what settles an update's unclear answer: when that read fails too,
+  // the run says what the write may have done, never the read's own failure.
+  test("an update's unclear answer with the stored declaration unreadable says it may have been stored, and records nothing", async () => {
+    const s = setup([{ ...WAITING, invoice: true, comment: KA, type: "23" }], { declare: { answer: "?", stores: true, breaksStored: true } });
+    const r = await s.run(["update", "20000001", s.spec(raw([{ price: 30 }], { invoice: null })), "--yes"]);
+    expect([r.code, r.err.trim(), s.entries()]).toEqual([1, 'camex: Camex answered "?": the declaration may have been stored: run `list` before filing again', []]);
+  });
+
   test("declared but not listed yet: the entry is printed for ledger-add and the invoice waits for update", async () => {
     const s = setup([], { declare: { hidden: true } });
     const r = await s.run(["create", s.spec(), "--yes"]);

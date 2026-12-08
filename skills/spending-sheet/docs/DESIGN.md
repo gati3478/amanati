@@ -49,6 +49,7 @@ What the add-on is for and how it attaches is amanati's `docs/DESIGN.md` § Add-
 - The filler words "the", "and", "for", "with" and "from" never count toward a name match, so a real match on one of them alone stays a question.
 - With lanes in the profile, the first plan moves every keyed row of a listed parcel whose lane cell is blank to its forwarder's lane: on 30-11-2026, 37 of Boxette's and 5 of Camex's, which changes no figure.
 - `setup` asks for no lane: a forwarder's `lane` is added by hand, and until then every sheet plan says so and its rows go out with none, which the sheet reads by currency.
+- A lane the sheet's `Lanes` range lacks leaves its record unapplied, with `error: lane "…" is not one of: …`.
 
 ## Open
 
