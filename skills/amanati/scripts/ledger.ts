@@ -32,7 +32,10 @@ async function main(): Promise<void> {
       }
 
       const names = new Map(profile.forwarders.map((f) => [f.id, f.name]));
-      await checkLedger(profile, sources.map((source) => ({ name: names.get(source.forwarder) ?? source.forwarder, source })));
+      await checkLedger(
+        profile,
+        sources.map((source) => ({ name: names.get(source.forwarder) ?? source.forwarder, source })),
+      );
       break;
     }
 

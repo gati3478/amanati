@@ -54,8 +54,14 @@ const fail = (tab: number, what: string): never => {
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", nbsp: " ", lt: "<", gt: ">", quot: '"' };
 // "&#039;" is how PHP writes an apostrophe.
-const entity = (all: string, name: string): string => (name.startsWith("#") ? String.fromCodePoint(Number(name.slice(1))) : ENTITIES[name] ?? all);
-const text = (html: string): string => html.replace(/<[^>]*>/g, " ").replace(/&(#\d+|\w+);/g, entity).replace(/\s+/g, " ").trim();
+const entity = (all: string, name: string): string =>
+  name.startsWith("#") ? String.fromCodePoint(Number(name.slice(1))) : (ENTITIES[name] ?? all);
+const text = (html: string): string =>
+  html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(#\d+|\w+);/g, entity)
+    .replace(/\s+/g, " ")
+    .trim();
 
 const pad = (n: string): string => n.padStart(2, "0");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -115,7 +121,19 @@ function preDeclared(box: string, tab: number): CamexParcel[] {
     const id = DECLARE_LINK.exec(body) ?? fail(tab, "a parcel declared in advance without its declaration link");
     const cell = PRE_CELL.exec(body) ?? fail(tab, `parcel ${id[1]} without its track code, shop and amount`);
     const currency = (CURRENCIES as readonly string[]).includes(cell[4] ?? "") ? (cell[4] as Currency) : null;
-    return { id: Number(id[1]), stage: "expected", track: text(cell[1]) || null, shop: text(cell[2]) || null, declared: currency ? minor(cell[3], tab) : null, currency, state: PRE_DECLARED, billed: false, flight: "", origin: "", day: null };
+    return {
+      id: Number(id[1]),
+      stage: "expected",
+      track: text(cell[1]) || null,
+      shop: text(cell[2]) || null,
+      declared: currency ? minor(cell[3], tab) : null,
+      currency,
+      state: PRE_DECLARED,
+      billed: false,
+      flight: "",
+      origin: "",
+      day: null,
+    };
   });
 }
 
@@ -141,7 +159,9 @@ export function parseTab(html: string, tab: number): CamexParcel[] {
     const name = text(flight[2]).replace(/\s*\(.*$/, "");
     const rows = [...box.matchAll(ROW)];
     rows.forEach((row, n) => {
-      const state = (STATES as readonly string[]).includes(row[1].trim()) ? (row[1].trim() as RowState) : fail(tab, `a parcel row of class "${row[1]}"`);
+      const state = (STATES as readonly string[]).includes(row[1].trim())
+        ? (row[1].trim() as RowState)
+        : fail(tab, `a parcel row of class "${row[1]}"`);
       const body = box.slice(row.index, rows[n + 1]?.index);
       // A parcel declared in advance keeps its row's shape once received (seen 21-11-2026, tab 1):
       // the track code as plain text, the id (a received parcel's, not the advance one's) only in
@@ -151,7 +171,7 @@ export function parseTab(html: string, tab: number): CamexParcel[] {
       const declared = plain ? DECLARE_LINK.exec(body) : null;
       const id = link?.[1] ?? declared?.[1] ?? fail(tab, "a parcel without its tracking link");
       linked += link ? 1 : 0;
-      const shop = plain ? ["", plain[2], plain[3], plain[4]] : SHOP.exec(body) ?? fail(tab, `parcel ${id} without its shop and amount`);
+      const shop = plain ? ["", plain[2], plain[3], plain[4]] : (SHOP.exec(body) ?? fail(tab, `parcel ${id} without its shop and amount`));
       const printed = shop[3] ?? ORIGIN_CURRENCY[origin];
       const currency = (CURRENCIES as readonly string[]).includes(printed ?? "") ? (printed as Currency) : null;
       const freight = /([\d.]+)\s*₾/.exec(text(CELL(4).exec(body)?.[1] ?? ""));
@@ -168,7 +188,12 @@ export function parseTab(html: string, tab: number): CamexParcel[] {
         flight: name,
         origin,
         // A dated flight's day is when it left: a parcel still waiting for it has no day yet.
-        day: stage === "delivered" ? handedOver(text(CELL(6).exec(body)?.[1] ?? "")) : stage === "transit" || stage === "arrived" ? flightDay(name) : null,
+        day:
+          stage === "delivered"
+            ? handedOver(text(CELL(6).exec(body)?.[1] ?? ""))
+            : stage === "transit" || stage === "arrived"
+              ? flightDay(name)
+              : null,
       });
     });
   }
@@ -224,7 +249,9 @@ export const OTHER_TYPE = 9;
 export type DeclForm = { types: Map<number, string>; currencies: string[] };
 
 const formFail = (what: string): never => {
-  throw new ParcelError(`Camex's declaration form did not read as expected (${what}): the site changed; check camex-rules.ts against the page`);
+  throw new ParcelError(
+    `Camex's declaration form did not read as expected (${what}): the site changed; check camex-rules.ts against the page`,
+  );
 };
 
 const options = (form: string, select: string): [string, string][] => {
@@ -236,12 +263,19 @@ const options = (form: string, select: string): [string, string][] => {
 // would be a declaration sent short, so it is refused like a tab that does not read whole.
 export function parseDeclForm(html: string): DeclForm {
   const form = /<form id="decl"[^>]*>([\s\S]*?)<\/form>/.exec(html)?.[1] ?? formFail("no form");
-  const names = [...form.matchAll(/<(?:input|select|textarea)\b[^>]*\bname="([^"]+)"/g)].map((m) => m[1]).filter((n) => !NOT_SENT.includes(n));
-  if ([...names].sort().join() !== [...DECL_FIELDS].sort().join()) { // a field named twice is a change too
+  const names = [...form.matchAll(/<(?:input|select|textarea)\b[^>]*\bname="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((n) => !NOT_SENT.includes(n));
+  if ([...names].sort().join() !== [...DECL_FIELDS].sort().join()) {
+    // a field named twice is a change too
     formFail(`its fields are ${names.join(", ")}`);
   }
 
-  const types = new Map(options(form, "product_type").filter(([value]) => value !== "").map(([value, name]) => [Number(value), name]));
+  const types = new Map(
+    options(form, "product_type")
+      .filter(([value]) => value !== "")
+      .map(([value, name]) => [Number(value), name]),
+  );
   if (!types.size || [...types.keys()].some((id) => !Number.isInteger(id))) {
     formFail("its package types");
   }
@@ -251,7 +285,16 @@ export function parseDeclForm(html: string): DeclForm {
 
 // A parcel's declaration as Camex holds it: `GET ?module=predeclare&id=<id>`, the fields the form
 // is filled from. Amounts and counts stay as the site prints them.
-export type StoredDeclaration = { track: string | null; shop: string; price: string; currency: string; type: string; quantity: string; comment: string; invoice: boolean };
+export type StoredDeclaration = {
+  track: string | null;
+  shop: string;
+  price: string;
+  currency: string;
+  type: string;
+  quantity: string;
+  comment: string;
+  invoice: boolean;
+};
 
 const printed = (v: unknown): string => (v === null || v === undefined ? "" : String(v));
 
@@ -270,5 +313,14 @@ export function parseStored(body: string, id: number): StoredDeclaration {
 
   // `item_count` is "0" or null while none was given.
   const quantity = Number(o.item_count) > 0 ? printed(o.item_count) : "";
-  return { track: printed(o.track) || null, shop: printed(o.shop), price: printed(o.shen), currency: printed(o.invoice_ccy), type: printed(o.package_type_id), quantity, comment: printed(o.comment), invoice: Boolean(o.invoice_file) };
+  return {
+    track: printed(o.track) || null,
+    shop: printed(o.shop),
+    price: printed(o.shen),
+    currency: printed(o.invoice_ccy),
+    type: printed(o.package_type_id),
+    quantity,
+    comment: printed(o.comment),
+    invoice: Boolean(o.invoice_file),
+  };
 }

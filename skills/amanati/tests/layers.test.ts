@@ -2,29 +2,93 @@
 // (network, browser, password manager, files) and the profile import domain modules, drivers and
 // the profile; commands import anything, entry points included only through cli.ts, addon.ts,
 // filing.ts, dismiss.ts, ledger-check.ts and checks.ts, the command helpers. No cycle anywhere. A module missing from LAYER fails by name, so a new
-// file is placed on purpose. Type-only, re-exported and dynamic imports all count.
+// file is placed on purpose. The graph is the compiler's own, every folder under scripts/ walked:
+// type-only, re-exported and dynamic imports all count, and a module is named by its path there
+// ("boxette-client", "forwarders/boxette/client"). Each rule also runs on a planted tree of nested
+// folders, where it must find exactly the edge planted for it.
 
-import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { SCRIPTS } from "./harness.ts";
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { SCRIPTS, SKILL_ROOT, tempDir } from "./harness.ts";
 
 type Layer = "domain" | "config" | "driver" | "command";
 
 const LAYER: Record<string, Layer> = {
-  "amazon-pages": "domain", "amazon-signin": "domain", "amazon-order": "domain", "boxette-plan": "domain", "boxette-profile": "domain", "boxette-rules": "domain", "camex-plan": "domain", "camex-profile": "domain", "camex-rules": "domain", "usa2georgia-plan": "domain", "usa2georgia-profile": "domain", "usa2georgia-rules": "domain",
-  "customs": "domain", "dashboard-data": "domain", "flights": "domain", "dashboard-page": "domain", "eml": "domain", "errors": "domain", "forwarder": "domain",
-  "forwarders": "domain", "invoice": "domain", "ledger-entry": "domain", "money": "domain", "order": "domain",
-  "parcel": "domain", "toml-check": "domain",
-  "track": "domain", "status-items": "domain", "mail-orders": "domain", "mail-search": "domain", "plain": "domain", "calendar": "domain", "credentials": "domain", "ledger-format": "domain",
-  "profile": "config", "parcel-sources": "config",
-  "boxette-client": "driver", "camex-client": "driver", "usa2georgia-client": "driver", "nbg": "driver", "browser": "driver", "browser-launch": "driver", "cache": "driver", "dirs": "driver",
-  "files": "driver", "ledger-store": "driver", "mail-driver": "driver", "secrets": "driver",
-  "addon-files": "driver", "proc": "driver", "state": "driver", "mail-ids": "driver", "mail-bodies": "driver",
-  "amazon": "command", "boxette": "command", "camex": "command", "usa2georgia": "command", "cli": "command", "dashboard": "command", "mail": "command",
-  "addon": "command", "filing": "command", "dismiss": "command", "status": "command", "checks": "command", "doctor": "command", "setup": "command",
-  "ledger": "command", "ledger-check": "command",
-  "setup-mail": "domain", "machine": "domain", "profile-text": "domain", "setup-io": "command", "vault-setup": "driver",
+  "amazon-pages": "domain",
+  "amazon-signin": "domain",
+  "amazon-order": "domain",
+  "boxette-plan": "domain",
+  "boxette-profile": "domain",
+  "boxette-rules": "domain",
+  "camex-plan": "domain",
+  "camex-profile": "domain",
+  "camex-rules": "domain",
+  "usa2georgia-plan": "domain",
+  "usa2georgia-profile": "domain",
+  "usa2georgia-rules": "domain",
+  customs: "domain",
+  "dashboard-data": "domain",
+  flights: "domain",
+  "dashboard-page": "domain",
+  eml: "domain",
+  errors: "domain",
+  forwarder: "domain",
+  forwarders: "domain",
+  invoice: "domain",
+  "ledger-entry": "domain",
+  money: "domain",
+  order: "domain",
+  parcel: "domain",
+  "toml-check": "domain",
+  track: "domain",
+  "status-items": "domain",
+  "mail-orders": "domain",
+  "mail-search": "domain",
+  plain: "domain",
+  calendar: "domain",
+  credentials: "domain",
+  "ledger-format": "domain",
+  profile: "config",
+  "parcel-sources": "config",
+  "boxette-client": "driver",
+  "camex-client": "driver",
+  "usa2georgia-client": "driver",
+  nbg: "driver",
+  browser: "driver",
+  "browser-launch": "driver",
+  cache: "driver",
+  dirs: "driver",
+  files: "driver",
+  "ledger-store": "driver",
+  "mail-driver": "driver",
+  secrets: "driver",
+  "addon-files": "driver",
+  proc: "driver",
+  state: "driver",
+  "mail-ids": "driver",
+  "mail-bodies": "driver",
+  amazon: "command",
+  boxette: "command",
+  camex: "command",
+  usa2georgia: "command",
+  cli: "command",
+  dashboard: "command",
+  mail: "command",
+  addon: "command",
+  filing: "command",
+  dismiss: "command",
+  status: "command",
+  checks: "command",
+  doctor: "command",
+  setup: "command",
+  ledger: "command",
+  "ledger-check": "command",
+  "setup-mail": "domain",
+  machine: "domain",
+  "profile-text": "domain",
+  "setup-io": "command",
+  "vault-setup": "driver",
 };
 
 // Who may import whom.
@@ -35,57 +99,81 @@ const MAY: Record<Layer, Layer[]> = {
   command: ["domain", "driver", "config", "command"],
 };
 
-// `from "./x.ts"`, `import './x.ts'`, `import("./x.ts")`, in either quote.
-const IMPORT = /(?:from|import)\s*\(?\s*["']\.\/([\w-]+)\.ts["']/g;
-
 // Commands that only help other commands; every other command is an entry point no one imports.
 const HELPERS = new Set(["cli", "addon", "filing", "dismiss", "ledger-check", "checks", "setup-io"]);
 
-function graph(): Map<string, string[]> {
-  const g = new Map<string, string[]>();
-  for (const file of readdirSync(SCRIPTS).filter((f) => f.endsWith(".ts"))) {
-    const text = readFileSync(join(SCRIPTS, file), "utf8");
-    g.set(file.replace(/\.ts$/, ""), [...text.matchAll(IMPORT)].map((m) => m[1]));
-  }
+// A forwarder's client is reached through its own command and the parcel sources, so no other
+// command can read or write a forwarder around the ParcelSource seam.
+const CLIENT_USERS: Record<string, string[]> = Object.fromEntries(
+  ["boxette", "camex", "usa2georgia"].map((id) => [`${id}-client`, [id, "parcel-sources"]]),
+);
 
-  return g;
-}
+// The edges scripts/ held on 10-12-2026. A reader that went blind (a folder it does not walk, a
+// changed line of the compiler's output) finds fewer: lower it only when imports were cut on purpose.
+const EDGES_AT_LEAST = 383;
 
-test("the pattern sees every form of import", () => {
-  const forms = ['import { a } from "./one.ts";', "import type { B } from './two.ts';", 'import "./three.ts";', 'await import("./four2.ts");', 'export { c } from "./five.ts";'];
-  expect(forms.flatMap((f) => [...f.matchAll(IMPORT)].map((m) => m[1]))).toEqual(["one", "two", "three", "four2", "five"]);
-});
+// Every module under `root` with the modules it imports, as the compiler resolved them from
+// `project`; `outside` holds each relative import that leaves `root`.
+type Graph = { modules: Map<string, string[]>; outside: string[] };
 
-test("no command imports an entry point", () => {
-  const entries = [...graph()].flatMap(([from, tos]) => tos.filter((to) => LAYER[to] === "command" && !HELPERS.has(to)).map((to) => `${from} → ${to}`));
-  expect(entries).toEqual([]);
-});
+const TSC = join(SKILL_ROOT, "..", "..", "node_modules", "typescript", "bin", "tsc");
+const IMPORTED = /^\s+Imported via (["'])(.+?)\1 from file '(.+?)'/;
 
-test("every module has a layer", () => {
-  expect([...graph().keys()].filter((m) => !(m in LAYER))).toEqual([]);
-});
+function graphOf(project: string, root: string): Graph {
+  const cwd = dirname(project);
+  const run = Bun.spawnSync([process.execPath, TSC, "--noEmit", "--pretty", "false", "--explainFiles", "-p", project], { cwd });
+  const key = (file: string): string => relative(root, file).replace(/\.ts$/, "");
+  const under = (file: string): boolean => !relative(root, file).startsWith("..");
+  const modules = new Map<string, string[]>(
+    readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".ts"))
+      .map((f) => [key(join(root, f)), []]),
+  );
+  const outside: string[] = [];
 
-test("each import goes to a layer its importer may use", () => {
-  const holes: string[] = [];
-  for (const [from, tos] of graph()) {
-    for (const to of tos) {
-      if (!MAY[LAYER[from]]?.includes(LAYER[to])) {
-        holes.push(`${from} (${LAYER[from]}) → ${to} (${LAYER[to]})`);
-      }
+  // A file the program holds starts a line; the lines indented under it say who imports it.
+  let file: string | null = null;
+  for (const line of run.stdout.toString().split("\n")) {
+    const via = line.match(IMPORTED);
+    if (!via) {
+      file = /^\S/.test(line) && existsSync(resolve(cwd, line)) ? resolve(cwd, line) : file;
+      continue;
+    }
+
+    const from = resolve(cwd, via[3]);
+    if (!file || !under(from)) {
+      continue;
+    }
+
+    if (under(file)) {
+      modules.get(key(from))?.push(key(file));
+    } else if (via[2].startsWith(".")) {
+      outside.push(`${key(from)} → ${via[2]}`);
     }
   }
 
-  expect(holes).toEqual([]);
-});
+  return { modules, outside };
+}
 
-test("no import cycle", () => {
-  const g = graph();
-  const cycles: string[] = [];
+const edges = (g: Graph): number => [...g.modules.values()].reduce((n, tos) => n + tos.length, 0);
+
+const unplaced = (g: Graph, layers: Record<string, Layer>): string[] => [...g.modules.keys()].filter((m) => !(m in layers));
+
+const holes = (g: Graph, layers: Record<string, Layer>): string[] =>
+  [...g.modules].flatMap(([from, tos]) =>
+    tos.filter((to) => !MAY[layers[from]]?.includes(layers[to])).map((to) => `${from} (${layers[from]}) → ${to} (${layers[to]})`),
+  );
+
+const entryImports = (g: Graph, layers: Record<string, Layer>, helpers: Set<string>): string[] =>
+  [...g.modules].flatMap(([from, tos]) => tos.filter((to) => layers[to] === "command" && !helpers.has(to)).map((to) => `${from} → ${to}`));
+
+function cycles(g: Graph): string[] {
+  const found: string[] = [];
   const seen = new Set<string>();
   const visit = (m: string, path: string[]): void => {
     const at = path.indexOf(m);
     if (at >= 0) {
-      cycles.push([...path.slice(at), m].join(" → "));
+      found.push([...path.slice(at), m].join(" → "));
       return;
     }
 
@@ -93,41 +181,158 @@ test("no import cycle", () => {
       return;
     }
 
-    for (const next of g.get(m) ?? []) {
+    for (const next of g.modules.get(m) ?? []) {
       visit(next, [...path, m]);
     }
 
     seen.add(m);
   };
-  [...g.keys()].forEach((m) => visit(m, []));
-  expect(cycles).toEqual([]);
-});
+  [...g.modules.keys()].forEach((m) => visit(m, []));
+  return found;
+}
 
-// A forwarder's client is reached through its own command and the parcel sources, so no other
-// command can read or write a forwarder around the ParcelSource seam.
-const CLIENT_USERS: Record<string, string[]> = Object.fromEntries(["boxette", "camex", "usa2georgia"].map((id) => [`${id}-client`, [id, "parcel-sources"]]));
+const unheldClients = (g: Graph, users: Record<string, string[]>): string[] =>
+  [...g.modules.keys()].filter((m) => basename(m).endsWith("-client") && !(m in users));
 
-test("every client is held to it", () => {
-  expect([...graph().keys()].filter((m) => m.endsWith("-client") && !(m in CLIENT_USERS))).toEqual([]);
-});
-
-test("only a forwarder's own command and the sources import its client", () => {
-  const strays = [...graph()].flatMap(([from, tos]) => tos.filter((to) => to in CLIENT_USERS && !CLIENT_USERS[to].includes(from)).map((to) => `${from} → ${to}`));
-  expect(strays).toEqual([]);
-});
-
+const strayClients = (g: Graph, users: Record<string, string[]>): string[] =>
+  [...g.modules].flatMap(([from, tos]) => tos.filter((to) => to in users && !users[to].includes(from)).map((to) => `${from} → ${to}`));
 
 // A filing ends at the ledger: the spending sheet is an add-on's (addon.ts), a skill of its own
 // that the public plugin leaves out. So no script here is the sheet's, and none reaches outside
 // the skill's folder for one: an add-on is found at run time (addon-files.ts), never imported.
-const isSheet = (m: string): boolean => m === "sheet" || m.startsWith("sheet-") || m === "filing-sheet";
+const isSheet = (m: string): boolean => {
+  const name = basename(m);
+  return name === "sheet" || name.startsWith("sheet-") || name === "filing-sheet";
+};
 
-test("no script is the sheet's, or imports one", () => {
-  const weave = [...graph()].flatMap(([from, tos]) => [...(isSheet(from) ? [from] : []), ...tos.filter(isSheet).map((to) => `${from} → ${to}`)]);
-  expect(weave).toEqual([]);
+const sheetWeave = (g: Graph): string[] =>
+  [...g.modules].flatMap(([from, tos]) => [...(isSheet(from) ? [from] : []), ...tos.filter(isSheet).map((to) => `${from} → ${to}`)]);
+
+describe("the rules, on a planted tree of nested folders", () => {
+  const dir = tempDir();
+  const plant = (files: Record<string, string>): void => {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+  };
+  const options = {
+    noEmit: true,
+    target: "ESNext",
+    module: "ESNext",
+    moduleResolution: "bundler",
+    allowImportingTsExtensions: true,
+    types: [],
+  };
+  writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: options, include: ["**/*.ts"] }));
+  const exports = "export const v = 1;\nexport type T = number;\n";
+  plant({
+    // Every form of import, each across folders.
+    "scripts/forms/all.ts": [
+      'import { v } from "../to/one.ts";',
+      'import type { T } from "../to/two.ts";',
+      'import "../to/three.ts";',
+      'export const four = () => import("../to/four.ts");',
+      'export { v as five } from "../to/five.ts";',
+      'export type { T as Six } from "../to/six.ts";',
+      'import { type T as Seven } from "../to/seven.ts";',
+      "export const x: T | Seven = v;",
+    ].join("\n"),
+    ...Object.fromEntries(["one", "two", "three", "four", "five", "six", "seven"].map((n) => [`scripts/to/${n}.ts`, exports])),
+    // One edge each rule must find.
+    "scripts/core/pure.ts": 'import type { T } from "../net/fetcher.ts";\nexport type U = T;\n',
+    "scripts/net/fetcher.ts": exports,
+    "scripts/loop/a.ts": 'import { v } from "../ring/b.ts";\nexport const a = v;\n',
+    "scripts/ring/b.ts": 'import { a } from "../loop/a.ts";\nexport const v = 1;\nexport const b = a;\n',
+    "scripts/cmd/run.ts": 'import { v } from "../cmd/other-run.ts";\nexport const r = v;\n',
+    "scripts/cmd/other-run.ts": exports,
+    "scripts/fw/shop-client.ts": exports,
+    "scripts/fw/shop.ts": 'import { v } from "./shop-client.ts";\nexport const s = v;\n',
+    "scripts/stray.ts": 'import { v } from "./fw/shop-client.ts";\nexport const s = v;\n',
+    "scripts/fw/lone-client.ts": exports,
+    "scripts/addon/sheet-sync.ts": exports,
+    "scripts/leaves.ts": 'import { v } from "../elsewhere/far.ts";\nexport const l = v;\n',
+    "elsewhere/far.ts": exports,
+  });
+  const g = graphOf(join(dir, "tsconfig.json"), join(dir, "scripts"));
+  const layers: Record<string, Layer> = {
+    ...Object.fromEntries([...g.modules.keys()].map((m) => [m, "command" as Layer])),
+    "core/pure": "domain",
+    "net/fetcher": "driver",
+  };
+  delete layers["addon/sheet-sync"];
+
+  test("the graph sees every form of import, across folders", () => {
+    expect(g.modules.get("forms/all")?.sort()).toEqual(["to/five", "to/four", "to/one", "to/seven", "to/six", "to/three", "to/two"]);
+  });
+
+  test("each rule finds the edge planted for it", () => {
+    expect(unplaced(g, layers)).toEqual(["addon/sheet-sync"]);
+    expect(holes(g, layers)).toEqual(["core/pure (domain) → net/fetcher (driver)"]);
+    expect(
+      entryImports(
+        g,
+        layers,
+        new Set([
+          "fw/shop-client",
+          "to/one",
+          "to/two",
+          "to/three",
+          "to/four",
+          "to/five",
+          "to/six",
+          "to/seven",
+          "ring/b",
+          "loop/a",
+          "net/fetcher",
+        ]),
+      ),
+    ).toEqual(["cmd/run → cmd/other-run"]);
+    // Where a cycle is entered follows the folder's listing order, which differs by file system.
+    expect(cycles(g).map((c) => c.split(" → ").slice(1).sort())).toEqual([["loop/a", "ring/b"]]);
+    expect(unheldClients(g, { "fw/shop-client": ["fw/shop"] })).toEqual(["fw/lone-client"]);
+    expect(strayClients(g, { "fw/shop-client": ["fw/shop"] })).toEqual(["stray → fw/shop-client"]);
+    expect(sheetWeave(g)).toEqual(["addon/sheet-sync"]);
+    expect(g.outside).toEqual(["leaves → ../elsewhere/far.ts"]);
+  });
 });
 
-test("no script imports from outside the skill's folder", () => {
-  const OUTSIDE = /(?:from|import)\s*\(?\s*["']\.\.\//;
-  expect(readdirSync(SCRIPTS).filter((f) => f.endsWith(".ts") && OUTSIDE.test(readFileSync(join(SCRIPTS, f), "utf8")))).toEqual([]);
+describe("the rules, on scripts/", () => {
+  const g = graphOf(join(SKILL_ROOT, "..", "..", "tsconfig.json"), SCRIPTS);
+
+  test(`the graph holds at least ${EDGES_AT_LEAST} edges`, () => {
+    expect(edges(g)).toBeGreaterThanOrEqual(EDGES_AT_LEAST);
+  });
+
+  test("every module has a layer", () => {
+    expect(unplaced(g, LAYER)).toEqual([]);
+  });
+
+  test("each import goes to a layer its importer may use", () => {
+    expect(holes(g, LAYER)).toEqual([]);
+  });
+
+  test("no command imports an entry point", () => {
+    expect(entryImports(g, LAYER, HELPERS)).toEqual([]);
+  });
+
+  test("no import cycle", () => {
+    expect(cycles(g)).toEqual([]);
+  });
+
+  test("every client is held to it", () => {
+    expect(unheldClients(g, CLIENT_USERS)).toEqual([]);
+  });
+
+  test("only a forwarder's own command and the sources import its client", () => {
+    expect(strayClients(g, CLIENT_USERS)).toEqual([]);
+  });
+
+  test("no script is the sheet's, or imports one", () => {
+    expect(sheetWeave(g)).toEqual([]);
+  });
+
+  test("no script imports from outside the skill's folder", () => {
+    expect(g.outside).toEqual([]);
+  });
 });

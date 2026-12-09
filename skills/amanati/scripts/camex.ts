@@ -20,7 +20,23 @@ import { CAMEX_ID, CAMEX_NAME, camexView, type CamexParcel, type DeclForm, type 
 import { die, parseArgs, runMain, type Shape } from "./cli.ts";
 import { gel, rateOf, type Line300 } from "./customs.ts";
 import { AmbiguousWrite, NotFiled, ParcelError } from "./errors.ts";
-import { arrive, backfill, expectedView, filedAddons, ledgerForChecks, NEW_PARCEL, now, previewAddons, printLines, readEntry, readSpec, record, recordNotFiled, refuseHeldLines, unnumberedAddons } from "./filing.ts";
+import {
+  arrive,
+  backfill,
+  expectedView,
+  filedAddons,
+  ledgerForChecks,
+  NEW_PARCEL,
+  now,
+  previewAddons,
+  printLines,
+  readEntry,
+  readSpec,
+  record,
+  recordNotFiled,
+  refuseHeldLines,
+  unnumberedAddons,
+} from "./filing.ts";
 import { parseLedgerInput, type LedgerInput } from "./ledger-entry.ts";
 import { ledgerId, type LedgerEntry } from "./ledger-format.ts";
 import { formatMinor, formatMoney } from "./money.ts";
@@ -51,7 +67,9 @@ function list(parcels: CamexParcel[], all: boolean): void {
   for (const p of shown) {
     const value = p.declared !== null && p.currency ? formatMoney(p.declared, p.currency) : "-";
     const flags = FLAGS.filter(([, on]) => on(p)).map(([name]) => name);
-    console.log([p.id, p.stage, p.track ?? "-", p.shop ?? "-", value, (p.flight || "-") + (p.day ? ` (${p.day})` : ""), ...flags].join("  "));
+    console.log(
+      [p.id, p.stage, p.track ?? "-", p.shop ?? "-", value, (p.flight || "-") + (p.day ? ` (${p.day})` : ""), ...flags].join("  "),
+    );
   }
 }
 
@@ -59,19 +77,28 @@ function warn(msg: string): void {
   console.error(`${SCRIPT}: warning: ${msg}`);
 }
 
-const row = (p: CamexParcel): string => [p.id, p.stage, p.track ?? "-", p.shop ?? "-", p.declared !== null && p.currency ? formatMoney(p.declared, p.currency) : "-"].join("  ");
+const row = (p: CamexParcel): string =>
+  [p.id, p.stage, p.track ?? "-", p.shop ?? "-", p.declared !== null && p.currency ? formatMoney(p.declared, p.currency) : "-"].join("  ");
 
 // The approval view: the lines from the invoice to the declaration, the parcel against the customs
 // line, the form as it will be sent, and on an update what differs from the stored declaration.
 function preview(plan: CamexPlan, form: DeclForm, line: Line300, invoice: string | null): void {
   const { declaration: d, fields, ledger } = plan;
   printLines(d.lines);
-  console.log(`declared ${formatMinor(d.declaredCents)} ${ledger.currency} = ${gel(d.declaredCents, ledger.currency, line).toFixed(2)} GEL at NBG ${rateOf(line, ledger.currency)} (line ${line.limitGel})`);
+  console.log(
+    `declared ${formatMinor(d.declaredCents)} ${ledger.currency} = ${gel(d.declaredCents, ledger.currency, line).toFixed(2)} GEL at NBG ${rateOf(line, ledger.currency)} (line ${line.limitGel})`,
+  );
   plan.warnings.forEach(warn);
-  console.log(JSON.stringify({ ...fields, product_type: `${fields.product_type} (${form.types.get(Number(fields.product_type))})` }, null, 1));
+  console.log(
+    JSON.stringify({ ...fields, product_type: `${fields.product_type} (${form.types.get(Number(fields.product_type))})` }, null, 1),
+  );
   console.log(invoice === null ? "invoice: the one on file stays" : `invoice: ${invoice}, uploaded once the declaration is stored`);
   if (plan.changes) {
-    console.log(plan.changes.length ? "--- changes against the declaration as Camex has it:" : "--- no change against the declaration as Camex has it");
+    console.log(
+      plan.changes.length
+        ? "--- changes against the declaration as Camex has it:"
+        : "--- no change against the declaration as Camex has it",
+    );
     plan.changes.forEach((x) => console.log(`  ${x}`));
   }
 }
@@ -113,7 +140,18 @@ async function file(cx: Camex, profile: Profile, cmd: "create" | "update", pos: 
   const form = await cx.form();
   const line = await camexSource(cx).line();
   const own = profile.forwarders.find((f) => f.id === CAMEX_ID)!;
-  const facts: CamexFacts = { cmd, id, spec, own, others: profile.forwarders.filter((f) => f.id !== CAMEX_ID), parcels, form, stored: id === null ? null : await cx.stored(id), line, policy: declarePolicy(profile) };
+  const facts: CamexFacts = {
+    cmd,
+    id,
+    spec,
+    own,
+    others: profile.forwarders.filter((f) => f.id !== CAMEX_ID),
+    parcels,
+    form,
+    stored: id === null ? null : await cx.stored(id),
+    line,
+    policy: declarePolicy(profile),
+  };
   let plan: CamexPlan;
   try {
     plan = planCamexFiling(facts);
@@ -125,7 +163,11 @@ async function file(cx: Camex, profile: Profile, cmd: "create" | "update", pos: 
     throw e;
   }
 
-  refuseHeldLines(ledgerForChecks(profile), plan.ledger.lines.map((l) => l.key), id === null ? null : ledgerId(CAMEX_ID, id));
+  refuseHeldLines(
+    ledgerForChecks(profile),
+    plan.ledger.lines.map((l) => l.key),
+    id === null ? null : ledgerId(CAMEX_ID, id),
+  );
   const entry = (parcel: number): LedgerEntry => ({ ...plan.ledger, at: now(), parcel, event: cmd });
   if (!yes) {
     preview(plan, form, line, spec.invoice);
@@ -137,7 +179,8 @@ async function file(cx: Camex, profile: Profile, cmd: "create" | "update", pos: 
 
   plan.warnings.forEach(warn);
   // A read that fails after the write must not hide what the write may have done.
-  const orNothing = <T>(read: Promise<T>): Promise<T | undefined> => read.catch((e) => (e instanceof ParcelError ? undefined : Promise.reject(e)));
+  const orNothing = <T>(read: Promise<T>): Promise<T | undefined> =>
+    read.catch((e) => (e instanceof ParcelError ? undefined : Promise.reject(e)));
   let unclear: string | null = null;
   try {
     await cx.declare(plan.fields as Record<string, string>);
@@ -150,7 +193,9 @@ async function file(cx: Camex, profile: Profile, cmd: "create" | "update", pos: 
   }
 
   // The parcel as Camex now lists it: a create's id is found by its track code.
-  const listed = await orNothing(cx.parcels().then((all) => all.find((p) => (id === null ? sameTrack(plan.trackCode, normalizeStored(p.track)) : p.id === id))));
+  const listed = await orNothing(
+    cx.parcels().then((all) => all.find((p) => (id === null ? sameTrack(plan.trackCode, normalizeStored(p.track)) : p.id === id))),
+  );
   const filedId = id ?? listed?.id ?? null;
   if (unclear !== null) {
     // Camex may have stored it: the account itself decides, so a second run cannot file it twice.
@@ -169,14 +214,22 @@ async function file(cx: Camex, profile: Profile, cmd: "create" | "update", pos: 
 
   record(profile, { ...plan.ledger, at: now(), parcel: filedId, event: cmd }, SCRIPT, "list");
   if (filedId === null) {
-    warn(`declared, but the list does not show the parcel yet, so its invoice is not uploaded: once \`list\` shows it, \`update <id> ${specPath} --yes\``);
+    warn(
+      `declared, but the list does not show the parcel yet, so its invoice is not uploaded: once \`list\` shows it, \`update <id> ${specPath} --yes\``,
+    );
     await unnumberedAddons(profile, specPath);
 
     return;
   }
 
   if (spec.invoice !== null) {
-    await upload(cx, filedId, plan.trackCode, spec.invoice, `run \`update ${filedId} ${specPath} --yes\`, or upload it in Camex's web form`);
+    await upload(
+      cx,
+      filedId,
+      plan.trackCode,
+      spec.invoice,
+      `run \`update ${filedId} ${specPath} --yes\`, or upload it in Camex's web form`,
+    );
   }
 
   console.log(listed ? `filed: ${row(listed)}` : `filed: ${filedId}`);
@@ -186,13 +239,21 @@ async function file(cx: Camex, profile: Profile, cmd: "create" | "update", pos: 
 // A parcel declared at Camex by hand: the order lines it holds, with Camex's track code and
 // declared total. Appended only with --yes.
 function ledgerAdd(parcels: CamexParcel[], profile: Profile, input: LedgerInput, yes: boolean): void {
-  const p = parcels.find((x) => x.id === input.parcel) ?? die(`no parcel ${input.parcel} in this account's tabs (the history shows only its latest)`);
+  const p =
+    parcels.find((x) => x.id === input.parcel) ??
+    die(`no parcel ${input.parcel} in this account's tabs (the history shows only its latest)`);
   // A row waiting for its declaration may still print an amount (the shop's, or a draft's).
   if (p.state === "needs-to-declared" || p.declared === null || p.currency === null) {
     die(`parcel ${p.id} is not declared at ${CAMEX_NAME}: declare it there first`);
   }
 
-  backfill(profile, { forwarder: CAMEX_ID, name: CAMEX_NAME, id: p.id, track: p.track, declared: p.declared, currency: p.currency }, input, yes, p.stage === "delivered" ? `the history prints no currency: ${p.currency} is its flight's origin's. Check it against the invoice` : null);
+  backfill(
+    profile,
+    { forwarder: CAMEX_ID, name: CAMEX_NAME, id: p.id, track: p.track, declared: p.declared, currency: p.currency },
+    input,
+    yes,
+    p.stage === "delivered" ? `the history prints no currency: ${p.currency} is its flight's origin's. Check it against the invoice` : null,
+  );
 }
 
 async function main(): Promise<void> {
@@ -206,7 +267,8 @@ async function main(): Promise<void> {
   }
 
   const profile = await loadProfile(process.env);
-  const settings = (profile.settings.get(CAMEX_ID) as CamexSettings | undefined) ?? die("the profile has no [forwarders.camex] table with a login");
+  const settings =
+    (profile.settings.get(CAMEX_ID) as CamexSettings | undefined) ?? die("the profile has no [forwarders.camex] table with a login");
   const cx = new Camex(settings, profile.secrets);
   if (cmd === "create" || cmd === "update") {
     await file(cx, profile, cmd, pos, flags.has("--yes"));
@@ -222,7 +284,8 @@ async function main(): Promise<void> {
   const input = cmd === "ledger-add" ? parseLedgerInput(await readEntry(pos[0]), pos[0]) : null;
   const parcels = await cx.parcels();
   if (cmd === "arrived") {
-    const p = parcels.find((x) => x.id === Number(pos[1])) ?? die(`no parcel ${pos[1]} in this account's tabs (the history shows only its latest)`);
+    const p =
+      parcels.find((x) => x.id === Number(pos[1])) ?? die(`no parcel ${pos[1]} in this account's tabs (the history shows only its latest)`);
     arrive(profile, camexView(p), Number(pos[0]), CAMEX_NAME, flags.has("--yes"));
   } else if (input) {
     ledgerAdd(parcels, profile, input, flags.has("--yes"));

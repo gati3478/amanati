@@ -77,7 +77,11 @@ export function latestEntries(text: string, path: string): Map<string, LedgerEnt
 // home address abroad, a parcel from before the ledger, a shop whose mail is only digital receipts),
 // so status stops raising it. `shop` is a sender's lowercased host: all of its mail and of its
 // subdomains', whatever it names.
-export type Dismissal = { at: string; event: "not-filed"; reason: string } & ({ order: string } | { forwarder: string; parcel: number } | { shop: string });
+export type Dismissal = { at: string; event: "not-filed"; reason: string } & (
+  | { order: string }
+  | { forwarder: string; parcel: number }
+  | { shop: string }
+);
 
 export function dismissals(text: string, path: string): Dismissal[] {
   return lines(text, path).filter((x) => x.event === NOT_FILED) as Dismissal[];

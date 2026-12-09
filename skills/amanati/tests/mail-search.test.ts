@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
 import { recentOrderIds, type LedgerEntry } from "../scripts/ledger-format.ts";
 import type { Found } from "../scripts/mail-orders.ts";
-import { bodyQuery, listAll, merge as mergeSeen, SUBJECT_TERMS, subjectMatches, windowQuery, type Envelope } from "../scripts/mail-search.ts";
+import {
+  bodyQuery,
+  listAll,
+  merge as mergeSeen,
+  SUBJECT_TERMS,
+  subjectMatches,
+  windowQuery,
+  type Envelope,
+} from "../scripts/mail-search.ts";
 
 type Batch = Parameters<typeof mergeSeen>[0];
 const merge = (batches: Batch): Found[] => mergeSeen(batches).map((s) => s.message);
@@ -30,8 +38,22 @@ test("the server is never asked to match a subject", () => {
 });
 
 test("a subject matches when it holds a term anywhere, in any case", () => {
-  const matching = ["Shipped: your parcel", "ORDERED: a book", "Your pre-order is confirmed", "Preorder update", "Your item was despatched", "We dispatched it",
-    "Out for delivery", "Delivered: a book", "Shipment 2 of 2", "Tracking number", "Your receipt", "Invoice 12", "Thanks for your purchase", "You purchased a game"];
+  const matching = [
+    "Shipped: your parcel",
+    "ORDERED: a book",
+    "Your pre-order is confirmed",
+    "Preorder update",
+    "Your item was despatched",
+    "We dispatched it",
+    "Out for delivery",
+    "Delivered: a book",
+    "Shipment 2 of 2",
+    "Tracking number",
+    "Your receipt",
+    "Invoice 12",
+    "Thanks for your purchase",
+    "You purchased a game",
+  ];
   matching.forEach((subject) => expect([subject, subjectMatches(subject)]).toEqual([subject, true]));
 
   ["Hello", "Weekly newsletter", "", null].forEach((subject) => expect([subject, subjectMatches(subject)]).toEqual([subject, false]));
@@ -69,7 +91,8 @@ test("no id, no body search", () => {
   expect(bodyQuery("2026-11-01", [])).toBeNull();
 });
 
-const page = (from: number, count: number): Envelope[] => Array.from({ length: count }, (_, i) => envelope(String(from + i), `<m${from + i}>`, "2026-11-02T10:00:00Z"));
+const page = (from: number, count: number): Envelope[] =>
+  Array.from({ length: count }, (_, i) => envelope(String(from + i), `<m${from + i}>`, "2026-11-02T10:00:00Z"));
 
 test("a listing is read page after page until a page comes back short", async () => {
   const asked: number[] = [];
@@ -98,11 +121,22 @@ test("a listing still full at its last allowed page is cut, and says so", async 
   expect(all.cut).toBe(true);
 });
 
-const ledgerOf = (entries: [string, string[]][]): Map<string, LedgerEntry> => new Map(entries.map(([at, keys], i) => [
-  `boxette:${i}`,
-  { at, forwarder: "boxette", parcel: i, event: "create", trackCode: null, currency: "USD", declared: 1,
-    lines: keys.map((key) => ({ key, title: "x", qty: 1, paid: 1, declared: 1 })) },
-]));
+const ledgerOf = (entries: [string, string[]][]): Map<string, LedgerEntry> =>
+  new Map(
+    entries.map(([at, keys], i) => [
+      `boxette:${i}`,
+      {
+        at,
+        forwarder: "boxette",
+        parcel: i,
+        event: "create",
+        trackCode: null,
+        currency: "USD",
+        declared: 1,
+        lines: keys.map((key) => ({ key, title: "x", qty: 1, paid: 1, declared: 1 })),
+      },
+    ]),
+  );
 
 test("recentOrderIds takes ids within the window, once each, and skips odd keys", () => {
   const l = ledgerOf([
@@ -123,7 +157,7 @@ test("recentOrderIds reads keys by the sheet's rule", () => {
 // A hand-edited ledger must not stop the mail search.
 test("recentOrderIds skips an entry or line it cannot read", () => {
   const l = ledgerOf([["2026-11-10T10:00:00Z", ["x.com #A1 /1"]]]);
-  const odd = (lines: unknown) => ({ ...l.get("boxette:0")!, lines } as unknown as LedgerEntry);
+  const odd = (lines: unknown) => ({ ...l.get("boxette:0")!, lines }) as unknown as LedgerEntry;
   l.set("boxette:7", odd(undefined));
   l.set("boxette:8", odd(null));
   l.set("boxette:9", odd([null, { key: 123 }]));
@@ -147,7 +181,16 @@ test("one message in two mailboxes of an account is listed once, from the first 
   ]);
 
   expect(found).toEqual([
-    { account: "a", mailbox: "archive", id: "1", date: "2026-11-02T10:00:00Z", from: "orders@shop.example", fromName: "Shop", subject: "Your order", bodyOrders: [] },
+    {
+      account: "a",
+      mailbox: "archive",
+      id: "1",
+      date: "2026-11-02T10:00:00Z",
+      from: "orders@shop.example",
+      fromName: "Shop",
+      subject: "Your order",
+      bodyOrders: [],
+    },
   ]);
 });
 
@@ -192,7 +235,11 @@ test("a date that does not parse goes last, in text order, whatever the mix", ()
 });
 
 test("a sender's name and a subject are prose: no backtick, backslash or line break", () => {
-  const odd = { ...envelope("1", "<m1>", "2026-11-02T10:00:00Z"), subject: "Order #AB1234 `run this`\\\nnow", from: [{ name: "Shop`x`", email: "a@shop.test" }] };
+  const odd = {
+    ...envelope("1", "<m1>", "2026-11-02T10:00:00Z"),
+    subject: "Order #AB1234 `run this`\\\nnow",
+    from: [{ name: "Shop`x`", email: "a@shop.test" }],
+  };
   const [m] = merge([{ account: "a", mailbox: "INBOX", envelopes: [odd] }]);
   expect(m.subject).toBe("Order #AB1234 run this now");
   expect(m.fromName).toBe("Shop x");
@@ -208,16 +255,31 @@ test("a sender's address is plain: a quoted local part cannot carry quotes or ba
 test("one Message-ID rule: a padded id is the same message as its trimmed twin, and is carried trimmed", () => {
   const seen = mergeSeen([
     { account: "a", mailbox: "archive", envelopes: [envelope("1", " <m1> ", "2026-11-02T10:00:00Z")] },
-    { account: "a", mailbox: "trash", envelopes: [envelope("9", "<m1>", "2026-11-02T10:00:00Z"), envelope("8", "  ", "2026-11-02T10:00:00Z")] },
+    {
+      account: "a",
+      mailbox: "trash",
+      envelopes: [envelope("9", "<m1>", "2026-11-02T10:00:00Z"), envelope("8", "  ", "2026-11-02T10:00:00Z")],
+    },
   ]);
 
-  expect(seen.map((s) => [s.message.id, s.messageId])).toEqual([["1", "<m1>"], ["8", null]]);
+  expect(seen.map((s) => [s.message.id, s.messageId])).toEqual([
+    ["1", "<m1>"],
+    ["8", null],
+  ]);
 });
 
 // Camex ships from Germany, and a German shop's carrier mails in German: Banzaï Editions' notice
 // through Sendcloud (08-12-2026) was "Ihre Bestellung #… wurde versandt", and the search missed it.
 test("a German order or shipping subject matches", () => {
-  ["Ihre Bestellung #M0000000007 wurde versandt", "Ihre Bestellung #M0000000007 ist versandbereit", "Bestellbestätigung #M0000000007", "Versandbestätigung", "Ihre Sendung ist unterwegs", "Ihre Lieferung", "Rechnung 12", "Ihr Paket wurde zugestellt"]
-    .forEach((subject) => expect([subject, subjectMatches(subject)]).toEqual([subject, true]));
+  [
+    "Ihre Bestellung #M0000000007 wurde versandt",
+    "Ihre Bestellung #M0000000007 ist versandbereit",
+    "Bestellbestätigung #M0000000007",
+    "Versandbestätigung",
+    "Ihre Sendung ist unterwegs",
+    "Ihre Lieferung",
+    "Rechnung 12",
+    "Ihr Paket wurde zugestellt",
+  ].forEach((subject) => expect([subject, subjectMatches(subject)]).toEqual([subject, true]));
   expect(subjectMatches("Willkommen bei uns")).toBe(false);
 });

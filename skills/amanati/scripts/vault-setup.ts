@@ -3,7 +3,23 @@
 // token is a viewer; a locked one stops here with how to unlock it, and nothing works around it.
 // A token goes from pass-cli's output to the keyring's standard input and is never printed.
 
-import { AGENT_LIST, agentIn, agentMake, CredentialError, type Keyring, loginCreate, loginTemplate, type Own, PASS_CLI, PASS_LOCKED, TOKEN_LIFE_YEARS, tokenIn, VAULT_LIST, vaultCreate, vaultNames } from "./credentials.ts";
+import {
+  AGENT_LIST,
+  agentIn,
+  agentMake,
+  CredentialError,
+  type Keyring,
+  loginCreate,
+  loginTemplate,
+  type Own,
+  PASS_CLI,
+  PASS_LOCKED,
+  TOKEN_LIFE_YEARS,
+  tokenIn,
+  VAULT_LIST,
+  vaultCreate,
+  vaultNames,
+} from "./credentials.ts";
 import { ISO_DAY_LENGTH } from "./calendar.ts";
 import { run } from "./proc.ts";
 
@@ -17,14 +33,18 @@ export async function ownVaults(): Promise<string[]> {
     return vaultNames(listed.out);
   }
 
-  throw new CredentialError(PASS_LOCKED.test(listed.err)
-    ? `your own Proton Pass session is locked: ${UNLOCK}`
-    : `your own Proton Pass session does not answer (${firstLine(listed.err) || `${PASS_CLI} exited ${listed.code}`}): unlock it or run \`pass-cli login\` in a terminal, then run setup again`);
+  throw new CredentialError(
+    PASS_LOCKED.test(listed.err)
+      ? `your own Proton Pass session is locked: ${UNLOCK}`
+      : `your own Proton Pass session does not answer (${firstLine(listed.err) || `${PASS_CLI} exited ${listed.code}`}): unlock it or run \`pass-cli login\` in a terminal, then run setup again`,
+  );
 }
 
 // The titles of the logins in `vault`, as the session of `env` lists them: a listing reads no item.
 export async function loginTitles(vault: string, env: Record<string, string>): Promise<string[]> {
-  const listed = await run([PASS_CLI, "item", "list", vault, "--filter-type", "login", "--filter-state", "active", "--output", "json"], { env });
+  const listed = await run([PASS_CLI, "item", "list", vault, "--filter-type", "login", "--filter-state", "active", "--output", "json"], {
+    env,
+  });
   let items: { title?: unknown }[] | undefined;
   try {
     items = listed.code === 0 ? (JSON.parse(listed.out) as { items?: { title?: unknown }[] }).items : undefined;
@@ -69,13 +89,17 @@ export async function makeToken(agent: string, vault: string, keyring: Keyring, 
   const token = tokenIn(made.out);
   if (made.code !== 0 || !token) {
     // Standard output is never quoted: it may hold the token.
-    throw new CredentialError(`Proton Pass gave no token for the agent ${agent}: ${firstLine(made.err).replaceAll(token || "\0", "<token>") || `${PASS_CLI} exited ${made.code}`}`);
+    throw new CredentialError(
+      `Proton Pass gave no token for the agent ${agent}: ${firstLine(made.err).replaceAll(token || "\0", "<token>") || `${PASS_CLI} exited ${made.code}`}`,
+    );
   }
 
   const stored = await run(keyring.store, { stdin: keyring.stdin(token) });
   const back = await run(keyring.read);
   if (stored.code !== 0 || back.out.trim() !== token) {
-    throw new CredentialError(`the keyring did not keep the token (${keyring.store[0]} exited ${stored.code}): the agent ${agent} now has a token nothing holds; run setup again and it is renewed`);
+    throw new CredentialError(
+      `the keyring did not keep the token (${keyring.store[0]} exited ${stored.code}): the agent ${agent} now has a token nothing holds; run setup again and it is renewed`,
+    );
   }
 
   return (await agentListed(agent)).expires ?? lifeFrom(now);
@@ -85,6 +109,8 @@ export async function makeToken(agent: string, vault: string, keyring: Keyring, 
 export async function storeLogin(vault: string, title: string, email: string, password: string, own: Own): Promise<void> {
   const made = await run(loginCreate(vault), { stdin: loginTemplate(title, email, password, own) });
   if (made.code !== 0) {
-    throw new CredentialError(`Proton Pass stored no login "${title}" in ${vault}: ${firstLine(made.err).replaceAll(password, "<password>")}`);
+    throw new CredentialError(
+      `Proton Pass stored no login "${title}" in ${vault}: ${firstLine(made.err).replaceAll(password, "<password>")}`,
+    );
   }
 }

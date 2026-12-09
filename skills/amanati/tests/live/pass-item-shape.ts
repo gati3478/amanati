@@ -27,7 +27,9 @@ function itemsOf(profile: Profile): Item[] {
     const login = (profile.settings.get(id) as { login?: string } | undefined)?.login;
     return login ? [{ ref: login, purpose: id as Purpose, sites: [t.site], mailboxLogin: null }] : [];
   });
-  const amazon: Item[] = profile.amazon ? [{ ref: profile.amazon.login, purpose: "amazon", sites: Object.keys(SITES), mailboxLogin: null }] : [];
+  const amazon: Item[] = profile.amazon
+    ? [{ ref: profile.amazon.login, purpose: "amazon", sites: Object.keys(SITES), mailboxLogin: null }]
+    : [];
   const mail = profile.mailboxes.map((m): Item => ({ ref: m.password, purpose: "mail", sites: [], mailboxLogin: m.user }));
 
   return [...forwarders, ...amazon, ...mail];

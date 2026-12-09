@@ -38,10 +38,35 @@ afterEach(() => {
   stops.splice(0).forEach((stop) => stop());
 });
 
-type Options = { bins?: Record<string, string | null>; env?: Record<string, string>; secrets?: string; signedOut?: string[]; browser?: boolean; binary?: boolean; api?: string; cachedToken?: boolean };
+type Options = {
+  bins?: Record<string, string | null>;
+  env?: Record<string, string>;
+  secrets?: string;
+  signedOut?: string[];
+  browser?: boolean;
+  binary?: boolean;
+  api?: string;
+  cachedToken?: boolean;
+};
 
 async function setup(o: Options = {}) {
-  const state: FakeState = { token: "t", roomCode: "BX5555", parcels: [{ shipmentId: 1, commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY", onlineShop: "shop.example", declaredUsd: "20.00", isDeclared: true, services: [113, 209], trCode: null, description: "", shipmentTypeId: 3 }] };
+  const state: FakeState = {
+    token: "t",
+    roomCode: "BX5555",
+    parcels: [
+      {
+        shipmentId: 1,
+        commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY",
+        onlineShop: "shop.example",
+        declaredUsd: "20.00",
+        isDeclared: true,
+        services: [113, 209],
+        trCode: null,
+        description: "",
+        shipmentTypeId: 3,
+      },
+    ],
+  };
   const boxette = startFakeBoxette(state);
   const chromium: FakeChromium = startFakeChromium();
   stops.push(boxette.stop, chromium.stop);
@@ -74,7 +99,9 @@ async function setup(o: Options = {}) {
     writeFileSync(join(dir, ".cache", "amanati", "boxette.json"), JSON.stringify({ token: "t", at: new Date().toISOString() }));
   }
 
-  writeFileSync(join(dir, "profile.toml"), `[secrets]
+  writeFileSync(
+    join(dir, "profile.toml"),
+    `[secrets]
 manager = "proton-pass"
 ${o.secrets ?? ""}
 
@@ -113,7 +140,8 @@ imap = "imaps://imap.example.test:993"
 user = "other@example.test"
 password = "Test/Second"
 search = ["INBOX"]
-`);
+`,
+  );
   const calls = join(dir, "calls");
   const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), CALLS: calls, ...o.env };
   const run = await runScript("doctor.ts", [], env);
@@ -125,8 +153,12 @@ const line = (lines: string[], name: string): string => lines.find((l) => l.slic
 
 describe("doctor.ts", () => {
   test("a manager that does not answer is one fix, and what needs it is not asked", async () => {
-    const t = await setup({ bins: { "pass-cli": `case "$*" in --version) echo "Proton Pass CLI 9.8.7";; *) echo "Error: SessionLocked" >&2; exit 1;; esac` } });
-    expect(line(t.lines, "Proton Pass")).toBe("  FIX  Proton Pass: Proton Pass is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks (reference/credentials.md)");
+    const t = await setup({
+      bins: { "pass-cli": `case "$*" in --version) echo "Proton Pass CLI 9.8.7";; *) echo "Error: SessionLocked" >&2; exit 1;; esac` },
+    });
+    expect(line(t.lines, "Proton Pass")).toBe(
+      "  FIX  Proton Pass: Proton Pass is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks (reference/credentials.md)",
+    );
     expect(line(t.lines, "Boxette")).toBe("  --   Boxette: not checked (the password manager did not answer)");
     expect(line(t.lines, "mail")).toBe("  --   mail: not checked (the password manager did not answer)");
     expect(line(t.lines, "amazon.com")).toBe("  ok   amazon.com: signed in");
@@ -154,7 +186,9 @@ describe("doctor.ts", () => {
     const other = PASS_CLI.replace("other@example.test", "another@example.test");
     expect(other).not.toBe(PASS_CLI);
     const t = await setup({ bins: { "pass-cli": other } });
-    expect(line(t.lines, "second")).toBe("  FIX  second: Proton Pass Test/Second is not the login other@example.test: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it");
+    expect(line(t.lines, "second")).toBe(
+      "  FIX  second: Proton Pass Test/Second is not the login other@example.test: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it",
+    );
     expect(line(t.lines, "mail")).toBe("  ok   mail: 2 folders answer");
     expect(t.calls.filter((c) => c.startsWith("-a second"))).toEqual([]);
   });
@@ -200,9 +234,13 @@ describe("doctor.ts", () => {
     const token = (expires: string): string => `token_command = ["print-token"]\ntoken_expires = "${expires}"`;
     const plenty = await setup({ secrets: token(day(200)) });
     expect(line(plenty.lines, "Proton Pass:")).toBe("  ok   Proton Pass: the token signs in");
-    expect(line(plenty.lines, "Proton Pass token")).toMatch(/^  ok   Proton Pass token: (199|200) days left \(expires \d{1,2} \w{3} \d{4}\)$/);
+    expect(line(plenty.lines, "Proton Pass token")).toMatch(
+      /^  ok   Proton Pass token: (199|200) days left \(expires \d{1,2} \w{3} \d{4}\)$/,
+    );
     const few = await setup({ secrets: token(day(10)) });
-    expect(line(few.lines, "Proton Pass token")).toMatch(/^  FIX  Proton Pass token: (9|10) days left \(expires \d{1,2} \w{3} \d{4}\) → `setup\.ts add secrets --renew y`, your own Proton Pass session unlocked$/);
+    expect(line(few.lines, "Proton Pass token")).toMatch(
+      /^  FIX  Proton Pass token: (9|10) days left \(expires \d{1,2} \w{3} \d{4}\) → `setup\.ts add secrets --renew y`, your own Proton Pass session unlocked$/,
+    );
     expect(few.code).toBe(1);
   });
 
@@ -211,7 +249,9 @@ describe("doctor.ts", () => {
     fakeBin(dir, "pass-cli", PASS_CLI);
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, CALLS: join(dir, "calls") });
     const lines = r.out.trim().split("\n");
-    expect(line(lines, "profile")).toMatch(/^  FIX  profile: no profile at .*profile\.toml → set it up: `setup\.ts add secrets` first \(reference\/setup\.md\), or setup\.ts alone in a terminal$/);
+    expect(line(lines, "profile")).toMatch(
+      /^  FIX  profile: no profile at .*profile\.toml → set it up: `setup\.ts add secrets` first \(reference\/setup\.md\), or setup\.ts alone in a terminal$/,
+    );
     expect(line(lines, "pass-cli")).toBe("  ok   pass-cli: 9.8.7");
     expect(line(lines, "himalaya")).toBe(`  FIX  himalaya: not installed → ${install("himalaya")}`);
     expect(r.code).toBe(1);
@@ -223,7 +263,11 @@ describe("doctor.ts", () => {
     writeFileSync(join(dir, "profile.toml"), '[secrets]\nmanager = "1password"\n');
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
     // No sheet, Amazon login or mailbox: nothing in this profile uses a browser, so none is asked about.
-    expect(r.out.trim().split("\n").slice(1, 4)).toEqual([expect.stringMatching(/^  ok   bun: /), "  ok   op: 9.8.7", "  ok   1Password: its app answers"]);
+    expect(r.out.trim().split("\n").slice(1, 4)).toEqual([
+      expect.stringMatching(/^  ok   bun: /),
+      "  ok   op: 9.8.7",
+      "  ok   1Password: its app answers",
+    ]);
   });
 
   test("a profile with no forwarder is a fix naming the command that adds one: nothing can be filed with it", async () => {
@@ -240,7 +284,9 @@ describe("doctor.ts", () => {
 
   test("a profile the scripts refuse is a fix in the refusal's words", async () => {
     const t = await setup({ secrets: 'tokn_command = ["x"]' });
-    expect(line(t.lines, "profile")).toBe('  FIX  profile: secrets: unknown key "tokn_command" (known: manager, token_command, token_expires)');
+    expect(line(t.lines, "profile")).toBe(
+      '  FIX  profile: secrets: unknown key "tokn_command" (known: manager, token_command, token_expires)',
+    );
     expect(t.code).toBe(1);
   });
 
@@ -249,14 +295,25 @@ describe("doctor.ts", () => {
     const source = join(dir, "source");
     mkdirSync(join(source, ".claude-plugin"), { recursive: true });
     writeFileSync(join(source, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "amanati", version: "9.9.9" }));
-    writeFileSync(join(source, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "market", plugins: [{ name: "amanati", source: "./" }] }));
+    writeFileSync(
+      join(source, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({ name: "market", plugins: [{ name: "amanati", source: "./" }] }),
+    );
     const t = await setup({ env: { CLAUDE_CONFIG_DIR: join(dir, "claude") } });
     expect(t.lines.some((l) => l.includes("plugin"))).toBe(false);
     mkdirSync(join(dir, "claude", "plugins"), { recursive: true });
-    writeFileSync(join(dir, "claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "amanati@market": [{ scope: "local", projectPath: "/somewhere/Notes", version: "9.9.8" }] } }));
+    writeFileSync(
+      join(dir, "claude", "plugins", "installed_plugins.json"),
+      JSON.stringify({
+        version: 2,
+        plugins: { "amanati@market": [{ scope: "local", projectPath: "/somewhere/Notes", version: "9.9.8" }] },
+      }),
+    );
     writeFileSync(join(dir, "claude", "plugins", "known_marketplaces.json"), JSON.stringify({ market: { installLocation: source } }));
     const again = await setup({ env: { CLAUDE_CONFIG_DIR: join(dir, "claude") } });
-    expect(line(again.lines, "plugin")).toBe("  FIX  plugin: Claude Code runs 9.9.8 in Notes, its source is 9.9.9 → claude plugin update amanati@market --scope local, from that project; a session already open runs the older copy until restarted");
+    expect(line(again.lines, "plugin")).toBe(
+      "  FIX  plugin: Claude Code runs 9.9.8 in Notes, its source is 9.9.9 → claude plugin update amanati@market --scope local, from that project; a session already open runs the older copy until restarted",
+    );
     expect(again.code).toBe(1);
   });
 });
@@ -267,7 +324,12 @@ describe("tokenVerdict", () => {
   const PROTON_TOKEN = { manager: "proton-pass", token: A_TOKEN } as const;
 
   test("a 1Password service account's token is named as that, and its fix is the user's: setup renews no such token", () => {
-    expect(tokenVerdict({ manager: "1password", token: A_TOKEN }, "2026-11-24", NOW)).toEqual({ state: "fix", name: "1Password token", fact: "expired on 24 Nov 2026", fix: "make the service account a new token and put it where secrets.token_command reads it (reference/credentials.md)" });
+    expect(tokenVerdict({ manager: "1password", token: A_TOKEN }, "2026-11-24", NOW)).toEqual({
+      state: "fix",
+      name: "1Password token",
+      fact: "expired on 24 Nov 2026",
+      fix: "make the service account a new token and put it where secrets.token_command reads it (reference/credentials.md)",
+    });
   });
 
   const NOW = Date.parse("2026-11-25T12:00:00Z");
@@ -277,7 +339,11 @@ describe("tokenVerdict", () => {
   });
 
   test("a token with no day recorded is a note naming setup", () => {
-    expect(tokenVerdict(PROTON_TOKEN, null, NOW)).toEqual({ state: "note", name: "Proton Pass token", fact: "its expiry is not recorded (`setup.ts add secrets` records it)" });
+    expect(tokenVerdict(PROTON_TOKEN, null, NOW)).toEqual({
+      state: "note",
+      name: "Proton Pass token",
+      fact: "its expiry is not recorded (`setup.ts add secrets` records it)",
+    });
   });
 
   test("thirty days is still fine, twenty-nine is a fix, a past day says expired", () => {
@@ -290,12 +356,21 @@ describe("tokenVerdict", () => {
 });
 
 describe("pluginVerdicts", () => {
-  const install = (version: string, scope = "user", projectPath?: string) => ({ scope, version, projectPath });
+  const install = (version: string, scope = "user", projectPath?: string) => ({
+    scope,
+    version,
+    ...(projectPath === undefined ? {} : { projectPath }),
+  });
 
   test("the installed version equal to the source's is ok, per install", () => {
     expect(pluginVerdicts("p", { "p@m": [install("1.2.0"), install("1.1.0", "local", "/a/Vault")] }, { m: "1.2.0" })).toEqual([
       { state: "ok", name: "plugin", fact: "Claude Code runs 1.2.0, as its source" },
-      { state: "fix", name: "plugin", fact: "Claude Code runs 1.1.0 in Vault, its source is 1.2.0", fix: "claude plugin update p@m --scope local, from that project; a session already open runs the older copy until restarted" },
+      {
+        state: "fix",
+        name: "plugin",
+        fact: "Claude Code runs 1.1.0 in Vault, its source is 1.2.0",
+        fix: "claude plugin update p@m --scope local, from that project; a session already open runs the older copy until restarted",
+      },
     ]);
   });
 
@@ -307,17 +382,46 @@ describe("pluginVerdicts", () => {
 });
 
 describe("a check alone", () => {
-  const source = (parcels: ParcelSource["parcels"]): ParcelSource => ({ parcels } as ParcelSource);
-  const profile = (over: Partial<Profile>): Profile => ({ secrets: { manager: "proton-pass", token: null }, mailboxes: [], amazon: null, browser: { cdpUrl: "http://127.0.0.1:1", chromium: "/nowhere" }, ...over } as Profile);
+  const source = (parcels: ParcelSource["parcels"]): ParcelSource => ({ parcels }) as ParcelSource;
+  const profile = (over: Partial<Profile>): Profile =>
+    ({
+      secrets: { manager: "proton-pass", token: null },
+      mailboxes: [],
+      amazon: null,
+      browser: { cdpUrl: "http://127.0.0.1:1", chromium: "/nowhere" },
+      ...over,
+    }) as Profile;
 
   test("an expected failure is a fix in its own words; anything else is a bug and is thrown", async () => {
-    expect(await forwarder("Shipper", source(async () => { throw new ParcelError("refused the sign-in"); }))).toEqual({ state: "fix", name: "Shipper", fact: "refused the sign-in" });
-    expect(forwarder("Shipper", source(async () => { throw new TypeError("a bug"); }))).rejects.toThrow(TypeError);
+    expect(
+      await forwarder(
+        "Shipper",
+        source(async () => {
+          throw new ParcelError("refused the sign-in");
+        }),
+      ),
+    ).toEqual({ state: "fix", name: "Shipper", fact: "refused the sign-in" });
+    expect(
+      forwarder(
+        "Shipper",
+        source(async () => {
+          throw new TypeError("a bug");
+        }),
+      ),
+    ).rejects.toThrow(TypeError);
   });
 
   test("a Chromium running without its port is a fix: quit it, the scripts start it with the port", async () => {
-    expect(await browser(profile({ amazon: { login: "x/y" }, browser: { cdpUrl: "http://127.0.0.1:9000", chromium: "/nowhere" } }), async () => "no-port")).toEqual({
-      state: "fix", name: "Chromium", fact: "running without its debugging port", fix: "quit it (⌘Q); the scripts start it with --remote-debugging-port=9000",
+    expect(
+      await browser(
+        profile({ amazon: { login: "x/y" }, browser: { cdpUrl: "http://127.0.0.1:9000", chromium: "/nowhere" } }),
+        async () => "no-port",
+      ),
+    ).toEqual({
+      state: "fix",
+      name: "Chromium",
+      fact: "running without its debugging port",
+      fix: "quit it (⌘Q); the scripts start it with --remote-debugging-port=9000",
     });
   });
 
@@ -327,9 +431,19 @@ describe("a check alone", () => {
     };
     const mailbox = { name: "mail", search: ["INBOX"] } as Profile["mailboxes"][number];
     expect(await browser(profile({}), never)).toBeNull();
-    expect(await browser(profile({ mailboxes: [mailbox] }), never)).toEqual({ state: "fix", name: "Chromium", fact: "no binary at /nowhere", fix: install("chromium") });
-    expect(await browser(profile({ mailboxes: [mailbox], browser: { cdpUrl: "http://127.0.0.1:1", chromium: process.execPath } }), never)).toEqual({ state: "ok", name: "Chromium", fact: "its binary is there, to print mail as invoices" });
-    expect(await browser(profile({ amazon: { login: "x/y" } }), async () => "answers")).toMatchObject({ state: "ok", fact: "answers on port 1" });
+    expect(await browser(profile({ mailboxes: [mailbox] }), never)).toEqual({
+      state: "fix",
+      name: "Chromium",
+      fact: "no binary at /nowhere",
+      fix: install("chromium"),
+    });
+    expect(
+      await browser(profile({ mailboxes: [mailbox], browser: { cdpUrl: "http://127.0.0.1:1", chromium: process.execPath } }), never),
+    ).toEqual({ state: "ok", name: "Chromium", fact: "its binary is there, to print mail as invoices" });
+    expect(await browser(profile({ amazon: { login: "x/y" } }), async () => "answers")).toMatchObject({
+      state: "ok",
+      fact: "answers on port 1",
+    });
   });
 });
 
@@ -341,10 +455,12 @@ test("versionIn: the first dotted number a --version prints", () => {
 });
 
 test("render: ok, a fix with its arrow, a note; then the count", () => {
-  expect(render([{ state: "ok", name: "a", fact: "fine" }, { state: "fix", name: "b", fact: "broken", fix: "mend it" }, { state: "fix", name: "c", fact: "refused" }, { state: "note", name: "d", fact: "stopped" }])).toEqual([
-    "  ok   a: fine",
-    "  FIX  b: broken → mend it",
-    "  FIX  c: refused",
-    "  --   d: stopped",
-  ]);
+  expect(
+    render([
+      { state: "ok", name: "a", fact: "fine" },
+      { state: "fix", name: "b", fact: "broken", fix: "mend it" },
+      { state: "fix", name: "c", fact: "refused" },
+      { state: "note", name: "d", fact: "stopped" },
+    ]),
+  ).toEqual(["  ok   a: fine", "  FIX  b: broken → mend it", "  FIX  c: refused", "  --   d: stopped"]);
 });

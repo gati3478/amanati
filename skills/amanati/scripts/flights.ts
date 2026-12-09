@@ -53,7 +53,8 @@ export const laneKey = (v: ParcelView): string => [v.forwarder, v.origin ?? "", 
 
 // The record of the parcels given (one forwarder's), from those that carry both days.
 export function arrivalRecord(views: ParcelView[]): ArrivalRecord | null {
-  const diffs = views.filter((v) => v.eta && v.landed)
+  const diffs = views
+    .filter((v) => v.eta && v.landed)
     .sort((a, b) => b.landed!.localeCompare(a.landed!))
     .slice(0, RECORD_SIZE)
     .map((v) => serial(v.landed!) - serial(v.eta!));
@@ -89,20 +90,38 @@ export function lanes(views: ParcelView[], today: string): Lane[] {
     const base = { key: laneKey(v), forwarder: v.forwarder, origin: v.origin ?? null, flew: v.since, parcels: rest.length + 1 };
     if (!v.eta) {
       const none = { earliest: null, likely: null, expected: null, basis: null, inside: null };
-      return v.since ? { ...base, ...none, state: "open", days: serial(today) - serial(v.since) } : { ...base, ...none, state: "unknown", days: null };
+      return v.since
+        ? { ...base, ...none, state: "open", days: serial(today) - serial(v.since) }
+        : { ...base, ...none, state: "unknown", days: null };
     }
 
     const r = recordOf(v.forwarder);
     const likely = r ? shift(v.eta, r.likely) : null;
     const t = serial(today);
-    const state: LaneState = t > serial(v.eta) ? "late" : t === serial(v.eta) ? "due-today"
-      : likely === null || t > serial(likely) ? "due" : t === serial(likely) ? "likely" : "ahead";
+    const state: LaneState =
+      t > serial(v.eta)
+        ? "late"
+        : t === serial(v.eta)
+          ? "due-today"
+          : likely === null || t > serial(likely)
+            ? "due"
+            : t === serial(likely)
+              ? "likely"
+              : "ahead";
     return {
-      ...base, earliest: r ? shift(v.eta, r.early) : v.eta, likely, expected: v.eta, state,
-      days: state === "late" ? t - serial(v.eta) : null, basis: r?.basis ?? null, inside: r?.inside ?? null,
+      ...base,
+      earliest: r ? shift(v.eta, r.early) : v.eta,
+      likely,
+      expected: v.eta,
+      state,
+      days: state === "late" ? t - serial(v.eta) : null,
+      basis: r?.basis ?? null,
+      inside: r?.inside ?? null,
     };
   });
 
   const rank = (l: Lane): number => (l.expected ? 0 : l.flew ? 1 : 2);
-  return all.sort((a, b) => rank(a) - rank(b) || (a.expected ?? "").localeCompare(b.expected ?? "") || (a.flew ?? "").localeCompare(b.flew ?? ""));
+  return all.sort(
+    (a, b) => rank(a) - rank(b) || (a.expected ?? "").localeCompare(b.expected ?? "") || (a.flew ?? "").localeCompare(b.flew ?? ""),
+  );
 }

@@ -37,7 +37,13 @@ export function parseLedgerInput(raw: Record<string, unknown>, path: string): Le
     }
 
     const declared = l.declared == null ? null : toMinor(l.declared, `lines[${i}].declared`);
-    const line: LedgerLine = { key: l.key, title: l.title.trim(), qty: l.qty as number, paid: toMinor(l.paid, `lines[${i}].paid`), declared };
+    const line: LedgerLine = {
+      key: l.key,
+      title: l.title.trim(),
+      qty: l.qty as number,
+      paid: toMinor(l.paid, `lines[${i}].paid`),
+      declared,
+    };
     if (l.categoryId !== undefined) {
       line.categoryId = l.categoryId as number;
     }
@@ -61,7 +67,13 @@ export function parseLedgerInput(raw: Record<string, unknown>, path: string): Le
 // Why ledger-add must not append `input` over `prior`, given the forwarder's declared total in minor
 // units of `currency`; null when it may. A backfill would blank a filing's declared values;
 // a filing's entry must add up to what the forwarder declares.
-export function ledgerAddRefusal(input: LedgerInput, prior: LedgerEntry | undefined, declared: number, name: string, currency: Currency): string | null {
+export function ledgerAddRefusal(
+  input: LedgerInput,
+  prior: LedgerEntry | undefined,
+  declared: number,
+  name: string,
+  currency: Currency,
+): string | null {
   if (prior && !input.fromFiling && prior.lines.some((l) => l.declared !== null)) {
     return prior.event === "backfill"
       ? `parcel ${input.parcel}: input without declared values would blank the declared values its ledger entry of ${prior.at} recorded`
@@ -97,7 +109,13 @@ export function ledgerMismatches(e: LedgerEntry, v: ParcelView | undefined, name
 // A parcel declared in advance that its forwarder lists, once arrived, under another id (Camex,
 // 21-11-2026): the advance id's lines on the arrived parcel `v`, as filed (its day and event, which
 // sheet sync budgets by), then the advance closed with none at `at`, in the order they are appended. Refused unless it is one parcel, declared alike, with lines to move.
-export function arrivalEntries(ledger: Map<string, LedgerEntry>, v: ParcelView, advance: number, at: string, name: string): [LedgerEntry, LedgerEntry] {
+export function arrivalEntries(
+  ledger: Map<string, LedgerEntry>,
+  v: ParcelView,
+  advance: number,
+  at: string,
+  name: string,
+): [LedgerEntry, LedgerEntry] {
   const from = ledger.get(ledgerId(v.forwarder, advance));
   if (!from?.lines.length) {
     fail(`${ledgerId(v.forwarder, advance)} holds no lines in the ledger: nothing to move`);
@@ -118,11 +136,31 @@ export function arrivalEntries(ledger: Map<string, LedgerEntry>, v: ParcelView, 
   }
 
   if (v.declared !== from.declared || v.currency !== from.currency) {
-    fail(`${name} declares parcel ${v.id} at ${formatMoney(v.declared, v.currency)}, the ledger ${ledgerId(v.forwarder, advance)} at ${formatMoney(from.declared, from.currency)}: if the declaration changed, \`update ${v.id}\` records it`);
+    fail(
+      `${name} declares parcel ${v.id} at ${formatMoney(v.declared, v.currency)}, the ledger ${ledgerId(v.forwarder, advance)} at ${formatMoney(from.declared, from.currency)}: if the declaration changed, \`update ${v.id}\` records it`,
+    );
   }
 
   return [
-    { at: from.at, forwarder: v.forwarder, parcel: v.id, event: from.event, trackCode: track, currency: v.currency, declared: v.declared, lines: from.lines },
-    { at, forwarder: v.forwarder, parcel: advance, event: "delete", trackCode: from.trackCode, currency: from.currency, declared: from.declared, lines: [] },
+    {
+      at: from.at,
+      forwarder: v.forwarder,
+      parcel: v.id,
+      event: from.event,
+      trackCode: track,
+      currency: v.currency,
+      declared: v.declared,
+      lines: from.lines,
+    },
+    {
+      at,
+      forwarder: v.forwarder,
+      parcel: advance,
+      event: "delete",
+      trackCode: from.trackCode,
+      currency: from.currency,
+      declared: from.declared,
+      lines: [],
+    },
   ];
 }

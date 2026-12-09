@@ -26,7 +26,9 @@ const withAncestors = (path: string): string[] => path.split("/").map((_, i, par
 // and never enters a folder marked so, though git reports the mark on the folder alone.
 async function leftOutOfReleases(root: string, paths: string[]): Promise<Set<string>> {
   const asked = [...new Set(paths.flatMap(withAncestors))];
-  const answer = await new Response(Bun.spawn(["git", "check-attr", "-z", "--stdin", EXPORT_IGNORE], { cwd: root, stdin: new Blob([asked.join("\0")]) }).stdout).text();
+  const answer = await new Response(
+    Bun.spawn(["git", "check-attr", "-z", "--stdin", EXPORT_IGNORE], { cwd: root, stdin: new Blob([asked.join("\0")]) }).stdout,
+  ).text();
   // Each answer is three fields: the path, the attribute, its value.
   const fields = answer.split("\0");
   const marked = new Set(asked.filter((_, i) => fields[i * 3 + 2] === "set"));

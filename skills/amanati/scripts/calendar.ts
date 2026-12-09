@@ -27,15 +27,26 @@ export function isIsoDay(day: string): boolean {
 
 // "17 Nov 2026, 4:21 PM": a moment as the user reads it, in Tbilisi, 12-hour.
 export function tbilisiTime(at: Date): string {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
-    timeZone: TBILISI, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true,
-  }).formatToParts(at).map((p) => [p.type, p.value]));
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: TBILISI,
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
 
   return `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute} ${parts.dayPeriod}`;
 }
 
 // The day of an instant in Tbilisi, as YYYY-MM-DD.
-export const tbilisiDay = (instant: string): string => new Date(Date.parse(instant) + TBILISI_OFFSET_MS).toISOString().slice(0, ISO_DAY_LENGTH);
+export const tbilisiDay = (instant: string): string =>
+  new Date(Date.parse(instant) + TBILISI_OFFSET_MS).toISOString().slice(0, ISO_DAY_LENGTH);
 
 // "15 Nov" for the day "2026-11-15".
 export function shortDay(day: string): string {
@@ -44,9 +55,11 @@ export function shortDay(day: string): string {
 
 // "15 Nov 2026" for the day "2026-11-15".
 export function fullDay(day: string): string {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(new Date(`${day}T00:00:00Z`));
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(
+    new Date(`${day}T00:00:00Z`),
+  );
 }
 
 // Whole days from the start of `day` in Tbilisi to `now`.
-export const daysSince = (day: string, now: number): number => Math.floor((now - (Date.parse(`${day}T00:00:00Z`) - TBILISI_OFFSET_MS)) / DAY_MS);
-
+export const daysSince = (day: string, now: number): number =>
+  Math.floor((now - (Date.parse(`${day}T00:00:00Z`) - TBILISI_OFFSET_MS)) / DAY_MS);

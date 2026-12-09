@@ -50,12 +50,14 @@ export function loadPage(): Page {
   new Function("dash", "window", "document", script)(dash, window, undefined);
 
   const words = new Map([...html.matchAll(/data-word="([\w-]+)">([^<]*)</g)].map((m) => [m[1], m[2].replace(/&amp;/g, "&")]));
-  const word: Word = (key, fill = {}) => (words.get(key) ?? key).replace(/\{(\w+)\}/g, (all, name: string) => (name in fill ? String(fill[name]) : all));
+  const word: Word = (key, fill = {}) =>
+    (words.get(key) ?? key).replace(/\{(\w+)\}/g, (all, name: string) => (name in fill ? String(fill[name]) : all));
   return { html, views: window.pd!, word, declared };
 }
 
 // A tree's text, as a reader gets it.
-export const textOf = (n: Node | Node[]): string => (Array.isArray(n) ? n.map(textOf).join("") : typeof n === "string" ? n : n.children.map(textOf).join(""));
+export const textOf = (n: Node | Node[]): string =>
+  Array.isArray(n) ? n.map(textOf).join("") : typeof n === "string" ? n : n.children.map(textOf).join("");
 
 // Every element of a tree, depth first.
 export function all(n: Node | Node[]): Exclude<Node, string>[] {
@@ -71,7 +73,10 @@ type Sets = Record<string, { rows: Rows; meta: unknown }>;
 // The whole page in a stand-in document (happy-dom), with `dash` as far as the page uses it: each
 // source answers with its part of the export, or with the status a test gives it; drawings under
 // `hidden` are skipped, as the type skips them.
-export function mountPage(datasets: Sets, status: Record<string, string> = {}): { document: Document; text: (selector: string) => string[] } {
+export function mountPage(
+  datasets: Sets,
+  status: Record<string, string> = {},
+): { document: Document; text: (selector: string) => string[] } {
   const html = readFileSync(PAGE, "utf8");
   const window = new Window();
   const document = window.document as unknown as Document;
@@ -89,12 +94,20 @@ export function mountPage(datasets: Sets, status: Record<string, string> = {}): 
       return { status: odd, data: [] };
     }
 
-    return { status: "ok", data: calcs[id] ? calcs[id].fn(...calcs[id].inputs.map((i) => data(i).data)) : loaders[id].fn({ answer: datasets }).data };
+    return {
+      status: "ok",
+      data: calcs[id] ? calcs[id].fn(...calcs[id].inputs.map((i) => data(i).data)) : loaders[id].fn({ answer: datasets }).data,
+    };
   };
   const dash = {
-    colors: ["c0", "c1", "c2"], data,
-    loader: (id: string, o: (typeof loaders)[string]) => { loaders[id] = o; },
-    calc: (id: string, o: Calc) => { calcs[id] = o; },
+    colors: ["c0", "c1", "c2"],
+    data,
+    loader: (id: string, o: (typeof loaders)[string]) => {
+      loaders[id] = o;
+    },
+    calc: (id: string, o: Calc) => {
+      calcs[id] = o;
+    },
     onData: (f: () => void) => ons.push(f),
     draw: (name: string, f: (el: Element) => void) => draws.push([name, f]),
   };
@@ -109,5 +122,9 @@ export function mountPage(datasets: Sets, status: Record<string, string> = {}): 
   }
 
   const shown = (el: Element): boolean => !el.closest("[hidden]");
-  return { document, text: (selector) => [...document.querySelectorAll(selector)].filter(shown).map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()) };
+  return {
+    document,
+    text: (selector) =>
+      [...document.querySelectorAll(selector)].filter(shown).map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()),
+  };
 }

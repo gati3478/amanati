@@ -29,7 +29,23 @@
 import { dirname, extname, join } from "node:path";
 import { die, parseArgs, runMain, type Parsed, type Shape } from "./cli.ts";
 import { Boxette } from "./boxette-client.ts";
-import { BOXETTE_CURRENCY, BOXETTE_ID, boxetteView, DELIVERED, parcelCents, pastPhrases, type CheckedDeclaration, diffBodies, OPEN_STATUS, stage, STATUS, type Category, type InvoiceFile, type Limits, type ListedParcel } from "./boxette-rules.ts";
+import {
+  BOXETTE_CURRENCY,
+  BOXETTE_ID,
+  boxetteView,
+  DELIVERED,
+  parcelCents,
+  pastPhrases,
+  type CheckedDeclaration,
+  diffBodies,
+  OPEN_STATUS,
+  stage,
+  STATUS,
+  type Category,
+  type InvoiceFile,
+  type Limits,
+  type ListedParcel,
+} from "./boxette-rules.ts";
 import { gel, rateOf } from "./customs.ts";
 import { parseSpec } from "./order.ts";
 import { addedParcel, planFiling, refuseFiledLines, refuseUnledgeredTwin, type FilingPlan } from "./boxette-plan.ts";
@@ -43,7 +59,19 @@ import { formatMinor } from "./money.ts";
 import { normalizeStored, trackSuffix } from "./track.ts";
 import { cacheDir } from "./dirs.ts";
 import { writePrivate } from "./cache.ts";
-import { expectedView, filedAddons, ledgerForChecks, NEW_PARCEL, now, previewAddons, printLines, readSpec, record as recordEntry, recordNotFiled, unnumberedAddons } from "./filing.ts";
+import {
+  expectedView,
+  filedAddons,
+  ledgerForChecks,
+  NEW_PARCEL,
+  now,
+  previewAddons,
+  printLines,
+  readSpec,
+  record as recordEntry,
+  recordNotFiled,
+  unnumberedAddons,
+} from "./filing.ts";
 import { dismiss } from "./dismiss.ts";
 import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
 
@@ -63,7 +91,9 @@ function warn(msg: string): void {
 async function categories(): Promise<Category[]> {
   const refreshed = join(cacheDir(), CATEGORIES_FILE);
   const path = (await Bun.file(refreshed).exists()) ? refreshed : SHIPPED_CATEGORIES;
-  const text = await Bun.file(path).text().catch(() => die(`no categories at ${path}: run \`boxette.ts categories --refresh\``));
+  const text = await Bun.file(path)
+    .text()
+    .catch(() => die(`no categories at ${path}: run \`boxette.ts categories --refresh\``));
   try {
     return JSON.parse(text) as Category[];
   } catch {
@@ -84,15 +114,18 @@ async function readInvoice(path: string | null): Promise<InvoiceFile> {
   return { ext: extname(path).slice(1).toLowerCase(), base64: Buffer.from(await file.arrayBuffer()).toString("base64") };
 }
 
-const elide = (p: any) => (p?.invoiceFile?.fileContentInBase64
-  ? { ...p, invoiceFile: { ...p.invoiceFile, fileContentInBase64: `<${p.invoiceFile.fileContentInBase64.length} base64 chars>` } }
-  : p);
+const elide = (p: any) =>
+  p?.invoiceFile?.fileContentInBase64
+    ? { ...p, invoiceFile: { ...p.invoiceFile, fileContentInBase64: `<${p.invoiceFile.fileContentInBase64.length} base64 chars>` } }
+    : p;
 
 // The approval view: every line from the invoice to the declaration, then the parcel's position
 // against the 300 GEL line and the services that follow from it.
 function printBreakdown(d: CheckedDeclaration, services: number[], l: Limits, body: Record<string, unknown>): void {
   printLines(d.lines);
-  console.log(`declared ${formatMinor(d.declaredCents)} USD = ${gel(d.declaredCents, BOXETTE_CURRENCY, l).toFixed(2)} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} (line ${l.limitGel})`);
+  console.log(
+    `declared ${formatMinor(d.declaredCents)} USD = ${gel(d.declaredCents, BOXETTE_CURRENCY, l).toFixed(2)} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} (line ${l.limitGel})`,
+  );
   console.log(`services ${services.join(", ")}; additional insurance ${body.isInsuranceAddPayment ? "yes" : "no"}`);
 }
 
@@ -128,10 +161,19 @@ function printArrived(rows: ListedParcel[]): void {
       !s.isDeclared && "NOT DECLARED",
     ].filter(Boolean);
     const since = (s.readyForPickupDate ?? s.commonStatusDate)?.date?.slice(0, 10) ?? "?";
-    const next = s.commonStatusCode === DELIVERED ? "delivered" : open.length ? `open: ${open.join(", ")}` : `done, ready for pick-up (office ${s.outstockDepartment ?? "?"})`;
+    const next =
+      s.commonStatusCode === DELIVERED
+        ? "delivered"
+        : open.length
+          ? `open: ${open.join(", ")}`
+          : `done, ready for pick-up (office ${s.outstockDepartment ?? "?"})`;
 
-    console.log(`${s.shipmentId}  ${stage(s.commonStatusCode)} since ${since}  flight ${s.boardNumber ?? "?"}  ${s.onlineShop ?? "-"}  ${(s.description ?? "").trim().replace(/\s*\n\s*/g, "; ")}`);
-    console.log(`  declared $${s.declaredUsd ?? "?"} · ${s.weight ?? "?"} kg · freight $${s.priceUsd ?? "?"} (${s.priceNational ?? "?"} GEL) ${s.isPaid ? "paid" : "UNPAID"} · customs: ${s.isDetainedAtCustoms ? "held" : "not held"}`);
+    console.log(
+      `${s.shipmentId}  ${stage(s.commonStatusCode)} since ${since}  flight ${s.boardNumber ?? "?"}  ${s.onlineShop ?? "-"}  ${(s.description ?? "").trim().replace(/\s*\n\s*/g, "; ")}`,
+    );
+    console.log(
+      `  declared $${s.declaredUsd ?? "?"} · ${s.weight ?? "?"} kg · freight $${s.priceUsd ?? "?"} (${s.priceNational ?? "?"} GEL) ${s.isPaid ? "paid" : "UNPAID"} · customs: ${s.isDetainedAtCustoms ? "held" : "not held"}`,
+    );
     console.log(`  -> ${next}`);
   }
 }
@@ -202,7 +244,13 @@ async function file(bx: Boxette, profile: Profile, cmd: "create" | "update", pos
     throw e;
   }
 
-  refuseFiledLines(ledgerForChecks(profile), plan.declaration.lines.filter((l) => !l.otherParcel).map((l) => l.key), parcels, cmd === "update" ? id! : null, (n) => `use \`update ${n}\``);
+  refuseFiledLines(
+    ledgerForChecks(profile),
+    plan.declaration.lines.filter((l) => !l.otherParcel).map((l) => l.key),
+    parcels,
+    cmd === "update" ? id! : null,
+    (n) => `use \`update ${n}\``,
+  );
   if (cmd === "create" && plan.ledger.trackCode === null) {
     refuseUnledgeredTwin(ledgerForChecks(profile), readDismissals(profile.ledgerPath), plan.ledger, parcels);
   }
@@ -219,7 +267,13 @@ async function file(bx: Boxette, profile: Profile, cmd: "create" | "update", pos
       }
     }
     const parcel = id ?? NEW_PARCEL;
-    await previewAddons(profile, specPath, cmd, { ...plan.ledger, at: now(), parcel, event: cmd }, id === null ? expectedView(plan.ledger, parcel) : null);
+    await previewAddons(
+      profile,
+      specPath,
+      cmd,
+      { ...plan.ledger, at: now(), parcel, event: cmd },
+      id === null ? expectedView(plan.ledger, parcel) : null,
+    );
 
     console.log("nothing sent: on the user's yes, run it again with --yes");
     return;
@@ -283,20 +337,27 @@ async function file(bx: Boxette, profile: Profile, cmd: "create" | "update", pos
   }
 
   // A parcel Boxette's list does not show yet is planned as it will be listed.
-  await filedAddons(profile, specPath, "create", { ...plan.ledger, at: now(), parcel: newId, event: "create" }, listed ? null : expectedView(plan.ledger, newId));
+  await filedAddons(
+    profile,
+    specPath,
+    "create",
+    { ...plan.ledger, at: now(), parcel: newId, event: "create" },
+    listed ? null : expectedView(plan.ledger, newId),
+  );
 }
 
 // A parcel as `list` prints it.
-const listRow = (s: ListedParcel): string => [
-  s.shipmentId,
-  s.dateCreated?.date?.slice(0, 10),
-  boxetteView(s).stage,
-  s.trCode ?? "-",
-  s.onlineShop ?? "-",
-  `$${s.declaredUsd ?? "?"}`,
-  s.isDeclared ? "declared" : "NOT DECLARED",
-  (s.description ?? "").replace(/\n/g, " / "),
-].join("  ");
+const listRow = (s: ListedParcel): string =>
+  [
+    s.shipmentId,
+    s.dateCreated?.date?.slice(0, 10),
+    boxetteView(s).stage,
+    s.trCode ?? "-",
+    s.onlineShop ?? "-",
+    `$${s.declaredUsd ?? "?"}`,
+    s.isDeclared ? "declared" : "NOT DECLARED",
+    (s.description ?? "").replace(/\n/g, " / "),
+  ].join("  ");
 
 // Boxette's create may answer without the new parcel's id: then it is the one expected parcel the
 // list gained with this filing's track code (or none, when it has none) — not one Boxette
@@ -329,13 +390,21 @@ async function ledgerAdd(bx: Boxette, profile: Profile, path: string, yes: boole
     die(`no parcel ${input.parcel} in this account`);
   }
 
-  refuseFiledLines(ledgerForChecks(profile), input.lines.map((l) => l.key), parcels, p.shipmentId, (n) => `parcels ${n} and ${p.shipmentId} may be one package filed twice (\`show\` both)`);
+  refuseFiledLines(
+    ledgerForChecks(profile),
+    input.lines.map((l) => l.key),
+    parcels,
+    p.shipmentId,
+    (n) => `parcels ${n} and ${p.shipmentId} may be one package filed twice (\`show\` both)`,
+  );
 
   // A NOT DECLARED parcel has no declared total to record; the update that declares it records
   // the entry itself.
   const boxetteCents = parcelCents(p);
   if (boxetteCents === null) {
-    die(`parcel ${input.parcel} is not declared on Boxette: declare it with \`update ${input.parcel} spec.json\`, which records the ledger entry`);
+    die(
+      `parcel ${input.parcel} is not declared on Boxette: declare it with \`update ${input.parcel} spec.json\`, which records the ledger entry`,
+    );
   }
 
   const prior = readLedger(profile.ledgerPath).get(ledgerId(BOXETTE_ID, p.shipmentId));
@@ -407,8 +476,14 @@ async function remove(bx: Boxette, profile: Profile, shipmentId: string, yes: bo
   }
 
   record(profile, {
-    at: now(), forwarder: BOXETTE_ID, parcel: p.shipmentId, event: "delete", trackCode: normalizeStored(p.trCode), currency: BOXETTE_CURRENCY,
-    declared: parcelCents(p) ?? 0, lines: [],
+    at: now(),
+    forwarder: BOXETTE_ID,
+    parcel: p.shipmentId,
+    event: "delete",
+    trackCode: normalizeStored(p.trCode),
+    currency: BOXETTE_CURRENCY,
+    declared: parcelCents(p) ?? 0,
+    lines: [],
   });
 }
 
@@ -442,7 +517,12 @@ async function main(): Promise<void> {
       }
 
       const all = await bx.parcels();
-      const rows = status === "all" ? all : status === IN_FLIGHT ? all.filter((s) => s.commonStatusCode !== DELIVERED) : all.filter((s) => STATUS[status].includes(s.commonStatusCode));
+      const rows =
+        status === "all"
+          ? all
+          : status === IN_FLIGHT
+            ? all.filter((s) => s.commonStatusCode !== DELIVERED)
+            : all.filter((s) => STATUS[status].includes(s.commonStatusCode));
       if (flags.has("--json")) {
         console.log(JSON.stringify(rows, null, 1));
         break;
@@ -460,7 +540,9 @@ async function main(): Promise<void> {
     }
 
     case "arrived": {
-      const rows = (await bx.parcels()).filter((s) => STATUS.arrived.includes(s.commonStatusCode) && (flags.has("--all") || s.commonStatusCode !== DELIVERED));
+      const rows = (await bx.parcels()).filter(
+        (s) => STATUS.arrived.includes(s.commonStatusCode) && (flags.has("--all") || s.commonStatusCode !== DELIVERED),
+      );
       if (flags.has("--json")) {
         console.log(JSON.stringify(rows, null, 1));
         break;
@@ -482,7 +564,9 @@ async function main(): Promise<void> {
         break;
       }
 
-      console.log(`customs line: ${l.limitGel} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} GEL per $; insurance above $${l.insuranceAboveUsd}`);
+      console.log(
+        `customs line: ${l.limitGel} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} GEL per $; insurance above $${l.insuranceAboveUsd}`,
+      );
       for (const sv of Object.values(l.services)) {
         console.log(`  ${sv.serviceId}  $${sv.servicePriceUsd}  ${sv.labelEn}`);
       }

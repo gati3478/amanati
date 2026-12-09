@@ -3,7 +3,15 @@
 
 import { describe, expect, test } from "bun:test";
 import { normalizeStored } from "../scripts/track.ts";
-import { boxetteRules, buildBody, checkDeclaration, diffBodies, insuranceAdd, parseLimits, resolveServices } from "../scripts/boxette-rules.ts";
+import {
+  boxetteRules,
+  buildBody,
+  checkDeclaration,
+  diffBodies,
+  insuranceAdd,
+  parseLimits,
+  resolveServices,
+} from "../scripts/boxette-rules.ts";
 import { declare } from "../scripts/invoice.ts";
 import { parseSpec } from "../scripts/order.ts";
 import { FIRST_USER, SERVICES, SETTINGS, rawLimits, L270, balanced, decl, refuses } from "./specs.ts";
@@ -67,21 +75,38 @@ describe("request body and update diff (L8, L9)", () => {
     expect(body.shipmentProducts.map((p) => p.productPriceUsd)).toEqual([15.99, 15.99, 7.99]);
     expect("invoiceFile" in body).toBe(false);
     expect(body.isInsuranceAddPayment).toBe(false);
-    expect(buildBody(d, [113], L270, { ext: "pdf", base64: "AA==" }, SETTINGS).invoiceFile).toEqual({ fileExtension: "pdf", fileContentInBase64: "AA==" });
+    expect(buildBody(d, [113], L270, { ext: "pdf", base64: "AA==" }, SETTINGS).invoiceFile).toEqual({
+      fileExtension: "pdf",
+      fileContentInBase64: "AA==",
+    });
   });
 
   test("the diff ignores number formatting and service order, and shows drops", () => {
     const next = { declaredPriceUsd: 350, shipmentServiceIds: [113, 39, 203, 209], shipmentProducts: [{ productPriceUsd: 350 }] };
-    const current = { declaredPriceUsd: "350.00", shipmentServiceIds: [209, 203, 39, 113], shipmentProducts: [{ productPriceUsd: "350.00", productId: 9 }], extra: 1 };
+    const current = {
+      declaredPriceUsd: "350.00",
+      shipmentServiceIds: [209, 203, 39, 113],
+      shipmentProducts: [{ productPriceUsd: "350.00", productId: 9 }],
+      extra: 1,
+    };
     expect(diffBodies(current, next)).toEqual(["extra: 1 -> (not sent; the replacement drops it)"]);
     expect(diffBodies({ ...current, declaredPriceUsd: 351 }, next)[0]).toMatch(/^declaredPriceUsd: 351 -> 350/);
   });
 
   test("a no-change round trip is silent: Boxette's stored forms and edit-form-only fields", () => {
     // the shape `show` returned for parcel 4000000 on 16-11-2026
-    const current = { serviceDivideInformation: [], isInsuranceAddPayment: null, isDeclared: true, isHasInvoicePhoto: true, phoneCount: null, preNationalDeliveryPayTypeId: null };
+    const current = {
+      serviceDivideInformation: [],
+      isInsuranceAddPayment: null,
+      isDeclared: true,
+      isHasInvoicePhoto: true,
+      phoneCount: null,
+      preNationalDeliveryPayTypeId: null,
+    };
     expect(diffBodies(current, { serviceDivideInformation: null, isInsuranceAddPayment: false })).toEqual([]);
-    expect(diffBodies(current, { serviceDivideInformation: null, isInsuranceAddPayment: true })).toEqual(["isInsuranceAddPayment: null -> true"]);
+    expect(diffBodies(current, { serviceDivideInformation: null, isInsuranceAddPayment: true })).toEqual([
+      "isInsuranceAddPayment: null -> true",
+    ]);
   });
 
   test("a long numeric track code compares as text, so a changed last digit shows", () => {
@@ -94,7 +119,11 @@ describe("the profile's settings", () => {
 
   test("a settings change reaches the body", () => {
     const elsewhere = { ...SETTINGS, fromCountryId: 5, deliveryTypeId: 2, pickupOfficeId: 3 };
-    expect(buildBody(d, [113], L270, null, elsewhere)).toMatchObject({ fromCountryId: 5, deliveryFromFcountryTypeId: 2, departIdPreDelivery: 3 });
+    expect(buildBody(d, [113], L270, null, elsewhere)).toMatchObject({
+      fromCountryId: 5,
+      deliveryFromFcountryTypeId: 2,
+      departIdPreDelivery: 3,
+    });
   });
 
   test("the always-on list is the profile's", () => {
@@ -134,16 +163,40 @@ describe("the profile's settings", () => {
 });
 
 describe("Boxette's form rules on a declaration", () => {
-  const bare = (line: Record<string, unknown>) => declare(parseSpec({ invoice: null, orders: [{ shop: "x.com", orderId: "1", currency: "USD", tax: 0, shipping: 0, total: 10, lines: [{ title: "a", qty: 1, price: 10, ...line }] }] }), "USD", FIRST_USER);
+  const bare = (line: Record<string, unknown>) =>
+    declare(
+      parseSpec({
+        invoice: null,
+        orders: [
+          {
+            shop: "x.com",
+            orderId: "1",
+            currency: "USD",
+            tax: 0,
+            shipping: 0,
+            total: 10,
+            lines: [{ title: "a", qty: 1, price: 10, ...line }],
+          },
+        ],
+      }),
+      "USD",
+      FIRST_USER,
+    );
   const rules = boxetteRules(new Set([16]));
 
   test("each rule refuses with today's words, naming the line", () => {
-    expect(() => checkDeclaration(bare({ description: "ა" }), rules)).toThrow("orders[0].lines[0]: unknown categoryId undefined (boxette.ts categories)");
+    expect(() => checkDeclaration(bare({ description: "ა" }), rules)).toThrow(
+      "orders[0].lines[0]: unknown categoryId undefined (boxette.ts categories)",
+    );
     expect(() => checkDeclaration(bare({ categoryId: 16 }), rules)).toThrow("orders[0].lines[0]: description is empty");
-    expect(() => checkDeclaration(bare({ categoryId: 16, description: "ა".repeat(256) }), rules)).toThrow("orders[0].lines[0]: description is over 255 characters");
+    expect(() => checkDeclaration(bare({ categoryId: 16, description: "ა".repeat(256) }), rules)).toThrow(
+      "orders[0].lines[0]: description is over 255 characters",
+    );
   });
 
   test("an English description is a warning, kept with the declaration's own", () => {
-    expect(checkDeclaration(bare({ categoryId: 16, description: "soap" }), rules).warnings).toEqual(['orders[0].lines[0]: description is not Georgian: "soap" (phrases lists past ones)']);
+    expect(checkDeclaration(bare({ categoryId: 16, description: "soap" }), rules).warnings).toEqual([
+      'orders[0].lines[0]: description is not Georgian: "soap" (phrases lists past ones)',
+    ]);
   });
 });

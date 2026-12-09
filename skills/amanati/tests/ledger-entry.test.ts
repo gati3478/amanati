@@ -7,37 +7,86 @@ import type { LedgerEntry } from "../scripts/ledger-format.ts";
 import type { ParcelView } from "../scripts/parcel.ts";
 
 const view = (over: Partial<ParcelView> = {}): ParcelView => ({
-  forwarder: "boxette", id: 7, track: "1Z9", shop: "a.com", stage: "expected", declared: 2000, currency: "USD",
-  freightPaid: null, heldAtCustoms: false, notDeclared: false, splitFlights: true, readyForPickup: false, since: null, ...over,
+  forwarder: "boxette",
+  id: 7,
+  track: "1Z9",
+  shop: "a.com",
+  stage: "expected",
+  declared: 2000,
+  currency: "USD",
+  freightPaid: null,
+  heldAtCustoms: false,
+  notDeclared: false,
+  splitFlights: true,
+  readyForPickup: false,
+  since: null,
+  ...over,
 });
 const entry = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({
-  at: "2026-11-17T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: "1Z9", currency: "USD", declared: 2000,
-  lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 2000, declared: 2000 }], ...over,
+  at: "2026-11-17T10:00:00Z",
+  forwarder: "boxette",
+  parcel: 7,
+  event: "create",
+  trackCode: "1Z9",
+  currency: "USD",
+  declared: 2000,
+  lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 2000, declared: 2000 }],
+  ...over,
 });
 
 describe("parseLedgerInput", () => {
   test("lines in cents, titles trimmed, categories kept", () => {
-    expect(parseLedgerInput({ parcel: 7, lines: [{ key: "a.com #1 /1", title: " x ", qty: 1, paid: 20, declared: 20, categoryId: 3 }] }, "e.json"))
-      .toEqual({ parcel: 7, lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 2000, declared: 2000, categoryId: 3 }], fromFiling: true });
+    expect(
+      parseLedgerInput(
+        { parcel: 7, lines: [{ key: "a.com #1 /1", title: " x ", qty: 1, paid: 20, declared: 20, categoryId: 3 }] },
+        "e.json",
+      ),
+    ).toEqual({
+      parcel: 7,
+      lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 2000, declared: 2000, categoryId: 3 }],
+      fromFiling: true,
+    });
   });
 
   test("each malformed input is refused with the CLI's words", () => {
     expect(() => parseLedgerInput({ parcel: "7", lines: [] }, "e.json")).toThrow('e.json: needs {"parcel": <id>');
-    expect(() => parseLedgerInput({ parcel: 7, lines: [{ key: "a.com 1", title: "x", qty: 1, paid: 1 }] }, "e.json")).toThrow('key "a.com 1" is not "shop #orderId /line"');
+    expect(() => parseLedgerInput({ parcel: 7, lines: [{ key: "a.com 1", title: "x", qty: 1, paid: 1 }] }, "e.json")).toThrow(
+      'key "a.com 1" is not "shop #orderId /line"',
+    );
     const line = { key: "a.com #1 /1", title: "x", qty: 1, paid: 1 };
-    expect(() => parseLedgerInput({ parcel: 7, lines: [line, { ...line, key: "a.com #1 /2" }, line] }, "e.json")).toThrow("lines[2]: a.com #1 /1 is listed twice: one order line is in a parcel once");
-    expect(() => parseLedgerInput({ parcel: 7, lines: [{ key: "a.com #1 /1", title: "", qty: 1, paid: 1 }] }, "e.json")).toThrow("needs a title and a whole qty ≥ 1");
-    expect(() => parseLedgerInput({ parcel: 7, lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 1, declared: 1 }, { key: "a.com #1 /2", title: "y", qty: 1, paid: 1 }] }, "e.json"))
-      .toThrow("every line carries a declared value, or none does");
+    expect(() => parseLedgerInput({ parcel: 7, lines: [line, { ...line, key: "a.com #1 /2" }, line] }, "e.json")).toThrow(
+      "lines[2]: a.com #1 /1 is listed twice: one order line is in a parcel once",
+    );
+    expect(() => parseLedgerInput({ parcel: 7, lines: [{ key: "a.com #1 /1", title: "", qty: 1, paid: 1 }] }, "e.json")).toThrow(
+      "needs a title and a whole qty ≥ 1",
+    );
+    expect(() =>
+      parseLedgerInput(
+        {
+          parcel: 7,
+          lines: [
+            { key: "a.com #1 /1", title: "x", qty: 1, paid: 1, declared: 1 },
+            { key: "a.com #1 /2", title: "y", qty: 1, paid: 1 },
+          ],
+        },
+        "e.json",
+      ),
+    ).toThrow("every line carries a declared value, or none does");
   });
 });
 
 describe("ledgerAddRefusal", () => {
-  const input = (declared: number | null) => ({ parcel: 7, lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 2000, declared }], fromFiling: declared !== null });
+  const input = (declared: number | null) => ({
+    parcel: 7,
+    lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 2000, declared }],
+    fromFiling: declared !== null,
+  });
 
   test("a backfill over a filing's entry, or over a pasted one with declared values, is refused", () => {
     expect(ledgerAddRefusal(input(null), entry(), 2000, "Boxette", "USD")).toContain("recorded by its create");
-    expect(ledgerAddRefusal(input(null), entry({ event: "backfill" }), 2000, "Boxette", "USD")).toContain("would blank the declared values");
+    expect(ledgerAddRefusal(input(null), entry({ event: "backfill" }), 2000, "Boxette", "USD")).toContain(
+      "would blank the declared values",
+    );
   });
 
   test("declared values must add up to the forwarder's total", () => {
@@ -64,28 +113,61 @@ test("a first filing's entry at another forwarder is checked in its own currency
 // (583322 → 2339899 on 21-11-2026), the declaration carried over.
 describe("arrivalEntries", () => {
   const AT = "2026-11-30T10:00:00Z";
-  const advance = entry({ forwarder: "camex", parcel: 500, trackCode: "GN000000001GB", currency: "GBP", declared: 4499, lines: [{ key: "s.co.uk #1 /1", title: "Book", qty: 1, paid: 4499, declared: 4499, categoryId: 8 }] });
+  const advance = entry({
+    forwarder: "camex",
+    parcel: 500,
+    trackCode: "GN000000001GB",
+    currency: "GBP",
+    declared: 4499,
+    lines: [{ key: "s.co.uk #1 /1", title: "Book", qty: 1, paid: 4499, declared: 4499, categoryId: 8 }],
+  });
   const arrived = view({ forwarder: "camex", id: 20000001, track: "gn 000000001 gb", stage: "warehouse", declared: 4499, currency: "GBP" });
   const ledger = (...es: LedgerEntry[]) => new Map(es.map((e) => [`${e.forwarder}:${e.parcel}`, e]));
 
   // The moved lines keep the advance's day and event: sheet sync budgets by the day a line was filed.
   test("the lines move to the arrived parcel as they were filed, then the advance is closed with none", () => {
     expect(arrivalEntries(ledger(advance), arrived, 500, AT, "Camex")).toEqual([
-      { at: advance.at, forwarder: "camex", parcel: 20000001, event: "create", trackCode: "GN000000001GB", currency: "GBP", declared: 4499, lines: advance.lines },
+      {
+        at: advance.at,
+        forwarder: "camex",
+        parcel: 20000001,
+        event: "create",
+        trackCode: "GN000000001GB",
+        currency: "GBP",
+        declared: 4499,
+        lines: advance.lines,
+      },
       { at: AT, forwarder: "camex", parcel: 500, event: "delete", trackCode: "GN000000001GB", currency: "GBP", declared: 4499, lines: [] },
     ]);
   });
 
   test("refused unless it is the same parcel, declared alike, with lines to move and none yet on the arrived id", () => {
-    const refusal = (l: Map<string, LedgerEntry>, v: ParcelView, from = 500) => () => arrivalEntries(l, v, from, AT, "Camex");
+    const refusal =
+      (l: Map<string, LedgerEntry>, v: ParcelView, from = 500) =>
+      () =>
+        arrivalEntries(l, v, from, AT, "Camex");
     expect(refusal(ledger(advance), arrived, 501)).toThrow("camex:501 holds no lines in the ledger: nothing to move");
-    expect(refusal(ledger({ ...advance, event: "delete", lines: [] }), arrived)).toThrow("camex:500 holds no lines in the ledger: nothing to move");
-    expect(refusal(ledger(advance, entry({ forwarder: "camex", parcel: 20000001 })), arrived)).toThrow("camex:20000001 is in the ledger already, by its create of 2026-11-17T10:00:00Z");
-    expect(refusal(ledger(advance), { ...arrived, track: "GN000000002GB" })).toThrow("parcel 20000001's track code is not camex:500's: they are two parcels");
-    expect(refusal(ledger(advance), { ...arrived, track: null })).toThrow("parcel 20000001's track code is not camex:500's: they are two parcels");
-    expect(refusal(ledger(advance), { ...arrived, declared: 4999 })).toThrow("Camex declares parcel 20000001 at £49.99, the ledger camex:500 at £44.99: if the declaration changed, `update 20000001` records it");
-    expect(refusal(ledger(advance), { ...arrived, currency: "EUR" })).toThrow("Camex declares parcel 20000001 at €44.99, the ledger camex:500 at £44.99");
-    expect(refusal(ledger(advance), { ...arrived, declared: null })).toThrow("parcel 20000001 is not declared at Camex: declare it there first");
+    expect(refusal(ledger({ ...advance, event: "delete", lines: [] }), arrived)).toThrow(
+      "camex:500 holds no lines in the ledger: nothing to move",
+    );
+    expect(refusal(ledger(advance, entry({ forwarder: "camex", parcel: 20000001 })), arrived)).toThrow(
+      "camex:20000001 is in the ledger already, by its create of 2026-11-17T10:00:00Z",
+    );
+    expect(refusal(ledger(advance), { ...arrived, track: "GN000000002GB" })).toThrow(
+      "parcel 20000001's track code is not camex:500's: they are two parcels",
+    );
+    expect(refusal(ledger(advance), { ...arrived, track: null })).toThrow(
+      "parcel 20000001's track code is not camex:500's: they are two parcels",
+    );
+    expect(refusal(ledger(advance), { ...arrived, declared: 4999 })).toThrow(
+      "Camex declares parcel 20000001 at £49.99, the ledger camex:500 at £44.99: if the declaration changed, `update 20000001` records it",
+    );
+    expect(refusal(ledger(advance), { ...arrived, currency: "EUR" })).toThrow(
+      "Camex declares parcel 20000001 at €44.99, the ledger camex:500 at £44.99",
+    );
+    expect(refusal(ledger(advance), { ...arrived, declared: null })).toThrow(
+      "parcel 20000001 is not declared at Camex: declare it there first",
+    );
   });
 
   test("a closed entry on the arrived id is no obstacle: a delete holds no lines", () => {

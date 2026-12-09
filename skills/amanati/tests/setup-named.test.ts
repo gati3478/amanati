@@ -6,14 +6,30 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writes } from "./fake-boxette.ts";
-import { ALL_MAIL, EXPIRES, RENEWED, TOKEN, calls, mailItem, named, put, registry, stopWorlds, world, written, type World } from "./setup-world.ts";
+import {
+  ALL_MAIL,
+  EXPIRES,
+  RENEWED,
+  TOKEN,
+  calls,
+  mailItem,
+  named,
+  put,
+  registry,
+  stopWorlds,
+  world,
+  written,
+  type World,
+} from "./setup-world.ts";
 
 afterEach(stopWorlds);
 
 const SECRETS = '# mine\n[secrets]\nmanager = "proton-pass"\n';
 const DECLARE = "\n[declare]\nshipping = true\ngift_cards = false\n";
-const BOXETTE = '\n[forwarders.boxette]\nname = "Boxette"\nlogin = "Personal/Boxette"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = [113]\ninsurance_top_up = true\ncustoms_service = true\n';
-const MAILBOX = (name: string) => `\n[[mailboxes]]\nname = "${name}"\nimap = "imaps://imap.provider.test:993"\nuser = "${name}@provider.test"\npassword = "Personal/${name}"\nsearch = ["INBOX"]\n`;
+const BOXETTE =
+  '\n[forwarders.boxette]\nname = "Boxette"\nlogin = "Personal/Boxette"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = [113]\ninsurance_top_up = true\ncustoms_service = true\n';
+const MAILBOX = (name: string) =>
+  `\n[[mailboxes]]\nname = "${name}"\nimap = "imaps://imap.provider.test:993"\nuser = "${name}@provider.test"\npassword = "Personal/${name}"\nsearch = ["INBOX"]\n`;
 const RULINGS = ["--always-on-services", "113 39", "--insurance-top-up", "y", "--customs-service", "n"];
 
 function seeded(text: string): World {
@@ -40,7 +56,11 @@ describe("add secrets", () => {
     const r = await named(w, ["add", "secrets", "--manager", "proton-pass", "--token", "y", "--vault", "Parcels"]);
     expect(r.err).toBe("");
     expect(r.lines).toContain('  ok   vault "Parcels", agent "parcels" and its token in the Keychain: the token signs in');
-    expect(written(w).secrets).toEqual({ manager: "proton-pass", token_command: ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"], token_expires: EXPIRES });
+    expect(written(w).secrets).toEqual({
+      manager: "proton-pass",
+      token_command: ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"],
+      token_expires: EXPIRES,
+    });
   });
 
   test("with the user's session locked nothing is made: the one command to run in a terminal is said", async () => {
@@ -57,15 +77,16 @@ describe("add secrets", () => {
     const w = world();
     const r = await named(w, ["add", "secrets", "--manager", "proton-pass"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe([
-      "setup: add secrets needs an answer. Put the question to the user, then run it again with every flag.",
-      "",
-      "--token",
-      '  Give the scripts a read-only token for the vault "Amanati" alone?',
-      "    y  it works while Proton Pass is locked",
-      "    n  they use your own session, while it is unlocked",
-
-    ].join("\n"));
+    expect(r.err.trim()).toBe(
+      [
+        "setup: add secrets needs an answer. Put the question to the user, then run it again with every flag.",
+        "",
+        "--token",
+        '  Give the scripts a read-only token for the vault "Amanati" alone?',
+        "    y  it works while Proton Pass is locked",
+        "    n  they use your own session, while it is unlocked",
+      ].join("\n"),
+    );
     expect(existsSync(w.profile)).toBe(false);
   });
 
@@ -73,7 +94,9 @@ describe("add secrets", () => {
     const w = world();
     const r = await named(w, ["add", "secrets", "--manager", "bitwarden", "--token", "n"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe('setup: --manager "bitwarden" is no answer to:\n\n--manager\n  Which password manager holds your logins: proton-pass or 1password?');
+    expect(r.err.trim()).toBe(
+      'setup: --manager "bitwarden" is no answer to:\n\n--manager\n  Which password manager holds your logins: proton-pass or 1password?',
+    );
     expect(existsSync(w.profile)).toBe(false);
   });
 });
@@ -81,13 +104,23 @@ describe("add secrets", () => {
 describe("add secrets, on a profile that has a token", () => {
   test("a token near its end is renewed on a yes under --renew, and asked about by name without it", async () => {
     const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
-    const w = seeded(`[secrets]\nmanager = "proton-pass"\ntoken_command = ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"]\ntoken_expires = "${soon}"\n`);
-    for (const [name, value] of [["keychain", TOKEN], ["token", TOKEN], ["token-vault", "Parcels"], ["vaults", "Parcels\n"], ["agents", `- [id1]: parcels (expires: ${EXPIRES})\n`]]) {
+    const w = seeded(
+      `[secrets]\nmanager = "proton-pass"\ntoken_command = ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"]\ntoken_expires = "${soon}"\n`,
+    );
+    for (const [name, value] of [
+      ["keychain", TOKEN],
+      ["token", TOKEN],
+      ["token-vault", "Parcels"],
+      ["vaults", "Parcels\n"],
+      ["agents", `- [id1]: parcels (expires: ${EXPIRES})\n`],
+    ]) {
       put(w, name, value);
     }
 
     const asked = await named(w, ["add", "secrets", "--vault", "Parcels"]);
-    expect(asked.err.trim()).toMatch(/^setup: add secrets needs an answer\. .*\n\n--renew\n  The token: [45] days left \(expires .*\)\. Renew it now\?\n/);
+    expect(asked.err.trim()).toMatch(
+      /^setup: add secrets needs an answer\. .*\n\n--renew\n  The token: [45] days left \(expires .*\)\. Renew it now\?\n/,
+    );
     expect(text(w)).toContain(soon);
     const r = await named(w, ["add", "secrets", "--renew", "y", "--vault", "Parcels"]);
     expect(r.err).toBe("");
@@ -100,13 +133,24 @@ describe("add secrets, on a profile that has a token", () => {
 describe("add forwarder", () => {
   test("its login proven by a sign-in, then [declare] and its table from the flags; nothing is written at the forwarder", async () => {
     const w = seeded(SECRETS);
-    const r = await named(w, ["add", "forwarder", "boxette", "--login", "Personal/Boxette", "--shipping", "y", "--gift-cards", "n", ...RULINGS], registry(w, "none"));
+    const r = await named(
+      w,
+      ["add", "forwarder", "boxette", "--login", "Personal/Boxette", "--shipping", "y", "--gift-cards", "n", ...RULINGS],
+      registry(w, "none"),
+    );
     expect(r.err).toBe("");
     expect(r.lines).toEqual(["  ok   Boxette: signed in, 0 parcels read", `The profile is ${w.profile}.`]);
     expect(written(w).declare).toEqual({ shipping: true, gift_cards: false });
     expect((written(w).forwarders as Record<string, unknown>).boxette).toEqual({
-      name: "Boxette", login: "Personal/Boxette", from_country_id: 2, delivery_type_id: 1, pickup_office_id: 1, api: w.boxetteUrl,
-      always_on_services: [113, 39], insurance_top_up: true, customs_service: false,
+      name: "Boxette",
+      login: "Personal/Boxette",
+      from_country_id: 2,
+      delivery_type_id: 1,
+      pickup_office_id: 1,
+      api: w.boxetteUrl,
+      always_on_services: [113, 39],
+      insurance_top_up: true,
+      customs_service: false,
     });
     expect(text(w)).toStartWith(SECRETS);
     expect(writes(w.boxette.requests)).toEqual([]);
@@ -119,7 +163,13 @@ describe("add forwarder", () => {
     expect(r.code).toBe(1);
     const said = r.err.trim().split("\n");
     expect(said[0]).toBe("setup: add forwarder boxette needs 5 answers. Put each question to the user, then run it again with every flag.");
-    expect(said.filter((l) => l.startsWith("--"))).toEqual(["--login", "--shipping", "--gift-cards", "--insurance-top-up", "--customs-service"]);
+    expect(said.filter((l) => l.startsWith("--"))).toEqual([
+      "--login",
+      "--shipping",
+      "--gift-cards",
+      "--insurance-top-up",
+      "--customs-service",
+    ]);
     expect(said).toContain("  Declare the shop's shipping charge as part of a parcel's value?");
     expect(said).toContain("    n  items only");
     expect(w.boxette.requests).toEqual([]);
@@ -128,7 +178,12 @@ describe("add forwarder", () => {
     // [declare] is not asked again once the profile has it.
     const has = seeded(SECRETS + DECLARE);
     const again = await named(has, ["add", "forwarder", "boxette", "--login", "Personal/Boxette"], registry(has, "none"));
-    expect(again.err.trim().split("\n").filter((l) => l.startsWith("--"))).toEqual(["--insurance-top-up", "--customs-service"]);
+    expect(
+      again.err
+        .trim()
+        .split("\n")
+        .filter((l) => l.startsWith("--")),
+    ).toEqual(["--insurance-top-up", "--customs-service"]);
     expect(has.boxette.requests).toEqual([]);
     expect(text(has)).toBe(SECRETS + DECLARE);
   });
@@ -139,15 +194,17 @@ describe("add forwarder", () => {
     const r = await named(w, flags, registry(w, "none"));
     expect(r.code).toBe(1);
     expect(r.lines).toEqual(["  ok   Boxette: signed in, 0 parcels read"]);
-    expect(r.err.trim()).toBe([
-      "setup: add forwarder boxette needs an answer. Put the question to the user, then run it again with every flag.",
-      "",
-      "--always-on-services",
-      "  Which Boxette services go on every parcel? Its own list and prices.",
+    expect(r.err.trim()).toBe(
+      [
+        "setup: add forwarder boxette needs an answer. Put the question to the user, then run it again with every flag.",
+        "",
+        "--always-on-services",
+        "  Which Boxette services go on every parcel? Its own list and prices.",
 
-      ...[2, 39, 113, 201, 203, 209].map((id) => `    ${String(id).padStart(3)}  service ${String(id).padEnd(3)}  $0.00`),
-      "    Numbers, spaces between; empty for none.",
-    ].join("\n"));
+        ...[2, 39, 113, 201, 203, 209].map((id) => `    ${String(id).padStart(3)}  service ${String(id).padEnd(3)}  $0.00`),
+        "    Numbers, spaces between; empty for none.",
+      ].join("\n"),
+    );
     expect(text(w)).toBe(SECRETS + DECLARE);
 
     const off = await named(w, [...flags, "--always-on-services", "113 208"], registry(w, "none"));
@@ -157,27 +214,48 @@ describe("add forwarder", () => {
 
   // 07-12-2026, the first live run: a newcomer's first status listed nine parcels as "not in the ledger".
   test("parcels the forwarder already carries are offered to be left out of what needs the user: on a yes each is noted in the ledger, a delivered one never", async () => {
-    const listed = (shipmentId: number, commonStatusCode: string) => ({ shipmentId, commonStatusCode, onlineShop: "shop.example", declaredUsd: "10.00", isDeclared: true, services: [], trCode: null, description: "", shipmentTypeId: 3 });
+    const listed = (shipmentId: number, commonStatusCode: string) => ({
+      shipmentId,
+      commonStatusCode,
+      onlineShop: "shop.example",
+      declaredUsd: "10.00",
+      isDeclared: true,
+      services: [],
+      trCode: null,
+      description: "",
+      shipmentTypeId: 3,
+    });
     const flags = ["add", "forwarder", "boxette", "--login", "Personal/Boxette", ...RULINGS];
     const ledger = (w: World): string => join(w.dir, ".local", "share", "amanati", "ledger.jsonl");
     const w = seeded(SECRETS + DECLARE);
-    w.parcels.push(listed(4, "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE"), listed(5, "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY"), listed(6, "COMMON_STATUS_DELIVERED"));
+    w.parcels.push(
+      listed(4, "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE"),
+      listed(5, "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY"),
+      listed(6, "COMMON_STATUS_DELIVERED"),
+    );
     const asked = await named(w, flags, registry(w, "none"));
-    expect(asked.err.trim()).toBe([
-      "setup: add forwarder boxette needs an answer. Put the question to the user, then run it again with every flag.",
-      "",
-      "--earlier",
-      '  Boxette already carries 2 parcels, filed before this setup. Leave them out of "what needs you"?',
-      "    y  noted as filed before; still on the dashboard",
-      "    n  status lists each until you add or dismiss it",
-
-    ].join("\n"));
+    expect(asked.err.trim()).toBe(
+      [
+        "setup: add forwarder boxette needs an answer. Put the question to the user, then run it again with every flag.",
+        "",
+        "--earlier",
+        '  Boxette already carries 2 parcels, filed before this setup. Leave them out of "what needs you"?',
+        "    y  noted as filed before; still on the dashboard",
+        "    n  status lists each until you add or dismiss it",
+      ].join("\n"),
+    );
     expect(text(w)).toBe(SECRETS + DECLARE);
     expect(existsSync(ledger(w))).toBe(false);
 
     const yes = await named(w, [...flags, "--earlier", "y"], registry(w, "none"));
     expect([yes.err, yes.code]).toEqual(["", 0]);
-    expect(readFileSync(ledger(w), "utf8").trim().split("\n").map((l) => JSON.parse(l)).map(({ at, ...rest }) => rest)).toEqual([4, 5].map((parcel) => ({ event: "not-filed", forwarder: "boxette", parcel, reason: "filed before setup" })));
+    expect(
+      readFileSync(ledger(w), "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l))
+        .map(({ at, ...rest }) => rest),
+    ).toEqual([4, 5].map((parcel) => ({ event: "not-filed", forwarder: "boxette", parcel, reason: "filed before setup" })));
     expect(writes(w.boxette.requests)).toEqual([]);
 
     const no = seeded(SECRETS + DECLARE);
@@ -197,22 +275,28 @@ describe("add forwarder", () => {
     expect(text(w)).toBe(SECRETS + DECLARE);
   });
 
-  test("a password is never typed through a harness: \"new\" is refused, naming the manager's own app", async () => {
+  test('a password is never typed through a harness: "new" is refused, naming the manager\'s own app', async () => {
     const w = seeded(SECRETS + DECLARE);
     const r = await named(w, ["add", "forwarder", "boxette", "--login", "new", ...RULINGS], registry(w, "none"));
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe("setup: a password is typed only in a terminal: store the login in Proton Pass's own app, then name it with --login");
+    expect(r.err.trim()).toBe(
+      "setup: a password is typed only in a terminal: store the login in Proton Pass's own app, then name it with --login",
+    );
     expect(calls(w).some((c) => c.includes("item create"))).toBe(false);
   });
 
   test("a flag it never asks, a forwarder it does not know and one the profile has are each refused before anything is asked", async () => {
     const w = seeded(SECRETS + DECLARE + BOXETTE);
     const flag = await named(seeded(SECRETS), ["add", "forwarder", "boxette", "--login", "a/b", "--archive", "y"], registry(w, "none"));
-    expect(flag.err.trim()).toBe("setup: add forwarder boxette takes --login, --shipping, --gift-cards, --always-on-services, --insurance-top-up, --customs-service, --earlier, not --archive");
+    expect(flag.err.trim()).toBe(
+      "setup: add forwarder boxette takes --login, --shipping, --gift-cards, --always-on-services, --insurance-top-up, --customs-service, --earlier, not --archive",
+    );
     const unknown = await named(w, ["add", "forwarder", "fedex", "--login", "a/b"], registry(w, "none"));
     expect(unknown.err.trim()).toBe("setup: no forwarder fedex: boxette");
     const twice = await named(w, ["add", "forwarder", "boxette", "--login", "a/b", ...RULINGS], registry(w, "none"));
-    expect(twice.err.trim()).toBe("setup: boxette is in the profile: `setup.ts set forwarders.boxette.<key> <value>` changes it, `setup.ts remove forwarder boxette` takes it out");
+    expect(twice.err.trim()).toBe(
+      "setup: boxette is in the profile: `setup.ts set forwarders.boxette.<key> <value>` changes it, `setup.ts remove forwarder boxette` takes it out",
+    );
     expect(calls(w)).toEqual([]);
   });
 });
@@ -220,7 +304,21 @@ describe("add forwarder", () => {
 describe("an add that stops", () => {
   test("for an answer it lacks, after earlier ones were taken, writes nothing, [declare] included: the same flags and the missing one then go through", async () => {
     const w = seeded(SECRETS);
-    const given = ["add", "forwarder", "boxette", "--login", "Personal/Boxette", "--shipping", "y", "--gift-cards", "n", "--insurance-top-up", "y", "--customs-service", "n"];
+    const given = [
+      "add",
+      "forwarder",
+      "boxette",
+      "--login",
+      "Personal/Boxette",
+      "--shipping",
+      "y",
+      "--gift-cards",
+      "n",
+      "--insurance-top-up",
+      "y",
+      "--customs-service",
+      "n",
+    ];
     const asked = await named(w, given, registry(w, "none"));
     expect(asked.err.trim()).toStartWith("setup: add forwarder boxette needs an answer.");
     expect(text(w)).toBe(SECRETS);
@@ -238,14 +336,24 @@ describe("add mailbox", () => {
     const r = await named(w, ["add", "mailbox", "Some.One@Provider.Test", "--login", "Personal/Mail", "--archive", "n"]);
     expect(r.err).toBe("");
     expect(r.lines).toEqual(["  ok   provider: 2 folders answer", `The profile is ${w.profile}.`]);
-    expect(written(w).mailboxes).toEqual([{ name: "provider", imap: "imaps://imap.provider.test:993", user: "Some.One", password: "Personal/Mail", search: ["Everything", "Bin"] }]);
+    expect(written(w).mailboxes).toEqual([
+      {
+        name: "provider",
+        imap: "imaps://imap.provider.test:993",
+        user: "Some.One",
+        password: "Personal/Mail",
+        search: ["Everything", "Bin"],
+      },
+    ]);
   });
 
   test("a provider that publishes no settings: its server is the answer it lacks", async () => {
     const w = seeded(SECRETS);
     const r = await named(w, ["add", "mailbox", "a@unknown.test", "--login", "Personal/Mail", "--archive", "n"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe("setup: add mailbox a@unknown.test needs an answer. Put the question to the user, then run it again with every flag.\n\n--imap\n  No published settings for unknown.test. Its IMAP server, as host:port (add \" starttls\" after a plain port)?");
+    expect(r.err.trim()).toBe(
+      'setup: add mailbox a@unknown.test needs an answer. Put the question to the user, then run it again with every flag.\n\n--imap\n  No published settings for unknown.test. Its IMAP server, as host:port (add " starttls" after a plain port)?',
+    );
     expect(text(w)).toBe(SECRETS);
   });
 
@@ -281,7 +389,9 @@ describe("a named command's flags", () => {
   test("what every declaration counts is asked with the first forwarder only: a profile that has it takes no such flag", async () => {
     const w = seeded(SECRETS + DECLARE);
     const r = await named(w, ["add", "forwarder", "boxette", "--login", "a/b", "--shipping", "y"], registry(w, "none"));
-    expect(r.err.trim()).toBe("setup: add forwarder boxette takes --login, --always-on-services, --insurance-top-up, --customs-service, --earlier, not --shipping");
+    expect(r.err.trim()).toBe(
+      "setup: add forwarder boxette takes --login, --always-on-services, --insurance-top-up, --customs-service, --earlier, not --shipping",
+    );
   });
 });
 
@@ -294,7 +404,14 @@ describe("add, of what it does not know", () => {
 
 describe("show", () => {
   test("the profile as the scripts read it, a line a part, with no room code and no mailbox's login name", async () => {
-    const w = seeded(SECRETS.replace("\n[secrets]", "\n[secrets]") + DECLARE + BOXETTE.replace("customs_service = true\n", 'customs_service = true\nroom_codes = ["BX5555"]\n') + MAILBOX("one") + MAILBOX("two") + '\n[dashboard]\nartifact = false\n');
+    const w = seeded(
+      SECRETS.replace("\n[secrets]", "\n[secrets]") +
+        DECLARE +
+        BOXETTE.replace("customs_service = true\n", 'customs_service = true\nroom_codes = ["BX5555"]\n') +
+        MAILBOX("one") +
+        MAILBOX("two") +
+        "\n[dashboard]\nartifact = false\n",
+    );
     const r = await named(w, ["show"], registry(w, "none"));
     expect(r.err).toBe("");
     expect(r.lines).toEqual([
@@ -322,7 +439,10 @@ describe("show", () => {
 describe("show, with a look named", () => {
   test("says the file the local page wears, for whoever makes the user's own page from it", async () => {
     const r = await named(seeded(SECRETS + '\n[dashboard]\nlook = "gruvbox-hard"\n'), ["show"]);
-    expect(r.lines.slice(-2)).toEqual(["dashboard: the local page; a page of the user's own is not made yet", expect.stringMatching(/^look: .*\/dashboard\/looks\/gruvbox-hard\.json$/)]);
+    expect(r.lines.slice(-2)).toEqual([
+      "dashboard: the local page; a page of the user's own is not made yet",
+      expect.stringMatching(/^look: .*\/dashboard\/looks\/gruvbox-hard\.json$/),
+    ]);
   });
 });
 
@@ -363,8 +483,13 @@ describe("set", () => {
     expect((await named(w, ["set", "declare.gift_cards", "true"], registry(w, "none"))).err).toBe("");
     const r = await named(w, ["set", "forwarders.boxette.always_on_services", "[113, 39]"], registry(w, "none"));
     expect(r.err).toBe("");
-    expect(r.lines).toEqual(["  ok   Boxette: signed in, 0 parcels read", `forwarders.boxette.always_on_services = [113, 39] written to ${w.profile}`]);
-    expect(text(w)).toBe(before.replace("gift_cards = false", "gift_cards = true").replace("always_on_services = [113]", "always_on_services = [113, 39]"));
+    expect(r.lines).toEqual([
+      "  ok   Boxette: signed in, 0 parcels read",
+      `forwarders.boxette.always_on_services = [113, 39] written to ${w.profile}`,
+    ]);
+    expect(text(w)).toBe(
+      before.replace("gift_cards = false", "gift_cards = true").replace("always_on_services = [113]", "always_on_services = [113, 39]"),
+    );
   });
 
   test("a forwarder's new login is proven by a sign-in before it is written", async () => {
@@ -384,10 +509,20 @@ describe("set", () => {
     const w = seeded(SECRETS + DECLARE + BOXETTE);
     writeFileSync(w.profile, live(w, w.boxetteUrl));
     const before = text(w);
-    const ANSWERS = "declare.shipping, declare.gift_cards, dashboard.url, dashboard.artifact, dashboard.look, forwarders.boxette.login, forwarders.boxette.always_on_services, forwarders.boxette.insurance_top_up, forwarders.boxette.customs_service";
-    for (const [key, value] of [["forwarders.boxette.api", "https://elsewhere.test"], ["browser.chromium", "/tmp/run-me"], ["ledger.path", "/tmp/l"], ["secrets.manager", "1password"], ["forwarders.camex.login", "Personal/Camex"], ["declare.shipping = true\n[browser]\nchromium", "x"]]) {
+    const ANSWERS =
+      "declare.shipping, declare.gift_cards, dashboard.url, dashboard.artifact, dashboard.look, forwarders.boxette.login, forwarders.boxette.always_on_services, forwarders.boxette.insurance_top_up, forwarders.boxette.customs_service";
+    for (const [key, value] of [
+      ["forwarders.boxette.api", "https://elsewhere.test"],
+      ["browser.chromium", "/tmp/run-me"],
+      ["ledger.path", "/tmp/l"],
+      ["secrets.manager", "1password"],
+      ["forwarders.camex.login", "Personal/Camex"],
+      ["declare.shipping = true\n[browser]\nchromium", "x"],
+    ]) {
       const r = await named(w, ["set", key, value], registry(w, "none"));
-      expect(r.err.trim()).toStartWith(`setup: set writes an answer setup asked for, or an add-on's key of a forwarder, not ${key}: ${ANSWERS}`); // an add-on's keys follow
+      expect(r.err.trim()).toStartWith(
+        `setup: set writes an answer setup asked for, or an add-on's key of a forwarder, not ${key}: ${ANSWERS}`,
+      ); // an add-on's keys follow
       expect(r.out).toBe("");
     }
 

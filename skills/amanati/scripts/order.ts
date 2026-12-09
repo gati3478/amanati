@@ -141,7 +141,10 @@ export function shopBrand(raw: string | null | undefined): string {
   const host = shopHost(raw);
   const store = STORE_PLATFORMS.find((p) => host.endsWith(`.${p}`));
   if (store) {
-    return host.slice(0, -store.length - 1).split(".").pop()!;
+    return host
+      .slice(0, -store.length - 1)
+      .split(".")
+      .pop()!;
   }
 
   const labels = host.split(".");
@@ -270,7 +273,9 @@ function parseOrder(raw: unknown, at: string): Order {
   }
 
   if (!KEY_PART.test(raw.orderId.trim())) {
-    fail(`${at}.orderId ${JSON.stringify(raw.orderId)} must be written without spaces, #, /, * or ?: it is part of the sheet key "shop #orderId /line"`);
+    fail(
+      `${at}.orderId ${JSON.stringify(raw.orderId)} must be written without spaces, #, /, * or ?: it is part of the sheet key "shop #orderId /line"`,
+    );
   }
 
   if (!CURRENCIES.includes(raw.currency as Currency)) {
@@ -294,7 +299,9 @@ function parseOrder(raw: unknown, at: string): Order {
   }
 
   if (raw.pricesIncludeTax && tax > 0 && shipping === 0) {
-    fail(`${at}: pricesIncludeTax with tax ${formatMinor(tax)} and no shipping: with tax inside the prices only the shipping's is outside them`);
+    fail(
+      `${at}: pricesIncludeTax with tax ${formatMinor(tax)} and no shipping: with tax inside the prices only the shipping's is outside them`,
+    );
   }
 
   if (raw.shippingTaxed && raw.pricesIncludeTax) {
@@ -313,7 +320,9 @@ function parseOrder(raw: unknown, at: string): Order {
 
   const items = lines.reduce((s, l) => s + l.price, 0);
   if (items - discount + tax + shipping !== total) {
-    fail(`${at}: lines ${formatMinor(items)} − discount ${formatMinor(discount)} + tax ${formatMinor(tax)} + shipping ${formatMinor(shipping)} = ${formatMinor(items - discount + tax + shipping)}, but the invoice total is ${formatMinor(total)}`);
+    fail(
+      `${at}: lines ${formatMinor(items)} − discount ${formatMinor(discount)} + tax ${formatMinor(tax)} + shipping ${formatMinor(shipping)} = ${formatMinor(items - discount + tax + shipping)}, but the invoice total is ${formatMinor(total)}`,
+    );
   }
 
   return {

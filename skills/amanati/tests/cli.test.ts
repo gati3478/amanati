@@ -23,7 +23,9 @@ describe("parseArgs", () => {
         return (e as Error).message;
       }
     })();
-    expect(usage).toBe("usage: x.ts list [--status <stage>] [--json] | create <spec.json> [--dry-run] | find --since <YYYY-MM-DD> [--account <name>] [--all]");
+    expect(usage).toBe(
+      "usage: x.ts list [--status <stage>] [--json] | create <spec.json> [--dry-run] | find --since <YYYY-MM-DD> [--account <name>] [--all]",
+    );
   });
 
   test("a required option left out is refused by name, with its value", () => {
@@ -67,10 +69,15 @@ describe("parseArgs", () => {
 });
 
 describe("runMain", () => {
-  const run = (thrown: string) => runScript("-e", [
-    `import { runMain } from "./scripts/cli.ts"; import { ParcelError } from "./scripts/errors.ts";
+  const run = (thrown: string) =>
+    runScript(
+      "-e",
+      [
+        `import { runMain } from "./scripts/cli.ts"; import { ParcelError } from "./scripts/errors.ts";
      await runMain("x", async () => { throw ${thrown}; });`,
-  ], { PATH: "", HOME: tempDir() });
+      ],
+      { PATH: "", HOME: tempDir() },
+    );
 
   test("any ParcelError prints one line and exits with its code", async () => {
     const r = await run(`new ParcelError("boom", 2)`);

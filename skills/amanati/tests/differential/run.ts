@@ -22,7 +22,9 @@ const repo = (await Bun.$`git rev-parse --show-toplevel`.text()).trim();
 const tree = mkdtempSync(join(tmpdir(), "parcel-diff-"));
 try {
   await Bun.$`git -C ${repo} archive ${ref} | tar -x -C ${tree}`;
-  const base = (await import(ENTRY.map((entry) => join(tree, entry)).find(existsSync)!)) as { fileOne: (raw: unknown, rate: number, facts?: Facts) => Filed };
+  const base = (await import(ENTRY.map((entry) => join(tree, entry)).find(existsSync)!)) as {
+    fileOne: (raw: unknown, rate: number, facts?: Facts) => Filed;
+  };
 
   // A fixed seed keeps a difference reproducible.
   let seed = 20261117;
@@ -37,10 +39,13 @@ try {
       const base = rnd() < 0.2 ? ri(1, 60) : ri(100, 40_000);
       const odd = rnd();
       return {
-        title: "x", qty: ri(1, 3), otherParcel: rnd() < 0.15,
+        title: "x",
+        qty: ri(1, 3),
+        otherParcel: rnd() < 0.15,
         cents: odd < 0.01 ? 0 : odd < 0.02 ? -base : base,
         categoryId: odd >= 0.02 && odd < 0.03 ? 999 : 16,
-        description: odd >= 0.03 && odd < 0.04 ? "" : odd >= 0.04 && odd < 0.05 ? "soap" : odd >= 0.05 && odd < 0.055 ? "ა".repeat(256) : "ა",
+        description:
+          odd >= 0.03 && odd < 0.04 ? "" : odd >= 0.04 && odd < 0.05 ? "soap" : odd >= 0.05 && odd < 0.055 ? "ა".repeat(256) : "ა",
       };
     });
     const items = lines.reduce((s, l) => s + l.cents, 0);
@@ -48,9 +53,14 @@ try {
     const tax = rnd() < 0.6 ? ri(0, 4_000) : 0;
     const shipping = rnd() < 0.5 ? ri(0, 2_500) : 0;
     return {
-      shop: "shop.example", orderId: `O${i}`, currency: "USD",
+      shop: "shop.example",
+      orderId: `O${i}`,
+      currency: "USD",
       lines: lines.map(({ cents: c, ...l }) => ({ ...l, price: cents(c) })),
-      discount: cents(discount), tax: cents(tax), shipping: cents(shipping), shippingTaxed: rnd() < 0.3,
+      discount: cents(discount),
+      tax: cents(tax),
+      shipping: cents(shipping),
+      shippingTaxed: rnd() < 0.3,
       credit: rnd() < 0.2 && items - discount > 0 ? cents(ri(0, items - discount)) : 0,
       total: cents(items - discount + tax + shipping),
     };
@@ -62,9 +72,12 @@ try {
     // Track codes: none, UPS, or a USPS label barcode with its 420 + ZIP routing prefix.
     const track = rnd() < 0.5 ? null : rnd() < 0.5 ? `1Z${ri(100_000, 999_999)}` : `420${ri(10_000, 99_999)}9400${ri(100_000, 999_999)}`;
     // Now and then another forwarder's warehouse, which the address gate refuses.
-    const shipTo = rnd() < 0.05 ? ["Someone", "1 Other Rd U00001", "Wilmington, DE"] : ["Someone", `1 Warehouse Rd ${ROOM}`, "Wilmington, DE"];
+    const shipTo =
+      rnd() < 0.05 ? ["Someone", "1 Other Rd U00001", "Wilmington, DE"] : ["Someone", `1 Warehouse Rd ${ROOM}`, "Wilmington, DE"];
     const raw = {
-      shipTo, invoice: rnd() < 0.1 ? null : "x.pdf", trackCode: track,
+      shipTo,
+      invoice: rnd() < 0.1 ? null : "x.pdf",
+      trackCode: track,
       orders: Array.from({ length: rnd() < 0.2 ? ri(2, 4) : 1 }, (_, i) => order(i)),
       ...(rnd() < 0.1 ? { services: [201] } : {}),
     };
@@ -72,12 +85,29 @@ try {
     // NBG publishes four decimals; the limits parser refuses more.
     const rate = Math.round((2.5 + rnd() * 0.5) * 10_000) / 10_000;
     // A same-store neighbour, sometimes; an update over another filing's body, sometimes.
-    const neighbour = { shipmentId: 50, commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE", onlineShop: "shop.example", declaredUsd: String(ri(1_000, 90_000) / 100), isDeclared: true, services: rnd() < 0.5 ? [209] : [], trCode: null, description: "", shipmentTypeId: 16 };
+    const neighbour = {
+      shipmentId: 50,
+      commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE",
+      onlineShop: "shop.example",
+      declaredUsd: String(ri(1_000, 90_000) / 100),
+      isDeclared: true,
+      services: rnd() < 0.5 ? [209] : [],
+      trCode: null,
+      description: "",
+      shipmentTypeId: 16,
+    };
     const prior = rnd() < 0.3 ? fileOne({ ...raw, invoice: "x.pdf", orders: [order(9)] }, rate) : null;
     const facts: Facts = {
       parcels: rnd() < 0.3 ? [neighbour] : [],
       trackTaken: track !== null && rnd() < 0.05,
-      update: prior && "body" in prior ? { id: 77, form: { ...(prior.body as object), shipmentId: 77, invoiceFile: { fileExtension: "pdf", fileContentInBase64: "U1RPUkVE" } } } : undefined,
+      ...(prior && "body" in prior
+        ? {
+            update: {
+              id: 77,
+              form: { ...(prior.body as object), shipmentId: 77, invoiceFile: { fileExtension: "pdf", fileContentInBase64: "U1RPUkVE" } },
+            },
+          }
+        : {}),
     };
     const filed = fileOne(raw, rate, facts);
     refused += "refused" in filed ? 1 : 0;
@@ -89,7 +119,9 @@ try {
   }
 
   if (differences.length) {
-    console.log(`${differences.length} of ${n} differ from ${ref}; the first ${Math.min(SHOWN, differences.length)}:\n${differences.slice(0, SHOWN).join("\n")}`);
+    console.log(
+      `${differences.length} of ${n} differ from ${ref}; the first ${Math.min(SHOWN, differences.length)}:\n${differences.slice(0, SHOWN).join("\n")}`,
+    );
     process.exitCode = 1;
   } else {
     console.log(`${n} compared with ${ref} (${refused} refused by both), no difference`);

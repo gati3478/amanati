@@ -29,4 +29,3 @@ export const formatMinor = (minor: number): string => (minor / CENTS).toFixed(2)
 export const CURRENCY_SYMBOL: Record<Currency, string> = { USD: "$", EUR: "€", GBP: "£" };
 
 export const formatMoney = (minor: number, currency: Currency): string => `${CURRENCY_SYMBOL[currency]}${formatMinor(minor)}`;
-

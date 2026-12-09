@@ -9,7 +9,14 @@ import { SKILL_ROOT } from "./harness.ts";
 
 // The prose a harness loads: SKILL.md and what it points to. docs/ is the maintainer's.
 const FOLDERS = ["forwarders", "stores", "reference"];
-const PROSE = ["SKILL.md", ...FOLDERS.flatMap((d) => readdirSync(join(SKILL_ROOT, d)).filter((f) => f.endsWith(".md")).map((f) => join(d, f)))];
+const PROSE = [
+  "SKILL.md",
+  ...FOLDERS.flatMap((d) =>
+    readdirSync(join(SKILL_ROOT, d), { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => join(d, f)),
+  ),
+];
 const HARNESS = "harness";
 const HARNESS_MAX_LINES = 40;
 
@@ -29,7 +36,17 @@ const named = (text: string): string[] => ONLY_ONE_HARNESS.filter(([, shape]) =>
 
 describe("any harness", () => {
   test("the control: each shape is found where it is written", () => {
-    for (const line of ['S="${CLAUDE_SKILL_DIR}/scripts"', "ask with AskUserQuestion", "through the Sheets connector", "The Bash tool stops", "in Claude Code", "claude plugin update x", "<scratchpad>/plan.json", "the `!` prefix", "the `georgian` skill"]) {
+    for (const line of [
+      'S="${CLAUDE_SKILL_DIR}/scripts"',
+      "ask with AskUserQuestion",
+      "through the Sheets connector",
+      "The Bash tool stops",
+      "in Claude Code",
+      "claude plugin update x",
+      "<scratchpad>/plan.json",
+      "the `!` prefix",
+      "the `georgian` skill",
+    ]) {
       expect(named(line)).toHaveLength(1);
     }
 
@@ -43,10 +60,14 @@ describe("any harness", () => {
 
   test("SKILL.md says where a harness's own steps are, and every such file is short", () => {
     expect(readFileSync(join(SKILL_ROOT, "SKILL.md"), "utf8")).toContain("`harness/`");
-    const files = readdirSync(join(SKILL_ROOT, HARNESS)).filter((f) => f.endsWith(".md"));
+    const files = readdirSync(join(SKILL_ROOT, HARNESS), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".md"));
     expect(files).toContain("claude-code.md");
     for (const file of files) {
-      expect(readFileSync(join(SKILL_ROOT, HARNESS, file), "utf8").trimEnd().split("\n").length).toBeLessThanOrEqual(HARNESS_MAX_LINES);
+      expect(
+        readFileSync(join(SKILL_ROOT, HARNESS, file), "utf8")
+          .trimEnd()
+          .split("\n").length,
+      ).toBeLessThanOrEqual(HARNESS_MAX_LINES);
     }
   });
 });

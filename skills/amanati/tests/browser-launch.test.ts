@@ -22,7 +22,9 @@ test("launchDetached finds a bare binary name on PATH, as spawn does", () => {
 });
 
 test("launchDetached names a Chromium binary that is not there, at once", () => {
-  expect(() => launchDetached("/nonexistent/chromium", [])).toThrow(new NoBrowserError("no Chromium at /nonexistent/chromium: set [browser] chromium in the profile to its binary"));
+  expect(() => launchDetached("/nonexistent/chromium", [])).toThrow(
+    new NoBrowserError("no Chromium at /nonexistent/chromium: set [browser] chromium in the profile to its binary"),
+  );
 });
 
 describe("launchHeadless", () => {
@@ -34,10 +36,13 @@ exec /bin/sleep 30`;
   // A launch the test did not expect to succeed is stopped all the same, so no browser outlives
   // the run (three did on 16-11-2026).
   const launchOrError = (binary: string, timeoutMs: number) =>
-    launchHeadless(binary, timeoutMs).then(async (h) => {
-      await h.stop();
-      return new Error("launched");
-    }, (e) => e);
+    launchHeadless(binary, timeoutMs).then(
+      async (h) => {
+        await h.stop();
+        return new Error("launched");
+      },
+      (e) => e,
+    );
 
   test("reads the port the browser wrote; stop() ends it and deletes the profile", async () => {
     const dir = tempDir();
@@ -59,7 +64,9 @@ exec /bin/sleep 30`;
   test("no binary: says which setting to fix", async () => {
     const missing = join(tempDir(), "none");
     expect(existsSync(missing)).toBe(false);
-    expect((await launchOrError(missing, 300)).message).toMatch(/no Chromium at .*none: install it, or set browser\.chromium in the profile/);
+    expect((await launchOrError(missing, 300)).message).toMatch(
+      /no Chromium at .*none: install it, or set browser\.chromium in the profile/,
+    );
   });
 
   // The fake browser records its pid and profile; the script then leaves without stop().
@@ -84,7 +91,11 @@ ${WRITES_PORT}`;
 await launchHeadless(${JSON.stringify(join(dir, "chromium"))}, 2000);
 console.log("up");
 ${ending === "exit" ? "process.exit(0);" : "await new Promise(() => {});"}`;
-    const proc = Bun.spawn([process.execPath, "-e", script], { env: { PATH: "/bin:/usr/bin", PID_FILE: pidFile }, stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn([process.execPath, "-e", script], {
+      env: { PATH: "/bin:/usr/bin", PID_FILE: pidFile },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
     const reader = proc.stdout.getReader();
     await reader.read();
     if (ending === "SIGTERM") {
@@ -131,9 +142,14 @@ describe("ensureBrowser", () => {
     return {
       calls,
       d: {
-        answers: async () => { calls.push("probe"); return o.answers.shift() ?? false; },
+        answers: async () => {
+          calls.push("probe");
+          return o.answers.shift() ?? false;
+        },
         running: async () => o.running,
-        launch: async () => { calls.push("launch"); },
+        launch: async () => {
+          calls.push("launch");
+        },
         sleep: async () => undefined,
       },
     };
@@ -154,13 +170,17 @@ describe("ensureBrowser", () => {
 
   test("Chromium running without the port: never killed, the user is told how", async () => {
     const { calls, d } = deps({ answers: [false], running: true });
-    await expect(ensureBrowser(URL_9333, "/bin/chromium", d)).rejects.toThrow("Chromium is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=9333");
+    await expect(ensureBrowser(URL_9333, "/bin/chromium", d)).rejects.toThrow(
+      "Chromium is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=9333",
+    );
     expect(calls).not.toContain("launch");
   });
 
   test("started but never answering: said, with the port", async () => {
     const { d } = deps({ answers: [], running: false });
-    await expect(ensureBrowser(URL_9333, "/bin/chromium", d)).rejects.toThrow("started /bin/chromium with --remote-debugging-port=9333, but it did not answer");
+    await expect(ensureBrowser(URL_9333, "/bin/chromium", d)).rejects.toThrow(
+      "started /bin/chromium with --remote-debugging-port=9333, but it did not answer",
+    );
   });
 });
 

@@ -23,15 +23,33 @@ afterEach(() => {
 
 async function setup(listed: Record<string, unknown> = {}) {
   const state: FakeState = {
-    token: "t", roomCode: "BX5555",
-    parcels: [{ shipmentId: 7, commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE", onlineShop: "store.moma.org", declaredUsd: "52.00", isDeclared: true, services: [113, 209], trCode: TRACK, description: "", shipmentTypeId: 3, isPaid: null, ...listed }],
+    token: "t",
+    roomCode: "BX5555",
+    parcels: [
+      {
+        shipmentId: 7,
+        commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE",
+        onlineShop: "store.moma.org",
+        declaredUsd: "52.00",
+        isDeclared: true,
+        services: [113, 209],
+        trCode: TRACK,
+        description: "",
+        shipmentTypeId: 3,
+        isPaid: null,
+        ...listed,
+      },
+    ],
   };
   const fake = startFakeBoxette(state);
   stop = fake.stop;
 
   const dir = tempDir();
   fakeBin(dir, "pass-cli", PASS_CLI);
-  writeFileSync(join(dir, "profile.toml"), readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8").replace(/^api = .*$/m, `api = "${fake.url}"`));
+  writeFileSync(
+    join(dir, "profile.toml"),
+    readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8").replace(/^api = .*$/m, `api = "${fake.url}"`),
+  );
 
   const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") };
   return { fake, dir, env, run: (args: string[]) => runScript("dashboard.ts", args, env) };
@@ -54,7 +72,7 @@ describe("dashboard.ts refresh", () => {
   test("the page wears the shipped look, or the one the profile names: a shipped one by name, the user's own by its path", async () => {
     const t = await setup();
     const out = join(t.dir, "out");
-    const page = async (): Promise<string> => ((await t.run(["refresh", "--out", out])), readFileSync(join(out, "dashboard.html"), "utf8"));
+    const page = async (): Promise<string> => (await t.run(["refresh", "--out", out]), readFileSync(join(out, "dashboard.html"), "utf8"));
     const profile = join(t.dir, "profile.toml");
     const plain = readFileSync(profile, "utf8");
     expect(await page()).toContain("--color-bg:#ffffff");
@@ -67,7 +85,10 @@ describe("dashboard.ts refresh", () => {
 
   test("a parcel dismissed in the ledger is no to-do", async () => {
     const t = await setup();
-    writeFileSync(ledgerFile(t.dir), `${JSON.stringify({ at: "2026-11-10T10:00:00Z", event: "not-filed", forwarder: "boxette", parcel: 7, reason: "a gift" })}\n`);
+    writeFileSync(
+      ledgerFile(t.dir),
+      `${JSON.stringify({ at: "2026-11-10T10:00:00Z", event: "not-filed", forwarder: "boxette", parcel: 7, reason: "a gift" })}\n`,
+    );
     const out = join(t.dir, "out");
     const r = await t.run(["refresh", "--out", out]);
     expect(r.code).toBe(0);
@@ -98,7 +119,10 @@ describe("dashboard.ts refresh", () => {
 describe("without a sheet", () => {
   test("the parcels, to-dos and limits are written with no month or sheet row; with a dashboard of the user's, its url, the data file and what its page takes next", async () => {
     const t = await setup();
-    writeFileSync(t.env.AMANATI_PROFILE, readFileSync(t.env.AMANATI_PROFILE, "utf8") + '\n[dashboard]\nurl = "https://claude.ai/artifact/abc"\n');
+    writeFileSync(
+      t.env.AMANATI_PROFILE,
+      readFileSync(t.env.AMANATI_PROFILE, "utf8") + '\n[dashboard]\nurl = "https://claude.ai/artifact/abc"\n',
+    );
     const out = join(t.dir, "out");
     const r = await t.run(["refresh", "--out", out]);
     expect(r.err).toBe("");
@@ -124,7 +148,8 @@ test("a refresh keeps its time for status", async () => {
 });
 
 describe("nothing identifying is written", () => {
-  const entry = (title: string) => `${JSON.stringify({ at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: TRACK, currency: "USD", declared: 5200, lines: [{ key: "store.moma.org #M1 /1", title, qty: 1, paid: 5200, declared: 5200 }] })}\n`;
+  const entry = (title: string) =>
+    `${JSON.stringify({ at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: TRACK, currency: "USD", declared: 5200, lines: [{ key: "store.moma.org #M1 /1", title, qty: 1, paid: 5200, declared: 5200 }] })}\n`;
   const args = (t: { dir: string }) => ["refresh", "--out", join(t.dir, "out")];
 
   test("an item's title holding the parcel's full track code: refused by where and its last digits, no file, no stamp for status", async () => {
@@ -132,7 +157,9 @@ describe("nothing identifying is written", () => {
     writeFileSync(ledgerFile(t.dir), entry(`Umbrella, tracked ${TRACK}`));
     const r = await t.run(args(t));
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe("dashboard: not written: lines row 1 title: a full track code (…1999). Fix the text at its source, then refresh again");
+    expect(r.err.trim()).toBe(
+      "dashboard: not written: lines row 1 title: a full track code (…1999). Fix the text at its source, then refresh again",
+    );
     expect(r.out).toBe("");
     expect(existsSync(join(t.dir, "out", "dashboard.json"))).toBe(false);
     expect(existsSync(join(t.dir, "out", "dashboard.html"))).toBe(false);
@@ -161,7 +188,16 @@ describe("nothing identifying is written", () => {
 
   test("the track code of a parcel the forwarder no longer lists is known from the ledger", async () => {
     const t = await setup();
-    const gone = JSON.stringify({ at: "2026-10-01T10:00:00Z", forwarder: "boxette", parcel: 3, event: "create", trackCode: "1Z8880002888", currency: "USD", declared: 100, lines: [] });
+    const gone = JSON.stringify({
+      at: "2026-10-01T10:00:00Z",
+      forwarder: "boxette",
+      parcel: 3,
+      event: "create",
+      trackCode: "1Z8880002888",
+      currency: "USD",
+      declared: 100,
+      lines: [],
+    });
     writeFileSync(ledgerFile(t.dir), `${gone}\n${entry("Umbrella, sent after 1Z8880002888")}`);
     const r = await t.run(args(t));
     expect(r.code).toBe(1);
@@ -201,7 +237,10 @@ test("the summary counts what the user must do apart from what waits for a yes",
 test("a list with nothing on it says nothing needs you", async () => {
   const t = await setup();
   writeFileSync(t.env.AMANATI_PROFILE, readFileSync(t.env.AMANATI_PROFILE, "utf8").replace(/\n\[\[mailboxes\]\][\s\S]*$/, "\n"));
-  writeFileSync(ledgerFile(t.dir), `${JSON.stringify({ at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: TRACK, currency: "USD", declared: 5200, lines: [] })}\n`);
+  writeFileSync(
+    ledgerFile(t.dir),
+    `${JSON.stringify({ at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: TRACK, currency: "USD", declared: 5200, lines: [] })}\n`,
+  );
   const r = await t.run(["refresh", "--out", join(t.dir, "out")]);
   expect(r.err).toBe("");
   expect(r.out).toContain("1 parcel on its way · nothing needs you");

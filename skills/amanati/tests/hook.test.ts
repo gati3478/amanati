@@ -41,24 +41,34 @@ async function setupLooksAt(env: Record<string, string>): Promise<string> {
 describe("the session-start hook", () => {
   test("Claude Code loads it: hooks.json wraps its events in `hooks`, and the command is the script, under the plugin's root", () => {
     const { hooks } = JSON.parse(readFileSync(HOOKS, "utf8"));
-    expect(hooks).toEqual({ SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"' }] }] });
+    expect(hooks).toEqual({
+      SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"' }] }],
+    });
     expect(existsSync(SCRIPT)).toBe(true);
   });
 
   test("with no profile it says one line, naming where setup will write one; it looks where setup looks", async () => {
     const home = tempDir();
-    const envs: Record<string, string>[] = [{ HOME: home }, { HOME: home, XDG_CONFIG_HOME: join(home, "xdg") }, { HOME: home, XDG_CONFIG_HOME: "relative" }, { HOME: home, AMANATI_PROFILE: join(home, "mine.toml") }, { HOME: home, AMANATI_PROFILE: "" }];
+    const envs: Record<string, string>[] = [
+      { HOME: home },
+      { HOME: home, XDG_CONFIG_HOME: join(home, "xdg") },
+      { HOME: home, XDG_CONFIG_HOME: "relative" },
+      { HOME: home, AMANATI_PROFILE: join(home, "mine.toml") },
+      { HOME: home, AMANATI_PROFILE: "" },
+    ];
     for (const env of envs) {
       const at = await setupLooksAt(env);
       const r = hook(env);
       expect(r.err).toBe("");
       expect(r.code).toBe(0);
-      expect(r.out).toBe(`The amanati skill is installed and not set up (no profile at ${at}): when the user first brings it a parcel or an order, set it up with them before anything else (its SKILL.md, § Setting up).\n`);
+      expect(r.out).toBe(
+        `The amanati skill is installed and not set up (no profile at ${at}): when the user first brings it a parcel or an order, set it up with them before anything else (its SKILL.md, § Setting up).\n`,
+      );
     }
   });
 
   test("with a profile that has a forwarder it says nothing", () => {
-    for (const table of ['[forwarders.boxette]\nname = "Boxette"\n', '  [forwarders.camex]\nname = "Camex"', '[forwarders.camex]']) {
+    for (const table of ['[forwarders.boxette]\nname = "Boxette"\n', '  [forwarders.camex]\nname = "Camex"', "[forwarders.camex]"]) {
       const home = tempDir();
       profileAt(home, `[secrets]\nmanager = "proton-pass"\n\n${table}`);
       expect(hook({ HOME: home })).toEqual({ out: "", err: "", code: 0 });
@@ -77,7 +87,8 @@ describe("the session-start hook", () => {
 
   test("without bun it says so first, whatever the profile: no script of the skill runs without it", () => {
     const home = tempDir();
-    const noBun = "The amanati skill's scripts run on bun, which is not installed: install it before anything else (`brew install bun` on macOS; bun.sh has the installer for Linux).\n";
+    const noBun =
+      "The amanati skill's scripts run on bun, which is not installed: install it before anything else (`brew install bun` on macOS; bun.sh has the installer for Linux).\n";
     const none = hook({ HOME: home, PATH: NO_PROGRAMS });
     expect(none.out.split("\n").length).toBe(3);
     expect(none.out.startsWith(noBun)).toBe(true);

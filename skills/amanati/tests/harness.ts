@@ -17,10 +17,28 @@ export function removeTempDirs(): void {
   made.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }));
 }
 
-export function tempDir(): string {
+// Where NBG's rates are asked for when a test names no stand-in: nothing listens on loopback's
+// discard port, so the ask fails at once instead of reaching the live site.
+export const DEAD_NBG = "http://127.0.0.1:9/nbg";
+
+// The folder tests/setup.ts points HOME at, made before HOME is sealed.
+export function sealedHome(): string {
   const dir = mkdtempSync(join(tmpdir(), "parcel-test-"));
   made.push(dir);
   return dir;
+}
+
+// Checked where a test first touches files, not at import: tests/setup.ts imports this file
+// before it seals HOME.
+function sealed(): void {
+  if (!(process.env.HOME ?? "").startsWith(tmpdir())) {
+    throw new Error("HOME is not a temp folder: run bun test from the repository's root, where bunfig.toml preloads tests/setup.ts");
+  }
+}
+
+export function tempDir(): string {
+  sealed();
+  return sealedHome();
 }
 
 // A #!/bin/sh script on the test's PATH; `script` is its body.
@@ -44,14 +62,25 @@ export function secret(value: string): string {
 // What `pass-cli item view --output json` prints for a login, in the shape credentials.ts reads
 // (seen 26-11-2026). A fake pass-cli echoes it in single quotes.
 export function passItem(login: { email?: string; username?: string; password?: string; urls?: string[] }): string {
-  const content = { title: "an item", note: "", content: { Login: { email: "", username: "", password: "", urls: [], totp_uri: "", passkeys: [], ...login } }, extra_fields: [] };
+  const content = {
+    title: "an item",
+    note: "",
+    content: { Login: { email: "", username: "", password: "", urls: [], totp_uri: "", passkeys: [], ...login } },
+    extra_fields: [],
+  };
   return JSON.stringify({ item: { id: "id", content, state: "Active" }, attachments: [] });
 }
 
 // `args` after the script; "-e" as the script runs code. `env` is the whole environment.
 export async function runScript(script: string, args: string[], env: Record<string, string>): Promise<Ran> {
+  sealed();
   const target = script === "-e" ? "-e" : join(SCRIPTS, script);
-  const proc = Bun.spawn([process.execPath, target, ...args], { env, stdout: "pipe", stderr: "pipe", cwd: SKILL_ROOT });
+  const proc = Bun.spawn([process.execPath, target, ...args], {
+    env: { AMANATI_NBG_URL: DEAD_NBG, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+    cwd: SKILL_ROOT,
+  });
   const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   if ([...secrets].some((s) => out.includes(s) || err.includes(s))) {
     throw new Error(`${script} ${args[0] ?? ""} printed a secret`);

@@ -14,15 +14,34 @@ describe("signInStep", () => {
   });
 
   test("email, in the current and the older layout", () => {
-    expect(signInStep(page("/ap/signin", ["#ap_email_login"]), HOST)).toMatchObject({ kind: "type", field: "login", input: "#ap_email_login" });
+    expect(signInStep(page("/ap/signin", ["#ap_email_login"]), HOST)).toMatchObject({
+      kind: "type",
+      field: "login",
+      input: "#ap_email_login",
+    });
     expect(signInStep(page("/ap/signin", ["#ap_email"]), HOST)).toMatchObject({ kind: "type", field: "login", input: "#ap_email" });
   });
 
   test("password, then the authenticator code", () => {
-    expect(signInStep(page("/ap/signin", ["#ap_password"]), HOST)).toEqual({ kind: "type", field: "password", input: "#ap_password", submits: ["#signInSubmit"] });
-    expect(signInStep(page("/ap/mfa", ["#auth-mfa-otpcode"], AUTHENTICATOR), HOST)).toEqual({ kind: "type", field: "totp", input: "#auth-mfa-otpcode", submits: ["#auth-signin-button"] });
+    expect(signInStep(page("/ap/signin", ["#ap_password"]), HOST)).toEqual({
+      kind: "type",
+      field: "password",
+      input: "#ap_password",
+      submits: ["#signInSubmit"],
+    });
+    expect(signInStep(page("/ap/mfa", ["#auth-mfa-otpcode"], AUTHENTICATOR), HOST)).toEqual({
+      kind: "type",
+      field: "totp",
+      input: "#auth-mfa-otpcode",
+      submits: ["#auth-signin-button"],
+    });
     // Seen live 19-11-2026: after the email, the password is asked on /ax/claim, outside /ap/.
-    expect(signInStep(page("/ax/claim", ["#ap_password"]), HOST)).toEqual({ kind: "type", field: "password", input: "#ap_password", submits: ["#signInSubmit"] });
+    expect(signInStep(page("/ax/claim", ["#ap_password"]), HOST)).toEqual({
+      kind: "type",
+      field: "password",
+      input: "#ap_password",
+      submits: ["#signInSubmit"],
+    });
     expect(signInStep(page("/axolotl-plush", ["#ap_password"]), HOST)).toEqual({ kind: "none" });
     // After the code Amazon may offer a passkey: the sign-in is done, and the page asked for is opened over the offer.
     expect(signInStep(page("/ax/claim/webauthn/nudge"), HOST)).toEqual({ kind: "none" });

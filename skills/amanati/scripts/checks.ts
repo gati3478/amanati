@@ -26,7 +26,8 @@ export type Verdict = { state: "ok" | "fix" | "note"; name: string; fact: string
 
 const MARK: Record<Verdict["state"], string> = { ok: "ok  ", fix: "FIX ", note: "--  " };
 
-export const render = (verdicts: Verdict[]): string[] => verdicts.map((v) => `  ${MARK[v.state]} ${v.name}: ${v.fact}${v.fix ? ` → ${v.fix}` : ""}`);
+export const render = (verdicts: Verdict[]): string[] =>
+  verdicts.map((v) => `  ${MARK[v.state]} ${v.name}: ${v.fact}${v.fix ? ` → ${v.fix}` : ""}`);
 
 // Why a check that reads through the debugging browser was not made.
 export const NO_BROWSER = "no browser answers";
@@ -84,7 +85,16 @@ export async function programs(profile: Profile | null): Promise<Verdict[]> {
   const manager = profile ? [profile.secrets.manager === "1password" ? OP_CLI : PASS_CLI] : [PASS_CLI, OP_CLI].filter(installed);
   const mail = !profile || profile.mailboxes.length ? [HIMALAYA, PDFTOTEXT] : [];
   const found = await Promise.all([...manager, ...mail].map(program));
-  const none: Verdict[] = manager.length ? [] : [{ state: "fix", name: "password manager", fact: `neither ${PASS_CLI} nor ${OP_CLI} is installed`, fix: `${install(PASS_CLI)}, or ${install(OP_CLI)}` }];
+  const none: Verdict[] = manager.length
+    ? []
+    : [
+        {
+          state: "fix",
+          name: "password manager",
+          fact: `neither ${PASS_CLI} nor ${OP_CLI} is installed`,
+          fix: `${install(PASS_CLI)}, or ${install(OP_CLI)}`,
+        },
+      ];
 
   return [{ state: "ok", name: "bun", fact: Bun.version }, ...none, ...found];
 }
@@ -97,12 +107,20 @@ const BROWSER = "Chromium";
 // are read through its debugging port (`needsPort`), and a mailbox's mail is printed as an invoice by its binary
 // alone. doctor never starts the browser: stopped is a note while its binary is there, since the
 // scripts start it.
-export async function browser(profile: Profile, stateOf: typeof browserState = browserState, needsPort = profile.amazon !== null): Promise<Verdict | null> {
+export async function browser(
+  profile: Profile,
+  stateOf: typeof browserState = browserState,
+  needsPort = profile.amazon !== null,
+): Promise<Verdict | null> {
   const { cdpUrl, chromium } = profile.browser;
   const port = new URL(cdpUrl).port;
   if (!needsPort) {
     const missing: Verdict = { state: "fix", name: BROWSER, fact: `no binary at ${chromium}`, fix: install("chromium") };
-    return profile.mailboxes.length === 0 ? null : existsSync(chromium) ? { state: "ok", name: BROWSER, fact: "its binary is there, to print mail as invoices" } : missing;
+    return profile.mailboxes.length === 0
+      ? null
+      : existsSync(chromium)
+        ? { state: "ok", name: BROWSER, fact: "its binary is there, to print mail as invoices" }
+        : missing;
   }
 
   const state = await stateOf(cdpUrl, chromium);
@@ -111,12 +129,22 @@ export async function browser(profile: Profile, stateOf: typeof browserState = b
   }
 
   if (state === "no-port") {
-    return { state: "fix", name: BROWSER, fact: "running without its debugging port", fix: `quit it (⌘Q); the scripts start it with --remote-debugging-port=${port}` };
+    return {
+      state: "fix",
+      name: BROWSER,
+      fact: "running without its debugging port",
+      fix: `quit it (⌘Q); the scripts start it with --remote-debugging-port=${port}`,
+    };
   }
 
   return existsSync(chromium)
     ? { state: "note", name: BROWSER, fact: `not running (the scripts start it, with port ${port})` }
-    : { state: "fix", name: BROWSER, fact: `nothing answers on port ${port} and there is no binary at ${chromium}`, fix: install("chromium") };
+    : {
+        state: "fix",
+        name: BROWSER,
+        fact: `nothing answers on port ${port} and there is no binary at ${chromium}`,
+        fix: install("chromium"),
+      };
 }
 
 // --- the password manager ------------------------------------------------------------------------
@@ -139,7 +167,8 @@ export async function manager(profile: Profile): Promise<Verdict> {
 
 // A token's days, from the day setup recorded: nothing but the user's own session can ask its manager.
 // Whole days from today to a token's last day: below 0 once it has passed.
-export const tokenDaysLeft = (expires: string, now: number): number => Math.round((Date.parse(expires) - Date.parse(new Date(now).toISOString().slice(0, ISO_DAY_LENGTH))) / DAY_MS);
+export const tokenDaysLeft = (expires: string, now: number): number =>
+  Math.round((Date.parse(expires) - Date.parse(new Date(now).toISOString().slice(0, ISO_DAY_LENGTH))) / DAY_MS);
 
 export function tokenVerdict(secrets: Secrets, expires: string | null, now: number): Verdict | null {
   if (!secrets.token) {
@@ -209,15 +238,25 @@ export async function amazon(profile: Profile): Promise<Verdict[]> {
   return withTab(tab, async () => {
     const verdicts: Verdict[] = [];
     for (const host of Object.keys(SITES)) {
-      verdicts.push(await attempt(host, async () => {
-        await tab.navigate(ordersUrl(host));
-        return signInStep(await tab.evaluate<Page>(PAGE_PROBE), host).kind;
-      }));
+      verdicts.push(
+        await attempt(host, async () => {
+          await tab.navigate(ordersUrl(host));
+          return signInStep(await tab.evaluate<Page>(PAGE_PROBE), host).kind;
+        }),
+      );
     }
 
-    return verdicts.map((v) => (v.state !== "ok" ? v : v.fact === "none"
-      ? { ...v, fact: "signed in" }
-      : { state: "note" as const, name: v.name, fact: `signed out (the next order read signs in by itself${v.fact === "handOver" ? ", and may need you" : ""})` }));
+    return verdicts.map((v) =>
+      v.state !== "ok"
+        ? v
+        : v.fact === "none"
+          ? { ...v, fact: "signed in" }
+          : {
+              state: "note" as const,
+              name: v.name,
+              fact: `signed out (the next order read signs in by itself${v.fact === "handOver" ? ", and may need you" : ""})`,
+            },
+    );
   });
 }
 
@@ -229,20 +268,27 @@ type Install = { scope?: string; version?: string; projectPath?: string };
 // Each install of this plugin against the version its marketplace's folder holds now: Claude Code
 // runs a copy keyed by version, so an install behind its source runs older code.
 export function pluginVerdicts(name: string, installs: Record<string, Install[]>, sources: Record<string, string>): Verdict[] {
-  return Object.entries(installs).filter(([key]) => key.startsWith(`${name}@`)).flatMap(([key, entries]) => {
-    const market = key.slice(name.length + 1);
-    const source = sources[market];
-    return entries.map((i): Verdict => {
-      const runs = `Claude Code runs ${i.version}${i.projectPath ? ` in ${basename(i.projectPath)}` : ""}`;
-      if (!source) {
-        return { state: "note", name: PLUGIN, fact: `${runs}; its source (marketplace ${market}) could not be read` };
-      }
+  return Object.entries(installs)
+    .filter(([key]) => key.startsWith(`${name}@`))
+    .flatMap(([key, entries]) => {
+      const market = key.slice(name.length + 1);
+      const source = sources[market];
+      return entries.map((i): Verdict => {
+        const runs = `Claude Code runs ${i.version}${i.projectPath ? ` in ${basename(i.projectPath)}` : ""}`;
+        if (!source) {
+          return { state: "note", name: PLUGIN, fact: `${runs}; its source (marketplace ${market}) could not be read` };
+        }
 
-      return source === i.version
-        ? { state: "ok", name: PLUGIN, fact: `${runs}, as its source` }
-        : { state: "fix", name: PLUGIN, fact: `${runs}, its source is ${source}`, fix: `claude plugin update ${key} --scope ${i.scope}${i.projectPath ? ", from that project" : ""}; a session already open runs the older copy until restarted` };
+        return source === i.version
+          ? { state: "ok", name: PLUGIN, fact: `${runs}, as its source` }
+          : {
+              state: "fix",
+              name: PLUGIN,
+              fact: `${runs}, its source is ${source}`,
+              fix: `claude plugin update ${key} --scope ${i.scope}${i.projectPath ? ", from that project" : ""}; a session already open runs the older copy until restarted`,
+            };
+      });
     });
-  });
 }
 
 const PLUGIN_MANIFEST = join(".claude-plugin", "plugin.json");
@@ -265,7 +311,9 @@ export function plugin(env: Record<string, string | undefined>, root: string = j
     const sources: Record<string, string> = {};
     for (const [market, { installLocation }] of Object.entries(markets)) {
       try {
-        const listed = (json(join(installLocation ?? "", MARKETPLACE_MANIFEST)) as { plugins: { name: string; source: string }[] }).plugins.find((p) => p.name === name);
+        const listed = (
+          json(join(installLocation ?? "", MARKETPLACE_MANIFEST)) as { plugins: { name: string; source: string }[] }
+        ).plugins.find((p) => p.name === name);
         sources[market] = (json(join(installLocation ?? "", listed?.source ?? "", PLUGIN_MANIFEST)) as { version: string }).version;
       } catch {
         // a marketplace that does not hold this plugin, or holds it elsewhere than a folder

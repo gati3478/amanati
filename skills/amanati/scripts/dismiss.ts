@@ -64,12 +64,18 @@ export function dismiss(profile: Profile, target: string, reason: string, yes: b
 
     // The same brand's orders in the ledger mean this host may mail real ones too.
     const brand = shopBrand(d.shop);
-    const filed = new Set([...readLedger(profile.ledgerPath).values()].flatMap((e) => e.lines.flatMap((l) => {
-      const k = parseKey(l.key);
-      return k && shopBrand(k.host) === brand ? [k.order] : [];
-    })));
+    const filed = new Set(
+      [...readLedger(profile.ledgerPath).values()].flatMap((e) =>
+        e.lines.flatMap((l) => {
+          const k = parseKey(l.key);
+          return k && shopBrand(k.host) === brand ? [k.order] : [];
+        }),
+      ),
+    );
     if (filed.size) {
-      console.log(`the ledger files ${filed.size} order${filed.size === 1 ? "" : "s"} of ${brand}: mail from ${d.shop} will no longer raise new ones`);
+      console.log(
+        `the ledger files ${filed.size} order${filed.size === 1 ? "" : "s"} of ${brand}: mail from ${d.shop} will no longer raise new ones`,
+      );
     }
   }
 

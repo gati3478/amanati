@@ -13,12 +13,27 @@ const TRACK = "1Z999AA10000002075";
 const HOUR_MS = 3_600_000;
 // What an add-on names a shop (the spending sheet's tags do): the labels below read "MoMA".
 const EXTRAS: Extras = { ...NO_EXTRAS, shops: new Map([["store.moma.org", "MoMA"]]) };
-const parcel = (over: Record<string, unknown>) => boxetteView({
-  shipmentId: 1, commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE", onlineShop: "store.moma.org", declaredUsd: "120.00", isDeclared: true,
-  services: [113, 209], trCode: TRACK, description: "", shipmentTypeId: 3, ...over,
-} as ListedParcel);
+const parcel = (over: Record<string, unknown>) =>
+  boxetteView({
+    shipmentId: 1,
+    commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE",
+    onlineShop: "store.moma.org",
+    declaredUsd: "120.00",
+    isDeclared: true,
+    services: [113, 209],
+    trCode: TRACK,
+    description: "",
+    shipmentTypeId: 3,
+    ...over,
+  } as ListedParcel);
 const moma: LedgerEntry = {
-  at: "2026-11-17T10:00:00Z", forwarder: "boxette", parcel: 1, event: "create", trackCode: TRACK, currency: "USD", declared: 12000,
+  at: "2026-11-17T10:00:00Z",
+  forwarder: "boxette",
+  parcel: 1,
+  event: "create",
+  trackCode: TRACK,
+  currency: "USD",
+  declared: 12000,
   lines: [{ key: "store.moma.org #M1 /1", title: "Umbrella", qty: 1, paid: 8000, declared: 8000, categoryId: 17 }],
 };
 
@@ -26,8 +41,15 @@ const moma: LedgerEntry = {
 const exported = (over: Partial<DashboardInput> = {}, hoursAgo = 1) => {
   const at = new Date(Date.now() - hoursAgo * HOUR_MS).toISOString();
   return buildDashboard({
-    parcels: [parcel({}), parcel({ shipmentId: 2, onlineShop: "other.example", declaredUsd: "20.00" })], forwarders: [{ id: "boxette", name: "Boxette" }], line: { limitGel: 300, rates: { USD: 2.5 } },
-    ledger: new Map([["boxette:1", moma]]), dismissed: [], mail: { at, unfiled: [] }, extras: EXTRAS, at, ...over,
+    parcels: [parcel({}), parcel({ shipmentId: 2, onlineShop: "other.example", declaredUsd: "20.00" })],
+    forwarders: [{ id: "boxette", name: "Boxette" }],
+    line: { limitGel: 300, rates: { USD: 2.5 } },
+    ledger: new Map([["boxette:1", moma]]),
+    dismissed: [],
+    mail: { at, unfiled: [] },
+    extras: EXTRAS,
+    at,
+    ...over,
   });
 };
 
@@ -64,7 +86,9 @@ describe("a fresh export", () => {
   test("outside its drawings the page's text is the HTML's own", async () => {
     const strip = (doc: Document): string => {
       const copy = doc.body.cloneNode(true) as Element;
-      copy.querySelectorAll("[data-draw]").forEach((el) => { el.textContent = ""; });
+      copy.querySelectorAll("[data-draw]").forEach((el) => {
+        el.textContent = "";
+      });
       return (copy.textContent ?? "").replace(/\s+/g, " ");
     };
     // The page as stored, its script never run.
@@ -84,8 +108,21 @@ test("a parcel to pick up: the verdict counts it, its row is a card under Needs 
 });
 
 test("several things, and more that wait: both counts are the summary's", () => {
-  const two = [parcel({ commonStatusCode: READY, isPaid: true, declaredUsd: "20.00" }), parcel({ shipmentId: 2, commonStatusCode: READY, isPaid: false, declaredUsd: "20.00" }), parcel({ shipmentId: 3, declaredUsd: "20.00" }), parcel({ shipmentId: 4, declaredUsd: "20.00" })];
-  const page = mountPage(exported({ parcels: two, ledger: new Map([["boxette:1", moma], ["boxette:2", { ...moma, parcel: 2 }]]) }));
+  const two = [
+    parcel({ commonStatusCode: READY, isPaid: true, declaredUsd: "20.00" }),
+    parcel({ shipmentId: 2, commonStatusCode: READY, isPaid: false, declaredUsd: "20.00" }),
+    parcel({ shipmentId: 3, declaredUsd: "20.00" }),
+    parcel({ shipmentId: 4, declaredUsd: "20.00" }),
+  ];
+  const page = mountPage(
+    exported({
+      parcels: two,
+      ledger: new Map([
+        ["boxette:1", moma],
+        ["boxette:2", { ...moma, parcel: 2 }],
+      ]),
+    }),
+  );
   expect(page.text(".pd-verdict .pd-v")).toEqual(["2 things need you."]);
   expect(page.text(".pd-lede .pd-v")[0]).toBe("2 more wait for your yes.");
 });
@@ -107,7 +144,10 @@ test("no parcel at all: the lede and the parcels say so, and customs is gone", (
 
 test("past two days the verdict says only how old the picture is, in whole days", () => {
   const page = mountPage(exported({}, 75));
-  expect(page.text(".pd-v")).toEqual(["This picture is 3 days old.", `It is the picture of ${page.text('[data-draw="stale-day"]')[0]}. Ask for a refresh.`]);
+  expect(page.text(".pd-v")).toEqual([
+    "This picture is 3 days old.",
+    `It is the picture of ${page.text('[data-draw="stale-day"]')[0]}. Ask for a refresh.`,
+  ]);
 });
 
 // 21:30 UTC is already the next day in Tbilisi. A fixed time is long past, so the lede is stale and prints the day.
@@ -137,9 +177,13 @@ describe("while a source loads or fails", () => {
 // The timeline shows when a parcel is in the air, and the lede then names the next flight in.
 describe("the timeline", () => {
   const plus = (n: number) => new Date(Date.now() + 4 * HOUR_MS + n * 86_400_000).toISOString().slice(0, 10);
-  const flying = (id: number) => parcel({
-    shipmentId: id, commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY", commonStatusDate: { date: `${plus(-8)} 08:00:00` }, receiveTcountryExpectedDate: { date: `${plus(3)} 00:00:00.000000` },
-  });
+  const flying = (id: number) =>
+    parcel({
+      shipmentId: id,
+      commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY",
+      commonStatusDate: { date: `${plus(-8)} 08:00:00` },
+      receiveTcountryExpectedDate: { date: `${plus(3)} 00:00:00.000000` },
+    });
 
   test("a flight in the air: the section, its lane, and the lede's sentence before the VAT one", () => {
     const page = mountPage(exported({ parcels: [flying(1), flying(2), parcel({ shipmentId: 3 })] }));
@@ -147,7 +191,10 @@ describe("the timeline", () => {
     expect(page.text("#flights .pd-lane-cap")).toEqual([`2 parcels · flew ${page.text("#flights .pd-lane-cap")[0].split("flew ")[1]}`]);
     expect(page.text("#flights .pd-note")).toEqual(["1 parcel has not flown yet."]);
     // Unfolded: the flight's parcels, with what the ledger holds for each.
-    expect(page.text("#flights .pd-cargo")).toEqual(["MoMA …2075300.00 ₾Umbrella", "MoMA …2075300.00 ₾Filed before the ledger: no order lines on record."]);
+    expect(page.text("#flights .pd-cargo")).toEqual([
+      "MoMA …2075300.00 ₾Umbrella",
+      "MoMA …2075300.00 ₾Filed before the ledger: no order lines on record.",
+    ]);
     const lede = page.text(".pd-lede .pd-v");
     expect(lede.at(-2)).toMatch(/^Next in Tbilisi: 2 parcels, by \d+ \w{3}\.$/);
     expect(lede.at(-1)).toEndWith("at customs.");

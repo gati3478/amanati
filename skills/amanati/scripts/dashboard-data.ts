@@ -5,7 +5,18 @@
 // The page only draws: what a row means (where it stands against the line, its rank in the list)
 // is decided here.
 
-import { gel, NEAR_LIMIT_MARGIN, rateOf, reachesLimit, REVENUE_FEE_GEL, sumGel, sumReachesLimit, VAT_RATE, type Amount, type Line300 } from "./customs.ts";
+import {
+  gel,
+  NEAR_LIMIT_MARGIN,
+  rateOf,
+  reachesLimit,
+  REVENUE_FEE_GEL,
+  sumGel,
+  sumReachesLimit,
+  VAT_RATE,
+  type Amount,
+  type Line300,
+} from "./customs.ts";
 import { ledgerId, type Dismissal, type LedgerEntry } from "./ledger-format.ts";
 import { flightGroups, neighboursOf, STAGES, type ParcelView } from "./parcel.ts";
 import { DAY_MS, isIsoDay, shortDay, tbilisiDay } from "./calendar.ts";
@@ -14,7 +25,18 @@ import { stillUnfiled } from "./mail-orders.ts";
 import { CENTS, CURRENCY_SYMBOL } from "./money.ts";
 import { shopBrand, shopHost } from "./order.ts";
 import { trackSuffix } from "./track.ts";
-import { FRESH_MS, ITEM_KINDS, ledgerGaps, parcelItems, parcelLabel, rank, STAGE_AGE_DAYS, unfiledItems, type Item, type State } from "./status-items.ts";
+import {
+  FRESH_MS,
+  ITEM_KINDS,
+  ledgerGaps,
+  parcelItems,
+  parcelLabel,
+  rank,
+  STAGE_AGE_DAYS,
+  unfiledItems,
+  type Item,
+  type State,
+} from "./status-items.ts";
 
 type Cell = string | number | boolean | null;
 type Row = Record<string, Cell>;
@@ -31,7 +53,11 @@ type Datasets = Record<(typeof DATASETS)[number], Dataset>;
 const ADDON_KINDS = ["fix-record", "import", "answer", "check", "sync"] as const;
 const NOT_LISTED = ["addon", "near-line", "token"] as const;
 type Listed = Exclude<(typeof ITEM_KINDS)[number], (typeof NOT_LISTED)[number]>;
-export const TODO_KINDS = [...ITEM_KINDS.filter((k): k is Listed => !(NOT_LISTED as readonly string[]).includes(k)), ...ADDON_KINDS, "stale"] as const;
+export const TODO_KINDS = [
+  ...ITEM_KINDS.filter((k): k is Listed => !(NOT_LISTED as readonly string[]).includes(k)),
+  ...ADDON_KINDS,
+  "stale",
+] as const;
 export type TodoKind = (typeof TODO_KINDS)[number];
 
 // Whose move a row is (ruled 26-11-2026): the user's own errand; work done for the user, which
@@ -40,15 +66,31 @@ export type TodoKind = (typeof TODO_KINDS)[number];
 export const TIERS = ["you", "yes", "wait"] as const;
 export type Tier = (typeof TIERS)[number];
 export const TIER: Readonly<Record<TodoKind, Tier>> = {
-  "customs": "you", "pay-freight": "you", "pick-up": "you", "stuck": "you", "answer": "you", "check": "you",
-  "declare": "yes", "ledger-gap": "yes", "unfiled-mail": "yes", "fix-record": "yes", "import": "yes", "sync": "yes", "stale": "yes",
-  "unshipped": "wait",
+  customs: "you",
+  "pay-freight": "you",
+  "pick-up": "you",
+  stuck: "you",
+  answer: "you",
+  check: "you",
+  declare: "yes",
+  "ledger-gap": "yes",
+  "unfiled-mail": "yes",
+  "fix-record": "yes",
+  import: "yes",
+  sync: "yes",
+  stale: "yes",
+  unshipped: "wait",
 };
 
 // Where a parcel is, as the page groups them: in Tbilisi, in the air, or abroad with its forwarder
 // (received there or still expected). A stage unknown here is its own group, on top: it is news.
 const PLACES = ["other", "tbilisi", "transit", "abroad"] as const;
-const PLACE: Readonly<Record<string, (typeof PLACES)[number]>> = { arrived: "tbilisi", transit: "transit", warehouse: "abroad", expected: "abroad" };
+const PLACE: Readonly<Record<string, (typeof PLACES)[number]>> = {
+  arrived: "tbilisi",
+  transit: "transit",
+  warehouse: "abroad",
+  expected: "abroad",
+};
 
 // Past this age the page says how old its picture is instead of what needs the user: twice the
 // day status allows a source.
@@ -75,7 +117,13 @@ export type Extras = {
   todo(labelOf: Map<string, string>): TodoRow[]; // its rows, after the forwarders' own; `labelOf`: a parcel's label by its ledger id
   inputs: { lines: string[]; months: string[]; todo: string[] }; // what each dataset read through it, said under the dataset
 };
-export const NO_EXTRAS: Extras = { shops: new Map(), where: new Map(), months: [], todo: () => [], inputs: { lines: [], months: [], todo: [] } };
+export const NO_EXTRAS: Extras = {
+  shops: new Map(),
+  where: new Map(),
+  months: [],
+  todo: () => [],
+  inputs: { lines: [], months: [], todo: [] },
+};
 
 // Several add-ons' parts as one: the first to name a shop or a line stands.
 export const mergeExtras = (all: Extras[]): Extras => ({
@@ -83,7 +131,11 @@ export const mergeExtras = (all: Extras[]): Extras => ({
   where: new Map(all.flatMap((e) => [...e.where]).reverse()),
   months: all.flatMap((e) => e.months),
   todo: (labelOf) => all.flatMap((e) => e.todo(labelOf)),
-  inputs: { lines: all.flatMap((e) => e.inputs.lines), months: all.flatMap((e) => e.inputs.months), todo: all.flatMap((e) => e.inputs.todo) },
+  inputs: {
+    lines: all.flatMap((e) => e.inputs.lines),
+    months: all.flatMap((e) => e.inputs.months),
+    todo: all.flatMap((e) => e.inputs.todo),
+  },
 });
 
 const PERCENT = 100;
@@ -109,7 +161,8 @@ function lineState(p: ParcelView, group: Amount[] | null, line: Line300): LineSt
     return null;
   }
 
-  const close = (amounts: Amount[]): boolean => sumReachesLimit(amounts, line) || sumGel(amounts, line) >= line.limitGel * (1 - NEAR_LIMIT_MARGIN);
+  const close = (amounts: Amount[]): boolean =>
+    sumReachesLimit(amounts, line) || sumGel(amounts, line) >= line.limitGel * (1 - NEAR_LIMIT_MARGIN);
   if (reachesLimit(p.declared, p.currency, line)) {
     return "pays";
   }
@@ -122,16 +175,26 @@ function lineState(p: ParcelView, group: Amount[] | null, line: Line300): LineSt
 }
 
 export function buildDashboard(i: DashboardInput): Datasets {
-  const meta = (inputs: string): Dataset["meta"] => [{ label: "Exported", value: i.at }, { label: "Inputs", value: inputs }];
+  const meta = (inputs: string): Dataset["meta"] => [
+    { label: "Exported", value: i.at },
+    { label: "Inputs", value: inputs },
+  ];
   const placeOf = (p: ParcelView): (typeof PLACES)[number] => PLACE[p.stage] ?? "other";
   const listed = (p: ParcelView): number => {
     const at = i.forwarders.findIndex((f) => f.id === p.forwarder);
     return at < 0 ? i.forwarders.length : at;
   };
   // As the page groups them: by place, one forwarder's run after another, the longest in its stage first.
-  const live = i.parcels.filter((p) => p.stage !== "delivered").sort((a, b) =>
-    PLACES.indexOf(placeOf(a)) - PLACES.indexOf(placeOf(b)) || listed(a) - listed(b) || nearness(a.stage) - nearness(b.stage)
-    || (a.since ?? LAST_DAY).localeCompare(b.since ?? LAST_DAY) || a.id - b.id);
+  const live = i.parcels
+    .filter((p) => p.stage !== "delivered")
+    .sort(
+      (a, b) =>
+        PLACES.indexOf(placeOf(a)) - PLACES.indexOf(placeOf(b)) ||
+        listed(a) - listed(b) ||
+        nearness(a.stage) - nearness(b.stage) ||
+        (a.since ?? LAST_DAY).localeCompare(b.since ?? LAST_DAY) ||
+        a.id - b.id,
+    );
   const entryOf = (p: ParcelView): LedgerEntry | undefined => i.ledger.get(refOf(p));
   // "MoMA …2075": the shop as an add-on names it, else its host.
   const label = (p: ParcelView): string => parcelLabel(p, (host) => i.extras.shops.get(host));
@@ -141,11 +204,20 @@ export function buildDashboard(i: DashboardInput): Datasets {
     // Same-store parcels customs could sum with this one: on a flight it may take (flightGroups),
     // waiting, declared, and not all kept on separate flights. Of several flights, the fullest.
     const self = neighboursOf([p])[0];
-    const othersOn = (g: ParcelView[]) => self.waiting && p.declared !== null
-      ? neighboursOf(g).filter((n) => n.id !== p.id && n.waiting && n.declared !== null && shopBrand(n.shop) === shopBrand(shopHost(p.shop)))
-      : [];
-    const gelOf = (ns: typeof self[]): number => sumGel(ns.map((n) => ({ declared: n.declared!, currency: n.currency })), i.line);
-    const others = flightGroups(p, live).map(othersOn).reduce((a, b) => (gelOf(b) > gelOf(a) ? b : a));
+    const othersOn = (g: ParcelView[]) =>
+      self.waiting && p.declared !== null
+        ? neighboursOf(g).filter(
+            (n) => n.id !== p.id && n.waiting && n.declared !== null && shopBrand(n.shop) === shopBrand(shopHost(p.shop)),
+          )
+        : [];
+    const gelOf = (ns: (typeof self)[]): number =>
+      sumGel(
+        ns.map((n) => ({ declared: n.declared!, currency: n.currency })),
+        i.line,
+      );
+    const others = flightGroups(p, live)
+      .map(othersOn)
+      .reduce((a, b) => (gelOf(b) > gelOf(a) ? b : a));
     const grouped = others.length > 0 && [self, ...others].some((n) => !n.splitFlights);
     // The group's amounts, each in its own currency: customs sums them in GEL.
     const group = grouped ? [self, ...others].map((n) => ({ declared: n.declared!, currency: n.currency })) : null;
@@ -178,10 +250,17 @@ export function buildDashboard(i: DashboardInput): Datasets {
   });
 
   const { where } = i.extras;
-  const lines = live.flatMap((p) => (entryOf(p)?.lines ?? []).map((l, n) => ({
-    id: `${refOf(p)}/${n + 1}`, ref: refOf(p), title: l.title, qty: l.qty, paid: amount(l.paid),
-    month: where.get(l.key)?.month ?? null, state: where.get(l.key)?.state ?? null,
-  })));
+  const lines = live.flatMap((p) =>
+    (entryOf(p)?.lines ?? []).map((l, n) => ({
+      id: `${refOf(p)}/${n + 1}`,
+      ref: refOf(p),
+      title: l.title,
+      qty: l.qty,
+      paid: amount(l.paid),
+      month: where.get(l.key)?.month ?? null,
+      state: where.get(l.key)?.state ?? null,
+    })),
+  );
 
   const currencies = [...new Set(live.map((p) => p.currency))];
 
@@ -189,13 +268,29 @@ export function buildDashboard(i: DashboardInput): Datasets {
     parcels: { rows: parcels, meta: meta("the forwarders' parcel lists and customs line, the ledger") },
     lines: { rows: lines, meta: meta(["the ledger", ...i.extras.inputs.lines].join(", ")) },
     months: { rows: i.extras.months, meta: meta(i.extras.inputs.months.join(", ") || "no add-on") },
-    todo: { rows: todo(i, live, labelOf), meta: meta(["the forwarders' parcel lists, the ledger, the last mail search", ...i.extras.inputs.todo].join(", ")) },
+    todo: {
+      rows: todo(i, live, labelOf),
+      meta: meta(["the forwarders' parcel lists, the ledger, the last mail search", ...i.extras.inputs.todo].join(", ")),
+    },
     // What the page states beside its numbers, so none of it is typed into the page.
     limits: {
-      rows: [{ line: i.line.limitGel, vatPercent: Math.round(VAT_RATE * PERCENT), feeGel: REVENUE_FEE_GEL, nearPercent: Math.round(NEAR_LIMIT_MARGIN * PERCENT), exportedAt: i.at, staleHours: STALE_HOURS, budget: i.extras.inputs.months.length > 0 }],
+      rows: [
+        {
+          line: i.line.limitGel,
+          vatPercent: Math.round(VAT_RATE * PERCENT),
+          feeGel: REVENUE_FEE_GEL,
+          nearPercent: Math.round(NEAR_LIMIT_MARGIN * PERCENT),
+          exportedAt: i.at,
+          staleHours: STALE_HOURS,
+          budget: i.extras.inputs.months.length > 0,
+        },
+      ],
       meta: meta("the forwarders' customs line, customs.ts"),
     },
-    rates: { rows: currencies.map((c) => ({ currency: CURRENCY_SYMBOL[c], rate: rateOf(i.line, c) })), meta: meta("the forwarders' rates (NBG's)") },
+    rates: {
+      rows: currencies.map((c) => ({ currency: CURRENCY_SYMBOL[c], rate: rateOf(i.line, c) })),
+      meta: meta("the forwarders' rates (NBG's)"),
+    },
     flights: { rows: flightRows(i, listed), meta: meta("the forwarders' parcel lists, delivered parcels included") },
   };
 }
@@ -206,7 +301,13 @@ function flightRows(i: DashboardInput, listed: (p: ParcelView) => number): Row[]
   const today = tbilisiDay(i.at);
   const named = (id: string): string => i.forwarders.find((f) => f.id === id)?.name ?? id;
   const hue = (id: string): number => listed({ forwarder: id } as ParcelView);
-  return lanes(i.parcels, today).map(({ key, origin: _, ...l }) => ({ lane: key, ...l, forwarder: named(l.forwarder), hue: hue(l.forwarder), today }));
+  return lanes(i.parcels, today).map(({ key, origin: _, ...l }) => ({
+    lane: key,
+    ...l,
+    forwarder: named(l.forwarder),
+    hue: hue(l.forwarder),
+    today,
+  }));
 }
 
 // One row per thing that waits, by whose move it is (TIER) and within a tier most urgent first:
@@ -223,9 +324,14 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
 
   const now = Date.parse(i.at);
   const name = (v: ParcelView): string => labelOf.get(refOf(v))!;
-  const unfiled = unfiledItems(i.mail ?? undefined, stillUnfiled(i.ledger, i.dismissed))
-    .map((item): Item => (isIsoDay(item.since!) ? { ...item, text: `${item.text} (mail of ${shortDay(item.since!)})` } : item));
-  for (const item of rank([...parcelItems(live, now, STAGE_AGE_DAYS, name), ...ledgerGaps(live, i.ledger, i.dismissed, name), ...unfiled])) {
+  const unfiled = unfiledItems(i.mail ?? undefined, stillUnfiled(i.ledger, i.dismissed)).map(
+    (item): Item => (isIsoDay(item.since!) ? { ...item, text: `${item.text} (mail of ${shortDay(item.since!)})` } : item),
+  );
+  for (const item of rank([
+    ...parcelItems(live, now, STAGE_AGE_DAYS, name),
+    ...ledgerGaps(live, i.ledger, i.dismissed, name),
+    ...unfiled,
+  ])) {
     row(item.kind as TodoKind, item.name, item.text);
   }
 
@@ -260,12 +366,18 @@ export function leaksIn(datasets: Record<string, Dataset>, secrets: Secret[]): s
   const wanted = secrets.map((s) => ({ ...s, value: bare(s.value) })).filter((s) => s.value.length >= SECRET_MIN);
   const said = (s: Secret): string => (s.kind === "track code" ? `a full track code (…${trackSuffix(s.value) ?? "?"})` : `a ${s.kind}`);
 
-  return Object.entries(datasets).flatMap(([id, set]) => set.rows.flatMap((row, n) => Object.entries(row).flatMap(([field, v]) => {
-    if (typeof v !== "string") {
-      return [];
-    }
+  return Object.entries(datasets).flatMap(([id, set]) =>
+    set.rows.flatMap((row, n) =>
+      Object.entries(row).flatMap(([field, v]) => {
+        if (typeof v !== "string") {
+          return [];
+        }
 
-    const found = wanted.filter((s) => bare(v).includes(s.value)).map(said);
-    return [...new Set([...found, ...(EMAIL.test(v) ? ["an email address"] : [])])].map((what) => `${id} row ${n + 1} ${field}: ${what}`);
-  })));
+        const found = wanted.filter((s) => bare(v).includes(s.value)).map(said);
+        return [...new Set([...found, ...(EMAIL.test(v) ? ["an email address"] : [])])].map(
+          (what) => `${id} row ${n + 1} ${field}: ${what}`,
+        );
+      }),
+    ),
+  );
 }

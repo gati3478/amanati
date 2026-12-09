@@ -24,7 +24,19 @@ import { emailToHtml, pdfAttachments } from "./eml.ts";
 import { OWNER_FILE, writeOwnerOnly } from "./files.ts";
 import { run } from "./proc.ts";
 import { markFound } from "./mail-orders.ts";
-import { bodyQuery, checkSince, daysBefore, type Envelope, listAll, MAX_PAGES, merge, ORDER_MAIL_WINDOW_DAYS, PAGE_SIZE, subjectMatches, windowQuery } from "./mail-search.ts";
+import {
+  bodyQuery,
+  checkSince,
+  daysBefore,
+  type Envelope,
+  listAll,
+  MAX_PAGES,
+  merge,
+  ORDER_MAIL_WINDOW_DAYS,
+  PAGE_SIZE,
+  subjectMatches,
+  windowQuery,
+} from "./mail-search.ts";
 import { parseBody, readBodies } from "./mail-bodies.ts";
 import { saveState } from "./state.ts";
 import { ParcelError } from "./errors.ts";
@@ -49,7 +61,6 @@ const USAGE: Record<string, Shape> = {
   inbox: { args: ["account", "query"], flags: [] },
   archive: { args: ["account", "ids"], flags: [] },
 };
-
 
 // The profile's mailboxes as himalaya's config, owner-only: it names servers and accounts.
 function writeConfig(profile: Profile): string {
@@ -91,7 +102,20 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   const config = writeConfig(profile);
 
   const search = async (account: string, mailbox: string, query: string, page: number): Promise<Envelope[]> => {
-    const out = await himalaya(config, ["-a", account, "--json", "envelope", "search", "-m", mailbox, "-s", String(PAGE_SIZE), "-p", String(page), query]);
+    const out = await himalaya(config, [
+      "-a",
+      account,
+      "--json",
+      "envelope",
+      "search",
+      "-m",
+      mailbox,
+      "-s",
+      String(PAGE_SIZE),
+      "-p",
+      String(page),
+      query,
+    ]);
     const text = new TextDecoder().decode(out);
     try {
       return JSON.parse(text).envelopes;
@@ -110,28 +134,55 @@ async function find(profile: Profile, since: string, only: string | null, all: b
       const named = bodies ? await listAll((page) => search(account, mailbox, bodies, page)) : { envelopes: [], cut: false };
 
       if (listed.cut || named.cut) {
-        console.error(`mail: ${account}/${mailbox} holds more than ${PAGE_SIZE * MAX_PAGES} messages since ${since}, so the oldest are missing: search again with a later --since`);
+        console.error(
+          `mail: ${account}/${mailbox} holds more than ${PAGE_SIZE * MAX_PAGES} messages since ${since}, so the oldest are missing: search again with a later --since`,
+        );
         cut = true;
       }
 
-      return { account, mailbox, listed: listed.envelopes.length, envelopes: [...listed.envelopes.filter((e) => subjectMatches(e.subject)), ...named.envelopes] };
+      return {
+        account,
+        mailbox,
+        listed: listed.envelopes.length,
+        envelopes: [...listed.envelopes.filter((e) => subjectMatches(e.subject)), ...named.envelopes],
+      };
     }),
   );
 
   const batches = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
-  const read = await readBodies(profile.mailboxes.map((m) => m.user), merge(batches), daysBefore(since, ORDER_MAIL_WINDOW_DAYS), {
-    read: (m) => himalaya(config, ["-a", m.account, "message", "read", "-m", m.mailbox, "--raw", m.id]),
-    parse: parseBody,
-  }, process.env);
+  const read = await readBodies(
+    profile.mailboxes.map((m) => m.user),
+    merge(batches),
+    daysBefore(since, ORDER_MAIL_WINDOW_DAYS),
+    {
+      read: (m) => himalaya(config, ["-a", m.account, "message", "read", "-m", m.mailbox, "--raw", m.id]),
+      parse: parseBody,
+    },
+    process.env,
+  );
   const { messages, unfiled } = markFound(read.found, ledger, dismissed);
   const folded = all ? [] : messages.filter((m) => m.settled);
   for (const m of messages.filter((m) => !folded.includes(m))) {
-    console.log(JSON.stringify({ account: m.account, mailbox: m.mailbox, id: m.id, date: m.date, from: m.from, fromName: m.fromName, subject: m.subject, orders: m.orders, filed: m.filed }));
+    console.log(
+      JSON.stringify({
+        account: m.account,
+        mailbox: m.mailbox,
+        id: m.id,
+        date: m.date,
+        from: m.from,
+        fromName: m.fromName,
+        subject: m.subject,
+        orders: m.orders,
+        filed: m.filed,
+      }),
+    );
   }
 
   if (folded.length) {
     const one = folded.length === 1;
-    console.error(`mail: ${folded.length} message${one ? " is" : "s are"} settled (filed, dismissed, or from a dismissed sender) and folded: --all lists ${one ? "it" : "them"}`);
+    console.error(
+      `mail: ${folded.length} message${one ? " is" : "s are"} settled (filed, dismissed, or from a dismissed sender) and folded: --all lists ${one ? "it" : "them"}`,
+    );
   }
 
   if (read.locked) {
@@ -139,7 +190,9 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   }
 
   for (const [where, count] of read.unreadable) {
-    console.error(`mail: ${count} message${count === 1 ? " of" : "s of"} ${where} could not be read: ${count === 1 ? "its orders are" : "their orders are"} unknown`);
+    console.error(
+      `mail: ${count} message${count === 1 ? " of" : "s of"} ${where} could not be read: ${count === 1 ? "its orders are" : "their orders are"} unknown`,
+    );
   }
 
   if (read.cacheUnwritten) {
@@ -180,7 +233,10 @@ async function find(profile: Profile, since: string, only: string | null, all: b
 }
 
 async function eml(profile: Profile, account: string, mailbox: string, id: string, path: string): Promise<void> {
-  await ensureMailboxes(profile.secrets, profile.mailboxes.filter((m) => m.name === account));
+  await ensureMailboxes(
+    profile.secrets,
+    profile.mailboxes.filter((m) => m.name === account),
+  );
   const raw = await himalaya(writeConfig(profile), ["-a", account, "message", "read", "-m", mailbox, "--raw", id]);
   writeOwnerOnly(path, raw);
   console.log(`${path} ${raw.length} bytes`);
@@ -193,7 +249,10 @@ async function invoice(profile: Profile, account: string, mailbox: string, id: s
     die(`pdftotext is not installed (${install("pdftotext")})`);
   }
 
-  await ensureMailboxes(profile.secrets, profile.mailboxes.filter((m) => m.name === account));
+  await ensureMailboxes(
+    profile.secrets,
+    profile.mailboxes.filter((m) => m.name === account),
+  );
   const raw = await himalaya(writeConfig(profile), ["-a", account, "message", "read", "-m", mailbox, "--raw", id]);
   const base = join(dir, `${account}-${id}`.replace(/[^\w.-]/g, "_"));
   const attached = pdfAttachments(raw);
@@ -231,8 +290,24 @@ function archivable(profile: Profile, account: string): Mailbox & { archive: str
 
 async function inbox(profile: Profile, account: string, query: string): Promise<void> {
   const mailbox = archivable(profile, account);
-  await ensureMailboxes(profile.secrets, profile.mailboxes.filter((m) => m.name === account));
-  const out = await himalaya(writeConfig(profile), ["-a", account, "--json", "envelope", "search", "-m", mailbox.inbox, "-s", String(PAGE_SIZE), "-p", "1", query]);
+  await ensureMailboxes(
+    profile.secrets,
+    profile.mailboxes.filter((m) => m.name === account),
+  );
+  const out = await himalaya(writeConfig(profile), [
+    "-a",
+    account,
+    "--json",
+    "envelope",
+    "search",
+    "-m",
+    mailbox.inbox,
+    "-s",
+    String(PAGE_SIZE),
+    "-p",
+    "1",
+    query,
+  ]);
   const text = new TextDecoder().decode(out);
   let envelopes: Envelope[];
   try {
@@ -253,7 +328,10 @@ async function archive(profile: Profile, account: string, ids: string): Promise<
     die(`archive takes the inbox's message ids as inbox prints them, comma-separated; got ${ids}`);
   }
 
-  await ensureMailboxes(profile.secrets, profile.mailboxes.filter((m) => m.name === account));
+  await ensureMailboxes(
+    profile.secrets,
+    profile.mailboxes.filter((m) => m.name === account),
+  );
   await himalaya(writeConfig(profile), ["-a", account, "message", "move", "-f", mailbox.inbox, "-t", mailbox.archive, ...list]);
   console.log(`${list.length} moved from ${account}/${mailbox.inbox} to ${mailbox.archive}`);
 }

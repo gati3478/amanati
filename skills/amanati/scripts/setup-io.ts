@@ -21,17 +21,30 @@ export type Io = {
 // A list to pick from, a line a choice under `numbers`, with how to answer.
 const menu = (question: string, choices: readonly Choice[], numbers: number[], none: string): string => {
   const wide = Math.max(...choices.map((c) => c.label.length));
-  return [question, ...choices.map((c, i) => `  ${String(numbers[i]).padStart(3)}  ${c.note ? `${c.label.padEnd(wide)}  ${c.note}` : c.label}`), `  Numbers, spaces between; ${none} for none.`].join("\n");
+  return [
+    question,
+    ...choices.map((c, i) => `  ${String(numbers[i]).padStart(3)}  ${c.note ? `${c.label.padEnd(wide)}  ${c.note}` : c.label}`),
+    `  Numbers, spaces between; ${none} for none.`,
+  ].join("\n");
 };
 
 // A pick's question as a named command states it: each choice under its own id.
-export const pickText = (question: string, choices: readonly Choice[]): string => menu(question, choices, choices.map((c) => c.id), "empty");
+export const pickText = (question: string, choices: readonly Choice[]): string =>
+  menu(
+    question,
+    choices,
+    choices.map((c) => c.id),
+    "empty",
+  );
 
 const numbersIn = (typed: string): string[] => typed.split(/[\s,]+/).filter(Boolean);
 
 // A named command stopped at its questions: those it has no flag for, or one whose flag was no answer.
 export class Unanswered extends Error {
-  constructor(readonly lacking: readonly (readonly [string, string])[], readonly given: string | null = null) {
+  constructor(
+    readonly lacking: readonly (readonly [string, string])[],
+    readonly given: string | null = null,
+  ) {
     super(`needs ${lacking.map(([key]) => `--${key}`).join(", ")}`);
   }
 }
@@ -95,7 +108,8 @@ export function flagIo(flags: ReadonlyMap<string, string>): Io {
 // Questions put a line at a time to whoever `read` reads from: the question, what it means under
 // it, then a prompt with Enter's answer in brackets. A pick is a menu numbered from 1.
 export function asking(read: (prompt: string) => Promise<string>, say: (line: string) => void): Pick<Io, "say" | "needs" | "ask" | "pick"> {
-  const ask = async (question: string, fallback?: string): Promise<string> => (await read(`\n${question}\n${fallback ? `[${fallback}] ` : ""}> `)) || fallback || "";
+  const ask = async (question: string, fallback?: string): Promise<string> =>
+    (await read(`\n${question}\n${fallback ? `[${fallback}] ` : ""}> `)) || fallback || "";
   return {
     say,
     needs: () => {},

@@ -15,7 +15,9 @@ const shipped = ["look.json", ...readdirSync(LOOKS).map((f) => join("looks", f))
 // WCAG 2's contrast of two colours as #rrggbb.
 function contrast(a: string, b: string): number {
   const luminance = (hex: string): number => {
-    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    const [r, g, bl] = [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
   };
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
@@ -30,11 +32,20 @@ describe.each(shipped)("%s", (file) => {
 
   test("is a look the page takes, and every word on it can be read in both themes", () => {
     const low: string[] = [];
-    for (const [theme, p] of [["light", look.light], ["dark", look.dark]] as [string, Palette][]) {
+    for (const [theme, p] of [
+      ["light", look.light],
+      ["dark", look.dark],
+    ] as [string, Palette][]) {
       for (const on of [p.ground, p.card]) {
-        const held = (name: string, colour: string, min: number): unknown => contrast(colour, on) < min && low.push(`${theme} ${name} ${colour} on ${on}: ${contrast(colour, on).toFixed(2)}`);
+        const held = (name: string, colour: string, min: number): unknown =>
+          contrast(colour, on) < min && low.push(`${theme} ${name} ${colour} on ${on}: ${contrast(colour, on).toFixed(2)}`);
         held("text", p.text, TEXT_MIN);
-        [["muted", p.muted], ["good", p.good], ["warning", p.warning], ["bad", p.bad]].forEach(([name, colour]) => held(name, colour, SMALL_MIN));
+        [
+          ["muted", p.muted],
+          ["good", p.good],
+          ["warning", p.warning],
+          ["bad", p.bad],
+        ].forEach(([name, colour]) => held(name, colour, SMALL_MIN));
       }
     }
 

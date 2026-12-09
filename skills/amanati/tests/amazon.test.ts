@@ -84,7 +84,9 @@ describe("waitForSignIn", () => {
       seen,
       tab: {
         evaluate: async <T>(): Promise<T> => pages[Math.min(at++, pages.length - 1)] as T,
-        front: async () => { seen.push("front"); },
+        front: async () => {
+          seen.push("front");
+        },
       },
     };
   };
@@ -134,7 +136,9 @@ describe("backOn: the page asked for, after a sign-in", () => {
           page = landings[Math.min(navigations, landings.length - 1)];
           seen.push("navigate");
         },
-        front: async () => { seen.push("front"); },
+        front: async () => {
+          seen.push("front");
+        },
       },
     };
   };

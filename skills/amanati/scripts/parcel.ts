@@ -46,7 +46,8 @@ export interface ParcelSource {
 
 // Two parcels of one forwarder may share a flight unless both name an origin and the two differ: one
 // that names none yet (declared before it arrived) may fly from either.
-export const mayFlyTogether = (a: ParcelView, b: ParcelView): boolean => a.forwarder === b.forwarder && (!a.origin || !b.origin || a.origin === b.origin);
+export const mayFlyTogether = (a: ParcelView, b: ParcelView): boolean =>
+  a.forwarder === b.forwarder && (!a.origin || !b.origin || a.origin === b.origin);
 
 // The parcels of `views` that each flight `p` may take could carry with it, `p` among them. A
 // parcel of no origin yet may take any origin's flight, never two: one group per origin beside it.
@@ -60,5 +61,12 @@ export function flightGroups(p: ParcelView, views: readonly ParcelView[]): Parce
 
 // Customs sums same-store parcels that may share a flight: those not yet left the origin warehouse.
 export function neighboursOf(views: ParcelView[]): Neighbour[] {
-  return views.map((v) => ({ id: v.id, shop: v.shop ?? "", declared: v.declared, currency: v.currency, waiting: v.stage === "expected" || v.stage === "warehouse", splitFlights: v.splitFlights }));
+  return views.map((v) => ({
+    id: v.id,
+    shop: v.shop ?? "",
+    declared: v.declared,
+    currency: v.currency,
+    waiting: v.stage === "expected" || v.stage === "warehouse",
+    splitFlights: v.splitFlights,
+  }));
 }

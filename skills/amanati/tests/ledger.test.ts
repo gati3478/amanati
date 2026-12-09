@@ -9,7 +9,13 @@ import { appendEntry, readLedger } from "../scripts/ledger-store.ts";
 import { tempDir } from "./harness.ts";
 
 const entry = (over: Partial<LedgerEntry>): LedgerEntry => ({
-  at: "2026-11-17T10:00:00Z", forwarder: "boxette", parcel: 1, event: "create", trackCode: null, currency: "USD", declared: 100,
+  at: "2026-11-17T10:00:00Z",
+  forwarder: "boxette",
+  parcel: 1,
+  event: "create",
+  trackCode: null,
+  currency: "USD",
+  declared: 100,
   lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 100, declared: 100 }],
   ...over,
 });
@@ -66,7 +72,13 @@ describe("ledger", () => {
 describe("dismissals", () => {
   const notFiled: Dismissal[] = [
     { at: "2026-11-17T10:00:00Z", event: "not-filed", order: "amazon.com #111-1", reason: "ships to USA2Georgia" },
-    { at: "2026-11-17T10:00:00Z", event: "not-filed", forwarder: "boxette", parcel: 3000000, reason: "filed before the ledger, no order mail" },
+    {
+      at: "2026-11-17T10:00:00Z",
+      event: "not-filed",
+      forwarder: "boxette",
+      parcel: 3000000,
+      reason: "filed before the ledger, no order mail",
+    },
     { at: "2026-11-17T10:00:00Z", event: "not-filed", shop: "email.shop.test", reason: "digital receipts" },
   ];
 

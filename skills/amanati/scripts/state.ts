@@ -22,7 +22,8 @@ const strings = (o: unknown, keys: string[]): boolean => isObject(o) && keys.eve
 const listOf = (v: unknown, keys: string[]): boolean => Array.isArray(v) && v.every((x) => strings(x, keys));
 type Shapes = Record<string, (v: unknown) => boolean>;
 const SHAPES: Shapes = {
-  mail: (v) => strings(v, ["at"]) && listOf((v as { unfiled?: unknown }).unfiled, ["order", "from", "fromName", "subject", "date", "account"]),
+  mail: (v) =>
+    strings(v, ["at"]) && listOf((v as { unfiled?: unknown }).unfiled, ["order", "from", "fromName", "subject", "date", "account"]),
   dashboard: (v) => strings(v, ["at"]),
 };
 
@@ -42,7 +43,9 @@ export function readState(env: Env = process.env, addons: Shapes = {}): { state:
 
   const shapes = { ...addons, ...SHAPES };
   const odd = isObject(raw) ? Object.keys(shapes).find((p) => raw[p] !== undefined && !shapes[p](raw[p])) : "the file";
-  return odd ? { state: {}, stale: `${file(env)}: ${odd} is not what this version writes; the next runs rewrite it` } : { state: raw as State, stale: null };
+  return odd
+    ? { state: {}, stale: `${file(env)}: ${odd} is not what this version writes; the next runs rewrite it` }
+    : { state: raw as State, stale: null };
 }
 
 export function saveState<K extends "mail" | "dashboard">(part: K, value: NonNullable<State[K]>, env?: Env): void;

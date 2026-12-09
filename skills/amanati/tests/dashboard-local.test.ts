@@ -14,19 +14,42 @@ import { SKILL_ROOT } from "./harness.ts";
 import { PAGE } from "./page.ts";
 
 const TRACK = "1Z999AA10000002075";
-const parcel = (over: Record<string, unknown>) => boxetteView({
-  shipmentId: 1, commonStatusCode: "COMMON_STATUS_READY_FOR_PICKUP", isPaid: true, onlineShop: "store.moma.org", declaredUsd: "120.00", isDeclared: true,
-  services: [113, 209], trCode: TRACK, description: "", shipmentTypeId: 3, ...over,
-} as ListedParcel);
+const parcel = (over: Record<string, unknown>) =>
+  boxetteView({
+    shipmentId: 1,
+    commonStatusCode: "COMMON_STATUS_READY_FOR_PICKUP",
+    isPaid: true,
+    onlineShop: "store.moma.org",
+    declaredUsd: "120.00",
+    isDeclared: true,
+    services: [113, 209],
+    trCode: TRACK,
+    description: "",
+    shipmentTypeId: 3,
+    ...over,
+  } as ListedParcel);
 const moma: LedgerEntry = {
-  at: "2026-11-17T10:00:00Z", forwarder: "boxette", parcel: 1, event: "create", trackCode: TRACK, currency: "USD", declared: 12000,
+  at: "2026-11-17T10:00:00Z",
+  forwarder: "boxette",
+  parcel: 1,
+  event: "create",
+  trackCode: TRACK,
+  currency: "USD",
+  declared: 12000,
   lines: [{ key: "store.moma.org #M1 /1", title: "Umbrella", qty: 1, paid: 8000, declared: 8000, categoryId: 17 }],
 };
 const exported = (over: Partial<DashboardInput> = {}) => {
   const at = new Date(Date.now() - 3_600_000).toISOString();
   return buildDashboard({
-    parcels: [parcel({})], forwarders: [{ id: "boxette", name: "Boxette" }], line: { limitGel: 300, rates: { USD: 2.5 } },
-    ledger: new Map([["boxette:1", moma]]), dismissed: [], mail: { at, unfiled: [] }, extras: NO_EXTRAS, at, ...over,
+    parcels: [parcel({})],
+    forwarders: [{ id: "boxette", name: "Boxette" }],
+    line: { limitGel: 300, rates: { USD: 2.5 } },
+    ledger: new Map([["boxette:1", moma]]),
+    dismissed: [],
+    mail: { at, unfiled: [] },
+    extras: NO_EXTRAS,
+    at,
+    ...over,
   });
 };
 
@@ -47,14 +70,20 @@ function open(html: string, before: (window: Window) => void = () => {}): { docu
   }
 
   const shown = (el: Element): boolean => !el.closest("[hidden]");
-  return { document, text: (selector) => [...document.querySelectorAll(selector)].filter(shown).map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()) };
+  return {
+    document,
+    text: (selector) =>
+      [...document.querySelectorAll(selector)].filter(shown).map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()),
+  };
 }
 
 describe("the local page", () => {
   test("is one file that loads nothing: no address, no import, and a policy that lets nothing in from outside", () => {
     const html = built();
     expect(html).toStartWith("<!doctype html>");
-    expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">`);
+    expect(html).toContain(
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">`,
+    );
     expect(html).not.toMatch(/https?:\/\/|<link|src=|@import|url\(/);
   });
 
@@ -117,11 +146,14 @@ describe("with no add-on that budgets", () => {
 describe("the theme switch", () => {
   const KEY = "parcel-dashboard-theme";
   const theme = (page: { document: Document }) => page.document.documentElement.getAttribute("data-theme");
-  const button = (page: { document: Document }) => page.document.querySelector("#dash-theme") as unknown as { textContent: string; hidden: boolean; click(): void };
+  const button = (page: { document: Document }) =>
+    page.document.querySelector("#dash-theme") as unknown as { textContent: string; hidden: boolean; click(): void };
 
   test("follows the system until pressed; a press turns the page the other way, says what the next press does, and is kept", () => {
     let storage: Storage | null = null;
-    const page = open(built(), (w) => { storage = w.localStorage as unknown as Storage; });
+    const page = open(built(), (w) => {
+      storage = w.localStorage as unknown as Storage;
+    });
     expect(theme(page)).toBeNull();
     expect([button(page).textContent, button(page).hidden]).toEqual(["Dark", false]);
     button(page).click();
@@ -139,7 +171,13 @@ describe("the theme switch", () => {
   });
 
   test("where a local file is refused its storage, the switch still works for the visit", () => {
-    const page = open(built(), (w) => Object.defineProperty(w, "localStorage", { get() { throw new Error("denied"); } }));
+    const page = open(built(), (w) =>
+      Object.defineProperty(w, "localStorage", {
+        get() {
+          throw new Error("denied");
+        },
+      }),
+    );
     expect(page.text("#dash-error")).toEqual([]);
     button(page).click();
     expect([theme(page), button(page).textContent]).toEqual(["dark", "Light"]);
@@ -155,7 +193,11 @@ describe("the look", () => {
       expect([...Object.values(palette).flat()].filter((c) => !/^#[0-9a-f]{6}$/.test(String(c)))).toEqual([]);
     }
 
-    expect(Object.values(look.sizes).concat(look.corners).filter((v) => !/^\d+px$/.test(v))).toEqual([]);
+    expect(
+      Object.values(look.sizes)
+        .concat(look.corners)
+        .filter((v) => !/^\d+px$/.test(v)),
+    ).toEqual([]);
     // No font file loads: each stack ends in faces every reader has.
     expect([look.fonts.text, look.fonts.display].filter((f) => !f.endsWith("sans-serif"))).toEqual([]);
   });
@@ -187,8 +229,12 @@ describe("the look", () => {
   test("a look that is not the type's document is refused by what it lacks, and a value cannot carry CSS of its own", () => {
     expect(() => readLook("{")).toThrow(/look\.json/);
     expect(() => readLook(JSON.stringify({ ...look, dark: undefined }))).toThrow("look.json: dark is missing");
-    expect(() => readLook(JSON.stringify({ ...look, light: { ...look.light, ground: "red;} body{display:none" } }))).toThrow("look.json: light.ground is not a colour as #rrggbb");
+    expect(() => readLook(JSON.stringify({ ...look, light: { ...look.light, ground: "red;} body{display:none" } }))).toThrow(
+      "look.json: light.ground is not a colour as #rrggbb",
+    );
     expect(() => readLook(JSON.stringify({ ...look, corners: "4px;}" }))).toThrow("look.json: corners is not a length in px");
-    expect(() => readLook(JSON.stringify({ ...look, fonts: { ...look.fonts, text: "x;} *{}" } }))).toThrow("look.json: fonts.text is not a list of font names");
+    expect(() => readLook(JSON.stringify({ ...look, fonts: { ...look.fonts, text: "x;} *{}" } }))).toThrow(
+      "look.json: fonts.text is not a list of font names",
+    );
   });
 });

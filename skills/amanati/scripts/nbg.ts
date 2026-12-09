@@ -19,7 +19,9 @@ export function parseNbgRates(body: unknown, wanted: readonly Currency[], now: n
   const day = Array.isArray(body) ? (body[0] as { date?: unknown } | undefined) : undefined;
   const dated = typeof day?.date === "string" ? Date.parse(day.date) : NaN;
   if (!(Math.abs(dated - now) <= CURRENT_WITHIN_MS)) {
-    throw new ParcelError(`NBG's rates are dated ${String(day?.date)}, not this week: its answer changed; check nbg.ts against ${NBG_RATES}`);
+    throw new ParcelError(
+      `NBG's rates are dated ${String(day?.date)}, not this week: its answer changed; check nbg.ts against ${NBG_RATES}`,
+    );
   }
 
   const listed: unknown = (day as { currencies?: unknown }).currencies;
@@ -40,7 +42,10 @@ export function parseNbgRates(body: unknown, wanted: readonly Currency[], now: n
 }
 
 // AMANATI_NBG_URL stands in for NBG's address in the sealed tests, as AMANATI_PROFILE does for the profile.
-export async function nbgRates(url = process.env.AMANATI_NBG_URL ?? NBG_RATES, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Partial<Record<Currency, number>>> {
+export async function nbgRates(
+  url = process.env.AMANATI_NBG_URL ?? NBG_RATES,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Partial<Record<Currency, number>>> {
   // NBG's front now and then answers a 307 to the same address with a cookie that lives five
   // seconds (seen 26-11-2026). fetch's own redirects drop the cookie and go round until they give
   // up, so each redirect is followed here, with the cookies it set when it stays on its site.
@@ -48,18 +53,30 @@ export async function nbgRates(url = process.env.AMANATI_NBG_URL ?? NBG_RATES, t
     let at = url;
     let cookie = "";
     for (let hop = 0; ; hop++) {
-      const res = await fetch(at, { headers: { Accept: "application/json", ...(cookie ? { Cookie: cookie } : {}) }, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+      const res = await fetch(at, {
+        headers: { Accept: "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
       const to = res.headers.get("location");
       if (!REDIRECTS.includes(res.status) || !to) {
         return res;
       }
 
       if (hop === MAX_REDIRECTS) {
-        throw new ParcelError("NBG's rates: its site keeps redirecting to itself (a visitor check that comes and goes); run it again in a minute");
+        throw new ParcelError(
+          "NBG's rates: its site keeps redirecting to itself (a visitor check that comes and goes); run it again in a minute",
+        );
       }
 
       const next = new URL(to, at);
-      cookie = next.origin === new URL(at).origin ? res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ") : "";
+      cookie =
+        next.origin === new URL(at).origin
+          ? res.headers
+              .getSetCookie()
+              .map((c) => c.split(";")[0])
+              .join("; ")
+          : "";
       at = next.href;
     }
   };

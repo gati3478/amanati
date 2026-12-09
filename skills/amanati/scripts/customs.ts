@@ -64,13 +64,23 @@ export function nearLimitWarning(declared: number, currency: Currency, l: Line30
 // Customs sums one recipient's parcels from the same store on the same flight (the law; the
 // 290-parcel backtest confirmed only that different stores are not summed). Splitting them over
 // flights keeps them apart; this names the neighbours so the declaration shown to the user does too.
-export function neighbourWarnings(shop: string, declared: number, currency: Currency, splitFlights: boolean, l: Line300, all: Neighbour[], selfId?: number): string[] {
+export function neighbourWarnings(
+  shop: string,
+  declared: number,
+  currency: Currency,
+  splitFlights: boolean,
+  l: Line300,
+  all: Neighbour[],
+  selfId?: number,
+): string[] {
   const same = all.filter((p) => p.id !== selfId && p.waiting && shopBrand(p.shop) === shopBrand(shop));
   const warnings: string[] = [];
 
   const unknown = same.filter((p) => p.declared == null);
   if (unknown.length) {
-    warnings.push(`same-store parcel(s) ${unknown.map((p) => p.id).join(", ")} have no declared value yet; the same-store total below leaves them out`);
+    warnings.push(
+      `same-store parcel(s) ${unknown.map((p) => p.id).join(", ")} have no declared value yet; the same-store total below leaves them out`,
+    );
   }
 
   const known = same.filter((p): p is Neighbour & Amount => p.declared != null);
@@ -79,8 +89,15 @@ export function neighbourWarnings(shop: string, declared: number, currency: Curr
     const split = (on: boolean): string => (on ? "split flights" : "NO split flights");
     const names = known.map((p) => `${p.id} (${formatMoney(p.declared, p.currency)}, ${split(p.splitFlights)})`).join(", ");
     // One currency: the total in it, as the declaration is; several: in GEL, the one money they share.
-    const total = known.every((p) => p.currency === currency) ? formatMoney(together.reduce((s, a) => s + a.declared, 0), currency) : `${sumGel(together, l).toFixed(2)} GEL`;
-    warnings.push(`with ${names} from ${shop}, the same-store total is ${total} ≥ ${l.limitGel} GEL if they share a flight; this parcel has ${split(splitFlights)}`);
+    const total = known.every((p) => p.currency === currency)
+      ? formatMoney(
+          together.reduce((s, a) => s + a.declared, 0),
+          currency,
+        )
+      : `${sumGel(together, l).toFixed(2)} GEL`;
+    warnings.push(
+      `with ${names} from ${shop}, the same-store total is ${total} ≥ ${l.limitGel} GEL if they share a flight; this parcel has ${split(splitFlights)}`,
+    );
   }
 
   return warnings;

@@ -2,7 +2,26 @@
 // gate, what an update may still change, duplicate track codes, the services, the invoice to send,
 // the body, the change list and the ledger entry. Pure; a filing it refuses throws Refusal.
 
-import { BOXETTE_CURRENCY as CURRENCY, BOXETTE_ID, boxetteRules, buildBody, checkDeclaration, type BoxetteSettings, type CheckedDeclaration, diffBodies, neighbours, OPEN_STATUS, parcelCents, resolveServices, SERVICE, stage, type EditForm, type InvoiceFile, type Limits, type ListedParcel } from "./boxette-rules.ts";
+import {
+  BOXETTE_CURRENCY as CURRENCY,
+  BOXETTE_ID,
+  boxetteRules,
+  buildBody,
+  checkDeclaration,
+  type BoxetteSettings,
+  type CheckedDeclaration,
+  diffBodies,
+  neighbours,
+  OPEN_STATUS,
+  parcelCents,
+  resolveServices,
+  SERVICE,
+  stage,
+  type EditForm,
+  type InvoiceFile,
+  type Limits,
+  type ListedParcel,
+} from "./boxette-rules.ts";
 import { gel, nearLimitWarning, neighbourWarnings, rateOf, reachesLimit } from "./customs.ts";
 import { NotFiled, ParcelError, Refusal } from "./errors.ts";
 import { forwarderOf, shipToRefusal, type ForwarderProfile } from "./forwarder.ts";
@@ -62,14 +81,20 @@ export function planFiling(f: FilingFacts): FilingPlan {
 
   // A check of the account, not the address: it runs on every filing.
   if (s.roomCodes.length && !s.roomCodes.includes(f.roomCode)) {
-    refuse(`the account's room code ${f.roomCode} is not in [forwarders.boxette] room_codes (${s.roomCodes.join(", ")}): is the profile for this account?`);
+    refuse(
+      `the account's room code ${f.roomCode} is not in [forwarders.boxette] room_codes (${s.roomCodes.join(", ")}): is the profile for this account?`,
+    );
   }
 
   if (spec.shipTo) {
     const refusal = shipToRefusal(spec.shipTo, { id: BOXETTE_ID, name: s.name, roomCodes: [f.roomCode] }, f.others);
     if (refusal) {
       const other = forwarderOf(spec.shipTo, f.others);
-      throw new NotFiled(`not filed: the order ${refusal}`, other ? `ships to ${other}` : "ships to an address with no forwarder's room code", other ?? null);
+      throw new NotFiled(
+        `not filed: the order ${refusal}`,
+        other ? `ships to ${other}` : "ships to an address with no forwarder's room code",
+        other ?? null,
+      );
     }
   }
 
@@ -110,7 +135,9 @@ export function planFiling(f: FilingFacts): FilingPlan {
 
     const stored = ((current.shipmentServiceIds as number[] | null) ?? []).map(Number).sort((a, b) => a - b);
     if (JSON.stringify([...services].sort((a, b) => a - b)) !== JSON.stringify(stored)) {
-      refuse(`parcel ${id} is ${stage(f.status)}: its services are locked at ${stored.join(", ") || "none"}, but this declaration needs ${services.join(", ")} — ask Boxette`);
+      refuse(
+        `parcel ${id} is ${stage(f.status)}: its services are locked at ${stored.join(", ") || "none"}, but this declaration needs ${services.join(", ")} — ask Boxette`,
+      );
     }
 
     if (!sameTrack(trackCode, storedTrack) && trackCode !== storedTrack) {
@@ -126,12 +153,25 @@ export function planFiling(f: FilingFacts): FilingPlan {
   if (trackCode && !(current && sameTrack(trackCode, storedTrack))) {
     const twin = f.parcels.find((p) => p.shipmentId !== id && sameTrack(trackCode, normalizeStored(p.trCode)));
     if (f.trackTaken || twin) {
-      refuse(`track code ${trackCode} is already on ${twin ? `parcel ${twin.shipmentId} (${twin.trCode})` : "a parcel"}; update that one instead`);
+      refuse(
+        `track code ${trackCode} is already on ${twin ? `parcel ${twin.shipmentId} (${twin.trCode})` : "a parcel"}; update that one instead`,
+      );
     }
   }
 
   const declaration = { ...d, trackCode };
-  const warnings = [...d.warnings, ...neighbourWarnings(d.shop, d.declaredCents, CURRENCY, services.includes(SERVICE.splitFlights), f.limits, neighbours(f.parcels), id ?? undefined)];
+  const warnings = [
+    ...d.warnings,
+    ...neighbourWarnings(
+      d.shop,
+      d.declaredCents,
+      CURRENCY,
+      services.includes(SERVICE.splitFlights),
+      f.limits,
+      neighbours(f.parcels),
+      id ?? undefined,
+    ),
+  ];
   const near = nearLimitWarning(d.declaredCents, CURRENCY, f.limits);
   if (near) {
     warnings.push(near);
@@ -139,7 +179,9 @@ export function planFiling(f: FilingFacts): FilingPlan {
 
   // Without the profile's customs service nothing else says that this parcel will be taxed.
   if (!s.customsService && reachesLimit(d.declaredCents, CURRENCY, f.limits)) {
-    warnings.push(`${gel(d.declaredCents, CURRENCY, f.limits).toFixed(2)} GEL at NBG ${rateOf(f.limits, CURRENCY)} reaches the ${f.limits.limitGel} GEL line: customs will charge this parcel, and your profile files it without Boxette's customs declaration (${SERVICE.customs}): clear it with the Revenue Service yourself`);
+    warnings.push(
+      `${gel(d.declaredCents, CURRENCY, f.limits).toFixed(2)} GEL at NBG ${rateOf(f.limits, CURRENCY)} reaches the ${f.limits.limitGel} GEL line: customs will charge this parcel, and your profile files it without Boxette's customs declaration (${SERVICE.customs}): clear it with the Revenue Service yourself`,
+    );
   }
 
   // Keeping the stored invoice means sending it back: Boxette refuses an update of a parcel with
@@ -179,7 +221,13 @@ export function planFiling(f: FilingFacts): FilingPlan {
 // since is not. A line the ledger holds on another forwarder's parcel is filed there, whatever
 // that forwarder's list still shows. `own` is the parcel being written; `advice` what to do
 // instead, given the other.
-export function refuseFiledLines(ledger: Map<string, LedgerEntry>, keys: string[], parcels: ListedParcel[], own: number | null, advice: (filed: number) => string): void {
+export function refuseFiledLines(
+  ledger: Map<string, LedgerEntry>,
+  keys: string[],
+  parcels: ListedParcel[],
+  own: number | null,
+  advice: (filed: number) => string,
+): void {
   const listed = new Set(parcels.map((p) => p.shipmentId));
   for (const [id, entry] of ledger) {
     const taken = entry.lines.find((l) => keys.includes(l.key));
@@ -196,14 +244,27 @@ export function refuseFiledLines(ledger: Map<string, LedgerEntry>, keys: string[
 // A create Boxette applied but the ledger never got (an unclear answer, a failed append) leaves a
 // live parcel outside the ledger. With no track code to tell them apart, one from the same shop
 // declaring the same total may be this filing: refused until it is ledgered or dismissed.
-export function refuseUnledgeredTwin(ledger: Map<string, LedgerEntry>, dismissals: Dismissal[], entry: Pick<LedgerEntry, "lines" | "declared">, parcels: ListedParcel[]): void {
+export function refuseUnledgeredTwin(
+  ledger: Map<string, LedgerEntry>,
+  dismissals: Dismissal[],
+  entry: Pick<LedgerEntry, "lines" | "declared">,
+  parcels: ListedParcel[],
+): void {
   const ledgered = new Set([...ledger.values()].filter((e) => e.forwarder === BOXETTE_ID).map((e) => e.parcel));
   const dismissed = new Set(dismissals.flatMap((d) => ("parcel" in d && d.forwarder === BOXETTE_ID ? [d.parcel] : [])));
   const brands = new Set(entry.lines.map((l) => shopBrand(parseKey(l.key)?.host)));
-  const twin = parcels.find((p) => p.commonStatusCode === OPEN_STATUS && !ledgered.has(p.shipmentId) && !dismissed.has(p.shipmentId)
-    && brands.has(shopBrand(p.onlineShop)) && parcelCents(p) === entry.declared);
+  const twin = parcels.find(
+    (p) =>
+      p.commonStatusCode === OPEN_STATUS &&
+      !ledgered.has(p.shipmentId) &&
+      !dismissed.has(p.shipmentId) &&
+      brands.has(shopBrand(p.onlineShop)) &&
+      parcelCents(p) === entry.declared,
+  );
   if (twin) {
-    throw new ParcelError(`parcel ${twin.shipmentId} (${twin.onlineShop}, $${formatMinor(entry.declared)}) is not in the ledger and may be this filing: \`ledger-add\` it, or \`ledger.ts dismiss ${ledgerId(BOXETTE_ID, twin.shipmentId)} --reason …\`, then file again`);
+    throw new ParcelError(
+      `parcel ${twin.shipmentId} (${twin.onlineShop}, $${formatMinor(entry.declared)}) is not in the ledger and may be this filing: \`ledger-add\` it, or \`ledger.ts dismiss ${ledgerId(BOXETTE_ID, twin.shipmentId)} --reason …\`, then file again`,
+    );
   }
 }
 

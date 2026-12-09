@@ -47,9 +47,11 @@ function refuse(msg: string): never {
   throw new Refusal(msg);
 }
 
-const shown = (items: Item[]): string => (items.length ? items.map((i) => `${i.code} ${i.unitCount} × ${formatMinor(i.unitPrice)}`).join(", ") : "none");
+const shown = (items: Item[]): string =>
+  items.length ? items.map((i) => `${i.code} ${i.unitCount} × ${formatMinor(i.unitPrice)}`).join(", ") : "none";
 // The same items in any order are the same declaration: the site may list them in its own.
-const sorted = (items: Item[]): string => shown([...items].sort((a, b) => a.code.localeCompare(b.code) || a.unitPrice - b.unitPrice || a.unitCount - b.unitCount));
+const sorted = (items: Item[]): string =>
+  shown([...items].sort((a, b) => a.code.localeCompare(b.code) || a.unitPrice - b.unitPrice || a.unitCount - b.unitCount));
 
 // What differs between the declaration the site holds and the one to send; empty when it holds it.
 export function changesAgainst(stored: Stored, body: Declared): string[] {
@@ -83,7 +85,8 @@ export function parcelComment(lines: readonly Pick<LedgerLine, "key" | "title" |
 export type CommentAction = "write" | "already set" | "kept (yours)";
 
 // The user's own text is never replaced: ours is written only where the parcel has none.
-export const commentAction = (current: string | null, ours: string): CommentAction => (!current ? "write" : current === ours ? "already set" : "kept (yours)");
+export const commentAction = (current: string | null, ours: string): CommentAction =>
+  !current ? "write" : current === ours ? "already set" : "kept (yours)";
 
 export function planU2gFiling(f: U2gFacts): U2gPlan {
   const { cmd, id, spec } = f;
@@ -97,7 +100,11 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
     const refusal = shipToRefusal(spec.shipTo, f.own, f.others);
     if (refusal) {
       const other = forwarderOf(spec.shipTo, f.others);
-      throw new NotFiled(`not filed: the order ${refusal}`, other ? `ships to ${other}` : "ships to an address with no forwarder's room code", other ?? null);
+      throw new NotFiled(
+        `not filed: the order ${refusal}`,
+        other ? `ships to ${other}` : "ships to an address with no forwarder's room code",
+        other ?? null,
+      );
     }
   }
 
@@ -105,7 +112,7 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
     refuse(`${f.own.name} has no services to choose: leave \`services\` out of the spec`);
   }
 
-  const parcel = cmd === "update" ? f.parcels.find((p) => p.id === id) ?? refuse(`no parcel ${id} in this account's lists`) : null;
+  const parcel = cmd === "update" ? (f.parcels.find((p) => p.id === id) ?? refuse(`no parcel ${id} in this account's lists`)) : null;
   // A refund or a price change is corrected only while the parcel is still expected; one added
   // without a declaration is declared at any stage.
   if (parcel && parcel.stage !== "expected" && parcel.priced) {
@@ -114,7 +121,8 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
 
   // Declared in the invoice's own money, which says the warehouse: a parcel's is fixed.
   const currency = spec.orders[0].currency;
-  const country = parcel?.origin ?? originOf(currency) ?? refuse(`${f.own.name} has no warehouse this skill knows for an order in ${currency}`);
+  const country =
+    parcel?.origin ?? originOf(currency) ?? refuse(`${f.own.name} has no warehouse this skill knows for an order in ${currency}`);
   if (currencyOf(country) !== currency) {
     refuse(`parcel ${id} is at ${f.own.name}'s ${country} warehouse, which does not declare in ${currency}`);
   }
@@ -124,28 +132,40 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
   const items = here.flatMap((l): Item[] => {
     const code = codeOf(l.categoryId);
     if (code === null || !f.codes.has(code)) {
-      refuse(`${l.at}: categoryId must be one of ${f.own.name}'s product codes (\`usa2georgia.ts codes\`), got ${JSON.stringify(l.categoryId)}`);
+      refuse(
+        `${l.at}: categoryId must be one of ${f.own.name}'s product codes (\`usa2georgia.ts codes\`), got ${JSON.stringify(l.categoryId)}`,
+      );
     }
 
     const unit = Math.floor(l.declared / l.qty);
     if (unit === 0) {
-      refuse(`${l.at}: less than a cent a unit is declared for it after its discount and credit, and ${f.own.name} takes no item at 0: leave a free item out of the spec`);
+      refuse(
+        `${l.at}: less than a cent a unit is declared for it after its discount and credit, and ${f.own.name} takes no item at 0: leave a free item out of the spec`,
+      );
     }
 
     // The site's total is Σ unit price × count. A total that does not divide into the quantity to
     // the cent is two items of the code: the leftover cents go one each onto as many units.
     const more = l.declared % l.qty;
-    return [...(more ? [{ code: code as string, unitPrice: unit + 1, unitCount: more }] : []), { code: code as string, unitPrice: unit, unitCount: l.qty - more }];
+    return [
+      ...(more ? [{ code: code as string, unitPrice: unit + 1, unitCount: more }] : []),
+      { code: code as string, unitPrice: unit, unitCount: l.qty - more },
+    ];
   });
 
-  const shop = f.shops.find((s) => s.name.toLowerCase() === d.shop.toLowerCase()) ?? refuse(`${f.own.name} lists no shop named ${d.shop}${f.shops.length ? ` (it has ${f.shops.map((s) => s.name).join(", ")})` : ""}: declare this parcel at its site, then \`ledger-add\``);
+  const shop =
+    f.shops.find((s) => s.name.toLowerCase() === d.shop.toLowerCase()) ??
+    refuse(
+      `${f.own.name} lists no shop named ${d.shop}${f.shops.length ? ` (it has ${f.shops.map((s) => s.name).join(", ")})` : ""}: declare this parcel at its site, then \`ledger-add\``,
+    );
 
   const parcelTrack = normalizeStored(parcel?.track);
   if (parcelTrack && d.trackCode && !sameTrack(d.trackCode, parcelTrack)) {
     refuse(`parcel ${id}'s track code is ${parcel!.track}: no call changes it`);
   }
 
-  const trackCode = parcelTrack ?? d.trackCode ?? refuse(`${f.own.name} takes no ${cmd === "create" ? "new parcel" : "declaration"} without a track code`);
+  const trackCode =
+    parcelTrack ?? d.trackCode ?? refuse(`${f.own.name} takes no ${cmd === "create" ? "new parcel" : "declaration"} without a track code`);
   const twin = f.parcels.find((p) => p.id !== id && sameTrack(trackCode, normalizeStored(p.track)));
   if (twin) {
     refuse(`track code ${trackCode} is already on parcel ${twin.id}: \`update ${twin.id}\` instead`);
@@ -155,12 +175,14 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
     refuse("create needs an invoice file (null uploads none, on update only)");
   }
 
-  const stored = parcel ? f.stored ?? refuse(`parcel ${id}'s declaration was not read`) : null;
+  const stored = parcel ? (f.stored ?? refuse(`parcel ${id}'s declaration was not read`)) : null;
   const body: Declared = { shipper: shop.id, shipperName: shop.name, country, items };
 
   const warnings: string[] = [];
   if (reachesLimit(d.declaredCents, currency, f.line)) {
-    warnings.push(`${gel(d.declaredCents, currency, f.line).toFixed(2)} GEL at NBG ${rateOf(f.line, currency)} reaches the ${f.line.limitGel} GEL line: customs will charge this parcel`);
+    warnings.push(
+      `${gel(d.declaredCents, currency, f.line).toFixed(2)} GEL at NBG ${rateOf(f.line, currency)} reaches the ${f.line.limitGel} GEL line: customs will charge this parcel`,
+    );
   }
 
   const near = nearLimitWarning(d.declaredCents, currency, f.line);
@@ -169,7 +191,17 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
   }
 
   // Same-store parcels share a flight only out of one warehouse.
-  warnings.push(...neighbourWarnings(d.shop, d.declaredCents, currency, false, f.line, neighboursOf(f.parcels.filter((p) => p.origin === country).map((p) => u2gView(p))), id ?? undefined));
+  warnings.push(
+    ...neighbourWarnings(
+      d.shop,
+      d.declaredCents,
+      currency,
+      false,
+      f.line,
+      neighboursOf(f.parcels.filter((p) => p.origin === country).map((p) => u2gView(p))),
+      id ?? undefined,
+    ),
+  );
 
   return {
     declaration: { ...d, trackCode },
@@ -184,7 +216,14 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
       trackCode,
       currency,
       declared: d.declaredCents,
-      lines: here.map((l) => ({ key: l.key, title: l.title, qty: l.qty, paid: l.paid, declared: l.declared, categoryId: l.categoryId as number })),
+      lines: here.map((l) => ({
+        key: l.key,
+        title: l.title,
+        qty: l.qty,
+        paid: l.paid,
+        declared: l.declared,
+        categoryId: l.categoryId as number,
+      })),
     },
   };
 }

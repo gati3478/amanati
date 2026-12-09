@@ -15,18 +15,58 @@ import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./har
 
 const USER = "user@example.test";
 const PASSWORD = secret("sesame-0000");
-const site = (parcels: FakeParcel[], over: Partial<FakeCamex> = {}): FakeCamex => ({ username: USER, password: PASSWORD, parcels, ...over });
-const read = (parcels: FakeParcel[], tab: number, over: Partial<FakeCamex> = {}): CamexParcel[] => parseTab(tabPage(site(parcels, over), tab), tab);
+const site = (parcels: FakeParcel[], over: Partial<FakeCamex> = {}): FakeCamex => ({
+  username: USER,
+  password: PASSWORD,
+  parcels,
+  ...over,
+});
+const read = (parcels: FakeParcel[], tab: number, over: Partial<FakeCamex> = {}): CamexParcel[] =>
+  parseTab(tabPage(site(parcels, over), tab), tab);
 
 describe("a tab's parcels", () => {
   test("a row: id, track code, shop, amount in its currency, freight, its flight and the flight's day", () => {
-    expect(read([{ id: 20000001, tab: 2, track: "LA000000001NL", shop: "books.example", amount: "39", currency: "EUR", freight: "36.53 ₾", flight: "DE 14.11.2026" }], 2)).toEqual([
-      { id: 20000001, stage: "transit", track: "LA000000001NL", shop: "books.example", declared: 3900, currency: "EUR", state: "paid", billed: true, flight: "DE 14.11.2026", origin: "eu", day: "2026-11-14" },
+    expect(
+      read(
+        [
+          {
+            id: 20000001,
+            tab: 2,
+            track: "LA000000001NL",
+            shop: "books.example",
+            amount: "39",
+            currency: "EUR",
+            freight: "36.53 ₾",
+            flight: "DE 14.11.2026",
+          },
+        ],
+        2,
+      ),
+    ).toEqual([
+      {
+        id: 20000001,
+        stage: "transit",
+        track: "LA000000001NL",
+        shop: "books.example",
+        declared: 3900,
+        currency: "EUR",
+        state: "paid",
+        billed: true,
+        flight: "DE 14.11.2026",
+        origin: "eu",
+        day: "2026-11-14",
+      },
     ]);
   });
 
   test("each tab is its stage", () => {
-    expect(TABS.map(({ tab }) => [tab, read([{ id: 20000001, tab }], tab)[0].stage])).toEqual([[6, "expected"], [1, "warehouse"], [2, "transit"], [3, "arrived"], [7, "delivered"]]);
+    expect(TABS.map(({ tab }) => [tab, read([{ id: 20000001, tab }], tab)[0].stage])).toEqual([
+      [6, "expected"],
+      [1, "warehouse"],
+      [2, "transit"],
+      [3, "arrived"],
+      [7, "delivered"],
+    ]);
   });
 
   test("amounts: one decimal, two, none; an empty or zero amount is no declaration", () => {
@@ -35,30 +75,52 @@ describe("a tab's parcels", () => {
   });
 
   test("several flights, several parcels each, in the page's order; a London flight carries no day", () => {
-    const rows = read([
-      { id: 20000001, tab: 2, flight: "LON-TB000", origin: "gb", currency: "GBP" }, { id: 20000002, tab: 2, flight: "LON-TB000", origin: "gb", currency: "GBP" },
-      { id: 20000003, tab: 2, flight: "DE 07.11.2026" },
-    ], 2);
-    expect(rows.map((r) => [r.id, r.flight, r.day, r.currency])).toEqual([[20000001, "LON-TB000", null, "GBP"], [20000002, "LON-TB000", null, "GBP"], [20000003, "DE 07.11.2026", "2026-11-07", "EUR"]]);
+    const rows = read(
+      [
+        { id: 20000001, tab: 2, flight: "LON-TB000", origin: "gb", currency: "GBP" },
+        { id: 20000002, tab: 2, flight: "LON-TB000", origin: "gb", currency: "GBP" },
+        { id: 20000003, tab: 2, flight: "DE 07.11.2026" },
+      ],
+      2,
+    );
+    expect(rows.map((r) => [r.id, r.flight, r.day, r.currency])).toEqual([
+      [20000001, "LON-TB000", null, "GBP"],
+      [20000002, "LON-TB000", null, "GBP"],
+      [20000003, "DE 07.11.2026", "2026-11-07", "EUR"],
+    ]);
   });
 
   // The history prints "(44.99 )": the flight's origin says which money it was.
   test("the history: no printed currency, so the flight's origin gives it; the day is the hand-over's; the flight's name ends before its note", () => {
-    const rows = read([
-      { id: 20000001, tab: 7, currency: "", origin: "gb", flight: "LON-TB000", handedOver: "Nov 3, 2026" },
-      { id: 20000002, tab: 7, currency: "", origin: "eu", flight: "DE 29.08.2026", handedOver: "Sep 8, 2026" },
-      { id: 20000003, tab: 7, currency: "", origin: "tr", flight: "IST 1", handedOver: "" },
-    ], 7);
-    expect(rows.map((r) => [r.flight, r.currency, r.declared, r.day])).toEqual([["LON-TB000", "GBP", 3900, "2026-11-03"], ["DE 29.08.2026", "EUR", 3900, "2026-09-08"], ["IST 1", null, null, null]]);
+    const rows = read(
+      [
+        { id: 20000001, tab: 7, currency: "", origin: "gb", flight: "LON-TB000", handedOver: "Nov 3, 2026" },
+        { id: 20000002, tab: 7, currency: "", origin: "eu", flight: "DE 29.08.2026", handedOver: "Sep 8, 2026" },
+        { id: 20000003, tab: 7, currency: "", origin: "tr", flight: "IST 1", handedOver: "" },
+      ],
+      7,
+    );
+    expect(rows.map((r) => [r.flight, r.currency, r.declared, r.day])).toEqual([
+      ["LON-TB000", "GBP", 3900, "2026-11-03"],
+      ["DE 29.08.2026", "EUR", 3900, "2026-09-08"],
+      ["IST 1", null, null, null],
+    ]);
   });
 
   test("the history: Germany's and Greece's flights are in euros too; a month it does not know dates nothing", () => {
-    const rows = read([
-      { id: 20000001, tab: 7, currency: "", origin: "de", flight: "DE 29.08.2026", handedOver: "Dec 31, 2026" },
-      { id: 20000002, tab: 7, currency: "", origin: "gr", flight: "ATH 1", handedOver: "Sept 8, 2026" },
-      { id: 20000003, tab: 7, currency: "", origin: "gr", flight: "ATH 1", handedOver: "Okt 8, 2026" },
-    ], 7);
-    expect(rows.map((r) => [r.currency, r.declared, r.day])).toEqual([["EUR", 3900, "2026-12-31"], ["EUR", 3900, null], ["EUR", 3900, null]]);
+    const rows = read(
+      [
+        { id: 20000001, tab: 7, currency: "", origin: "de", flight: "DE 29.08.2026", handedOver: "Dec 31, 2026" },
+        { id: 20000002, tab: 7, currency: "", origin: "gr", flight: "ATH 1", handedOver: "Sept 8, 2026" },
+        { id: 20000003, tab: 7, currency: "", origin: "gr", flight: "ATH 1", handedOver: "Okt 8, 2026" },
+      ],
+      7,
+    );
+    expect(rows.map((r) => [r.currency, r.declared, r.day])).toEqual([
+      ["EUR", 3900, "2026-12-31"],
+      ["EUR", 3900, null],
+      ["EUR", 3900, null],
+    ]);
   });
 
   test("a currency this skill does not hold leaves the parcel listed without a value", () => {
@@ -67,7 +129,12 @@ describe("a tab's parcels", () => {
 
   // A flight's day is when it left, so it dates a parcel only once the parcel is on it.
   test("a parcel still waiting carries no day, whatever its box is called", () => {
-    expect([6, 1, 2, 3].map((tab) => read([{ id: 20000001, tab, flight: "DE 14.11.2026" }], tab)[0].day)).toEqual([null, null, "2026-11-14", "2026-11-14"]);
+    expect([6, 1, 2, 3].map((tab) => read([{ id: 20000001, tab, flight: "DE 14.11.2026" }], tab)[0].day)).toEqual([
+      null,
+      null,
+      "2026-11-14",
+      "2026-11-14",
+    ]);
   });
 
   test("a shop's name is read as text: PHP's apostrophe, an ampersand, doubled spaces", () => {
@@ -86,23 +153,58 @@ describe("a tab's parcels", () => {
   // Seen 20-11-2026, after a declaration sent before the parcel reached Camex: a box of its own
   // naming no origin, a row of no class, the id only in the declaration link.
   test("a parcel declared before Camex received it: id from its declaration link, declared, no origin, flight or freight", () => {
-    const rows = read([
-      { id: 5000000, tab: 6, pre: true, track: "GN000000001GB", shop: "games.example", amount: "44.99", currency: "GBP" },
-      { id: 20000001, tab: 6, flight: "LON-TB000", origin: "gb", currency: "GBP" },
-    ], 6);
+    const rows = read(
+      [
+        { id: 5000000, tab: 6, pre: true, track: "GN000000001GB", shop: "games.example", amount: "44.99", currency: "GBP" },
+        { id: 20000001, tab: 6, flight: "LON-TB000", origin: "gb", currency: "GBP" },
+      ],
+      6,
+    );
     expect(rows).toEqual([
-      { id: 5000000, stage: "expected", track: "GN000000001GB", shop: "games.example", declared: 4499, currency: "GBP", state: "pre-declared", billed: false, flight: "", origin: "", day: null },
-      { id: 20000001, stage: "expected", track: "UK0000000001", shop: "shop.example", declared: 3900, currency: "GBP", state: "paid", billed: true, flight: "LON-TB000", origin: "gb", day: null },
+      {
+        id: 5000000,
+        stage: "expected",
+        track: "GN000000001GB",
+        shop: "games.example",
+        declared: 4499,
+        currency: "GBP",
+        state: "pre-declared",
+        billed: false,
+        flight: "",
+        origin: "",
+        day: null,
+      },
+      {
+        id: 20000001,
+        stage: "expected",
+        track: "UK0000000001",
+        shop: "shop.example",
+        declared: 3900,
+        currency: "GBP",
+        state: "paid",
+        billed: true,
+        flight: "LON-TB000",
+        origin: "gb",
+        day: null,
+      },
     ]);
     expect(camexView(rows[0])).toMatchObject({ notDeclared: false, freightPaid: null, origin: "" });
   });
 });
 
 describe("a tab that does not read whole is refused, never returned short", () => {
-  const page = (over: Partial<FakeCamex> = {}, parcels: FakeParcel[] = [{ id: 20000001, tab: 2 }, { id: 20000002, tab: 2 }]) => tabPage(site(parcels, over), 2);
+  const page = (
+    over: Partial<FakeCamex> = {},
+    parcels: FakeParcel[] = [
+      { id: 20000001, tab: 2 },
+      { id: 20000002, tab: 2 },
+    ],
+  ) => tabPage(site(parcels, over), 2);
 
   test("the tab's own counter disagrees with the rows read", () => {
-    expect(() => parseTab(page({ counters: { 2: 3 } }), 2)).toThrow(/tab 2 did not read as expected \(its counter says 3, 2 parcels read\)/);
+    expect(() => parseTab(page({ counters: { 2: 3 } }), 2)).toThrow(
+      /tab 2 did not read as expected \(its counter says 3, 2 parcels read\)/,
+    );
   });
 
   test("a tracking link outside a row the parser knows", () => {
@@ -112,8 +214,12 @@ describe("a tab that does not read whole is refused, never returned short", () =
 
   test("a row of an unknown class; a row without its link, or its shop cell; an amount that is no number", () => {
     expect(() => parseTab(page({}, [{ id: 20000001, tab: 2, state: "on-hold" }]), 2)).toThrow(/a parcel row of class "on-hold"/);
-    expect(() => parseTab(page().replace("module=tracking&order_id=20000001", "module=track&order=20000001"), 2)).toThrow(/a parcel without its tracking link/);
-    expect(() => parseTab(page().replace("shop.example (39 EUR)", "shop.example"), 2)).toThrow(/parcel 20000001 without its shop and amount/);
+    expect(() => parseTab(page().replace("module=tracking&order_id=20000001", "module=track&order=20000001"), 2)).toThrow(
+      /a parcel without its tracking link/,
+    );
+    expect(() => parseTab(page().replace("shop.example (39 EUR)", "shop.example"), 2)).toThrow(
+      /parcel 20000001 without its shop and amount/,
+    );
     expect(() => parseTab(page({}, [{ id: 20000001, tab: 2, amount: "1.234" }]), 2)).toThrow(/an amount printed as "1.234"/);
   });
 
@@ -124,27 +230,59 @@ describe("a tab that does not read whole is refused, never returned short", () =
     // Its own counter, never a neighbour's: tab 2's is gone, tab 3's and a tab 22's are there.
     const neighbours = page({ counters: { 3: 2 } }).replace('t=2"><span>On the way</span>', 't=22"><span>On the way</span>');
     expect(() => parseTab(neighbours, 2)).toThrow(/no counter on its tab/);
-    expect(() => parseTab(page().replace('<span class="num">2</span>', '<span class="other">2</span>'), 2)).toThrow(/no counter on its tab/);
-    expect(() => parseTab(page().replace('&t=2"><span>On the way</span>', '&limit=2"><span>On the way</span>'), 2)).toThrow(/no counter on its tab/);
+    expect(() => parseTab(page().replace('<span class="num">2</span>', '<span class="other">2</span>'), 2)).toThrow(
+      /no counter on its tab/,
+    );
+    expect(() => parseTab(page().replace('&t=2"><span>On the way</span>', '&limit=2"><span>On the way</span>'), 2)).toThrow(
+      /no counter on its tab/,
+    );
   });
 
   test("a pre-declared row: without its declaration link, or its shop cell; of a class; outside tab 6", () => {
     const pre = (parcels: FakeParcel[], tab = 6) => tabPage(site(parcels), tab);
     const one: FakeParcel[] = [{ id: 5000000, tab: 6, pre: true }];
-    expect(() => parseTab(pre(one).replace('id="declare" data-id="5000000"', 'id="declare"'), 6)).toThrow(/a parcel declared in advance without its declaration link/);
-    expect(() => parseTab(pre(one).replace("shop.example (39 EUR)", "shop.example"), 6)).toThrow(/parcel 5000000 without its track code, shop and amount/);
-    expect(() => parseTab(pre([{ id: 5000000, tab: 6, pre: true }]).replace('<div class="item ">\n                <div class="check-box">', '<div class="item paid">\n                <div class="check-box">'), 6)).toThrow(/a parcel row of class "paid" among parcels declared in advance/);
-    expect(() => parseTab(pre([{ id: 5000000, tab: 1, pre: true }], 1), 1)).toThrow(/tab 1 did not read as expected \(parcels declared in advance\)/);
+    expect(() => parseTab(pre(one).replace('id="declare" data-id="5000000"', 'id="declare"'), 6)).toThrow(
+      /a parcel declared in advance without its declaration link/,
+    );
+    expect(() => parseTab(pre(one).replace("shop.example (39 EUR)", "shop.example"), 6)).toThrow(
+      /parcel 5000000 without its track code, shop and amount/,
+    );
+    expect(() =>
+      parseTab(
+        pre([{ id: 5000000, tab: 6, pre: true }]).replace(
+          '<div class="item ">\n                <div class="check-box">',
+          '<div class="item paid">\n                <div class="check-box">',
+        ),
+        6,
+      ),
+    ).toThrow(/a parcel row of class "paid" among parcels declared in advance/);
+    expect(() => parseTab(pre([{ id: 5000000, tab: 1, pre: true }], 1), 1)).toThrow(
+      /tab 1 did not read as expected \(parcels declared in advance\)/,
+    );
   });
 
   // Seen 21-11-2026: the first parcel declared in advance, received under a new id.
   test("a received row that kept its advance shape: the id from its declaration link, the track code as text", () => {
-    const parcels: FakeParcel[] = [{ id: 20000002, tab: 1, wasPre: true, state: "to-be-paid", track: "UK0000000002", amount: "44.99", currency: "EUR" }, { id: 20000001, tab: 1 }];
+    const parcels: FakeParcel[] = [
+      { id: 20000002, tab: 1, wasPre: true, state: "to-be-paid", track: "UK0000000002", amount: "44.99", currency: "EUR" },
+      { id: 20000001, tab: 1 },
+    ];
     const [p, q] = read(parcels, 1);
-    expect([p.id, p.stage, p.track, p.shop, p.declared, p.currency, p.state, p.billed]).toEqual([20000002, "warehouse", "UK0000000002", "shop.example", 4499, "EUR", "to-be-paid", true]);
+    expect([p.id, p.stage, p.track, p.shop, p.declared, p.currency, p.state, p.billed]).toEqual([
+      20000002,
+      "warehouse",
+      "UK0000000002",
+      "shop.example",
+      4499,
+      "EUR",
+      "to-be-paid",
+      true,
+    ]);
     expect(q.id).toBe(20000001);
     const page = tabPage(site(parcels), 1);
-    expect(() => parseTab(page.replace('id="declare" data-id="20000002"', 'id="declare"'), 1)).toThrow(/a parcel without its tracking link/);
+    expect(() => parseTab(page.replace('id="declare" data-id="20000002"', 'id="declare"'), 1)).toThrow(
+      /a parcel without its tracking link/,
+    );
     expect(() => parseTab(page.replace("shop.example (44.99 EUR)", "shop.example"), 1)).toThrow(/a parcel without its tracking link/);
   });
 
@@ -159,8 +297,20 @@ describe("a parcel as every forwarder's view", () => {
 
   test("the view: forwarder, stage, value, and what Camex cannot say left false", () => {
     expect(view({ track: "LA000000001NL", shop: "books.example", flight: "DE 14.11.2026" })).toEqual({
-      forwarder: "camex", id: 20000001, track: "LA000000001NL", shop: "books.example", stage: "transit", declared: 3900, currency: "EUR",
-      freightPaid: true, heldAtCustoms: false, notDeclared: false, splitFlights: false, readyForPickup: false, since: "2026-11-14", origin: "eu",
+      forwarder: "camex",
+      id: 20000001,
+      track: "LA000000001NL",
+      shop: "books.example",
+      stage: "transit",
+      declared: 3900,
+      currency: "EUR",
+      freightPaid: true,
+      heldAtCustoms: false,
+      notDeclared: false,
+      splitFlights: false,
+      readyForPickup: false,
+      since: "2026-11-14",
+      origin: "eu",
       declareHint: "declare it with `camex.ts update 20000001 <spec.json>`",
       arrivalCommand: "camex.ts arrived",
     });
@@ -168,9 +318,13 @@ describe("a parcel as every forwarder's view", () => {
 
   test("freight: paid; owed once there is a bill; unknown before one, whatever the row's class; a handed-over parcel was paid", () => {
     expect([
-      view({ state: "paid" }).freightPaid, view({ state: "to-be-paid" }).freightPaid, view({ state: "to-be-paid", freight: "" }).freightPaid,
-      view({ state: "to-be-paid", freight: "0 ₾" }).freightPaid, view({ tab: 7, state: "to-be-paid" }).freightPaid,
-      view({ state: "paid", freight: "" }).freightPaid, view({ state: "to-be-paid", freight: "1,036.53 ₾" }).freightPaid,
+      view({ state: "paid" }).freightPaid,
+      view({ state: "to-be-paid" }).freightPaid,
+      view({ state: "to-be-paid", freight: "" }).freightPaid,
+      view({ state: "to-be-paid", freight: "0 ₾" }).freightPaid,
+      view({ tab: 7, state: "to-be-paid" }).freightPaid,
+      view({ state: "paid", freight: "" }).freightPaid,
+      view({ state: "to-be-paid", freight: "1,036.53 ₾" }).freightPaid,
     ]).toEqual([true, false, null, null, true, null, false]);
   });
 
@@ -182,27 +336,57 @@ describe("a parcel as every forwarder's view", () => {
 });
 
 describe("the [forwarders.camex] table", () => {
-  const profile = (table: string) => parseProfile(`[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.camex]\n${table}\n`, "/x");
+  const profile = (table: string) =>
+    parseProfile(
+      `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.camex]\n${table}\n`,
+      "/x",
+    );
 
   test("name, login and room codes; the site's address by default", () => {
     const p = profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]');
-    expect(p.settings.get("camex")).toEqual({ name: "Camex", roomCodes: ["CX0000"], login: "Test/Camex", api: "https://camex.ge/", handedOver: [] });
-    expect((profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\nhanded_over = [20000003]').settings.get("camex") as { handedOver: number[] }).handedOver).toEqual([20000003]);
+    expect(p.settings.get("camex")).toEqual({
+      name: "Camex",
+      roomCodes: ["CX0000"],
+      login: "Test/Camex",
+      api: "https://camex.ge/",
+      handedOver: [],
+    });
+    expect(
+      (
+        profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\nhanded_over = [20000003]').settings.get("camex") as {
+          handedOver: number[];
+        }
+      ).handedOver,
+    ).toEqual([20000003]);
     expect(p.forwarders).toEqual([{ id: "camex", name: "Camex", roomCodes: ["CX0000"] }]);
   });
 
   test("the room code is required, the login too; the address is https, or loopback", () => {
-    expect(() => profile('name = "Camex"\nlogin = "Test/Camex"')).toThrow(/forwarders\.camex\.room_codes must list the room code Camex gave this account/);
+    expect(() => profile('name = "Camex"\nlogin = "Test/Camex"')).toThrow(
+      /forwarders\.camex\.room_codes must list the room code Camex gave this account/,
+    );
     expect(() => profile('name = "Camex"\nroom_codes = ["CX0000"]')).toThrow(/forwarders\.camex\.login is missing/);
-    expect(() => profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "http://camex.ge"')).toThrow(/forwarders\.camex\.api must be https/);
-    expect((profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "http://127.0.0.1:9"').settings.get("camex") as { api: string }).api).toBe("http://127.0.0.1:9/");
+    expect(() => profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "http://camex.ge"')).toThrow(
+      /forwarders\.camex\.api must be https/,
+    );
+    expect(
+      (
+        profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "http://127.0.0.1:9"').settings.get("camex") as {
+          api: string;
+        }
+      ).api,
+    ).toBe("http://127.0.0.1:9/");
   });
 });
 
 describe("NBG's rates", () => {
   const NOW = Date.parse("2026-01-01T12:00:00Z");
   const dated = (currencies: object[], date: unknown = "2026-01-01T00:00:00.000Z") => [{ date, currencies }];
-  const body = dated([{ code: "EUR", quantity: 1, rate: 2.8447 }, { code: "GBP", quantity: 1, rate: 3.4159 }, { code: "JPY", quantity: 100, rate: 1.7 }]);
+  const body = dated([
+    { code: "EUR", quantity: 1, rate: 2.8447 },
+    { code: "GBP", quantity: 1, rate: 3.4159 },
+    { code: "JPY", quantity: 100, rate: 1.7 },
+  ]);
 
   test("a rate per unit, for the currencies asked", () => {
     expect(parseNbgRates(body, ["EUR", "GBP"], NOW)).toEqual({ EUR: 2.8447, GBP: 3.4159 });
@@ -241,9 +425,22 @@ describe("NBG's rates", () => {
 
   // Seen live on 19-11-2026: twice in an hour NBG answered a 200 that was not its rates, and was itself again minutes later.
   test("an answer that is not NBG's list of rates is asked for once more; twice, it is said as unreadable, not as changed", async () => {
-    const good = [{ date: new Date().toISOString(), currencies: [["GBP", 3.5], ["EUR", 3.1], ["USD", 2.7]].map(([code, rate]) => ({ code, quantity: 1, rate })) }];
+    const good = [
+      {
+        date: new Date().toISOString(),
+        currencies: [
+          ["GBP", 3.5],
+          ["EUR", 3.1],
+          ["USD", 2.7],
+        ].map(([code, rate]) => ({ code, quantity: 1, rate })),
+      },
+    ];
     const answers: unknown[] = [];
-    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => (typeof answers[0] === "string" ? new Response(answers.shift() as string) : Response.json(answers.shift())) });
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => (typeof answers[0] === "string" ? new Response(answers.shift() as string) : Response.json(answers.shift())),
+    });
     const url = `http://127.0.0.1:${server.port}/`;
     try {
       for (const bad of ["<html>busy</html>", [], { error: "x" }, null]) {
@@ -253,7 +450,9 @@ describe("NBG's rates", () => {
       }
 
       answers.splice(0, answers.length, [], "<html>busy</html>", good);
-      await expect(nbgRates(url)).rejects.toThrow("NBG's rates could not be read: twice its answer was not its list of rates; run it again");
+      await expect(nbgRates(url)).rejects.toThrow(
+        "NBG's rates could not be read: twice its answer was not its list of rates; run it again",
+      );
       expect(answers).toEqual([good]);
       answers.splice(0, answers.length, good, good);
       await nbgRates(url);
@@ -266,7 +465,16 @@ describe("NBG's rates", () => {
   // Seen live on 26-11-2026: for some minutes NBG's front answered every request with a 307 to the same address and a cookie that
   // lives five seconds ("TSPD_101_R0=…; Max-Age=5; Path=<the path>"). fetch's own redirects drop the cookie and go round until they give up.
   test("a redirect to the same address that sets a cookie is followed with that cookie; one that never ends is said as NBG's, to run again", async () => {
-    const good = [{ date: new Date().toISOString(), currencies: [["GBP", 3.5], ["EUR", 3.1], ["USD", 2.7]].map(([code, rate]) => ({ code, quantity: 1, rate })) }];
+    const good = [
+      {
+        date: new Date().toISOString(),
+        currencies: [
+          ["GBP", 3.5],
+          ["EUR", 3.1],
+          ["USD", 2.7],
+        ].map(([code, rate]) => ({ code, quantity: 1, rate })),
+      },
+    ];
     const seen: { search: string; cookie: string | null }[] = [];
     let lets = true;
     const server = Bun.serve({
@@ -285,14 +493,19 @@ describe("NBG's rates", () => {
     const url = `http://127.0.0.1:${server.port}/rates/`;
     try {
       expect(await nbgRates(url)).toEqual({ GBP: 3.5, EUR: 3.1, USD: 2.7 });
-      expect(seen).toEqual([{ search: seen[0].search, cookie: null }, { search: seen[0].search, cookie: "TSPD_101_R0=abc; other=1" }]);
+      expect(seen).toEqual([
+        { search: seen[0].search, cookie: null },
+        { search: seen[0].search, cookie: "TSPD_101_R0=abc; other=1" },
+      ]);
       // The whole list is asked for, with no query: on 07-12-2026 NBG answered an empty list to
       // one order of `currencies=` and the full one to every other.
       expect(seen[0].search).toBe("");
 
       lets = false;
       seen.length = 0;
-      await expect(nbgRates(url)).rejects.toThrow("NBG's rates: its site keeps redirecting to itself (a visitor check that comes and goes); run it again in a minute");
+      await expect(nbgRates(url)).rejects.toThrow(
+        "NBG's rates: its site keeps redirecting to itself (a visitor check that comes and goes); run it again in a minute",
+      );
       expect(seen.length).toBe(4);
     } finally {
       server.stop(true);
@@ -300,10 +513,30 @@ describe("NBG's rates", () => {
   });
 
   test("a cookie is never carried to another site: a redirect there is followed without it", async () => {
-    const good = [{ date: new Date().toISOString(), currencies: [["GBP", 3.5], ["EUR", 3.1], ["USD", 2.7]].map(([code, rate]) => ({ code, quantity: 1, rate })) }];
+    const good = [
+      {
+        date: new Date().toISOString(),
+        currencies: [
+          ["GBP", 3.5],
+          ["EUR", 3.1],
+          ["USD", 2.7],
+        ].map(([code, rate]) => ({ code, quantity: 1, rate })),
+      },
+    ];
     const cookies: (string | null)[] = [];
-    const other = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => { cookies.push(req.headers.get("cookie")); return Response.json(good); } });
-    const first = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(null, { status: 307, headers: { Location: `http://127.0.0.1:${other.port}/`, "Set-Cookie": "a=1" } }) });
+    const other = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (req) => {
+        cookies.push(req.headers.get("cookie"));
+        return Response.json(good);
+      },
+    });
+    const first = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => new Response(null, { status: 307, headers: { Location: `http://127.0.0.1:${other.port}/`, "Set-Cookie": "a=1" } }),
+    });
     try {
       expect(await nbgRates(`http://127.0.0.1:${first.port}/`)).toEqual({ GBP: 3.5, EUR: 3.1, USD: 2.7 });
       expect(cookies).toEqual([null]);
@@ -314,7 +547,9 @@ describe("NBG's rates", () => {
   });
 
   test("Camex's line is the law's 300 GEL at NBG's rates; its list names no secret, and its package type Books is the book category", async () => {
-    const source = camexSource({ parcels: async () => read([{ id: 20000001, tab: 2 }], 2) } as unknown as Camex, async () => ({ EUR: 2.8 }));
+    const source = camexSource({ parcels: async () => read([{ id: 20000001, tab: 2 }], 2) } as unknown as Camex, async () => ({
+      EUR: 2.8,
+    }));
     expect(await source.line()).toEqual({ limitGel: 300, rates: { EUR: 2.8 } });
     expect((await source.parcels()).map((v) => [v.forwarder, v.id])).toEqual([["camex", 20000001]]);
     expect([await source.secrets(), [...source.bookCategories], source.keepsDelivered]).toEqual([[], [8], false]);
@@ -322,8 +557,13 @@ describe("NBG's rates", () => {
 
   // Left out of this list, a forwarder vanishes from status, the sheet and the dashboard without a word.
   test("every forwarder the profile gives a login is a source", () => {
-    const tables = '[forwarders.boxette]\nname = "Boxette"\nlogin = "Test/B"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = []\ninsurance_top_up = false\ncustoms_service = true\n\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/C"\nroom_codes = ["CX0000"]\n\n[forwarders.other]\nname = "Other"\nroom_codes = ["OT0000"]\n';
-    expect(sourcesFor(parseProfile(`[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n${tables}`, "/x")).map((s) => s.forwarder)).toEqual(["boxette", "camex"]);
+    const tables =
+      '[forwarders.boxette]\nname = "Boxette"\nlogin = "Test/B"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = []\ninsurance_top_up = false\ncustoms_service = true\n\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/C"\nroom_codes = ["CX0000"]\n\n[forwarders.other]\nname = "Other"\nroom_codes = ["OT0000"]\n';
+    expect(
+      sourcesFor(
+        parseProfile(`[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n${tables}`, "/x"),
+      ).map((s) => s.forwarder),
+    ).toEqual(["boxette", "camex"]);
   });
 });
 
@@ -342,8 +582,10 @@ describe("the client", () => {
     const home = tempDir();
     fakeBin(home, "pass-cli", `echo '${passItem({ email: USER, password: password, urls: ["https://camex.ge/"] })}'`);
     const settings = JSON.stringify({ name: "Camex", roomCodes: ["CX0000"], login: "Test/Camex", api: fake.url, handedOver: [] });
-    const r = await runScript("-e", [
-      `import { Camex } from "./scripts/camex-client.ts";
+    const r = await runScript(
+      "-e",
+      [
+        `import { Camex } from "./scripts/camex-client.ts";
        import { ParcelError } from "./scripts/errors.ts";
        const cx = new Camex(${settings}, { manager: "proton-pass", token: null }${timeoutMs === undefined ? "" : `, ${timeoutMs}`});
        try {
@@ -352,14 +594,33 @@ describe("the client", () => {
        } catch (e) {
          console.log(JSON.stringify({ error: e.message, parcelError: e instanceof ParcelError }));
        }`,
-    ], { HOME: home, PATH: `${home}:/bin:/usr/bin` });
+      ],
+      { HOME: home, PATH: `${home}:/bin:/usr/bin` },
+    );
 
-    return { out: JSON.parse(r.out) as { ids?: [number, string][]; again?: number; error?: string; parcelError?: boolean }, all: r.out + r.err, requests: fake.requests };
+    return {
+      out: JSON.parse(r.out) as { ids?: [number, string][]; again?: number; error?: string; parcelError?: boolean },
+      all: r.out + r.err,
+      requests: fake.requests,
+    };
   }
 
   test("signs in once, reads the five tabs in order, and only reads", async () => {
-    const r = await withClient(site([{ id: 20000002, tab: 2 }, { id: 20000001, tab: 6 }, { id: 20000003, tab: 7 }]));
-    expect(r.out).toEqual({ ids: [[20000001, "expected"], [20000002, "transit"], [20000003, "delivered"]], again: 3 });
+    const r = await withClient(
+      site([
+        { id: 20000002, tab: 2 },
+        { id: 20000001, tab: 6 },
+        { id: 20000003, tab: 7 },
+      ]),
+    );
+    expect(r.out).toEqual({
+      ids: [
+        [20000001, "expected"],
+        [20000002, "transit"],
+        [20000003, "delivered"],
+      ],
+      again: 3,
+    });
     expect(r.requests.map((q) => `${q.method} ${q.query}`)).toEqual([
       "POST ?module=login&lang=en",
       ...[6, 1, 2, 3, 7, 6, 1, 2, 3, 7].map((t) => `GET ?module=profile&lang=en&t=${t}`),
@@ -369,13 +630,19 @@ describe("the client", () => {
 
   // A browser keeps the last value a name is set to; sending both, the session reads as ended.
   test("a cookie the sign-in sets twice is sent once, with its last value", async () => {
-    const r = await withClient({ ...site([{ id: 20000001, tab: 6 }]), signInCookies: ["PHPSESSID=anon", "PHPSESSID=s1", "id=1", "hash=h1"] });
+    const r = await withClient({
+      ...site([{ id: 20000001, tab: 6 }]),
+      signInCookies: ["PHPSESSID=anon", "PHPSESSID=s1", "id=1", "hash=h1"],
+    });
     expect(r.out).toEqual({ ids: [[20000001, "expected"]], again: 1 });
   });
 
   test("a sign-in that sends to the profile but sets no cookie is said at the sign-in, not as a session ended later", async () => {
     const r = await withClient({ ...site([]), signInCookies: [] });
-    expect(r.out).toEqual({ error: "Camex took the sign-in but set no session cookie (HTTP 302): its sign-in has changed", parcelError: true });
+    expect(r.out).toEqual({
+      error: "Camex took the sign-in but set no session cookie (HTTP 302): its sign-in has changed",
+      parcelError: true,
+    });
   });
 
   test("a refused sign-in names the login item and neither the login nor the password", async () => {
@@ -387,15 +654,26 @@ describe("the client", () => {
 
   test("a tab that fails, a session that ended, a tab that reads short: each stops the whole list", async () => {
     const one = [{ id: 20000001, tab: 6 }];
-    expect((await withClient(site(one, { tabAnswer: { 2: { status: 500, body: "x" } } }))).out).toEqual({ error: "Camex's tab 2: HTTP 500", parcelError: true });
+    expect((await withClient(site(one, { tabAnswer: { 2: { status: 500, body: "x" } } }))).out).toEqual({
+      error: "Camex's tab 2: HTTP 500",
+      parcelError: true,
+    });
     stop?.();
-    expect((await withClient(site(one, { tabAnswer: { 3: { status: 302, body: "" } } }))).out).toEqual({ error: "Camex ended the session before tab 3: run it again", parcelError: true });
+    expect((await withClient(site(one, { tabAnswer: { 3: { status: 302, body: "" } } }))).out).toEqual({
+      error: "Camex ended the session before tab 3: run it again",
+      parcelError: true,
+    });
     stop?.();
-    expect((await withClient(site(one, { counters: { 6: 2 } }))).out.error).toMatch(/tab 6 did not read as expected \(its counter says 2, 1 parcels read\)/);
+    expect((await withClient(site(one, { counters: { 6: 2 } }))).out.error).toMatch(
+      /tab 6 did not read as expected \(its counter says 2, 1 parcels read\)/,
+    );
   });
 
   test("a tab that never answers ends at the timeout", async () => {
-    expect((await withClient(site([], { hangs: true }), PASSWORD, 300)).out).toEqual({ error: "Camex did not answer ?module=profile within 0.3 s", parcelError: true });
+    expect((await withClient(site([], { hangs: true }), PASSWORD, 300)).out).toEqual({
+      error: "Camex did not answer ?module=profile within 0.3 s",
+      parcelError: true,
+    });
   });
 });
 
@@ -408,8 +686,27 @@ describe("camex.ts", () => {
 
   const PARCELS: FakeParcel[] = [
     { id: 20000001, tab: 2, track: "la000000001nl", shop: "books.example", amount: "39", flight: "DE 14.11.2026" },
-    { id: 20000002, tab: 6, shop: "games.example", amount: "", state: "needs-to-declared", freight: "", flight: "LON-TB000", origin: "gb", currency: "GBP" },
-    { id: 20000003, tab: 3, shop: "games.example", amount: "44.99", state: "to-be-paid", flight: "LON-TB001", origin: "gb", currency: "GBP" },
+    {
+      id: 20000002,
+      tab: 6,
+      shop: "games.example",
+      amount: "",
+      state: "needs-to-declared",
+      freight: "",
+      flight: "LON-TB000",
+      origin: "gb",
+      currency: "GBP",
+    },
+    {
+      id: 20000003,
+      tab: 3,
+      shop: "games.example",
+      amount: "44.99",
+      state: "to-be-paid",
+      flight: "LON-TB001",
+      origin: "gb",
+      currency: "GBP",
+    },
     { id: 20000004, tab: 7, shop: "old.example", currency: "", origin: "gb", flight: "LON-TB002" },
   ];
   const LINE = { key: "books.example #B0000001 /1", title: "A book", qty: 1, paid: 39 };
@@ -419,7 +716,10 @@ describe("camex.ts", () => {
     stop = fake.stop;
     const dir = tempDir();
     fakeBin(dir, "pass-cli", `echo '${passItem({ email: USER, password: PASSWORD, urls: ["https://camex.ge/"] })}'`);
-    writeFileSync(join(dir, "profile.toml"), `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "${fake.url}"\n${more}`);
+    writeFileSync(
+      join(dir, "profile.toml"),
+      `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "${fake.url}"\n${more}`,
+    );
     const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") };
     if (ledger.length) {
       writeFileSync(ledgerFile(dir), ledger.map((e) => JSON.stringify(e)).join("\n") + "\n");
@@ -445,8 +745,13 @@ describe("camex.ts", () => {
   });
 
   test("list: a parcel declared before Camex received it has no flight yet", async () => {
-    const s = setup([], "", [{ id: 5000000, tab: 6, pre: true, track: "GN000000001GB", shop: "games.example", amount: "44.99", currency: "GBP" }]);
-    expect((await s.run(["list"])).out.trim().split("\n")).toEqual(["1 parcel on their way", "5000000  expected  GN000000001GB  games.example  £44.99  -"]);
+    const s = setup([], "", [
+      { id: 5000000, tab: 6, pre: true, track: "GN000000001GB", shop: "games.example", amount: "44.99", currency: "GBP" },
+    ]);
+    expect((await s.run(["list"])).out.trim().split("\n")).toEqual([
+      "1 parcel on their way",
+      "5000000  expected  GN000000001GB  games.example  £44.99  -",
+    ]);
   });
 
   // Camex's list can keep a parcel under "Received" long after it was picked up.
@@ -462,9 +767,22 @@ describe("camex.ts", () => {
 
   // Camex lists a parcel declared before it arrived under one id, and the arrived parcel under another.
   test("arrived: the advance id's lines move onto the parcel Camex renumbered, previewed until --yes, and nothing is sent", async () => {
-    const advance = { at: "2026-11-20T10:00:00Z", forwarder: "camex", parcel: 5000000, event: "create", trackCode: "LA000000001NL", currency: "EUR", declared: 3900, lines: [{ key: LINE.key, title: "A book", qty: 1, paid: 3900, declared: 3900, categoryId: 8 }] };
+    const advance = {
+      at: "2026-11-20T10:00:00Z",
+      forwarder: "camex",
+      parcel: 5000000,
+      event: "create",
+      trackCode: "LA000000001NL",
+      currency: "EUR",
+      declared: 3900,
+      lines: [{ key: LINE.key, title: "A book", qty: 1, paid: 3900, declared: 3900, categoryId: 8 }],
+    };
     const s = setup([advance]);
-    const stored = () => readFileSync(ledgerFile(s.dir), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const stored = () =>
+      readFileSync(ledgerFile(s.dir), "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l));
 
     const preview = await s.run(["arrived", "5000000", "20000001"]);
     expect(preview.out).toContain('"parcel": 20000001');
@@ -472,11 +790,25 @@ describe("camex.ts", () => {
     expect(stored()).toHaveLength(1);
 
     expect((await s.run(["arrived", "5000000", "20000001", "--yes"])).code).toBe(0);
-    expect(stored().slice(1).map((e) => [e.parcel, e.event, e.trackCode, e.lines.map((l: { key: string }) => l.key)])).toEqual([[20000001, "create", "LA000000001NL", [LINE.key]], [5000000, "delete", "LA000000001NL", []]]);
-    expect((await s.run(["arrived", "5000000", "20000001", "--yes"])).err).toContain("camex: camex:5000000 holds no lines in the ledger: nothing to move");
+    expect(
+      stored()
+        .slice(1)
+        .map((e) => [e.parcel, e.event, e.trackCode, e.lines.map((l: { key: string }) => l.key)]),
+    ).toEqual([
+      [20000001, "create", "LA000000001NL", [LINE.key]],
+      [5000000, "delete", "LA000000001NL", []],
+    ]);
+    expect((await s.run(["arrived", "5000000", "20000001", "--yes"])).err).toContain(
+      "camex: camex:5000000 holds no lines in the ledger: nothing to move",
+    );
     expect((await s.run(["arrived", "5000000", "20000009"])).err).toContain("camex: no parcel 20000009 in this account's tabs");
     expect((await s.run(["arrived", "x", "20000001"])).err).toContain("camex: arrived: ids are numbers, got x and 20000001");
-    expect(s.fake.requests.filter((q) => q.method !== "GET").map((q) => q.query).every((q) => q === "?module=login&lang=en")).toBe(true);
+    expect(
+      s.fake.requests
+        .filter((q) => q.method !== "GET")
+        .map((q) => q.query)
+        .every((q) => q === "?module=login&lang=en"),
+    ).toBe(true);
   });
 
   test("ledger-add previews the entry with Camex's track code, currency and total, and appends only with --yes", async () => {
@@ -489,16 +821,42 @@ describe("camex.ts", () => {
     const done = await s.run(["ledger-add", path, "--yes"]);
     expect(done.code).toBe(0);
     const stored = JSON.parse(readFileSync(ledgerFile(s.dir), "utf8").trim());
-    expect(stored).toMatchObject({ forwarder: "camex", parcel: 20000001, event: "backfill", trackCode: "LA000000001NL", currency: "EUR", declared: 3900, lines: [{ key: LINE.key, paid: 3900, declared: null }] });
-    expect(s.fake.requests.filter((q) => q.method !== "GET").map((q) => q.query)).toEqual(["?module=login&lang=en", "?module=login&lang=en"]);
+    expect(stored).toMatchObject({
+      forwarder: "camex",
+      parcel: 20000001,
+      event: "backfill",
+      trackCode: "LA000000001NL",
+      currency: "EUR",
+      declared: 3900,
+      lines: [{ key: LINE.key, paid: 3900, declared: null }],
+    });
+    expect(s.fake.requests.filter((q) => q.method !== "GET").map((q) => q.query)).toEqual([
+      "?module=login&lang=en",
+      "?module=login&lang=en",
+    ]);
   });
 
   test("refused: a parcel not in the account, one not declared there, a line another parcel holds", async () => {
-    const other = { at: "2026-11-01T00:00:00Z", forwarder: "boxette", parcel: 10000001, event: "create", trackCode: null, currency: "USD", declared: 3900, lines: [{ ...LINE, paid: 3900, declared: 3900, categoryId: 190 }] };
+    const other = {
+      at: "2026-11-01T00:00:00Z",
+      forwarder: "boxette",
+      parcel: 10000001,
+      event: "create",
+      trackCode: null,
+      currency: "USD",
+      declared: 3900,
+      lines: [{ ...LINE, paid: 3900, declared: 3900, categoryId: 190 }],
+    };
     const s = setup([other]);
-    expect((await s.run(["ledger-add", s.entry({ parcel: 20000009, lines: [LINE] }), "--yes"])).err).toContain("camex: no parcel 20000009 in this account's tabs");
-    expect((await s.run(["ledger-add", s.entry({ parcel: 20000002, lines: [{ ...LINE, key: "games.example #G0000001 /1" }] }), "--yes"])).err).toContain("camex: parcel 20000002 is not declared at Camex: declare it there first");
-    expect((await s.run(["ledger-add", s.entry({ parcel: 20000001, lines: [LINE] }), "--yes"])).err).toContain("camex: books.example #B0000001 /1 is already in the ledger on boxette:10000001");
+    expect((await s.run(["ledger-add", s.entry({ parcel: 20000009, lines: [LINE] }), "--yes"])).err).toContain(
+      "camex: no parcel 20000009 in this account's tabs",
+    );
+    expect(
+      (await s.run(["ledger-add", s.entry({ parcel: 20000002, lines: [{ ...LINE, key: "games.example #G0000001 /1" }] }), "--yes"])).err,
+    ).toContain("camex: parcel 20000002 is not declared at Camex: declare it there first");
+    expect((await s.run(["ledger-add", s.entry({ parcel: 20000001, lines: [LINE] }), "--yes"])).err).toContain(
+      "camex: books.example #B0000001 /1 is already in the ledger on boxette:10000001",
+    );
     expect(readFileSync(ledgerFile(s.dir), "utf8").trim().split("\n")).toHaveLength(1);
   });
 
@@ -510,11 +868,28 @@ describe("camex.ts", () => {
   });
 
   test("a row still waiting for its declaration is refused even when it prints an amount", async () => {
-    const fake = startFakeCamex(site([{ id: 20000005, tab: 6, shop: "games.example", amount: "10", state: "needs-to-declared", freight: "", flight: "LON-TB000", origin: "gb", currency: "GBP" }]));
+    const fake = startFakeCamex(
+      site([
+        {
+          id: 20000005,
+          tab: 6,
+          shop: "games.example",
+          amount: "10",
+          state: "needs-to-declared",
+          freight: "",
+          flight: "LON-TB000",
+          origin: "gb",
+          currency: "GBP",
+        },
+      ]),
+    );
     const s = setup();
     stop?.();
     stop = fake.stop;
-    writeFileSync(join(s.dir, "profile.toml"), readFileSync(join(s.dir, "profile.toml"), "utf8").replace(/api = ".*"/, `api = "${fake.url}"`));
+    writeFileSync(
+      join(s.dir, "profile.toml"),
+      readFileSync(join(s.dir, "profile.toml"), "utf8").replace(/api = ".*"/, `api = "${fake.url}"`),
+    );
     const r = await s.run(["ledger-add", s.entry({ parcel: 20000005, lines: [{ ...LINE, paid: 10 }] }), "--yes"]);
     expect(r.err).toContain("camex: parcel 20000005 is not declared at Camex: declare it there first");
     expect(existsSync(ledgerFile(s.dir))).toBe(false);

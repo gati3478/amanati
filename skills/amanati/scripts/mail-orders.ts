@@ -9,7 +9,16 @@ import type { UnfiledOrder } from "./status-items.ts";
 // `from` the address, `fromName` the display name ("MoMA Design Store"), "" when there is none.
 // `bodyOrders`: the ids its body names, read only when the subject names none and the sender is not
 // the user; [] otherwise.
-export type Found = { account: string; mailbox: string; id: string; date: string; from: string; fromName: string; subject: string; bodyOrders: string[] };
+export type Found = {
+  account: string;
+  mailbox: string;
+  id: string;
+  date: string;
+  from: string;
+  fromName: string;
+  subject: string;
+  bodyOrders: string[];
+};
 // `settled`: every order it names is filed or dismissed, so `find` folds it.
 export type Marked = Found & { orders: string[]; filed: number[]; settled: boolean };
 
@@ -86,7 +95,15 @@ export function orderIdsInBody(text: string, senderHost: string): string[] {
   };
   const found = [
     ...[...text.matchAll(AMAZON_ORDER)].map((m) => ({ at: m.index, id: m[0] })),
-    ...named(LABELLED_ORDER, (id, end) => id.length >= MIN_LABELLED_ID && HAS_DIGIT.test(id) && UPPERCASE_ID.test(id) && !DATE_OR_PHONE.test(id) && !NUMBER_TAIL.test(text.slice(end, end + TAIL_LENGTH))),
+    ...named(
+      LABELLED_ORDER,
+      (id, end) =>
+        id.length >= MIN_LABELLED_ID &&
+        HAS_DIGIT.test(id) &&
+        UPPERCASE_ID.test(id) &&
+        !DATE_OR_PHONE.test(id) &&
+        !NUMBER_TAIL.test(text.slice(end, end + TAIL_LENGTH)),
+    ),
     ...named(BARE_ORDER, (id, end) => BARE_ID.test(id) && bareEnd(end)),
   ];
 
@@ -142,7 +159,11 @@ function namesShop(f: Found, host: string, id: string): boolean {
 
 // Each message with its orders and the parcels filed for them; and the orders no parcel holds and
 // no dismissal (of the order or its sender) silences, once each per shop (an Amazon order once, whichever Amazon address sent it).
-export function markFound(found: Found[], ledger: Map<string, LedgerEntry>, dismissed: Dismissal[]): { messages: Marked[]; unfiled: UnfiledOrder[] } {
+export function markFound(
+  found: Found[],
+  ledger: Map<string, LedgerEntry>,
+  dismissed: Dismissal[],
+): { messages: Marked[]; unfiled: UnfiledOrder[] } {
   const filedAs = new Map<string, { host: string; parcel: number }[]>();
   for (const e of ledger.values()) {
     for (const l of e.lines) {
@@ -160,7 +181,8 @@ export function markFound(found: Found[], ledger: Map<string, LedgerEntry>, dism
   // A dismissed sender is its host and every subdomain: status names a sender by its site.
   const silencedHosts = dismissed.flatMap((d) => ("shop" in d ? [d.shop] : []));
   const fromSilenced = (host: string): boolean => silencedHosts.some((s) => isUnder(host, s));
-  const parcelsFor = (f: Found, id: string): number[] => (filedAs.get(id) ?? []).filter((x) => namesShop(f, x.host, id)).map((x) => x.parcel);
+  const parcelsFor = (f: Found, id: string): number[] =>
+    (filedAs.get(id) ?? []).filter((x) => namesShop(f, x.host, id)).map((x) => x.parcel);
   const isSilenced = (f: Found, id: string): boolean => silences.some((s) => s.id === id && namesShop(f, s.host, id));
 
   const hosts = found.map((f) => senderHost(f.from));
@@ -183,7 +205,14 @@ export function markFound(found: Found[], ledger: Map<string, LedgerEntry>, dism
       // The messages come oldest first: an order keeps the name its first mail gave it (an Amazon
       // order's host), and is otherwise its newest mail, whose day is the order's.
       const once = AMAZON_ID.test(o) ? o : order;
-      unfiled.set(once, { order: unfiled.get(once)?.order ?? order, from: m.from, fromName: m.fromName, subject: plainSubject(m.subject), date: m.date, account: m.account });
+      unfiled.set(once, {
+        order: unfiled.get(once)?.order ?? order,
+        from: m.from,
+        fromName: m.fromName,
+        subject: plainSubject(m.subject),
+        date: m.date,
+        account: m.account,
+      });
     }
   }
 
@@ -195,7 +224,16 @@ export function markFound(found: Found[], ledger: Map<string, LedgerEntry>, dism
 export function stillUnfiled(ledger: Map<string, LedgerEntry>, dismissed: Dismissal[]): (u: UnfiledOrder) => boolean {
   return (u) => {
     const id = u.order.split(" #")[1];
-    const again: Found = { account: u.account, mailbox: "", id: "", date: u.date, from: u.from, fromName: u.fromName, subject: `${u.subject} #${id}`, bodyOrders: [] };
+    const again: Found = {
+      account: u.account,
+      mailbox: "",
+      id: "",
+      date: u.date,
+      from: u.from,
+      fromName: u.fromName,
+      subject: `${u.subject} #${id}`,
+      bodyOrders: [],
+    };
     return markFound([again], ledger, dismissed).unfiled.some((x) => x.order === u.order);
   };
 }

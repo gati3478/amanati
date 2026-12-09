@@ -17,7 +17,8 @@ const seed = (env: { HOME: string }, text: string): void => {
   writeFileSync(file(env), text);
 };
 const entry = (ids: unknown, date = RECENT): unknown => ({ ids, date });
-const stored = (entries: unknown, version: unknown = 1, reader: unknown = READER_VERSION): string => JSON.stringify({ version, reader, entries });
+const stored = (entries: unknown, version: unknown = 1, reader: unknown = READER_VERSION): string =>
+  JSON.stringify({ version, reader, entries });
 
 describe("the id cache", () => {
   test("a written cache reads back equal, an empty ids list included; the file is owner-only", () => {
@@ -107,7 +108,11 @@ describe("the id cache", () => {
     seed(env, stored(entries));
     expect([...readIdCache(env).keys()]).toEqual(["k"]);
 
-    for (const text of [stored(entries, 1, READER_VERSION - 1), stored(entries, 1, String(READER_VERSION)), JSON.stringify({ version: 1, entries })]) {
+    for (const text of [
+      stored(entries, 1, READER_VERSION - 1),
+      stored(entries, 1, String(READER_VERSION)),
+      JSON.stringify({ version: 1, entries }),
+    ]) {
       seed(env, text);
       expect(readIdCache(env)).toEqual(new Map());
     }

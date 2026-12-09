@@ -5,7 +5,14 @@
 export type Sent = { method: string; params: Record<string, unknown> };
 // An export's answer: a body, or a network failure (`errorReason`, as Chromium reports one offline),
 // or a navigation the browser refuses after the response has already paused (`failNavigate`).
-export type ExportAnswer = { type: string; body: string; errorReason?: string; failNavigate?: boolean; status?: number; then?: ExportAnswer };
+export type ExportAnswer = {
+  type: string;
+  body: string;
+  errorReason?: string;
+  failNavigate?: boolean;
+  status?: number;
+  then?: ExportAnswer;
+};
 
 export type FakeChromium = {
   url: string;
@@ -80,7 +87,12 @@ export function startFakeChromium(): FakeChromium {
           ws.send(JSON.stringify({ id, error: { message } }));
         };
         const paused = (requestId: string, status: number, type: string): void => {
-          ws.send(JSON.stringify({ method: "Fetch.requestPaused", params: { requestId, responseStatusCode: status, responseHeaders: [{ name: "Content-Type", value: type }] } }));
+          ws.send(
+            JSON.stringify({
+              method: "Fetch.requestPaused",
+              params: { requestId, responseStatusCode: status, responseHeaders: [{ name: "Content-Type", value: type }] },
+            }),
+          );
         };
 
         if (method === "Page.navigate" && !String(params.url).includes("/export?")) {
@@ -92,7 +104,8 @@ export function startFakeChromium(): FakeChromium {
           // A page stays where it was opened unless the test's evaluate says otherwise.
           // A test's evaluate that throws is a page between documents: Chromium answers with an error.
           try {
-            const value = fake.evaluate(String(params.expression), clicks) ?? (params.expression === "location.href" ? lastPage : undefined);
+            const value =
+              fake.evaluate(String(params.expression), clicks) ?? (params.expression === "location.href" ? lastPage : undefined);
             reply({ result: { type: "object", value } });
           } catch (e) {
             refuse((e as Error).message);
@@ -115,7 +128,7 @@ export function startFakeChromium(): FakeChromium {
           if (a?.errorReason) {
             ws.send(JSON.stringify({ method: "Fetch.requestPaused", params: { requestId: "R2", responseErrorReason: a.errorReason } }));
           } else {
-            paused("R2", a ? a.status ?? OK : NOT_FOUND, a?.type ?? HTML_TYPE);
+            paused("R2", a ? (a.status ?? OK) : NOT_FOUND, a?.type ?? HTML_TYPE);
           }
         } else if (method === "Fetch.getResponseBody" && exports.get(gid)?.failNavigate) {
           setTimeout(() => refuse("No resource with given identifier found"), 20);
@@ -133,6 +146,13 @@ export function startFakeChromium(): FakeChromium {
     },
   });
 
-  const fake: FakeChromium = { url: `http://${LOOPBACK}:${server.port}`, sent, http, exports, evaluate: () => undefined, stop: () => server.stop(true) };
+  const fake: FakeChromium = {
+    url: `http://${LOOPBACK}:${server.port}`,
+    sent,
+    http,
+    exports,
+    evaluate: () => undefined,
+    stop: () => server.stop(true),
+  };
   return fake;
 }

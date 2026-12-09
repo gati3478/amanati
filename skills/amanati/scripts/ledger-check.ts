@@ -27,12 +27,14 @@ export async function checkLedger(profile: Profile, sources: { name: string; sou
     const off = checked.map((e) => ({ e, mismatches: ledgerMismatches(e, live.get(e.parcel), name) })).filter((x) => x.mismatches.length);
     const gaps = ledgerGaps(views, ledger, dismissals);
 
-    console.log([
-      `${count(checked.length - off.length, "entry matches", "entries match")} ${name}`,
-      ...(off.length ? [`${count(off.length, "entry does not", "entries do not")}`] : []),
-      ...(gaps.length ? [`${count(gaps.length, "live parcel is", "live parcels are")} not in the ledger`] : []),
-      ...(older.length ? [`${count(older.length, "older entry", "older entries")} ${name} no longer lists`] : []),
-    ].join("; "));
+    console.log(
+      [
+        `${count(checked.length - off.length, "entry matches", "entries match")} ${name}`,
+        ...(off.length ? [`${count(off.length, "entry does not", "entries do not")}`] : []),
+        ...(gaps.length ? [`${count(gaps.length, "live parcel is", "live parcels are")} not in the ledger`] : []),
+        ...(older.length ? [`${count(older.length, "older entry", "older entries")} ${name} no longer lists`] : []),
+      ].join("; "),
+    );
 
     for (const { e, mismatches } of off) {
       console.log([e.parcel, e.trackCode ?? "-", formatMoney(e.declared, e.currency), e.lines.map((l) => l.key).join(", ")].join("  "));

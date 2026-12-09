@@ -45,9 +45,10 @@ const QUESTIONS: Question[] = [
   {
     key: "always_on_services",
     ask: "Which Boxette services go on every parcel? Its own list and prices.",
-    choices: (line) => Object.values((line as Limits).services)
-      .filter((s) => s.serviceId !== SERVICE.customs)
-      .map((s) => ({ id: s.serviceId, label: s.labelEn, note: "$" + s.servicePriceUsd.toFixed(USD_DECIMALS) })),
+    choices: (line) =>
+      Object.values((line as Limits).services)
+        .filter((s) => s.serviceId !== SERVICE.customs)
+        .map((s) => ({ id: s.serviceId, label: s.labelEn, note: "$" + s.servicePriceUsd.toFixed(USD_DECIMALS) })),
   },
   {
     key: "insurance_top_up",
@@ -70,7 +71,15 @@ export const BOXETTE_TABLE: ForwarderTable = {
   defaults: SETUP_DEFAULTS,
   questions: QUESTIONS,
   roomCode: "none", // read live on every filing
-  required: ["login", "from_country_id", "delivery_type_id", "pickup_office_id", "always_on_services", "insurance_top_up", "customs_service"],
+  required: [
+    "login",
+    "from_country_id",
+    "delivery_type_id",
+    "pickup_office_id",
+    "always_on_services",
+    "insurance_top_up",
+    "customs_service",
+  ],
   optional: ["api"],
   parse: boxetteSettings,
 };

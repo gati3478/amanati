@@ -14,7 +14,14 @@ export const CATEGORIES = new Set([3, 6, 16, 17, 21, 45, 190, 230]);
 export const itemTax = (d: { lines: { tax: number }[] }): number => d.lines.reduce((s, l) => s + l.tax, 0);
 export const KA = "სუნამოს ტესტერი";
 
-export const SERVICES = Object.fromEntries([2, 39, 113, 201, 203, 208, 209].map((id) => [id, { serviceId: id, labelEn: "", servicePriceUsd: 0 }]));
+// A fixture's override may give a field as undefined, to leave it out: an optional field holds no
+// undefined (exactOptionalPropertyTypes), as a row read from JSON never does.
+export type Loose<T> = { [K in keyof T]?: T[K] | undefined };
+export const lacking = <T>(o: Loose<T>): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+
+export const SERVICES = Object.fromEntries(
+  [2, 39, 113, 201, 203, 208, 209].map((id) => [id, { serviceId: id, labelEn: "", servicePriceUsd: 0 }]),
+);
 
 // A settings fixture, a hand copy of the values one user files with; the profile itself may change.
 export const SETTINGS: BoxetteSettings = {
@@ -44,7 +51,15 @@ export function rawLimits(over: Record<string, unknown> = {}): Record<string, un
 export const at = (rate: number): Limits => parseLimits(rawLimits({ currentRateNationalBank: rate }), SETTINGS);
 export const L270 = at(2.7);
 
-export type P = { price: number; qty?: number; categoryId?: number; description?: string; otherParcel?: boolean; line?: number; title?: string };
+export type P = {
+  price: number;
+  qty?: number;
+  categoryId?: number;
+  description?: string;
+  otherParcel?: boolean;
+  line?: number;
+  title?: string;
+};
 
 // One order as a spec holds it, every declaration field filled.
 export function order(lines: P[], money: Record<string, unknown>, id = "1") {
@@ -69,7 +84,8 @@ type Money = { discount?: number; tax?: number; shipping?: number; credit?: numb
 // transcription.
 export function balancedOrder(lines: P[], money: Money, id = "1") {
   const items = lines.reduce((s, l) => s + Math.round(l.price * 100), 0);
-  const total = items - Math.round((money.discount ?? 0) * 100) + Math.round((money.tax ?? 0) * 100) + Math.round((money.shipping ?? 0) * 100);
+  const total =
+    items - Math.round((money.discount ?? 0) * 100) + Math.round((money.tax ?? 0) * 100) + Math.round((money.shipping ?? 0) * 100);
   return order(lines, { ...money, total: total / 100 }, id);
 }
 
@@ -79,6 +95,7 @@ export function balanced(lines: P[], money: Money) {
 
 // A raw spec through the order model and Boxette's declaration, as boxette.ts runs them.
 // The declaration Boxette would file: the neutral allocation, then Boxette's form rules.
-export const decl = (raw: unknown, policy: DeclarePolicy = FIRST_USER) => checkDeclaration(declare(parseSpec(raw), "USD", policy), boxetteRules(CATEGORIES));
+export const decl = (raw: unknown, policy: DeclarePolicy = FIRST_USER) =>
+  checkDeclaration(declare(parseSpec(raw), "USD", policy), boxetteRules(CATEGORIES));
 export const declared = (raw: unknown) => decl(raw).lines.map((l) => (l.otherParcel ? null : l.declared));
 export const refuses = (fn: () => unknown, msg: RegExp) => expect(fn).toThrow(msg);

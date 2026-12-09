@@ -82,7 +82,9 @@ async function http(base: string, path: string, method = "GET", alsoFine?: numbe
   try {
     res = await fetch(base + path, { method });
   } catch {
-    throw new NoBrowserError(`no Chromium answers at ${base}: start it from its binary with --remote-debugging-port=${new URL(base).port} (never open -a), or set browser.cdp_url in the profile to the one running`);
+    throw new NoBrowserError(
+      `no Chromium answers at ${base}: start it from its binary with --remote-debugging-port=${new URL(base).port} (never open -a), or set browser.cdp_url in the profile to the one running`,
+    );
   }
 
   if (!res.ok && res.status !== alsoFine) {
@@ -215,23 +217,27 @@ export async function openTab(base: string, attachMs: number = COMMAND_TIMEOUT_M
     const r = await session.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     const thrown = r.exceptionDetails as { text?: string; exception?: { description?: string } } | undefined;
     if (thrown) {
-      throw new BrowserError(`the page script failed: ${(thrown.exception?.description ?? thrown.text ?? "no reason given").split("\n")[0]}`);
+      throw new BrowserError(
+        `the page script failed: ${(thrown.exception?.description ?? thrown.text ?? "no reason given").split("\n")[0]}`,
+      );
     }
 
     return (r.result as { value?: unknown } | undefined)?.value as T;
   };
 
   return {
-    navigate: (url) => session.untilLoaded(async () => {
-      const r = await session.send("Page.navigate", { url });
-      if (r.errorText) {
-        throw new BrowserError(`could not open ${url}: ${r.errorText}`);
-      }
-    }),
+    navigate: (url) =>
+      session.untilLoaded(async () => {
+        const r = await session.send("Page.navigate", { url });
+        if (r.errorText) {
+          throw new BrowserError(`could not open ${url}: ${r.errorText}`);
+        }
+      }),
 
-    submit: (expression) => session.untilLoaded(async () => {
-      await evaluate(expression);
-    }),
+    submit: (expression) =>
+      session.untilLoaded(async () => {
+        await evaluate(expression);
+      }),
 
     evaluate,
 
@@ -329,7 +335,11 @@ export async function openTab(base: string, attachMs: number = COMMAND_TIMEOUT_M
 
 // Runs `work` with a tab, then closes it, unless `keepOpen` says the error wants it left (a
 // sign-in handed over). A close that fails after the work failed never replaces the work's error.
-export async function withTab<T>(tab: { close(): Promise<void> }, work: () => Promise<T>, keepOpen: (e: unknown) => boolean = () => false): Promise<T> {
+export async function withTab<T>(
+  tab: { close(): Promise<void> },
+  work: () => Promise<T>,
+  keepOpen: (e: unknown) => boolean = () => false,
+): Promise<T> {
   let result: T;
   try {
     result = await work();
@@ -357,4 +367,3 @@ export async function printPage(tab: Tab, url: string): Promise<Uint8Array> {
 
   return printed;
 }
-

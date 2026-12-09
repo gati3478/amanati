@@ -26,14 +26,34 @@ export type State = {
 
 // Most urgent first: what costs money or blocks a pick-up, then what the user must decide or file,
 // and last an order its shop has not shipped yet, which waits on the shop.
-export const ITEM_KINDS = ["customs", "declare", "pay-freight", "pick-up", "near-line", "stuck", "token", "ledger-gap", "unfiled-mail", "addon", "unshipped"] as const;
+export const ITEM_KINDS = [
+  "customs",
+  "declare",
+  "pay-freight",
+  "pick-up",
+  "near-line",
+  "stuck",
+  "token",
+  "ledger-gap",
+  "unfiled-mail",
+  "addon",
+  "unshipped",
+] as const;
 // An add-on's items carry its source's name as their kind ("sheet"), and rank where "addon" stands.
 export type ItemKind = (typeof ITEM_KINDS)[number] | (string & {});
-const rankOf = (kind: string): number => ITEM_KINDS.indexOf((ITEM_KINDS as readonly string[]).includes(kind) ? (kind as (typeof ITEM_KINDS)[number]) : "addon");
+const rankOf = (kind: string): number =>
+  ITEM_KINDS.indexOf((ITEM_KINDS as readonly string[]).includes(kind) ? (kind as (typeof ITEM_KINDS)[number]) : "addon");
 
 // `name`: the parcel or order an item is about; `text`: what is true of it; `hint`: what Claude
 // runs about it, which only status prints. `of`: the parcel, when it is about one.
-export type Item = { kind: ItemKind; name: string | null; text: string; hint: string | null; since: string | null; of?: { forwarder: string; parcel: number } };
+export type Item = {
+  kind: ItemKind;
+  name: string | null;
+  text: string;
+  hint: string | null;
+  since: string | null;
+  of?: { forwarder: string; parcel: number };
+};
 
 // An item as status prints it: "name: text — hint", a part it lacks left out.
 export const itemLine = (i: Item): string => `${i.name ? `${i.name}: ` : ""}${i.text}${i.hint ? ` — ${i.hint}` : ""}`;
@@ -70,7 +90,11 @@ export function ledgerGaps(views: ParcelView[], ledger: Map<string, LedgerEntry>
 // forwarder that renumbers a parcel declared in advance (`arrivalCommand`), its id before it arrived.
 function advanceOf(v: ParcelView, ledger: Map<string, LedgerEntry>): number | null {
   const track = normalizeStored(v.track);
-  const e = v.arrivalCommand ? [...ledger.values()].find((x) => x.forwarder === v.forwarder && x.parcel !== v.id && x.lines.length > 0 && sameTrack(x.trackCode, track)) : undefined;
+  const e = v.arrivalCommand
+    ? [...ledger.values()].find(
+        (x) => x.forwarder === v.forwarder && x.parcel !== v.id && x.lines.length > 0 && sameTrack(x.trackCode, track),
+      )
+    : undefined;
   return e?.parcel ?? null;
 }
 
@@ -140,16 +164,27 @@ export function parcelItems(views: ParcelView[], now: number, ages: Readonly<Rec
 
 export const rank = (items: Item[]): Item[] => [...items].sort((a, b) => rankOf(a.kind) - rankOf(b.kind));
 
-
 // What a subject says once the parcel has left the shop. Read on an order's newest mail, it tells
 // an order to file from one still waiting on its shop (unfiledItem). English and German, and a
 // list, as the search's stems are (mail-search.ts); "Shipping soon", "Delivery estimate update"
 // (both seen 26-11-2026) and "versandbereit" (08-12-2026) say it has not.
 export const SHIPPED_TERMS = [
-  "shipped", "dispatched", "despatched", "delivered", "out for delivery",
-  "shipment", "tracking", "shipping confirmation",
-  "on its way", "on the way", "on their way", "in the mail",
-  "versandt", "versendet", "zugestellt", "unterwegs",
+  "shipped",
+  "dispatched",
+  "despatched",
+  "delivered",
+  "out for delivery",
+  "shipment",
+  "tracking",
+  "shipping confirmation",
+  "on its way",
+  "on the way",
+  "on their way",
+  "in the mail",
+  "versandt",
+  "versendet",
+  "zugestellt",
+  "unterwegs",
 ];
 export const saysShipped = (subject: string): boolean => SHIPPED_TERMS.some((term) => subject.toLowerCase().includes(term));
 
@@ -168,7 +203,13 @@ export function unfiledItem(u: UnfiledOrder): Item {
   const subject = plain(u.subject, SHOWN_SUBJECT_MAX);
   const shipped = saysShipped(u.subject);
   const when = shipped ? "" : " when it ships";
-  const item = (name: string, how: string): Item => ({ kind: shipped ? "unfiled-mail" : "unshipped", name, text: shipped ? "has no parcel" : "not shipped yet", hint: `"${subject}": ${how}`, since: u.date.slice(0, ISO_DAY_LENGTH) });
+  const item = (name: string, how: string): Item => ({
+    kind: shipped ? "unfiled-mail" : "unshipped",
+    name,
+    text: shipped ? "has no parcel" : "not shipped yet",
+    hint: `"${subject}": ${how}`,
+    since: u.date.slice(0, ISO_DAY_LENGTH),
+  });
   if (!isMailRelay(host)) {
     const order = `${siteOf(host)} #${id}`;
     return item(order, `file it${when}, or \`ledger.ts dismiss "${order}" --reason …\``);
@@ -176,7 +217,10 @@ export function unfiledItem(u: UnfiledOrder): Item {
 
   // A sender whose display name is its address names no shop.
   const shop = (u.fromName.includes("@") ? "" : plain(u.fromName.replace(VIA, ""), SHOP_MAX)) || "the shop";
-  return item(`${shop} #${id} (via ${host})`, `file it under the shop's own site${shipped ? ", which its invoice names" : when}, or \`ledger.ts dismiss "<that site> #${id}" --reason …\``);
+  return item(
+    `${shop} #${id} (via ${host})`,
+    `file it under the shop's own site${shipped ? ", which its invoice names" : when}, or \`ledger.ts dismiss "<that site> #${id}" --reason …\``,
+  );
 }
 
 // The stored orders worth showing: unfiled still (`open`, by the ledger as it is now), mailed in
@@ -188,7 +232,10 @@ export function unfiledItems(mail: State["mail"], open: (u: UnfiledOrder) => boo
   }
 
   const from = new Date(Date.parse(mail.at) - MAIL_WINDOW_DAYS * DAY_MS).toISOString().slice(0, ISO_DAY_LENGTH);
-  const items = mail.unfiled.filter(open).map(unfiledItem).filter((i) => !isIsoDay(i.since!) || i.since! >= from);
+  const items = mail.unfiled
+    .filter(open)
+    .map(unfiledItem)
+    .filter((i) => !isIsoDay(i.since!) || i.since! >= from);
   return items.filter((x, n) => items.findIndex((y) => y.name === x.name) === n);
 }
 
@@ -202,10 +249,19 @@ export const SOURCES: readonly Source[] = [MAIL, DASHBOARD];
 
 // The items the commands last stored, and one line per source saying how old it is, of the
 // sources the profile has (`parts`): one it lacks is neither stale nor said.
-export function storedItems(state: State, now: number, open?: (u: UnfiledOrder) => boolean, parts: readonly Source[] = SOURCES): { items: Item[]; sources: string[] } {
+export function storedItems(
+  state: State,
+  now: number,
+  open?: (u: UnfiledOrder) => boolean,
+  parts: readonly Source[] = SOURCES,
+): { items: Item[]; sources: string[] } {
   const items: Item[] = [
     ...(parts.includes(MAIL) ? unfiledItems(state.mail, open) : []),
-    ...parts.flatMap((part) => (part.texts && state[part.name] ? part.texts(state[part.name]) : []).map((text): Item => ({ kind: part.name, name: null, text: prose(text, NOTE_MAX), hint: null, since: null }))),
+    ...parts.flatMap((part) =>
+      (part.texts && state[part.name] ? part.texts(state[part.name]) : []).map(
+        (text): Item => ({ kind: part.name, name: null, text: prose(text, NOTE_MAX), hint: null, since: null }),
+      ),
+    ),
   ];
 
   const sources = parts.map((part) => {
@@ -230,7 +286,10 @@ export function nearLineItems(views: ParcelView[], line: Line300, name: Namer = 
   // separate flights: said from its lowest parcel (a group of one says nothing).
   const groups = new Map<string, ParcelView[]>();
   for (const v of waiting) {
-    for (const g of flightGroups(v, waiting.filter((x) => shopBrand(x.shop) === shopBrand(v.shop)))) {
+    for (const g of flightGroups(
+      v,
+      waiting.filter((x) => shopBrand(x.shop) === shopBrand(v.shop)),
+    )) {
       groups.set(g.map((x) => x.id).join(","), g);
     }
   }
@@ -238,9 +297,18 @@ export function nearLineItems(views: ParcelView[], line: Line300, name: Namer = 
   const shared = [...groups.values()].filter((g) => g.some((x) => !x.splitFlights));
   return waiting.flatMap((v) => {
     const near = nearLimitWarning(v.declared!, v.currency, line);
-    const together = shared.filter((g) => Math.min(...g.map((x) => x.id)) === v.id)
+    const together = shared
+      .filter((g) => Math.min(...g.map((x) => x.id)) === v.id)
       .flatMap((g) => neighbourWarnings(v.shop ?? "", v.declared!, v.currency, v.splitFlights, line, neighboursOf(g), v.id));
-    return [...(near ? [near] : []), ...together].map((w): Item => ({ kind: "near-line", name: name(v), text: w, hint: null, since: v.since, of: { forwarder: v.forwarder, parcel: v.id } }));
+    return [...(near ? [near] : []), ...together].map(
+      (w): Item => ({
+        kind: "near-line",
+        name: name(v),
+        text: w,
+        hint: null,
+        since: v.since,
+        of: { forwarder: v.forwarder, parcel: v.id },
+      }),
+    );
   });
 }
-

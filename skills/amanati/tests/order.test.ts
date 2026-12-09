@@ -43,7 +43,14 @@ describe("shopHost (C7)", () => {
 
 describe("the Order model", () => {
   test("an old-format spec names every renamed field", () => {
-    const old = { onlineShop: "x.com", invoice: null, products: [{ priceUsd: 10, amount: 1 }], taxUsd: 0, shippingUsd: 0, orderTotalUsd: 10 };
+    const old = {
+      onlineShop: "x.com",
+      invoice: null,
+      products: [{ priceUsd: 10, amount: 1 }],
+      taxUsd: 0,
+      shippingUsd: 0,
+      orderTotalUsd: 10,
+    };
     let msg = "";
     try {
       parseSpec(old);
@@ -51,20 +58,50 @@ describe("the Order model", () => {
       msg = (e as Error).message;
     }
 
-    for (const rename of ["products → lines", "priceUsd → price", "amount → qty", "taxUsd → tax", "orderTotalUsd → total", "onlineShop → orders[].shop"]) {
+    for (const rename of [
+      "products → lines",
+      "priceUsd → price",
+      "amount → qty",
+      "taxUsd → tax",
+      "orderTotalUsd → total",
+      "onlineShop → orders[].shop",
+    ]) {
       expect(msg).toContain(rename);
     }
   });
 
   test("two shops in one spec are refused, naming both", () => {
-    const raw = { invoice: null, orders: [order([{ price: 10 }], { total: 10 }), { ...order([{ price: 10 }], { total: 10 }, "2"), shop: "other.example" }] };
+    const raw = {
+      invoice: null,
+      orders: [order([{ price: 10 }], { total: 10 }), { ...order([{ price: 10 }], { total: 10 }, "2"), shop: "other.example" }],
+    };
     expect(() => parseSpec(raw)).toThrow(/shop\.example\.com.*other\.example/);
   });
 
   test("line defaults to position and must be distinct", () => {
     expect(parseSpec(balanced([{ price: 1 }, { price: 2 }], {})).orders[0].lines.map((l) => l.line)).toEqual([1, 2]);
-    expect(parseSpec(balanced([{ price: 1, line: 3 }, { price: 2, line: 5 }], {})).orders[0].lines.map((l) => l.line)).toEqual([3, 5]);
-    expect(() => parseSpec(balanced([{ price: 1, line: 2 }, { price: 2, line: 2 }], {}))).toThrow(/line 2 twice/);
+    expect(
+      parseSpec(
+        balanced(
+          [
+            { price: 1, line: 3 },
+            { price: 2, line: 5 },
+          ],
+          {},
+        ),
+      ).orders[0].lines.map((l) => l.line),
+    ).toEqual([3, 5]);
+    expect(() =>
+      parseSpec(
+        balanced(
+          [
+            { price: 1, line: 2 },
+            { price: 2, line: 2 },
+          ],
+          {},
+        ),
+      ),
+    ).toThrow(/line 2 twice/);
     expect(() => parseSpec(balanced([{ price: 1, line: 0 }], {}))).toThrow(/line must be a whole number ≥ 1/);
   });
 
@@ -107,7 +144,9 @@ describe("the Order model", () => {
   test("a mail relay is not a shop: the spec names the shop's own site", () => {
     const one = order([{ price: 10 }], { total: 10 });
     for (const shop of ["t.shopifyemail.com", "squarespace.info", "getpurpledot.com"]) {
-      expect(() => parseSpec({ invoice: null, orders: [{ ...one, shop }] })).toThrow(`${shop} sends mail for many shops: name the shop's own site`);
+      expect(() => parseSpec({ invoice: null, orders: [{ ...one, shop }] })).toThrow(
+        `${shop} sends mail for many shops: name the shop's own site`,
+      );
     }
   });
 
@@ -124,13 +163,23 @@ describe("the Order model", () => {
   });
 
   test("lineKey", () => {
-    const o = parseSpec({ invoice: null, orders: [{ ...order([{ price: 1 }, { price: 1 }, { price: 1 }], { total: 3 }, "7000000"), shop: "www.ScentShelf.com" }] }).orders[0];
+    const o = parseSpec({
+      invoice: null,
+      orders: [{ ...order([{ price: 1 }, { price: 1 }, { price: 1 }], { total: 3 }, "7000000"), shop: "www.ScentShelf.com" }],
+    }).orders[0];
     expect(lineKey(o, o.lines[2])).toBe("scentshelf.com #7000000 /3");
   });
 
   test("malformed specs fail with SpecError, never a TypeError", () => {
     const one = order([{ price: 10 }], { total: 10 });
-    for (const raw of [{}, null, [], { invoice: null, orders: [{ ...one, shop: 5 }] }, { invoice: null, orders: [{ ...one, lines: [null] }] }, { invoice: null, orders: [null] }]) {
+    for (const raw of [
+      {},
+      null,
+      [],
+      { invoice: null, orders: [{ ...one, shop: 5 }] },
+      { invoice: null, orders: [{ ...one, lines: [null] }] },
+      { invoice: null, orders: [null] },
+    ]) {
       expect(() => parseSpec(raw)).toThrow(SpecError);
     }
   });

@@ -49,11 +49,29 @@ describe("readBodies", () => {
   });
 
   test("a himalaya read that is not a ParcelError propagates", async () => {
-    await expect(readBodies(own, [seen("1", "<bug-1@x>")], SINCE, io(async () => { throw new TypeError("bug"); }), fresh())).rejects.toThrow("bug");
+    await expect(
+      readBodies(
+        own,
+        [seen("1", "<bug-1@x>")],
+        SINCE,
+        io(async () => {
+          throw new TypeError("bug");
+        }),
+        fresh(),
+      ),
+    ).rejects.toThrow("bug");
   });
 
   test("a ParcelError read is unreadable, not fatal", async () => {
-    const r = await readBodies(own, [seen("1", "<pe-1@x>")], SINCE, io(async () => { throw new ParcelError("refused"); }), fresh());
+    const r = await readBodies(
+      own,
+      [seen("1", "<pe-1@x>")],
+      SINCE,
+      io(async () => {
+        throw new ParcelError("refused");
+      }),
+      fresh(),
+    );
     expect([...r.unreadable]).toEqual([["acc/INBOX", 1]]);
   });
 
@@ -122,7 +140,15 @@ describe("readBodies", () => {
   });
 
   test("another failed read leaves locked unset", async () => {
-    const r = await readBodies(own, [seen("1", "<nl-1@x>")], SINCE, io(async () => { throw new ParcelError("refused"); }), fresh());
+    const r = await readBodies(
+      own,
+      [seen("1", "<nl-1@x>")],
+      SINCE,
+      io(async () => {
+        throw new ParcelError("refused");
+      }),
+      fresh(),
+    );
     expect(r.locked).toBe(false);
   });
 
@@ -130,11 +156,23 @@ describe("readBodies", () => {
   test("a cache that cannot be written keeps the run's results and says so", async () => {
     const env = fresh();
     mkdirSync(join(env.HOME, ".cache", "amanati", "mail-ids.json", "in-the-way"), { recursive: true });
-    const r = await readBodies(own, [seen("1", "<w-1@x>")], SINCE, io(async () => text("A0001")), env);
+    const r = await readBodies(
+      own,
+      [seen("1", "<w-1@x>")],
+      SINCE,
+      io(async () => text("A0001")),
+      env,
+    );
     expect(r.found[0].bodyOrders).toEqual(["A0001"]);
     expect(r.cacheUnwritten).toBe(true);
 
-    const ok = await readBodies(own, [seen("1", "<w-1@x>")], SINCE, io(async () => text("A0001")), fresh());
+    const ok = await readBodies(
+      own,
+      [seen("1", "<w-1@x>")],
+      SINCE,
+      io(async () => text("A0001")),
+      fresh(),
+    );
     expect(ok.cacheUnwritten).toBe(false);
   });
 });

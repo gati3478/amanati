@@ -9,7 +9,22 @@
 
 import { addons } from "./addon.ts";
 import { tbilisiTime } from "./calendar.ts";
-import { amazon, browser, forwarder, installed, mailbox, mailConfig, manager, NO_BROWSER, notChecked, plugin, programs, render, tokenVerdict, type Verdict } from "./checks.ts";
+import {
+  amazon,
+  browser,
+  forwarder,
+  installed,
+  mailbox,
+  mailConfig,
+  manager,
+  NO_BROWSER,
+  notChecked,
+  plugin,
+  programs,
+  render,
+  tokenVerdict,
+  type Verdict,
+} from "./checks.ts";
 import { parseArgs, runMain, type Shape } from "./cli.ts";
 import { FORWARDER_TABLES } from "./forwarders.ts";
 import { sourcesFor } from "./parcel-sources.ts";
@@ -72,7 +87,9 @@ async function main(): Promise<void> {
 
     const mailWhy = !signedIn ? NO_MANAGER : installed("himalaya") ? null : "himalaya is not installed";
     const config = mailWhy || !profile.mailboxes.length ? "" : mailConfig(profile);
-    const mailboxes = Promise.all(profile.mailboxes.map((m) => (mailWhy ? notChecked(m.name, mailWhy) : mailbox(config, m, profile.secrets))));
+    const mailboxes = Promise.all(
+      profile.mailboxes.map((m) => (mailWhy ? notChecked(m.name, mailWhy) : mailbox(config, m, profile.secrets))),
+    );
 
     const answers = web?.state === "ok";
     const added = Promise.all(on.map((a) => a.checks(profile, answers)));

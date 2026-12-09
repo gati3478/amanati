@@ -17,7 +17,19 @@ import { stillUnfiled } from "./mail-orders.ts";
 import { loadProfile, type Profile } from "./profile.ts";
 import { tokenDaysLeft, tokenVerdict } from "./checks.ts";
 import { readState } from "./state.ts";
-import { DASHBOARD, itemLine, ledgerGaps, MAIL, MAIL_WINDOW_DAYS, nearLineItems, parcelItems, rank, STAGE_AGE_DAYS, storedItems, type Source } from "./status-items.ts";
+import {
+  DASHBOARD,
+  itemLine,
+  ledgerGaps,
+  MAIL,
+  MAIL_WINDOW_DAYS,
+  nearLineItems,
+  parcelItems,
+  rank,
+  STAGE_AGE_DAYS,
+  storedItems,
+  type Source,
+} from "./status-items.ts";
 
 const USAGE: Record<string, Shape> = { status: { args: [], flags: ["--all", "--json"] } };
 
@@ -71,7 +83,9 @@ async function main(): Promise<void> {
     ...parcelItems(views, now, STAGE_AGE_DAYS),
     ...(line ? nearLineItems(views, line) : []),
     ...ledgerGaps(views, ledger, dismissed),
-    ...(token?.state === "fix" ? [{ kind: "token" as const, name: token.name, text: token.fact, hint: token.fix ?? null, since: null }] : []),
+    ...(token?.state === "fix"
+      ? [{ kind: "token" as const, name: token.name, text: token.fact, hint: token.fix ?? null, since: null }]
+      : []),
     ...stored.items,
   ]);
   const notes = stale ? [...stored.sources, stale] : stored.sources;

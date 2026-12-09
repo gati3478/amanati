@@ -32,7 +32,9 @@ describe("setup.ts set", () => {
   test("a key that stands is replaced where it stands, and one the table lacks goes after its last key; comments stay", async () => {
     const w = world(`${FIXTURE.trimEnd()}\n\n# my page\n[dashboard]\n# declined once\nartifact = false\n\n[ledger]\npath = "l.jsonl"\n`);
     await w.set("dashboard.url", URL);
-    expect(w.text()).toBe(`${FIXTURE.trimEnd()}\n\n# my page\n[dashboard]\n# declined once\nartifact = false\nurl = "${URL}"\n\n[ledger]\npath = "l.jsonl"\n`);
+    expect(w.text()).toBe(
+      `${FIXTURE.trimEnd()}\n\n# my page\n[dashboard]\n# declined once\nartifact = false\nurl = "${URL}"\n\n[ledger]\npath = "l.jsonl"\n`,
+    );
     await w.set("dashboard.url", `${URL}d`);
     expect(w.text()).toContain(`artifact = false\nurl = "${URL}d"\n\n[ledger]`);
   });
@@ -56,7 +58,9 @@ describe("setup.ts set", () => {
     const w = world();
     const r = await w.set("dashboard.artifact", "true");
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe("setup: profile: dashboard.artifact says only false (no page of the user's own is wanted): leave it out otherwise");
+    expect(r.err.trim()).toBe(
+      "setup: profile: dashboard.artifact says only false (no page of the user's own is wanted): leave it out otherwise",
+    );
     expect(w.text()).toBe(FIXTURE);
   });
 

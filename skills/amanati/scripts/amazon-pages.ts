@@ -94,7 +94,12 @@ const SOLD_BY = /^Sold by: (.+)$/;
 // Lines that may stand between "Sold by:" and the price: a supplier, an item's return window (open,
 // as "Return or Replace Items" or, on amazon.es since 20-11-2026, "Return or Withdraw"; or closed),
 // a used item's condition.
-const ITEM_NOTES = [/^Supplied by: /, /^Return or (replace items|withdraw): Eligible (through|until) /i, /^Return window closed on /, /^Condition: /];
+const ITEM_NOTES = [
+  /^Supplied by: /,
+  /^Return or (replace items|withdraw): Eligible (through|until) /i,
+  /^Return window closed on /,
+  /^Condition: /,
+];
 const ITEM_TRAILERS = ["Buy it again"];
 // An action under one item, not its shipment: seen 04-12-2026 between two items of one delivered box.
 const ITEM_ACTIONS = ["Return or replace items"];
@@ -107,11 +112,28 @@ const ZERO_WIDTH = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g; // invisible: trails so
 // Only the first three of each list were seen live on 16-11-2026, and "Change Payment Method" on
 // 20-11-2026; the rest are Amazon's wording elsewhere. A block that starts with neither stops the run, so a miss is loud.
 const ACTIONS = [
-  TRACK_ACTION, "Cancel items", "Return or replace items", "Return or Replace Items", "Return or Withdraw", "Return items", "Replace item", "Share gift receipt",
-  "Write a product review", "Leave seller feedback", "Leave delivery feedback", "Get product support",
-  "Ask Product Question", "Get help", "Change shipping speed", "Change Payment Method", "View or edit order", "Problem with order", "Archive order",
+  TRACK_ACTION,
+  "Cancel items",
+  "Return or replace items",
+  "Return or Replace Items",
+  "Return or Withdraw",
+  "Return items",
+  "Replace item",
+  "Share gift receipt",
+  "Write a product review",
+  "Leave seller feedback",
+  "Leave delivery feedback",
+  "Get product support",
+  "Ask Product Question",
+  "Get help",
+  "Change shipping speed",
+  "Change Payment Method",
+  "View or edit order",
+  "Problem with order",
+  "Archive order",
 ];
-const STATUS = /^(Arriving|Delivered|Collected|Not yet shipped|Now arriving|Now expected|Shipped|Out for delivery|Preparing for shipment|On the way|Expected|Was expected|Delayed|Running late|Cancell?ed|Return|Refund|Replacement)/;
+const STATUS =
+  /^(Arriving|Delivered|Collected|Not yet shipped|Now arriving|Now expected|Shipped|Out for delivery|Preparing for shipment|On the way|Expected|Was expected|Delayed|Running late|Cancell?ed|Return|Refund|Replacement)/;
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 // "Order placed November 16, 2026" and "Order # <id>"; in British English "25 April 2026" and "Order No. <id>".
@@ -253,10 +275,12 @@ function readShipments(body: string[], currency: Currency): { items: Item[]; shi
       fail(`order page: expected a shipment status above the first item, found ${JSON.stringify(next ?? null)}`);
     }
 
-    const itemActionsOnly = next === undefined
-      && gap.slice(0, actionsEnd).every((l) => ITEM_TRAILERS.includes(l) || ITEM_ACTIONS.includes(l));
+    const itemActionsOnly =
+      next === undefined && gap.slice(0, actionsEnd).every((l) => ITEM_TRAILERS.includes(l) || ITEM_ACTIONS.includes(l));
     if (actionsEnd > 0 && !status && !itemActionsOnly) {
-      fail(`order page: expected a shipment status after the previous shipment's actions, found ${JSON.stringify(next ?? null)} — a new action or status wording`);
+      fail(
+        `order page: expected a shipment status after the previous shipment's actions, found ${JSON.stringify(next ?? null)} — a new action or status wording`,
+      );
     }
 
     if (status) {
@@ -289,7 +313,13 @@ function readShipments(body: string[], currency: Currency): { items: Item[]; shi
       fail(`order page: no price under "${title}", found ${JSON.stringify(body[priceAt] ?? null)}`);
     }
 
-    items.push({ title, soldBy: sold[1], priceCents: moneyCents(body[priceAt], title, currency), qty, shipmentIndex: shipments.length - 1 });
+    items.push({
+      title,
+      soldBy: sold[1],
+      priceCents: moneyCents(body[priceAt], title, currency),
+      qty,
+      shipmentIndex: shipments.length - 1,
+    });
 
     // Amazon prints the price twice.
     let end = priceAt + 1;
@@ -315,7 +345,10 @@ function readShipments(body: string[], currency: Currency): { items: Item[]; shi
 // An order from document.body.innerText of its details page on `host`.
 export function parseOrder(text: string, host: string): OrderPage {
   const { currency } = siteOf(host);
-  const all = text.split(/[\n\t]/).map((l) => l.replace(ZERO_WIDTH, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const all = text
+    .split(/[\n\t]/)
+    .map((l) => l.replace(ZERO_WIDTH, "").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
   const cut = all.indexOf(PAGE_END);
   const lines = cut < 0 ? all : all.slice(0, cut);
   const flat = lines.join("\n");

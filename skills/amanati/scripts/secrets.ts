@@ -4,7 +4,27 @@
 // decides what it means.
 
 import { run } from "./proc.ts";
-import { CredentialError, OP_TOKEN_ENV, OP_TOKEN_HELP, credentialSource, type Field, PASS_CLI, PASS_LOCKED, PASS_UNLOCK, type Purpose, type Ran, refuse, secretFrom, type Secrets, type Source, type Token, TOKEN_ENV, tokenEnv, useProblem, VAULT_LIST } from "./credentials.ts";
+import {
+  CredentialError,
+  OP_TOKEN_ENV,
+  OP_TOKEN_HELP,
+  credentialSource,
+  type Field,
+  PASS_CLI,
+  PASS_LOCKED,
+  PASS_UNLOCK,
+  type Purpose,
+  type Ran,
+  refuse,
+  secretFrom,
+  type Secrets,
+  type Source,
+  type Token,
+  TOKEN_ENV,
+  tokenEnv,
+  useProblem,
+  VAULT_LIST,
+} from "./credentials.ts";
 
 const OP_CLI = "op";
 const TOKEN_HELP = "reference/credentials.md says how a token is renewed";
@@ -37,7 +57,9 @@ async function signIn(token: Token): Promise<string | null> {
   await run([PASS_CLI, "logout", "--force"], { env: session }); // a sign-in over a session, ended or not, is refused
   const login = await run([PASS_CLI, "login"], { env: { ...session, [TOKEN_ENV]: value } });
 
-  return login.code === 0 ? null : `Proton Pass took no sign-in with the token (expired, revoked, or no network): ${firstLine(login.err).replaceAll(value, "<token>")}; ${TOKEN_HELP}`;
+  return login.code === 0
+    ? null
+    : `Proton Pass took no sign-in with the token (expired, revoked, or no network): ${firstLine(login.err).replaceAll(value, "<token>")}; ${TOKEN_HELP}`;
 }
 
 async function inTokenSession(token: Token, argv: string[], purpose?: Purpose): Promise<Ran> {
@@ -57,7 +79,8 @@ async function inTokenSession(token: Token, argv: string[], purpose?: Purpose): 
 
 // A 1Password service account keeps no session: each op call runs under the token, printed once a run.
 let serviceToken: Promise<string> | null = null;
-const underToken = async (token: Token, argv: string[]): Promise<Ran> => run(argv, { env: { [OP_TOKEN_ENV]: await (serviceToken ??= tokenOf(token)) } });
+const underToken = async (token: Token, argv: string[]): Promise<Ran> =>
+  run(argv, { env: { [OP_TOKEN_ENV]: await (serviceToken ??= tokenOf(token)) } });
 
 const exec = (source: Source, argv: string[], purpose: Purpose): Promise<Ran> =>
   !source.token ? run(argv) : source.manager === "1password" ? underToken(source.token, argv) : inTokenSession(source.token, argv, purpose);
@@ -115,7 +138,8 @@ type MailboxLogin = { user: string; password: string };
 
 // A mailbox's item held against the mailbox's login. himalaya asks for a mailbox's password
 // itself, so this is asked before it is started.
-export const mailboxItem = (secrets: Secrets, m: MailboxLogin): Promise<Ran> => checkItem(credentialSource(secrets, m.password, { mailbox: m.user }), "login", "mail");
+export const mailboxItem = (secrets: Secrets, m: MailboxLogin): Promise<Ran> =>
+  checkItem(credentialSource(secrets, m.password, { mailbox: m.user }), "login", "mail");
 
 // Before himalaya is started for these mailboxes: the manager answers, and each item is its
 // mailbox's own.
@@ -141,7 +165,11 @@ export async function ensureSignedIn(secrets: Secrets): Promise<void> {
     const listing = [OP_CLI, "vault", "list", "--format", "json"];
     const probe = await (token ? underToken(token, listing) : run(listing));
     if (probe.code !== 0) {
-      throw new CredentialError(token ? `1Password took no sign-in with the service account's token (expired, revoked, or no network): ${OP_TOKEN_HELP}` : "1Password is not signed in: unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again");
+      throw new CredentialError(
+        token
+          ? `1Password took no sign-in with the service account's token (expired, revoked, or no network): ${OP_TOKEN_HELP}`
+          : "1Password is not signed in: unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again",
+      );
     }
 
     return;

@@ -7,7 +7,17 @@ import { ParcelError } from "./errors.ts";
 
 // The look as the claude.ai Data type stores one (its `dash/look` document), so one file dresses
 // the artifact and the local page alike. `system` is a note of whose look it is.
-export type Palette = { ground: string; card: string; text: string; muted: string; border: string; good: string; warning: string; bad: string; charts: string[] };
+export type Palette = {
+  ground: string;
+  card: string;
+  text: string;
+  muted: string;
+  border: string;
+  good: string;
+  warning: string;
+  bad: string;
+  charts: string[];
+};
 export type Look = {
   system?: { name: string };
   light: Palette;
@@ -35,7 +45,8 @@ export function readLook(text: string): Look {
     return bad(`not JSON (${(e as Error).message})`);
   }
 
-  const part = (name: string): Record<string, unknown> => (raw[name] && typeof raw[name] === "object" ? (raw[name] as Record<string, unknown>) : bad(`${name} is missing`));
+  const part = (name: string): Record<string, unknown> =>
+    raw[name] && typeof raw[name] === "object" ? (raw[name] as Record<string, unknown>) : bad(`${name} is missing`);
   const held = (at: string, value: unknown, shape: RegExp, as: string): void => {
     if (typeof value !== "string" || !shape.test(value)) {
       bad(`${at} is not ${as}`);
@@ -44,7 +55,9 @@ export function readLook(text: string): Look {
   for (const theme of ["light", "dark"]) {
     const palette = part(theme);
     COLOURS.forEach((key) => held(`${theme}.${key}`, palette[key], HEX, "a colour as #rrggbb"));
-    (Array.isArray(palette.charts) && palette.charts.length ? palette.charts : bad(`${theme}.charts is missing`)).forEach((c: unknown, n: number) => held(`${theme}.charts[${n}]`, c, HEX, "a colour as #rrggbb"));
+    (Array.isArray(palette.charts) && palette.charts.length ? palette.charts : bad(`${theme}.charts is missing`)).forEach(
+      (c: unknown, n: number) => held(`${theme}.charts[${n}]`, c, HEX, "a colour as #rrggbb"),
+    );
   }
 
   held("corners", raw.corners, PX, "a length in px");
@@ -56,20 +69,39 @@ export function readLook(text: string): Look {
 // What a look does not say: the type's own spacing scale and medium weight, stood in for here.
 const FIXED: Readonly<Record<string, string>> = {
   "--cds-font-weight-medium": "500",
-  "--cds-gap-xs": "4px", "--cds-gap-sm": "8px", "--cds-gap-md": "12px", "--cds-gap-lg": "20px", "--cds-gap-xl": "32px",
-  "--cds-pad-xs": "4px", "--cds-pad-sm": "8px", "--cds-pad-md": "12px", "--cds-pad-lg": "16px", "--cds-pad-xl": "24px",
+  "--cds-gap-xs": "4px",
+  "--cds-gap-sm": "8px",
+  "--cds-gap-md": "12px",
+  "--cds-gap-lg": "20px",
+  "--cds-gap-xl": "32px",
+  "--cds-pad-xs": "4px",
+  "--cds-pad-sm": "8px",
+  "--cds-pad-md": "12px",
+  "--cds-pad-lg": "16px",
+  "--cds-pad-xl": "24px",
 };
 
 const themed = (p: Palette): Record<string, string> => ({
-  "--color-fg": p.text, "--color-fg-muted": p.muted, "--color-bg": p.ground, "--color-panel": p.card, "--color-border-line": p.border,
-  "--color-ok": p.good, "--color-warn": p.warning, "--color-bad": p.bad,
-  "--cds-text-secondary": p.muted, "--cds-chart-muted": p.border, "--cds-chart-status-critical": p.bad,
-  "--cds-chart-grid": p.border, "--cds-chart-axis": p.border, "--cds-chart-reference": p.muted,
+  "--color-fg": p.text,
+  "--color-fg-muted": p.muted,
+  "--color-bg": p.ground,
+  "--color-panel": p.card,
+  "--color-border-line": p.border,
+  "--color-ok": p.good,
+  "--color-warn": p.warning,
+  "--color-bad": p.bad,
+  "--cds-text-secondary": p.muted,
+  "--cds-chart-muted": p.border,
+  "--cds-chart-status-critical": p.bad,
+  "--cds-chart-grid": p.border,
+  "--cds-chart-axis": p.border,
+  "--cds-chart-reference": p.muted,
   ...Object.fromEntries(p.charts.map((c, n) => [`--dash-chart-${n}`, c])),
 });
 
 const shared = (look: Look): Record<string, string> => ({
-  "--font-anthropic-sans": look.fonts.text, "--font-anthropic-serif": look.fonts.display,
+  "--font-anthropic-sans": look.fonts.text,
+  "--font-anthropic-serif": look.fonts.display,
   ...Object.fromEntries(SIZES.map((key) => [`--cds-font-size-${key}`, look.sizes[key]])),
   "--cds-radius": look.corners,
   ...FIXED,
@@ -78,14 +110,44 @@ const shared = (look: Look): Record<string, string> => ({
 // The tokens the type guarantees a page (its design reference, read 26-11-2026): the only ones the
 // page's CSS may name, and every one of them is filled here.
 export const GUARANTEED_TOKENS = [
-  "--color-fg", "--color-fg-muted", "--color-bg", "--color-panel", "--color-border-line", "--color-ok", "--color-warn", "--color-bad",
-  "--font-anthropic-sans", "--font-anthropic-serif",
-  "--cds-font-size-caption", "--cds-font-size-body", "--cds-font-size-heading", "--cds-font-size-title", "--cds-font-weight-medium",
-  "--cds-gap-xs", "--cds-gap-sm", "--cds-gap-md", "--cds-gap-lg", "--cds-gap-xl", "--cds-pad-xs", "--cds-pad-sm", "--cds-pad-md", "--cds-pad-lg", "--cds-pad-xl", "--cds-radius",
-  "--cds-chart-muted", "--cds-chart-status-critical", "--cds-chart-grid", "--cds-chart-axis", "--cds-chart-reference", "--cds-text-secondary",
+  "--color-fg",
+  "--color-fg-muted",
+  "--color-bg",
+  "--color-panel",
+  "--color-border-line",
+  "--color-ok",
+  "--color-warn",
+  "--color-bad",
+  "--font-anthropic-sans",
+  "--font-anthropic-serif",
+  "--cds-font-size-caption",
+  "--cds-font-size-body",
+  "--cds-font-size-heading",
+  "--cds-font-size-title",
+  "--cds-font-weight-medium",
+  "--cds-gap-xs",
+  "--cds-gap-sm",
+  "--cds-gap-md",
+  "--cds-gap-lg",
+  "--cds-gap-xl",
+  "--cds-pad-xs",
+  "--cds-pad-sm",
+  "--cds-pad-md",
+  "--cds-pad-lg",
+  "--cds-pad-xl",
+  "--cds-radius",
+  "--cds-chart-muted",
+  "--cds-chart-status-critical",
+  "--cds-chart-grid",
+  "--cds-chart-axis",
+  "--cds-chart-reference",
+  "--cds-text-secondary",
 ] as const;
 
-const rule = (selector: string, tokens: Record<string, string>): string => `${selector}{${Object.entries(tokens).map(([name, value]) => `${name}:${value}`).join(";")}}`;
+const rule = (selector: string, tokens: Record<string, string>): string =>
+  `${selector}{${Object.entries(tokens)
+    .map(([name, value]) => `${name}:${value}`)
+    .join(";")}}`;
 
 // The page's frame: what the type's own document gives a page (a ground, the text defaults, a
 // gutter, `hidden`, the loading placeholder), a measure the two columns read well at, and

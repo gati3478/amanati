@@ -31,8 +31,13 @@ describe("customs line (C)", () => {
 
 describe("same-store neighbours (C6–C9)", () => {
   const parcel = (over: Partial<Parcel>): Parcel => ({
-    shipmentId: 1, commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE", onlineShop: "amazon.com",
-    declaredUsd: 66.34, isDeclared: true, services: [113, 39, 203, 209], ...over,
+    shipmentId: 1,
+    commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE",
+    onlineShop: "amazon.com",
+    declaredUsd: 66.34,
+    isDeclared: true,
+    services: [113, 39, 203, 209],
+    ...over,
   });
 
   const around = (...ps: Partial<Parcel>[]) => neighbours(ps.map(parcel));
@@ -48,15 +53,21 @@ describe("same-store neighbours (C6–C9)", () => {
   });
 
   test("C9 in-transit parcels and the parcel itself are left out; a neighbour without 209 is flagged", () => {
-    expect(neighbourWarnings("amazon.com", 4500, "USD", false, L270, around({ commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY" }))).toEqual([]);
+    expect(
+      neighbourWarnings("amazon.com", 4500, "USD", false, L270, around({ commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY" })),
+    ).toEqual([]);
     expect(neighbourWarnings("amazon.com", 4500, "USD", false, L270, around({ shipmentId: 7 }), 7)).toEqual([]);
-    expect(neighbourWarnings("amazon.com", 4500, "USD", false, L270, around({ services: [113] }))[0]).toMatch(/NO split flights.*this parcel has NO split flights/);
+    expect(neighbourWarnings("amazon.com", 4500, "USD", false, L270, around({ services: [113] }))[0]).toMatch(
+      /NO split flights.*this parcel has NO split flights/,
+    );
   });
 
   // A forwarder with euro and pound parcels of one brand: each neighbour in its own money, the sum in GEL.
   test("neighbours in another currency are summed in GEL, each at its own rate", () => {
     const line = { limitGel: 300, rates: { EUR: 3, GBP: 4 } };
-    const pound = (declared: number): Neighbour[] => [{ id: 2, shop: "amazon.co.uk", declared, currency: "GBP", waiting: true, splitFlights: false }];
+    const pound = (declared: number): Neighbour[] => [
+      { id: 2, shop: "amazon.co.uk", declared, currency: "GBP", waiting: true, splitFlights: false },
+    ];
     expect(neighbourWarnings("amazon.de", 4000, "EUR", false, line, pound(5000))).toEqual([
       "with 2 (£50.00, NO split flights) from amazon.de, the same-store total is 320.00 GEL ≥ 300 GEL if they share a flight; this parcel has NO split flights",
     ]);
@@ -87,7 +98,9 @@ describe("a currency's own rate", () => {
   test("warnings print the currency's own symbol", () => {
     const near = nearLimitWarning(10_600, "EUR", line);
     expect(near).toContain("GEL");
-    const w = neighbourWarnings("shop.de", 6_000, "EUR", true, line, [{ id: 2, shop: "shop.de", declared: 6_000, currency: "EUR", waiting: true, splitFlights: true }]);
+    const w = neighbourWarnings("shop.de", 6_000, "EUR", true, line, [
+      { id: 2, shop: "shop.de", declared: 6_000, currency: "EUR", waiting: true, splitFlights: true },
+    ]);
     expect(w[0]).toContain("€60.00");
   });
 });

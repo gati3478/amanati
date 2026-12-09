@@ -29,8 +29,15 @@ test("declared lines add up, stay positive, and split orders add up to the whole
     const shippingTaxed = rnd() < 0.3;
     const lines = prices.map((p) => ({ title: "x", categoryId: 16, qty: 1, description: "ა", price: p / 100, otherParcel: rnd() < 0.3 }));
     const money = {
-      shop: "x.com", orderId: "1", currency: "USD", tax: tax / 100, shipping: shipping / 100, discount: discount / 100,
-      credit: credit / 100, shippingTaxed, total: (items - discount + tax + shipping) / 100,
+      shop: "x.com",
+      orderId: "1",
+      currency: "USD",
+      tax: tax / 100,
+      shipping: shipping / 100,
+      discount: discount / 100,
+      credit: credit / 100,
+      shippingTaxed,
+      total: (items - discount + tax + shipping) / 100,
     };
     const spec = { invoice: null, orders: [{ ...money, lines }] };
 
@@ -88,8 +95,16 @@ test("under any [declare], the lines add up to what it counts: postage and all t
     const shippingTaxed = shipping > 0 && rnd() < 0.3;
     const pricesIncludeTax = !shippingTaxed && shipping > 0 && rnd() < 0.2;
     const money = {
-      shop: "x.com", orderId: "1", currency: "USD", tax: tax / 100, shipping: shipping / 100, discount: discount / 100,
-      credit: credit / 100, shippingTaxed, pricesIncludeTax, total: (items - discount + tax + shipping) / 100,
+      shop: "x.com",
+      orderId: "1",
+      currency: "USD",
+      tax: tax / 100,
+      shipping: shipping / 100,
+      discount: discount / 100,
+      credit: credit / 100,
+      shippingTaxed,
+      pricesIncludeTax,
+      total: (items - discount + tax + shipping) / 100,
     };
     const lines = prices.map((p) => ({ title: "x", categoryId: 16, qty: 1, description: "ა", price: p / 100 }));
 
@@ -124,8 +139,14 @@ test("several orders: each order's lines come out as if it were declared alone",
     const shipping = rnd() < 0.5 ? ri(0, 2_000) : 0;
     const credit = rnd() < 0.3 ? ri(0, items - discount - 1) : 0;
     return {
-      shop: "x.com", orderId: String(++ids), currency: "USD",
-      tax: tax / 100, shipping: shipping / 100, discount: discount / 100, credit: credit / 100, shippingTaxed: rnd() < 0.3,
+      shop: "x.com",
+      orderId: String(++ids),
+      currency: "USD",
+      tax: tax / 100,
+      shipping: shipping / 100,
+      discount: discount / 100,
+      credit: credit / 100,
+      shippingTaxed: rnd() < 0.3,
       total: (items - discount + tax + shipping) / 100,
       lines: prices.map((p) => ({ title: "x", categoryId: 16, qty: 1, description: "ა", price: p / 100, otherParcel: rnd() < 0.2 })),
     };

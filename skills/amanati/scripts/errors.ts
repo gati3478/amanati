@@ -4,7 +4,10 @@
 const EXIT_FAILED = 1;
 
 export class ParcelError extends Error {
-  constructor(message: string, readonly exitCode: number = EXIT_FAILED) {
+  constructor(
+    message: string,
+    readonly exitCode: number = EXIT_FAILED,
+  ) {
     super(message);
   }
 }
@@ -18,7 +21,10 @@ export class SpecError extends ParcelError {}
 // A write that Boxette may or may not have applied: a 5xx, a dropped connection, no answer in
 // time. `answer` says what came back ("HTTP 502", "no answer within 30 s"); never retry blind.
 export class AmbiguousWrite extends ParcelError {
-  constructor(readonly answer: string, detail: string) {
+  constructor(
+    readonly answer: string,
+    detail: string,
+  ) {
     super(`${answer}: ${detail}`);
   }
 }
@@ -27,8 +33,11 @@ export class AmbiguousWrite extends ParcelError {
 // is the short record of it ("ships to USA2Georgia"), without the address.
 // `forwarder`: the forwarder the order ships to, when its address names one; null when it names none.
 export class NotFiled extends Refusal {
-  constructor(message: string, readonly reason: string, readonly forwarder: string | null) {
+  constructor(
+    message: string,
+    readonly reason: string,
+    readonly forwarder: string | null,
+  ) {
     super(message);
   }
 }
-

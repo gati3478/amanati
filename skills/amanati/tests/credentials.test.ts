@@ -1,5 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { agentIn, CredentialError, credentialSource as sourceOf, loginTemplate, passwordCommand as commandOf, REASON, secretFrom, tokenEnv, tokenIn, useProblem, vaultNames, type Manager, type Token, type Use } from "../scripts/credentials.ts";
+import {
+  agentIn,
+  CredentialError,
+  credentialSource as sourceOf,
+  loginTemplate,
+  passwordCommand as commandOf,
+  REASON,
+  secretFrom,
+  tokenEnv,
+  tokenIn,
+  useProblem,
+  vaultNames,
+  type Manager,
+  type Token,
+  type Use,
+} from "../scripts/credentials.ts";
 import { passItem } from "./harness.ts";
 
 const SHOP: Use = { sites: ["shop.test"] };
@@ -27,7 +42,12 @@ describe("credentialSource", () => {
   });
 
   test("a Proton item title may contain spaces and slashes after the vault", () => {
-    expect(credentialSource("proton-pass", "Shared/Boxette / main").item.slice(3, 7)).toEqual(["--vault-name", "Shared", "--item-title", "Boxette / main"]);
+    expect(credentialSource("proton-pass", "Shared/Boxette / main").item.slice(3, 7)).toEqual([
+      "--vault-name",
+      "Shared",
+      "--item-title",
+      "Boxette / main",
+    ]);
   });
 
   test("malformed references are refused in the manager's form", () => {
@@ -37,7 +57,17 @@ describe("credentialSource", () => {
   });
 
   test("a mailbox password for a client that runs the command itself", () => {
-    expect(passwordCommand("proton-pass", "Personal/Mail box")).toEqual(["pass-cli", "item", "view", "--vault-name", "Personal", "--item-title", "Mail box", "--field", "password"]);
+    expect(passwordCommand("proton-pass", "Personal/Mail box")).toEqual([
+      "pass-cli",
+      "item",
+      "view",
+      "--vault-name",
+      "Personal",
+      "--item-title",
+      "Mail box",
+      "--field",
+      "password",
+    ]);
     expect(passwordCommand("1password", "op://Private/Mail")).toEqual(["op", "read", "op://Private/Mail/password"]);
   });
 });
@@ -49,7 +79,17 @@ describe("one-time codes", () => {
   const SEED_URI = "otpauth://totp/Shop?secret=INVENTEDSEED";
 
   test("each manager's command", () => {
-    expect(pass.command("totp")).toEqual(["pass-cli", "item", "totp", "--vault-name", "Personal", "--item-title", "Amazon", "--output", "json"]);
+    expect(pass.command("totp")).toEqual([
+      "pass-cli",
+      "item",
+      "totp",
+      "--vault-name",
+      "Personal",
+      "--item-title",
+      "Amazon",
+      "--output",
+      "json",
+    ]);
     expect(op.command("totp")).toEqual(["op", "read", "op://Private/Shop/one-time password?attribute=otp"]);
   });
 
@@ -91,20 +131,31 @@ describe("secretFrom", () => {
   });
 
   test("what is not a login item has neither, and is not quoted", () => {
-    for (const out of ["not json invented-value", JSON.stringify({ item: { content: { content: { Note: { text: "invented-value" } } } } }), "null"]) {
+    for (const out of [
+      "not json invented-value",
+      JSON.stringify({ item: { content: { content: { Note: { text: "invented-value" } } } } }),
+      "null",
+    ]) {
       expect(() => secretFrom(pass, "password", ok(out))).toThrow(/^Proton Pass Personal\/Boxette has no password$/);
     }
   });
 
   test("a locked session maps to the unlock instruction", () => {
-    expect(() => secretFrom(pass, "password", { code: 1, out: "", err: "Error: SessionLocked" })).toThrow(/Proton Pass Personal\/Boxette is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks/);
+    expect(() => secretFrom(pass, "password", { code: 1, out: "", err: "Error: SessionLocked" })).toThrow(
+      /Proton Pass Personal\/Boxette is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks/,
+    );
   });
 
   test("any other failure quotes the first line of stderr", () => {
     // Seen 20-11-2026, pass-cli 2.7.1 after its session ended: the line as printed, colour codes and all.
-    const signedOut = "\u001b[2m2026-11-20T19:56:48.367110Z\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mpass-cli/src/main.rs\u001b[0m\u001b[2m:\u001b[0m\u001b[2m360:\u001b[0m Command is not logout there is no session";
-    expect(() => secretFrom(pass, "login", { code: 1, out: "", err: signedOut })).toThrow(/^Proton Pass is signed out: run `pass-cli login` in a terminal, then run this again$/);
-    expect(() => secretFrom(pass, "login", { code: 1, out: "", err: "item not found\nmore" })).toThrow(/could not read the login from Proton Pass Personal\/Boxette: item not found$/);
+    const signedOut =
+      "\u001b[2m2026-11-20T19:56:48.367110Z\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mpass-cli/src/main.rs\u001b[0m\u001b[2m:\u001b[0m\u001b[2m360:\u001b[0m Command is not logout there is no session";
+    expect(() => secretFrom(pass, "login", { code: 1, out: "", err: signedOut })).toThrow(
+      /^Proton Pass is signed out: run `pass-cli login` in a terminal, then run this again$/,
+    );
+    expect(() => secretFrom(pass, "login", { code: 1, out: "", err: "item not found\nmore" })).toThrow(
+      /could not read the login from Proton Pass Personal\/Boxette: item not found$/,
+    );
   });
 
   test("empty output is no secret", () => {
@@ -120,18 +171,41 @@ describe("whose login an item is", () => {
   const logins = (...l: string[]) => ({ hosts: [], logins: l });
 
   test("Proton Pass: the hosts of the item's addresses, its email and its user name", () => {
-    const said = pass(SHOP).identity(passItem({ email: "me@example.test", username: "me", password: "x", urls: ["https://Account.Shop.test/sign-in?next=1", "http://shop.test:8080", "shop.test/login", "otpauth://totp/x", ""] }));
+    const said = pass(SHOP).identity(
+      passItem({
+        email: "me@example.test",
+        username: "me",
+        password: "x",
+        urls: ["https://Account.Shop.test/sign-in?next=1", "http://shop.test:8080", "shop.test/login", "otpauth://totp/x", ""],
+      }),
+    );
     expect(said).toEqual({ hosts: ["account.shop.test", "shop.test", "shop.test"], logins: ["me@example.test", "me"] });
     expect(pass(SHOP).identity(passItem({ password: "x" }))).toEqual({ hosts: [], logins: [] });
   });
 
   test("1Password: the hosts of the item's websites and its username field", () => {
-    const item = { urls: [{ primary: true, href: "https://www.shop.test/" }, { href: "shop.test" }, {}], fields: [{ id: "username", purpose: "USERNAME", value: "me@example.test" }, { id: "password", purpose: "PASSWORD", value: "x" }, { id: "notesPlain" }] };
-    expect(credentialSource("1password", "op://Private/Shop").identity(JSON.stringify(item))).toEqual({ hosts: ["www.shop.test", "shop.test"], logins: ["me@example.test"] });
+    const item = {
+      urls: [{ primary: true, href: "https://www.shop.test/" }, { href: "shop.test" }, {}],
+      fields: [
+        { id: "username", purpose: "USERNAME", value: "me@example.test" },
+        { id: "password", purpose: "PASSWORD", value: "x" },
+        { id: "notesPlain" },
+      ],
+    };
+    expect(credentialSource("1password", "op://Private/Shop").identity(JSON.stringify(item))).toEqual({
+      hosts: ["www.shop.test", "shop.test"],
+      logins: ["me@example.test"],
+    });
   });
 
   test("what is not an item says nothing of itself", () => {
-    for (const out of ["not json", "null", "[]", JSON.stringify({ item: { content: { content: { Note: {} } } } }), JSON.stringify({ item: { content: { content: { Login: { urls: "https://shop.test", email: 7 } } } } })]) {
+    for (const out of [
+      "not json",
+      "null",
+      "[]",
+      JSON.stringify({ item: { content: { content: { Note: {} } } } }),
+      JSON.stringify({ item: { content: { content: { Login: { urls: "https://shop.test", email: 7 } } } } }),
+    ]) {
       expect(pass(SHOP).identity(out)).toEqual({ hosts: [], logins: [] });
       expect(credentialSource("1password", "op://Private/Shop").identity(out)).toEqual({ hosts: [], logins: [] });
     }
@@ -145,12 +219,16 @@ describe("whose login an item is", () => {
 
   test("another site's login is refused, a look-alike host included, in words that quote none of the item", () => {
     for (const host of ["elsewhere.test", "notshop.test", "shop.test.elsewhere.test", "test", "shop.tes"]) {
-      expect(useProblem(pass(SHOP), hosts(host))).toBe("Proton Pass Parcels/Shop is not the login for shop.test: its address is another site's. Check which item the profile names there");
+      expect(useProblem(pass(SHOP), hosts(host))).toBe(
+        "Proton Pass Parcels/Shop is not the login for shop.test: its address is another site's. Check which item the profile names there",
+      );
     }
   });
 
   test("an item with no address proves nothing and is refused (ruled 26-11-2026)", () => {
-    expect(useProblem(pass({ sites: ["shop.test", "shop.example"] }), logins("me@shop.test"))).toBe("Proton Pass Parcels/Shop carries no address, so nothing says it is the login for shop.test, shop.example: add the site's address to the item");
+    expect(useProblem(pass({ sites: ["shop.test", "shop.example"] }), logins("me@shop.test"))).toBe(
+      "Proton Pass Parcels/Shop carries no address, so nothing says it is the login for shop.test, shop.example: add the site's address to the item",
+    );
   });
 
   test("a mailbox's login is the item's email or user name, in any case; its address counts for nothing", () => {
@@ -164,9 +242,19 @@ describe("whose login an item is", () => {
 
   test("a login setup stores says whose it is: a site's by its address, a mailbox's by the login its server takes", () => {
     const stored = (template: string) => passItem(JSON.parse(template) as { email: string; urls: string[] });
-    expect(useProblem(pass(SHOP), pass(SHOP).identity(stored(loginTemplate("Shop", "me@example.test", "x", { site: "shop.test" }))))).toBeNull();
-    expect(JSON.parse(loginTemplate("Mail", "me@example.test", "x", { user: "me@example.test" }))).toMatchObject({ urls: [], email: "me@example.test", username: null });
-    expect(JSON.parse(loginTemplate("Mail", "me@example.test", "x", { user: "me" }))).toMatchObject({ urls: [], email: "me@example.test", username: "me" });
+    expect(
+      useProblem(pass(SHOP), pass(SHOP).identity(stored(loginTemplate("Shop", "me@example.test", "x", { site: "shop.test" })))),
+    ).toBeNull();
+    expect(JSON.parse(loginTemplate("Mail", "me@example.test", "x", { user: "me@example.test" }))).toMatchObject({
+      urls: [],
+      email: "me@example.test",
+      username: null,
+    });
+    expect(JSON.parse(loginTemplate("Mail", "me@example.test", "x", { user: "me" }))).toMatchObject({
+      urls: [],
+      email: "me@example.test",
+      username: "me",
+    });
     for (const user of ["me@example.test", "me"]) {
       const box = pass({ mailbox: user });
       expect(useProblem(box, box.identity(stored(loginTemplate("Mail", "me@example.test", "x", { user }))))).toBeNull();
@@ -182,14 +270,27 @@ describe("a Proton Pass access token", () => {
     const s = sourceOf(secrets, "Parcels/Boxette", SHOP);
     expect(s.command("password")).toEqual(credentialSource("proton-pass", "Parcels/Boxette").command("password"));
     expect(s.token).toBe(token);
-    expect(tokenEnv(token, "boxette")).toEqual({ PROTON_PASS_SESSION_DIR: "/cache/pass-session", PROTON_PASS_AGENT_REASON: REASON.boxette });
+    expect(tokenEnv(token, "boxette")).toEqual({
+      PROTON_PASS_SESSION_DIR: "/cache/pass-session",
+      PROTON_PASS_AGENT_REASON: REASON.boxette,
+    });
     expect(tokenEnv(token)).toEqual({ PROTON_PASS_SESSION_DIR: "/cache/pass-session" });
   });
 
   test("a mailbox's password command carries the session and the reason itself: himalaya runs it", () => {
     expect(commandOf(secrets, "Parcels/Mail box")).toEqual([
-      "env", "PROTON_PASS_SESSION_DIR=/cache/pass-session", `PROTON_PASS_AGENT_REASON=${REASON.mail}`,
-      "pass-cli", "item", "view", "--vault-name", "Parcels", "--item-title", "Mail box", "--field", "password",
+      "env",
+      "PROTON_PASS_SESSION_DIR=/cache/pass-session",
+      `PROTON_PASS_AGENT_REASON=${REASON.mail}`,
+      "pass-cli",
+      "item",
+      "view",
+      "--vault-name",
+      "Parcels",
+      "--item-title",
+      "Mail box",
+      "--field",
+      "password",
     ]);
   });
 
@@ -229,13 +330,23 @@ describe("what setup reads of Proton Pass", () => {
 });
 
 describe("where a token is kept", () => {
-  const has = (...bins: string[]) => (bin: string): boolean => bins.includes(bin);
+  const has =
+    (...bins: string[]) =>
+    (bin: string): boolean =>
+      bins.includes(bin);
 
   test("the macOS Keychain where `security` is, libsecret's secret-tool where it is not, and nowhere otherwise", async () => {
     const { keyring } = await import("../scripts/credentials.ts");
-    expect(keyring("parcels", "proton-pass", has("security", "secret-tool"))).toMatchObject({ name: "the Keychain", read: ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"] });
+    expect(keyring("parcels", "proton-pass", has("security", "secret-tool"))).toMatchObject({
+      name: "the Keychain",
+      read: ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"],
+    });
     const linux = keyring("parcels", "1password", has("secret-tool"))!;
-    expect(linux).toMatchObject({ name: "the keyring", read: ["secret-tool", "lookup", "service", "parcels", "account", "1password-token"], store: ["secret-tool", "store", "--label", "parcels: 1Password access token", "service", "parcels", "account", "1password-token"] });
+    expect(linux).toMatchObject({
+      name: "the keyring",
+      read: ["secret-tool", "lookup", "service", "parcels", "account", "1password-token"],
+      store: ["secret-tool", "store", "--label", "parcels: 1Password access token", "service", "parcels", "account", "1password-token"],
+    });
     // secret-tool keeps every byte of its input: no newline goes in with the token.
     expect(linux.stdin("tok")).toBe("tok");
     expect(keyring("parcels", "proton-pass", has())).toBeNull();

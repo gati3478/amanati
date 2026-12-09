@@ -9,8 +9,12 @@ import { SKILL_ROOT } from "./harness.ts";
 
 const SKILL = readFileSync(join(SKILL_ROOT, "SKILL.md"), "utf8");
 const WORDS_MAX = 1500;
-// A file of the skill's, as its prose names one: `reference/setup.md`, `scripts/doctor.ts`.
-const NAMED = /`((?:reference|forwarders|stores|harness|docs|scripts|dashboard)\/[\w.-]+\.\w+)`/g;
+// A file of the skill's, as its prose names one, in any folder under these: `reference/setup.md`,
+// `forwarders/camex/README.md`.
+const NAMED = /`((?:reference|forwarders|stores|harness|docs|scripts|dashboard)\/[\w./-]+\.\w+)`/g;
+
+// Every reference file, its folders walked.
+const REFERENCE = readdirSync(join(SKILL_ROOT, "reference"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".md"));
 
 test(`SKILL.md is under ${WORDS_MAX} words, its front matter included`, () => {
   expect(SKILL.trim().split(/\s+/).length).toBeLessThanOrEqual(WORDS_MAX);
@@ -22,20 +26,23 @@ test("every file SKILL.md names is there", () => {
 });
 
 test("every reference file is named by SKILL.md: none is reached only by luck", () => {
-  const unnamed = readdirSync(join(SKILL_ROOT, "reference")).filter((f) => f.endsWith(".md") && !SKILL.includes(`\`reference/${f}\``));
+  const unnamed = REFERENCE.filter((f) => !SKILL.includes(`\`reference/${f}\``));
   expect(unnamed).toEqual([]);
 });
 
 test("a reference file names only files that are there", () => {
-  const missing = readdirSync(join(SKILL_ROOT, "reference")).flatMap((f) =>
-    [...readFileSync(join(SKILL_ROOT, "reference", f), "utf8").matchAll(NAMED)].map((m) => m[1]).filter((file) => !existsSync(join(SKILL_ROOT, file))).map((file) => `${f}: ${file}`),
+  const missing = REFERENCE.flatMap((f) =>
+    [...readFileSync(join(SKILL_ROOT, "reference", f), "utf8").matchAll(NAMED)]
+      .map((m) => m[1])
+      .filter((file) => !existsSync(join(SKILL_ROOT, file)))
+      .map((file) => `${f}: ${file}`),
   );
   expect(missing).toEqual([]);
 });
 
 test("the guide to adding a forwarder names only files that are there", () => {
   const guide = readFileSync(join(SKILL_ROOT, "docs", "ADDING-A-FORWARDER.md"), "utf8");
-  const named = [...guide.matchAll(/`((?:reference|forwarders|stores|harness|docs|scripts|tests)\/[\w.<>-]+\.\w+)`/g)].map((m) => m[1]);
+  const named = [...guide.matchAll(/`((?:reference|forwarders|stores|harness|docs|scripts|tests)\/[\w./<>-]+\.\w+)`/g)].map((m) => m[1]);
   expect(named.length).toBeGreaterThan(20);
   // `<id>` is the new forwarder's: the newest one's file stands for it.
   expect(named.map((file) => file.replace("<id>", "usa2georgia")).filter((file) => !existsSync(join(SKILL_ROOT, file)))).toEqual([]);

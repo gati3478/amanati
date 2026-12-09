@@ -32,7 +32,8 @@ export const PAGE = 100;
 const ORIGIN_CURRENCY: Readonly<Record<string, Currency>> = { DELAWARE: "USD", GREECE: "EUR" };
 export const currencyOf = (origin: string): Currency | null => ORIGIN_CURRENCY[origin] ?? null;
 // The warehouse an order in this money ships to, which a new parcel is added under.
-export const originOf = (currency: Currency): string | null => Object.keys(ORIGIN_CURRENCY).find((o) => ORIGIN_CURRENCY[o] === currency) ?? null;
+export const originOf = (currency: Currency): string | null =>
+  Object.keys(ORIGIN_CURRENCY).find((o) => ORIGIN_CURRENCY[o] === currency) ?? null;
 
 // Its product code that sheet sync types as a book: "Printed Books, Brochures, Leaflets".
 export const BOOK_CODES: ReadonlySet<number> = new Set([4901]);
@@ -50,7 +51,9 @@ export type U2gParcel = {
 };
 
 const fail = (list: string, what: string): never => {
-  throw new ParcelError(`USA2Georgia's ${list} list did not read as expected (${what}): its API changed; check usa2georgia-rules.ts against it`);
+  throw new ParcelError(
+    `USA2Georgia's ${list} list did not read as expected (${what}): its API changed; check usa2georgia-rules.ts against it`,
+  );
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -78,7 +81,17 @@ function parcel(row: unknown, list: string, stage: Stage, flight: string | null)
   const amount = minor(r.price, list);
   const currency = currencyOf(r.country);
 
-  return { id: r.packageId, stage, track: text(r.tracking), shop: text(r.shipperName), priced: amount !== null, declared: currency ? amount : null, currency, origin: r.country, flight };
+  return {
+    id: r.packageId,
+    stage,
+    track: text(r.tracking),
+    shop: text(r.shipperName),
+    priced: amount !== null,
+    declared: currency ? amount : null,
+    currency,
+    origin: r.country,
+    flight,
+  };
 }
 
 // One page of a list: its parcels, how many of the list's own units it held (parcels, or
@@ -93,7 +106,12 @@ export function parsePage(data: unknown, path: string): Page {
 
   const d = data as { packages?: unknown; shipments?: unknown; packageCount: number; shipmentCount?: unknown };
   if (Array.isArray(d.packages)) {
-    return { parcels: d.packages.map((row) => parcel(row, path, stage, null)), units: d.packages.length, unitCount: d.packageCount, parcelCount: d.packageCount };
+    return {
+      parcels: d.packages.map((row) => parcel(row, path, stage, null)),
+      units: d.packages.length,
+      unitCount: d.packageCount,
+      parcelCount: d.packageCount,
+    };
   }
 
   if (!Array.isArray(d.shipments) || !Number.isInteger(d.shipmentCount)) {
@@ -105,7 +123,7 @@ export function parsePage(data: unknown, path: string): Page {
       fail(path, "a shipment without its parcels");
     }
 
-    return ((s as { packages: unknown[] }).packages).map((row) => parcel(row, path, stage, text((s as { hawb?: unknown }).hawb)));
+    return (s as { packages: unknown[] }).packages.map((row) => parcel(row, path, stage, text((s as { hawb?: unknown }).hawb)));
   });
 
   return { parcels, units: (d.shipments as unknown[]).length, unitCount: d.shipmentCount as number, parcelCount: d.packageCount };
@@ -134,7 +152,10 @@ export function parseFlights(data: unknown): Map<string, Flight> {
   const days = new Map<string, Flight>();
   const flights = isObject(data) && Array.isArray(data.shipments) ? data.shipments : [];
   for (const f of flights) {
-    const left = isObject(f) && typeof f.hawb === "string" && typeof f.hawbDate === "string" ? dayOf(new RegExp(`^${DAY.source}$`).exec(f.hawbDate)) : null;
+    const left =
+      isObject(f) && typeof f.hawb === "string" && typeof f.hawbDate === "string"
+        ? dayOf(new RegExp(`^${DAY.source}$`).exec(f.hawbDate))
+        : null;
     if (left) {
       const comments = (f as { comments?: unknown }).comments;
       days.set((f as { hawb: string }).hawb.trim(), { left, eta: typeof comments === "string" ? dayOf(EXPECTED.exec(comments)) : null });
@@ -180,7 +201,9 @@ const CODE_WIDTH = 4;
 // A product code as the list names it. A stored declaration gives "0602" back as the number 602,
 // and the web app's own script rebuilds it this way; a spec's categoryId is read the same.
 export const codeOf = (code: unknown): string | null =>
-  (Number.isInteger(code) && (code as number) >= 0) || (typeof code === "string" && code.trim() !== "") ? String(code).trim().padStart(CODE_WIDTH, "0") : null;
+  (Number.isInteger(code) && (code as number) >= 0) || (typeof code === "string" && code.trim() !== "")
+    ? String(code).trim().padStart(CODE_WIDTH, "0")
+    : null;
 
 const changed = (what: string): never => {
   throw new ParcelError(`USA2Georgia's ${what} did not read as expected: its API changed; check usa2georgia-rules.ts against it`);
@@ -207,7 +230,11 @@ export type Shop = { id: number; name: string };
 // `shippers?filter=`: the shops whose name holds the filter, {shippers: [{id, name}]}.
 export function parseShops(data: unknown): Shop[] {
   const rows = isObject(data) && Array.isArray(data.shippers) ? data.shippers : changed("list of shops");
-  return rows.map((row: unknown) => (isObject(row) && Number.isInteger(row.id) && typeof row.name === "string" ? { id: row.id as number, name: row.name.trim() } : changed("list of shops")));
+  return rows.map((row: unknown) =>
+    isObject(row) && Number.isInteger(row.id) && typeof row.name === "string"
+      ? { id: row.id as number, name: row.name.trim() }
+      : changed("list of shops"),
+  );
 }
 
 // One declared item: a product code, a unit's price in minor units, how many.
@@ -222,7 +249,12 @@ export function parseStored(data: unknown): Stored {
     return { shop: null, items: [] };
   }
 
-  const products = isObject(d) && (d.products === undefined || d.products === null) ? [] : isObject(d) && Array.isArray(d.products) ? d.products : changed("stored declaration");
+  const products =
+    isObject(d) && (d.products === undefined || d.products === null)
+      ? []
+      : isObject(d) && Array.isArray(d.products)
+        ? d.products
+        : changed("stored declaration");
   const items = products.map((row: unknown): Item => {
     const code = isObject(row) ? codeOf(row.code) : null;
     const price = isObject(row) && /^\d+(\.\d{1,2})?$/.test(String(row.unitPrice)) ? Math.round(Number(row.unitPrice) * CENTS) : null;
@@ -255,14 +287,21 @@ export type Read = { category: string; unitPrice: number | null; unitCount: numb
 // `order.aiData` or `aiData`, [{products: [{category, price, quantity}]}]. Null when it carries
 // no reading at all.
 export function parseReading(data: unknown): Read[] | null {
-  const ai = isObject(data) ? (isObject(data.order) ? data.order.aiData : undefined) ?? data.aiData : undefined;
+  const ai = isObject(data) ? ((isObject(data.order) ? data.order.aiData : undefined) ?? data.aiData) : undefined;
   if (!Array.isArray(ai)) {
     return null;
   }
 
-  return ai.flatMap((doc: unknown) => (isObject(doc) && Array.isArray(doc.products) ? doc.products : [])).filter(isObject).map((p): Read => {
-    const price = Number.parseFloat(String(p.price));
-    const count = Number.parseInt(String(p.quantity), 10);
-    return { category: text(p.category) ?? "?", unitPrice: Number.isFinite(price) && price >= 0 ? Math.round(price * CENTS) : null, unitCount: count >= 1 ? count : 1 };
-  });
+  return ai
+    .flatMap((doc: unknown) => (isObject(doc) && Array.isArray(doc.products) ? doc.products : []))
+    .filter(isObject)
+    .map((p): Read => {
+      const price = Number.parseFloat(String(p.price));
+      const count = Number.parseInt(String(p.quantity), 10);
+      return {
+        category: text(p.category) ?? "?",
+        unitPrice: Number.isFinite(price) && price >= 0 ? Math.round(price * CENTS) : null,
+        unitCount: count >= 1 ? count : 1,
+      };
+    });
 }

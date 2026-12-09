@@ -43,7 +43,9 @@ beforeAll(() => {
       }
 
       if (url.pathname === `/json/close/${TAB_ID}`) {
-        return closeStatus === CLOSING ? new Response("Target is closing") : new Response(`No such target id: ${TAB_ID}`, { status: closeStatus });
+        return closeStatus === CLOSING
+          ? new Response("Target is closing")
+          : new Response(`No such target id: ${TAB_ID}`, { status: closeStatus });
       }
 
       if (url.pathname === `/devtools/page/${TAB_ID}` && srv.upgrade(req, { data: undefined })) {
@@ -81,7 +83,12 @@ beforeAll(() => {
           }
 
           if (params.expression === THROWING_SCRIPT) {
-            reply({ exceptionDetails: { text: "Uncaught", exception: { description: "ReferenceError: boom is not defined\n    at <anonymous>:1:1" } } });
+            reply({
+              exceptionDetails: {
+                text: "Uncaught",
+                exception: { description: "ReferenceError: boom is not defined\n    at <anonymous>:1:1" },
+              },
+            });
             return;
           }
 
@@ -124,7 +131,9 @@ describe("a tab", () => {
   });
 
   test("navigate reports a page that cannot be opened", async () => {
-    await expect(tab.navigate(UNREACHABLE_URL)).rejects.toThrow(/could not open https:\/\/unreachable\.example\/: net::ERR_NAME_NOT_RESOLVED/);
+    await expect(tab.navigate(UNREACHABLE_URL)).rejects.toThrow(
+      /could not open https:\/\/unreachable\.example\/: net::ERR_NAME_NOT_RESOLVED/,
+    );
   });
 
   test("evaluate returns the value and awaits promises", async () => {
@@ -165,7 +174,15 @@ describe("a tab", () => {
     expect(new TextDecoder().decode(pdf)).toBe(PDF_BYTES);
     expect(sent.at(-1)).toEqual({
       method: "Page.printToPDF",
-      params: { paperWidth: 8.27, paperHeight: 11.69, printBackground: false, marginTop: 0.4, marginBottom: 0.4, marginLeft: 0.4, marginRight: 0.4 },
+      params: {
+        paperWidth: 8.27,
+        paperHeight: 11.69,
+        printBackground: false,
+        marginTop: 0.4,
+        marginBottom: 0.4,
+        marginLeft: 0.4,
+        marginRight: 0.4,
+      },
     });
   });
 
@@ -186,7 +203,9 @@ describe("no browser", () => {
     const failure = await openTab(dead).catch((e) => e);
 
     expect(failure).toBeInstanceOf(NoBrowserError);
-    expect(failure.message).toContain(`no Chromium answers at ${dead}: start it from its binary with --remote-debugging-port=${new URL(dead).port} (never open -a)`);
+    expect(failure.message).toContain(
+      `no Chromium answers at ${dead}: start it from its binary with --remote-debugging-port=${new URL(dead).port} (never open -a)`,
+    );
     expect(failure.message).toContain("browser.cdp_url");
   });
 
@@ -258,11 +277,23 @@ describe("closing a tab the browser no longer has", () => {
 });
 
 describe("withTab", () => {
-  const tab = (closeFails: boolean) => ({ closed: 0, async close() { this.closed++; if (closeFails) { throw new Error("browser gone"); } } });
+  const tab = (closeFails: boolean) => ({
+    closed: 0,
+    async close() {
+      this.closed++;
+      if (closeFails) {
+        throw new Error("browser gone");
+      }
+    },
+  });
 
   test("a close that fails never replaces the error the work threw", async () => {
     const t = tab(true);
-    await expect(withTab(t, async () => { throw new Error("page marker missing"); })).rejects.toThrow("page marker missing");
+    await expect(
+      withTab(t, async () => {
+        throw new Error("page marker missing");
+      }),
+    ).rejects.toThrow("page marker missing");
   });
 
   test("the tab is closed after the work, and kept open when the error asks for it", async () => {
@@ -270,7 +301,13 @@ describe("withTab", () => {
     expect(await withTab(t, async () => 42)).toBe(42);
     expect(t.closed).toBe(1);
     const kept = tab(false);
-    await withTab(kept, async () => { throw new RangeError("hand over"); }, (e) => e instanceof RangeError).catch(() => undefined);
+    await withTab(
+      kept,
+      async () => {
+        throw new RangeError("hand over");
+      },
+      (e) => e instanceof RangeError,
+    ).catch(() => undefined);
     expect(kept.closed).toBe(0);
   });
 });
@@ -287,7 +324,9 @@ describe("printPage", () => {
     const t = await openTab(base);
     driftTo = "https://elsewhere.example/";
     try {
-      await expect(printPage(t, "file:///tmp/message.html")).rejects.toThrow("the page navigated away from itself to https://elsewhere.example/; not printed");
+      await expect(printPage(t, "file:///tmp/message.html")).rejects.toThrow(
+        "the page navigated away from itself to https://elsewhere.example/; not printed",
+      );
     } finally {
       driftTo = null;
       await t.close();

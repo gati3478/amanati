@@ -29,7 +29,11 @@ export const stage = (status: string): string => status.replace(/^COMMON_STATUS_
 
 export const STATUS: Record<string, readonly string[]> = {
   expected: [OPEN_STATUS],
-  warehouse: ["COMMON_STATUS_RECEIVED_AT_THE_INSTOCK", "COMMON_STATUS_PROCESSED_AT_THE_INSTOCK", "COMMON_STATUS_PREPARED_SHIPPING_FROM_FCOUNTRY"],
+  warehouse: [
+    "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
+    "COMMON_STATUS_PROCESSED_AT_THE_INSTOCK",
+    "COMMON_STATUS_PREPARED_SHIPPING_FROM_FCOUNTRY",
+  ],
   transit: ["COMMON_STATUS_SHIPPED_FROM_FCOUNTRY", "COMMON_STATUS_RECEIVED_OUTSTOCK"],
   arrived: ["COMMON_STATUS_READY_FOR_PICKUP", "COMMON_STATUS_DELIVERY_REQUEST", "COMMON_STATUS_TRANSFERRED_TO_NATIONAL_CARRIER", DELIVERED],
 };
@@ -191,13 +195,15 @@ export function buildBody(d: Declaration, services: number[], l: Limits, invoice
     shipmentServiceIds: services,
     departIdPreDelivery: s.pickupOfficeId,
     addressIdPreDelivery: null,
-    shipmentProducts: d.lines.filter((x) => !x.otherParcel).map((x, i) => ({
-      productOrderNum: i + 1,
-      productCategoryId: x.categoryId,
-      productAmount: x.qty,
-      productPriceUsd: x.declared / CENTS,
-      productDescription: x.description,
-    })),
+    shipmentProducts: d.lines
+      .filter((x) => !x.otherParcel)
+      .map((x, i) => ({
+        productOrderNum: i + 1,
+        productCategoryId: x.categoryId,
+        productAmount: x.qty,
+        productPriceUsd: x.declared / CENTS,
+        productDescription: x.description,
+      })),
     servicePhotoOfContentsComment: "",
     serviceFunctionalityCheckComment: "",
     serviceDivideInformation: null,
@@ -305,11 +311,13 @@ const READY_FOR_PICKUP = "COMMON_STATUS_READY_FOR_PICKUP";
 const ISO_DAY_LENGTH = "YYYY-MM-DD".length;
 
 const AT_TBILISI_OFFICE = "COMMON_STATUS_RECEIVED_OUTSTOCK";
-const landedOn = (p: ListedParcel): string | null => p.readyForPickupDate?.date ?? (p.commonStatusCode === AT_TBILISI_OFFICE ? p.commonStatusDate?.date ?? null : null);
+const landedOn = (p: ListedParcel): string | null =>
+  p.readyForPickupDate?.date ?? (p.commonStatusCode === AT_TBILISI_OFFICE ? (p.commonStatusDate?.date ?? null) : null);
 
 // A parcel from Boxette's list as the forwarder-neutral view.
 export function boxetteView(p: ListedParcel): ParcelView {
-  const known = p.commonStatusCode === DELIVERED ? "delivered" : Object.entries(STATUS).find(([, codes]) => codes.includes(p.commonStatusCode))?.[0];
+  const known =
+    p.commonStatusCode === DELIVERED ? "delivered" : Object.entries(STATUS).find(([, codes]) => codes.includes(p.commonStatusCode))?.[0];
   return {
     forwarder: BOXETTE_ID,
     id: p.shipmentId,
@@ -378,12 +386,18 @@ export function checkDeclaration(d: Declaration, r: DeclarationRules): CheckedDe
 }
 
 // The Georgian descriptions of past filings, by category, most used first: what `phrases` prints.
-export function pastPhrases(all: ListedParcel[], names: Map<number, string>): { categoryId: number; category: string; phrases: { phrase: string; n: number }[] }[] {
+export function pastPhrases(
+  all: ListedParcel[],
+  names: Map<number, string>,
+): { categoryId: number; category: string; phrases: { phrase: string; n: number }[] }[] {
   const byCategory = new Map<number, Map<string, number>>();
 
   for (const p of all) {
     for (const raw of (p.description ?? "").split(/,|\n/)) {
-      const phrase = raw.split(/\s+[-\/]\s+/)[0].replace(/^\d+\s*x?\s*/i, "").trim();
+      const phrase = raw
+        .split(/\s+[-\/]\s+/)[0]
+        .replace(/^\d+\s*x?\s*/i, "")
+        .trim();
       if (!GEORGIAN.test(phrase)) {
         continue;
       }

@@ -20,7 +20,17 @@ import { bool, fail, list, optionalStr, str, table, type ForwarderTable, type Ta
 export { ProfileError } from "./toml-check.ts";
 
 // `archive`: the folder a received order's mail moves to from `inbox`; none (the default) never moves mail.
-export type Mailbox = { name: string; imap: string; starttls: boolean; cert: string | null; user: string; password: string; search: string[]; inbox: string; archive: string | null };
+export type Mailbox = {
+  name: string;
+  imap: string;
+  starttls: boolean;
+  cert: string | null;
+  user: string;
+  password: string;
+  search: string[];
+  inbox: string;
+  archive: string | null;
+};
 
 // What an add-on keeps in the profile (addon.ts): its own top-level tables, and its own keys of a
 // forwarder's table. They are checked by `read` alone, which gets them as written: `tables` by
@@ -61,7 +71,8 @@ const DEFAULT_INBOX = "INBOX";
 const MAILBOX_NAME = /^[a-z0-9_-]+$/;
 
 // A path from the profile: "~/" is the home directory, a relative one is the profile's folder.
-const filePath = (p: string, dir: string): string => (p.startsWith("~/") ? join(homedir(), p.slice(2)) : isAbsolute(p) ? p : resolve(dir, p));
+const filePath = (p: string, dir: string): string =>
+  p.startsWith("~/") ? join(homedir(), p.slice(2)) : isAbsolute(p) ? p : resolve(dir, p);
 
 const LOOKS = join(import.meta.dir, "..", "dashboard", "looks");
 
@@ -74,7 +85,11 @@ function lookFile(look: string, dir: string): string {
 
   const own = filePath(look, dir);
   if (!existsSync(own)) {
-    fail(`dashboard.look: no look named ${look} (shipped: ${readdirSync(LOOKS).map((f) => f.replace(/\.json$/, "")).join(", ")}), and no file at ${own}`);
+    fail(
+      `dashboard.look: no look named ${look} (shipped: ${readdirSync(LOOKS)
+        .map((f) => f.replace(/\.json$/, ""))
+        .join(", ")}), and no file at ${own}`,
+    );
   }
 
   return own;
@@ -97,13 +112,24 @@ function dashboard(written: unknown, dir: string): Pick<Profile, "dashboardUrl" 
     fail("[dashboard] names a url or a look, or says artifact = false");
   }
 
-  return { dashboardUrl: url === undefined ? null : str(url, "dashboard.url"), dashboardOffer: url === undefined && artifact === undefined, dashboardLook };
+  return {
+    dashboardUrl: url === undefined ? null : str(url, "dashboard.url"),
+    dashboardOffer: url === undefined && artifact === undefined,
+    dashboardLook,
+  };
 }
 
 // `data` is where the ledger goes when the profile names no path.
 // `registry`: the forwarders with a script, whose tables carry settings (forwarders.ts).
 // `addons`: the installed add-ons' parts; a key none of them owns is as unknown as any other.
-export function parseProfile(text: string, dir: string, data: string = dataDir(), registry: Readonly<Record<string, ForwarderTable>> = FORWARDER_TABLES, cache: string = cacheDir(), addons: readonly ProfilePart[] = []): Profile {
+export function parseProfile(
+  text: string,
+  dir: string,
+  data: string = dataDir(),
+  registry: Readonly<Record<string, ForwarderTable>> = FORWARDER_TABLES,
+  cache: string = cacheDir(),
+  addons: readonly ProfilePart[] = [],
+): Profile {
   let raw: unknown;
   try {
     raw = Bun.TOML.parse(text);
@@ -119,18 +145,33 @@ export function parseProfile(text: string, dir: string, data: string = dataDir()
     fail("[[other_forwarders]] is refused: since 17-11-2026 each is its own [forwarders.<id>] table, with name and room_codes");
   }
 
-  const top = table(raw, "", ["secrets"], ["amazon", "mailboxes", "browser", "forwarders", "ledger", "dashboard", "declare", ...addons.flatMap((a) => a.tables)]);
+  const top = table(
+    raw,
+    "",
+    ["secrets"],
+    ["amazon", "mailboxes", "browser", "forwarders", "ledger", "dashboard", "declare", ...addons.flatMap((a) => a.tables)],
+  );
   const secrets = table(top.secrets, "secrets", ["manager"], ["token_command", "token_expires"]);
   const manager = secrets.manager as Manager;
   if (!MANAGERS.includes(manager)) {
     fail(`secrets.manager must be ${MANAGERS.join(" or ")}, got ${JSON.stringify(secrets.manager)}`);
   }
 
-  if (secrets.token_expires !== undefined && (secrets.token_command === undefined || !isIsoDay(str(secrets.token_expires, "secrets.token_expires")))) {
-    fail(secrets.token_command === undefined ? "secrets.token_expires needs secrets.token_command: it is the day that token ends" : `secrets.token_expires must be a day as YYYY-MM-DD, got ${JSON.stringify(secrets.token_expires)}`);
+  if (
+    secrets.token_expires !== undefined &&
+    (secrets.token_command === undefined || !isIsoDay(str(secrets.token_expires, "secrets.token_expires")))
+  ) {
+    fail(
+      secrets.token_command === undefined
+        ? "secrets.token_expires needs secrets.token_command: it is the day that token ends"
+        : `secrets.token_expires must be a day as YYYY-MM-DD, got ${JSON.stringify(secrets.token_expires)}`,
+    );
   }
 
-  const token = secrets.token_command === undefined ? null : { command: list(secrets.token_command, "secrets.token_command", str), sessionDir: join(cache, PASS_SESSION_DIR) };
+  const token =
+    secrets.token_command === undefined
+      ? null
+      : { command: list(secrets.token_command, "secrets.token_command", str), sessionDir: join(cache, PASS_SESSION_DIR) };
 
   const ref = (v: unknown, at: string): string => {
     const r = str(v, at);
@@ -151,7 +192,9 @@ export function parseProfile(text: string, dir: string, data: string = dataDir()
   for (const [id, v] of Object.entries(forwarderTables)) {
     const at = `forwarders.${id}`;
     const scripted = registry[id];
-    const t = scripted ? table(v, at, ["name", ...scripted.required], ["room_codes", ...addonKeys, ...scripted.optional]) : table(v, at, ["name", "room_codes"], addonKeys);
+    const t = scripted
+      ? table(v, at, ["name", ...scripted.required], ["room_codes", ...addonKeys, ...scripted.optional])
+      : table(v, at, ["name", "room_codes"], addonKeys);
     const roomCodes = t.room_codes === undefined ? [] : list(t.room_codes, `${at}.room_codes`, str);
     forwarders.push({ id, name: str(t.name, `${at}.name`), roomCodes });
     if (scripted) {
@@ -163,37 +206,42 @@ export function parseProfile(text: string, dir: string, data: string = dataDir()
   const declared = top.declare === undefined ? null : table(top.declare, "declare", ["shipping", "gift_cards"]);
   const filing = forwarders.find((f) => registry[f.id]);
   if (filing && !declared) {
-    fail(`[declare] is required with [forwarders.${filing.id}]: shipping = true or false (are postage and its tax declared? the law counts them), gift_cards = true or false (is what a gift card, store credit or points paid declared? customs counts it)`);
+    fail(
+      `[declare] is required with [forwarders.${filing.id}]: shipping = true or false (are postage and its tax declared? the law counts them), gift_cards = true or false (is what a gift card, store credit or points paid declared? customs counts it)`,
+    );
   }
 
   const ledger = top.ledger === undefined ? {} : table(top.ledger, "ledger", [], ["path"]);
   const ledgerPath = ledger.path === undefined ? join(data, LEDGER_FILE) : filePath(str(ledger.path, "ledger.path"), dir);
 
-  const mailboxes = top.mailboxes === undefined ? [] : list(top.mailboxes, "mailboxes", (x, at): Mailbox => {
-    const t = table(x, at, ["name", "imap", "user", "password", "search"], ["starttls", "cert", "inbox", "archive"]);
-    const name = str(t.name, `${at}.name`);
-    if (!MAILBOX_NAME.test(name)) {
-      fail(`${at}.name must be lowercase letters, digits, - or _, got ${name}`);
-    }
+  const mailboxes =
+    top.mailboxes === undefined
+      ? []
+      : list(top.mailboxes, "mailboxes", (x, at): Mailbox => {
+          const t = table(x, at, ["name", "imap", "user", "password", "search"], ["starttls", "cert", "inbox", "archive"]);
+          const name = str(t.name, `${at}.name`);
+          if (!MAILBOX_NAME.test(name)) {
+            fail(`${at}.name must be lowercase letters, digits, - or _, got ${name}`);
+          }
 
-    if (t.starttls !== undefined && typeof t.starttls !== "boolean") {
-      fail(`${at}.starttls must be true or false`);
-    }
+          if (t.starttls !== undefined && typeof t.starttls !== "boolean") {
+            fail(`${at}.starttls must be true or false`);
+          }
 
-    const cert = t.cert === undefined ? null : str(t.cert, `${at}.cert`);
+          const cert = t.cert === undefined ? null : str(t.cert, `${at}.cert`);
 
-    return {
-      name,
-      imap: str(t.imap, `${at}.imap`),
-      starttls: t.starttls === true,
-      cert: cert && filePath(cert, dir),
-      user: str(t.user, `${at}.user`),
-      password: ref(t.password, `${at}.password`),
-      search: list(t.search, `${at}.search`, str),
-      inbox: optionalStr(t.inbox, `${at}.inbox`, DEFAULT_INBOX),
-      archive: t.archive === undefined ? null : str(t.archive, `${at}.archive`),
-    };
-  });
+          return {
+            name,
+            imap: str(t.imap, `${at}.imap`),
+            starttls: t.starttls === true,
+            cert: cert && filePath(cert, dir),
+            user: str(t.user, `${at}.user`),
+            password: ref(t.password, `${at}.password`),
+            search: list(t.search, `${at}.search`, str),
+            inbox: optionalStr(t.inbox, `${at}.inbox`, DEFAULT_INBOX),
+            archive: t.archive === undefined ? null : str(t.archive, `${at}.archive`),
+          };
+        });
 
   const twice = mailboxes.find((m, i) => mailboxes.findIndex((n) => n.name === m.name) !== i);
   if (twice) {
@@ -201,17 +249,25 @@ export function parseProfile(text: string, dir: string, data: string = dataDir()
   }
 
   const only = (t: Table, keys: string[]): Table => Object.fromEntries(keys.filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
-  const parts = new Map(addons.map((a) => [a.id, a.read({
-    tables: only(top, a.tables),
-    forwarders: Object.fromEntries(Object.entries(forwarderTables).map(([id, v]) => [id, only(v as Table, a.forwarderKeys)])),
-  })]));
+  const parts = new Map(
+    addons.map((a) => [
+      a.id,
+      a.read({
+        tables: only(top, a.tables),
+        forwarders: Object.fromEntries(Object.entries(forwarderTables).map(([id, v]) => [id, only(v as Table, a.forwarderKeys)])),
+      }),
+    ]),
+  );
 
   return {
     dir,
     secrets: { manager, token },
     tokenExpires: secrets.token_expires === undefined ? null : str(secrets.token_expires, "secrets.token_expires"),
     ...dashboard(top.dashboard, dir),
-    declare: declared && { shipping: bool(declared.shipping, "declare.shipping"), giftCards: bool(declared.gift_cards, "declare.gift_cards") },
+    declare: declared && {
+      shipping: bool(declared.shipping, "declare.shipping"),
+      giftCards: bool(declared.gift_cards, "declare.gift_cards"),
+    },
     browser: {
       cdpUrl: optionalStr(browser.cdp_url, "browser.cdp_url", DEFAULT_CDP_URL).replace(/\/+$/, ""),
       chromium: optionalStr(browser.chromium, "browser.chromium", chromiumAt(process.platform, existsSync)),
@@ -236,7 +292,14 @@ export async function loadProfile(env: Record<string, string | undefined>): Prom
     fail(`no profile at ${path}${env[PROFILE_ENV] ? ` (${PROFILE_ENV})` : ""}`);
   }
 
-  return parseProfile(await file.text(), dirname(path), dataDir(env), FORWARDER_TABLES, cacheDir(env), (await installedAddons()) as ProfilePart[]);
+  return parseProfile(
+    await file.text(),
+    dirname(path),
+    dataDir(env),
+    FORWARDER_TABLES,
+    cacheDir(env),
+    (await installedAddons()) as ProfilePart[],
+  );
 }
 
 // himalaya's own config for the profile's mailboxes. JSON strings are valid TOML basic strings,
@@ -244,12 +307,20 @@ export async function loadProfile(env: Record<string, string | undefined>): Prom
 export function himalayaConfig(p: Profile): string {
   const q = JSON.stringify;
 
-  return p.mailboxes.map((m) => [
-    `[accounts.${m.name}]`,
-    `imap.server = ${q(m.imap)}`,
-    ...(m.starttls ? ["imap.starttls = true"] : []),
-    ...(m.cert ? [`imap.tls.cert = ${q(m.cert)}`] : []),
-    `imap.sasl.plain.username = ${q(m.user)}`,
-    `imap.sasl.plain.password.command = [${passwordCommand(p.secrets, m.password).map((a) => q(a)).join(", ")}]`,
-  ].join("\n")).join("\n\n") + "\n";
+  return (
+    p.mailboxes
+      .map((m) =>
+        [
+          `[accounts.${m.name}]`,
+          `imap.server = ${q(m.imap)}`,
+          ...(m.starttls ? ["imap.starttls = true"] : []),
+          ...(m.cert ? [`imap.tls.cert = ${q(m.cert)}`] : []),
+          `imap.sasl.plain.username = ${q(m.user)}`,
+          `imap.sasl.plain.password.command = [${passwordCommand(p.secrets, m.password)
+            .map((a) => q(a))
+            .join(", ")}]`,
+        ].join("\n"),
+      )
+      .join("\n\n") + "\n"
+  );
 }

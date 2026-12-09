@@ -31,11 +31,15 @@ export function toOrder(host: string, page: OrderPage): { order: SpecOrder; unre
   }
 
   if (inPrices < 0) {
-    fail(`order page: the items, each price × quantity, add up to ${formatMinor(sum)}, below the Item(s) Subtotal of ${formatMinor(t.items)} before VAT`);
+    fail(
+      `order page: the items, each price × quantity, add up to ${formatMinor(sum)}, below the Item(s) Subtotal of ${formatMinor(t.items)} before VAT`,
+    );
   }
 
   if (inPrices > t.tax) {
-    fail(`order page: the items, each price × quantity, add up to ${formatMinor(sum)}: ${formatMinor(inPrices)} above the Item(s) Subtotal, more than the order's VAT of ${formatMinor(t.tax)}`);
+    fail(
+      `order page: the items, each price × quantity, add up to ${formatMinor(sum)}: ${formatMinor(inPrices)} above the Item(s) Subtotal, more than the order's VAT of ${formatMinor(t.tax)}`,
+    );
   }
 
   const sumOf = (row: RegExp): number => t.other.filter((o) => row.test(o.label)).reduce((s, o) => s - o.cents, 0);
@@ -70,7 +74,9 @@ export function toOrder(host: string, page: OrderPage): { order: SpecOrder; unre
 
 // Summary rows that are neither discount nor credit, as "label amount", for Claude to place.
 function unresolvedRows(t: Totals, promotionsToo: boolean): string[] {
-  return t.other.filter((o) => (promotionsToo || !DISCOUNT_ROWS.test(o.label)) && !CREDIT_ROWS.test(o.label)).map((o) => `${o.label} ${formatMinor(o.cents)}`);
+  return t.other
+    .filter((o) => (promotionsToo || !DISCOUNT_ROWS.test(o.label)) && !CREDIT_ROWS.test(o.label))
+    .map((o) => `${o.label} ${formatMinor(o.cents)}`);
 }
 
 // One item as amazon.ts's summary prints it: the line total, then the unit price when it was bought

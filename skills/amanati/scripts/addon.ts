@@ -17,7 +17,11 @@ export type Filing = "create" | "update";
 // What setup hands an add-on: a question (its first line the question, the lines under it what it
 // is for), a line said, and `needs`, the questions it will ask whatever is answered, so a named
 // command lacking some names them all at once.
-export type Asks = { ask(key: string, question: string): Promise<string>; say(line: string): void; needs(asks: readonly (readonly [string, string])[]): void };
+export type Asks = {
+  ask(key: string, question: string): Promise<string>;
+  say(line: string): void;
+  needs(asks: readonly (readonly [string, string])[]): void;
+};
 
 export type Addon = ProfilePart & {
   usesBrowser(profile: Profile): boolean;
@@ -50,7 +54,11 @@ export type Addon = ProfilePart & {
   // export's moment; `options` are its own of `dashboard.ts refresh`. null: nothing to add.
   dashboard: {
     options: Record<string, string>;
-    extras(profile: Profile, opts: Map<string, string>, read: { parcels: ParcelView[]; ledger: Map<string, LedgerEntry>; sources: ParcelSource[]; at: string }): Promise<Extras | null>;
+    extras(
+      profile: Profile,
+      opts: Map<string, string>,
+      read: { parcels: ParcelView[]; ledger: Map<string, LedgerEntry>; sources: ParcelSource[]; at: string },
+    ): Promise<Extras | null>;
   };
 
   // Its step of setup's interview: `ask` gives a table to add to the profile, or null to skip;

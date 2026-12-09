@@ -63,7 +63,9 @@ function httpFailure(what: string, status: number, text: string): string {
   try {
     const e = JSON.parse(text)?.error;
     if (typeof e?.message === "string") {
-      const fields = Array.isArray(e.error_fields) ? e.error_fields.flatMap((f: unknown) => Object.entries(f ?? {}).map(([k, v]) => `${k}: ${v}`)) : [];
+      const fields = Array.isArray(e.error_fields)
+        ? e.error_fields.flatMap((f: unknown) => Object.entries(f ?? {}).map(([k, v]) => `${k}: ${v}`))
+        : [];
       return `${what}: HTTP ${status} ${e.message}${fields.length ? ` — ${fields.join("; ")}` : ""}`;
     }
   } catch {
@@ -77,7 +79,11 @@ function httpFailure(what: string, status: number, text: string): string {
 export class Boxette {
   private readonly tokenFile = join(cacheDir(), TOKEN_FILE);
 
-  constructor(readonly settings: BoxetteSettings, private readonly secrets: Secrets, private readonly timeoutMs = REQUEST_TIMEOUT_MS) {}
+  constructor(
+    readonly settings: BoxetteSettings,
+    private readonly secrets: Secrets,
+    private readonly timeoutMs = REQUEST_TIMEOUT_MS,
+  ) {}
 
   async login(): Promise<string> {
     const source = credentialSource(this.secrets, this.settings.login, { sites: [BOXETTE_TABLE.site] });
@@ -113,7 +119,9 @@ export class Boxette {
       return await fetch(this.settings.api + path, { ...init, signal: AbortSignal.timeout(this.timeoutMs) });
     } catch (e) {
       const timedOut = (e as Error).name === "TimeoutError";
-      const what = timedOut ? `no answer within ${this.timeoutMs / MS_PER_S} s` : `cannot reach ${this.settings.api}: ${(e as Error).message}`;
+      const what = timedOut
+        ? `no answer within ${this.timeoutMs / MS_PER_S} s`
+        : `cannot reach ${this.settings.api}: ${(e as Error).message}`;
       if (write) {
         throw new AmbiguousWrite(what, `${path.split("?")[0]} may have reached Boxette`);
       }
@@ -140,15 +148,20 @@ export class Boxette {
   }
 
   private async request(path: string, init: Init = {}): Promise<Response> {
-    const call = async (t: string): Promise<Response> => this.reach(path, {
-      method: init.method ?? "GET",
-      headers: {
-        Authorization: `Bearer ${t}`,
-        Accept: "application/json",
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
-      },
-      body: init.body ? JSON.stringify(init.body) : undefined,
-    }, init.write);
+    const call = async (t: string): Promise<Response> =>
+      this.reach(
+        path,
+        {
+          method: init.method ?? "GET",
+          headers: {
+            Authorization: `Bearer ${t}`,
+            Accept: "application/json",
+            ...(init.body ? { "Content-Type": "application/json" } : {}),
+          },
+          ...(init.body ? { body: JSON.stringify(init.body) } : {}),
+        },
+        init.write,
+      );
 
     const res = await call(await this.token());
     if (res.status === HTTP_UNAUTHORIZED) {
@@ -203,7 +216,9 @@ export class Boxette {
   }
 
   async trackExists(code: string): Promise<boolean> {
-    const r = await this.api<{ exists: boolean }>(`shipment/get-check-exists-track-code?fromCountryId=${this.settings.fromCountryId}&trackCode=${encodeURIComponent(code)}`);
+    const r = await this.api<{ exists: boolean }>(
+      `shipment/get-check-exists-track-code?fromCountryId=${this.settings.fromCountryId}&trackCode=${encodeURIComponent(code)}`,
+    );
     return r.exists;
   }
 

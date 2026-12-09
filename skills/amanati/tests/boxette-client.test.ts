@@ -18,7 +18,11 @@ afterEach(() => {
 });
 
 // Runs `code` with `bx`, a client of a fake Boxette in state `over`; returns what it printed as JSON.
-async function withClient(over: Partial<FakeState>, code: string, timeoutMs?: number): Promise<{ code: number; out: unknown; err: string }> {
+async function withClient(
+  over: Partial<FakeState>,
+  code: string,
+  timeoutMs?: number,
+): Promise<{ code: number; out: unknown; err: string }> {
   const fake = startFakeBoxette({ token: TOKEN, roomCode: "GE0000", parcels: [], ...over });
   stop = fake.stop;
 
@@ -27,8 +31,10 @@ async function withClient(over: Partial<FakeState>, code: string, timeoutMs?: nu
   writeFileSync(join(home, ".cache", "amanati", "boxette.json"), JSON.stringify({ token: TOKEN }));
   const settings = JSON.stringify({ ...SETTINGS, api: fake.url, name: "Boxette", roomCodes: [] });
 
-  const r = await runScript("-e", [
-    `import { Boxette } from "./scripts/boxette-client.ts";
+  const r = await runScript(
+    "-e",
+    [
+      `import { Boxette } from "./scripts/boxette-client.ts";
      import { AmbiguousWrite, ParcelError } from "./scripts/errors.ts";
      const bx = new Boxette(${settings}, { manager: "proton-pass", token: null }${timeoutMs === undefined ? "" : `, ${timeoutMs}`});
      try {
@@ -36,7 +42,9 @@ async function withClient(over: Partial<FakeState>, code: string, timeoutMs?: nu
      } catch (e) {
        console.log(JSON.stringify({ error: e.message, parcelError: e instanceof ParcelError, ambiguous: e instanceof AmbiguousWrite }));
      }`,
-  ], { HOME: home, PATH: home });
+    ],
+    { HOME: home, PATH: home },
+  );
 
   return { code: r.code, out: r.out.trim() ? JSON.parse(r.out) : null, err: r.err };
 }
@@ -63,12 +71,15 @@ describe("Boxette client", () => {
   });
 
   test("an edit form is null once the parcel has shipped", async () => {
-    const r = await withClient({ parcels: [{ shipmentId: 5, commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY" }] }, `return await bx.editForm(5);`);
+    const r = await withClient(
+      { parcels: [{ shipmentId: 5, commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY" }] },
+      `return await bx.editForm(5);`,
+    );
     expect(r.out).toBeNull();
   });
 
   test("no other script holds an endpoint path", () => {
-    const holders = readdirSync(SCRIPTS)
+    const holders = readdirSync(SCRIPTS, { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".ts"))
       .filter((f) => /["`](shipment|common|dictionary)\//.test(readFileSync(join(SCRIPTS, f), "utf8")));
     expect(holders).toEqual(["boxette-client.ts"]);
@@ -95,7 +106,11 @@ describe("a write whose outcome is unknown", () => {
 
   test("a read with no answer within the timeout is a plain failure that says so", async () => {
     const r = await withClient({ hangs: ["shipment/get-shipment-list"] }, `return await bx.parcels();`, 200);
-    expect(r.out).toMatchObject({ ambiguous: false, parcelError: true, error: expect.stringContaining("did not answer shipment/get-shipment-list within 0.2 s") });
+    expect(r.out).toMatchObject({
+      ambiguous: false,
+      parcelError: true,
+      error: expect.stringContaining("did not answer shipment/get-shipment-list within 0.2 s"),
+    });
   });
 });
 
@@ -103,7 +118,10 @@ describe("ambiguity is decided by status first", () => {
   const create = `return await bx.create({ x: 1 });`;
 
   test("a 5xx with Boxette's own error body is still ambiguous: its handler formats a 500 the same way", async () => {
-    const r = await withClient({ writeAnswer: { status: 500, body: JSON.stringify({ error: { code: 1, message: "server error" } }) } }, create);
+    const r = await withClient(
+      { writeAnswer: { status: 500, body: JSON.stringify({ error: { code: 1, message: "server error" } }) } },
+      create,
+    );
     expect(r.out).toMatchObject({ ambiguous: true });
   });
 
@@ -112,4 +130,3 @@ describe("ambiguity is decided by status first", () => {
     expect(r.out).toMatchObject({ ambiguous: true });
   });
 });
-

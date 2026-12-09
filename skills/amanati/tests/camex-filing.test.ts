@@ -26,35 +26,101 @@ const FORM = parseDeclForm(DECL_FORM);
 type L = { price: number; qty?: number; categoryId?: unknown; description?: unknown; otherParcel?: boolean };
 const order = (lines: L[], money: Record<string, unknown> = {}, id = "G-1") => {
   const items = lines.reduce((s, l) => s + Math.round(l.price * 100), 0);
-  return { shop: "games.example", orderId: id, currency: "GBP", lines: lines.map((l) => ({ title: "A game", qty: 1, categoryId: 23, description: KA, ...l })), tax: 0, shipping: 0, total: items / 100, ...money };
+  return {
+    shop: "games.example",
+    orderId: id,
+    currency: "GBP",
+    lines: lines.map((l) => ({ title: "A game", qty: 1, categoryId: 23, description: KA, ...l })),
+    tax: 0,
+    shipping: 0,
+    total: items / 100,
+    ...money,
+  };
 };
-const raw = (lines: L[] = [{ price: 37.2 }], over: Record<string, unknown> = {}, money: Record<string, unknown> = {}) => ({ trackCode: TRACK, shipTo: SHIP_TO, invoice: "/x/invoice.pdf", orders: [order(lines, money)], ...over });
-const site = (parcels: FakeParcel[], over: Partial<FakeCamex> = {}): FakeCamex => ({ username: USER, password: PASSWORD, parcels, ...over });
+const raw = (lines: L[] = [{ price: 37.2 }], over: Record<string, unknown> = {}, money: Record<string, unknown> = {}) => ({
+  trackCode: TRACK,
+  shipTo: SHIP_TO,
+  invoice: "/x/invoice.pdf",
+  orders: [order(lines, money)],
+  ...over,
+});
+const site = (parcels: FakeParcel[], over: Partial<FakeCamex> = {}): FakeCamex => ({
+  username: USER,
+  password: PASSWORD,
+  parcels,
+  ...over,
+});
 const listed = (parcels: FakeParcel[]) => [6, 1, 2, 3, 7].flatMap((tab) => parseTab(tabPage(site(parcels), tab), tab));
-const STORED: StoredDeclaration = { track: TRACK, shop: "games.example", price: "37.2", currency: "GBP", type: "23", quantity: "1", comment: KA, invoice: true };
+const STORED: StoredDeclaration = {
+  track: TRACK,
+  shop: "games.example",
+  price: "37.2",
+  currency: "GBP",
+  type: "23",
+  quantity: "1",
+  comment: KA,
+  invoice: true,
+};
 
 const facts = (spec: unknown, over: Partial<CamexFacts> = {}): CamexFacts => ({
-  cmd: "create", id: null, spec: parseSpec(spec), own: { id: "camex", name: "Camex", roomCodes: [ROOM] }, others: [{ id: "boxette", name: "Boxette", roomCodes: ["BX0000"] }],
-  parcels: [], form: FORM, stored: null, line: LINE_300, policy: FIRST_USER, ...over,
+  cmd: "create",
+  id: null,
+  spec: parseSpec(spec),
+  own: { id: "camex", name: "Camex", roomCodes: [ROOM] },
+  others: [{ id: "boxette", name: "Boxette", roomCodes: ["BX0000"] }],
+  parcels: [],
+  form: FORM,
+  stored: null,
+  line: LINE_300,
+  policy: FIRST_USER,
+  ...over,
 });
 const plan = (spec: unknown = raw(), over: Partial<CamexFacts> = {}) => planCamexFiling(facts(spec, over));
 const refused = (spec: unknown, msg: RegExp, over: Partial<CamexFacts> = {}) => expect(() => plan(spec, over)).toThrow(msg);
-const updating = (parcel: FakeParcel, stored: Partial<StoredDeclaration> = {}): Partial<CamexFacts> => ({ cmd: "update", id: parcel.id, parcels: listed([parcel]), stored: { ...STORED, ...stored } });
-const WAITING: FakeParcel = { id: 20000001, tab: 6, track: TRACK, shop: "games.example", amount: "37.2", currency: "GBP", origin: "gb", flight: "LON-TB000" };
+const updating = (parcel: FakeParcel, stored: Partial<StoredDeclaration> = {}): Partial<CamexFacts> => ({
+  cmd: "update",
+  id: parcel.id,
+  parcels: listed([parcel]),
+  stored: { ...STORED, ...stored },
+});
+const WAITING: FakeParcel = {
+  id: 20000001,
+  tab: 6,
+  track: TRACK,
+  shop: "games.example",
+  amount: "37.2",
+  currency: "GBP",
+  origin: "gb",
+  flight: "LON-TB000",
+};
 
 describe("the declaration form", () => {
   test("its package types and currencies, as the page lists them", () => {
-    expect([[...FORM.types], FORM.currencies]).toEqual([[[9, "Other"], [1, "Clothing"], [23, "CD/ DVD"], [8, "Books"]], ["USD", "EUR", "GBP", "TRY"]]);
+    expect([[...FORM.types], FORM.currencies]).toEqual([
+      [
+        [9, "Other"],
+        [1, "Clothing"],
+        [23, "CD/ DVD"],
+        [8, "Books"],
+      ],
+      ["USD", "EUR", "GBP", "TRY"],
+    ]);
   });
 
   test("a form that is not the one known is refused: gone, a field added, a field gone, no package types", () => {
     const changed = /Camex's declaration form did not read as expected \(.*\): the site changed/;
     expect(() => parseDeclForm("<html></html>")).toThrow(/\(no form\)/);
-    expect(() => parseDeclForm(DECL_FORM.replace('<input type="hidden" name="id"', '<select name="country"></select><input type="hidden" name="id"'))).toThrow(/its fields are tracking, shop, product_type, price, currency, quantity, comment, country, id/);
+    expect(() =>
+      parseDeclForm(DECL_FORM.replace('<input type="hidden" name="id"', '<select name="country"></select><input type="hidden" name="id"')),
+    ).toThrow(/its fields are tracking, shop, product_type, price, currency, quantity, comment, country, id/);
     expect(() => parseDeclForm(DECL_FORM.replace('name="quantity"', 'name="items"'))).toThrow(changed);
     expect(() => parseDeclForm(DECL_FORM.replace(/<option value="\d+">[^<]*<\/option>/g, ""))).toThrow(/its package types/);
     expect(() => parseDeclForm(DECL_FORM.replace('name="currency"', 'name="currency2"'))).toThrow(changed);
-    expect(() => parseDeclForm(DECL_FORM.replace('<input type="hidden" name="id"', '<input type="hidden" name="price"><input type="hidden" name="id"'))).toThrow(/its fields are .*price.*price/);
+    expect(() =>
+      parseDeclForm(
+        DECL_FORM.replace('<input type="hidden" name="id"', '<input type="hidden" name="price"><input type="hidden" name="id"'),
+      ),
+    ).toThrow(/its fields are .*price.*price/);
     expect(() => parseDeclForm(DECL_FORM.replace('<option value="8">', '<option value="8a">'))).toThrow(/its package types/);
   });
 
@@ -64,14 +130,30 @@ describe("the declaration form", () => {
 });
 
 describe("a stored declaration", () => {
-  const body = (over: Record<string, unknown> = {}) => JSON.stringify({ id: "20000001", track: TRACK, shop: "games.example", shen: "37.2", invoice_ccy: "GBP", comment: KA, package_type_id: "23", item_count: "1", invoice_file: "https://camex.example/?module=invoice", ...over });
+  const body = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      id: "20000001",
+      track: TRACK,
+      shop: "games.example",
+      shen: "37.2",
+      invoice_ccy: "GBP",
+      comment: KA,
+      package_type_id: "23",
+      item_count: "1",
+      invoice_file: "https://camex.example/?module=invoice",
+      ...over,
+    });
 
   test("the fields the form is filled from", () => {
     expect(parseStored(body(), 20000001)).toEqual(STORED);
   });
 
   test("no count, no track code and no invoice read as none", () => {
-    expect(parseStored(body({ item_count: null, track: "", invoice_file: null }), 20000001)).toMatchObject({ quantity: "", track: null, invoice: false });
+    expect(parseStored(body({ item_count: null, track: "", invoice_file: null }), 20000001)).toMatchObject({
+      quantity: "",
+      track: null,
+      invoice: false,
+    });
     expect(parseStored(body({ item_count: "0" }), 20000001).quantity).toBe("");
     expect(parseStored(body({ invoice_file: "" }), 20000001).invoice).toBe(false);
   });
@@ -86,20 +168,43 @@ describe("a stored declaration", () => {
 describe("a create's plan", () => {
   test("one line: the form as the site's script sends it, and the ledger's draft", () => {
     const p = plan();
-    expect(p.fields).toEqual({ tracking: TRACK, shop: "games.example", product_type: "23", price: "37.20", currency: "GBP", quantity: "1", comment: KA, id: "" });
+    expect(p.fields).toEqual({
+      tracking: TRACK,
+      shop: "games.example",
+      product_type: "23",
+      price: "37.20",
+      currency: "GBP",
+      quantity: "1",
+      comment: KA,
+      id: "",
+    });
     expect(p).toMatchObject({ trackCode: TRACK, uploads: true, changes: null, warnings: [] });
-    expect(p.ledger).toEqual({ forwarder: "camex", trackCode: TRACK, currency: "GBP", declared: 3720, lines: [{ key: "games.example #G-1 /1", title: "A game", qty: 1, paid: 3720, declared: 3720, categoryId: 23 }] });
+    expect(p.ledger).toEqual({
+      forwarder: "camex",
+      trackCode: TRACK,
+      currency: "GBP",
+      declared: 3720,
+      lines: [{ key: "games.example #G-1 /1", title: "A game", qty: 1, paid: 3720, declared: 3720, categoryId: 23 }],
+    });
   });
 
   // Ruled 19-11-2026: item prices as charged, VAT inside; postage and its VAT never.
   test("prices with VAT inside: the postage and its VAT stay out; a discount and a credit come off", () => {
-    expect(plan(raw([{ price: 44.99 }], {}, { shipping: 3.32, tax: 0.67, pricesIncludeTax: true, total: 48.98 })).fields.price).toBe("44.99");
+    expect(plan(raw([{ price: 44.99 }], {}, { shipping: 3.32, tax: 0.67, pricesIncludeTax: true, total: 48.98 })).fields.price).toBe(
+      "44.99",
+    );
     expect(plan(raw([{ price: 40 }, { price: 10 }], {}, { discount: 5, credit: 9, total: 45 })).fields.price).toBe("36.00");
   });
 
   test("the ledger keeps each line's paid and declared apart: a discount lowers both, a credit only the declared", () => {
     const { ledger } = plan(raw([{ price: 40 }, { price: 10 }], {}, { discount: 5, credit: 9, total: 45 }));
-    expect([ledger.declared, ledger.lines.map((l) => [l.paid, l.declared])]).toEqual([3600, [[3600, 2880], [900, 720]]]);
+    expect([ledger.declared, ledger.lines.map((l) => [l.paid, l.declared])]).toEqual([
+      3600,
+      [
+        [3600, 2880],
+        [900, 720],
+      ],
+    ]);
   });
 
   test("the invoice's own money: euros are declared in euros", () => {
@@ -108,16 +213,60 @@ describe("a create's plan", () => {
   });
 
   test("several lines: the units add up, each description once, and only this parcel's lines count", () => {
-    const p = plan(raw([{ price: 10, qty: 2 }, { price: 5, description: "წიგნი", categoryId: 23 }, { price: 7 }, { price: 99, otherParcel: true, description: "სხვა", categoryId: 1 }], {}, { total: 121 }));
+    const p = plan(
+      raw(
+        [
+          { price: 10, qty: 2 },
+          { price: 5, description: "წიგნი", categoryId: 23 },
+          { price: 7 },
+          { price: 99, otherParcel: true, description: "სხვა", categoryId: 1 },
+        ],
+        {},
+        { total: 121 },
+      ),
+    );
     expect([p.fields.quantity, p.fields.comment, p.fields.product_type, p.fields.price]).toEqual(["4", `${KA}, წიგნი`, "23", "22.00"]);
     expect(p.ledger.lines.map((l) => l.key)).toEqual(["games.example #G-1 /1", "games.example #G-1 /2", "games.example #G-1 /3"]);
   });
 
   test("one package type for the parcel: the lines' own when they share it, else Other", () => {
-    expect(plan(raw([{ price: 10, categoryId: 8 }, { price: 5, categoryId: 8 }], {}, { total: 15 })).fields.product_type).toBe("8");
-    expect(plan(raw([{ price: 10, categoryId: 8 }, { price: 5, categoryId: 23 }], {}, { total: 15 })).fields.product_type).toBe("9");
+    expect(
+      plan(
+        raw(
+          [
+            { price: 10, categoryId: 8 },
+            { price: 5, categoryId: 8 },
+          ],
+          {},
+          { total: 15 },
+        ),
+      ).fields.product_type,
+    ).toBe("8");
+    expect(
+      plan(
+        raw(
+          [
+            { price: 10, categoryId: 8 },
+            { price: 5, categoryId: 23 },
+          ],
+          {},
+          { total: 15 },
+        ),
+      ).fields.product_type,
+    ).toBe("9");
     const noOther = { ...FORM, types: new Map([...FORM.types].filter(([id]) => id !== 9)) };
-    refused(raw([{ price: 10, categoryId: 8 }, { price: 5, categoryId: 23 }], {}, { total: 15 }), /the lines are of 2 package types and Camex's form has no "Other" \(9\)/, { form: noOther });
+    refused(
+      raw(
+        [
+          { price: 10, categoryId: 8 },
+          { price: 5, categoryId: 23 },
+        ],
+        {},
+        { total: 15 },
+      ),
+      /the lines are of 2 package types and Camex's form has no "Other" \(9\)/,
+      { form: noOther },
+    );
   });
 
   test("the address gate: a create needs the address; another forwarder's is named; none is not recorded", () => {
@@ -129,12 +278,23 @@ describe("a create's plan", () => {
         return e instanceof NotFiled ? [e.message, e.reason, e.forwarder] : e;
       }
     };
-    expect(elsewhere(["A Reader", "Suite BX0000", "Newark"])).toEqual(["not filed: the order ships to Boxette's warehouse, not Camex's", "ships to Boxette", "Boxette"]);
-    expect(elsewhere(["A Reader", "1 High St"])).toEqual(["not filed: the order ships to an address with no forwarder's room code: A Reader, 1 High St", "ships to an address with no forwarder's room code", null]);
+    expect(elsewhere(["A Reader", "Suite BX0000", "Newark"])).toEqual([
+      "not filed: the order ships to Boxette's warehouse, not Camex's",
+      "ships to Boxette",
+      "Boxette",
+    ]);
+    expect(elsewhere(["A Reader", "1 High St"])).toEqual([
+      "not filed: the order ships to an address with no forwarder's room code: A Reader, 1 High St",
+      "ships to an address with no forwarder's room code",
+      null,
+    ]);
   });
 
   test("the gate speaks before the money and the lines", () => {
-    const wrong = { ...raw([{ price: 5, description: "" }], { shipTo: ["Suite BX0000"], services: [1] }), orders: [{ ...order([{ price: 5, description: "" }]), currency: "USD" }] };
+    const wrong = {
+      ...raw([{ price: 5, description: "" }], { shipTo: ["Suite BX0000"], services: [1] }),
+      orders: [{ ...order([{ price: 5, description: "" }]), currency: "USD" }],
+    };
     refused(wrong, /ships to Boxette's warehouse/, { form: { ...FORM, currencies: ["GBP"] } });
   });
 
@@ -143,10 +303,15 @@ describe("a create's plan", () => {
     expect(plan(raw(undefined, { services: [] })).fields.price).toBe("37.20");
     refused(raw(), /Camex's form takes USD, EUR, not GBP/, { form: { ...FORM, currencies: ["USD", "EUR"] } });
     refused(raw([{ price: 5, description: " " }]), /orders\[0\]\.lines\[0\]: needs a description/);
-    refused(raw([{ price: 5, categoryId: 190 }]), /orders\[0\]\.lines\[0\]: categoryId must be one of Camex's package types \(`camex.ts types`\), got 190/);
+    refused(
+      raw([{ price: 5, categoryId: 190 }]),
+      /orders\[0\]\.lines\[0\]: categoryId must be one of Camex's package types \(`camex.ts types`\), got 190/,
+    );
     refused(raw([{ price: 5, categoryId: undefined }]), /categoryId must be one of Camex's package types .* got null/);
     // A line in another box needs neither.
-    expect(plan(raw([{ price: 5 }, { price: 6, otherParcel: true, description: "", categoryId: 190 }], {}, { total: 11 })).fields.price).toBe("5.00");
+    expect(
+      plan(raw([{ price: 5 }, { price: 6, otherParcel: true, description: "", categoryId: 190 }], {}, { total: 11 })).fields.price,
+    ).toBe("5.00");
   });
 
   test("a free line is left out of the spec, not declared at nothing", () => {
@@ -164,7 +329,9 @@ describe("a create's plan", () => {
     refused(raw(undefined, { trackCode: null }), /Camex takes no declaration without a track code/);
     refused(raw(undefined, { trackCode: "AB12" }), /a track code of 5 characters or more, got AB12/);
     expect(plan(raw(undefined, { trackCode: "AB123" })).fields.tracking).toBe("AB123");
-    refused(raw(), /track code GB000000001GB is already on parcel 20000001: `update 20000001` instead/, { parcels: listed([{ ...WAITING, track: TRACK.toLowerCase(), tab: 7, currency: "" }]) });
+    refused(raw(), /track code GB000000001GB is already on parcel 20000001: `update 20000001` instead/, {
+      parcels: listed([{ ...WAITING, track: TRACK.toLowerCase(), tab: 7, currency: "" }]),
+    });
     expect(plan(raw(), { parcels: listed([{ ...WAITING, track: "GB000000002GB" }]) }).trackCode).toBe(TRACK);
   });
 
@@ -175,14 +342,20 @@ describe("a create's plan", () => {
 
 describe("the customs line", () => {
   test("a parcel at the line is said, with its GEL and the rate; just under it, how near", () => {
-    expect(plan(raw([{ price: 85.72 }])).warnings).toEqual(["300.02 GEL at NBG 3.5 reaches the 300 GEL line: customs will charge this parcel"]);
-    expect(plan(raw([{ price: 85.71 }])).warnings).toEqual(["299.99 GEL today is within 5% of 300; customs uses the NBG rate of the arrival day"]);
+    expect(plan(raw([{ price: 85.72 }])).warnings).toEqual([
+      "300.02 GEL at NBG 3.5 reaches the 300 GEL line: customs will charge this parcel",
+    ]);
+    expect(plan(raw([{ price: 85.71 }])).warnings).toEqual([
+      "299.99 GEL today is within 5% of 300; customs uses the NBG rate of the arrival day",
+    ]);
     expect(plan(raw([{ price: 81 }])).warnings).toEqual([]);
   });
 
   test("a waiting parcel of the same store counts toward the line, whatever its money; one already flying does not", () => {
     const eur: FakeParcel = { id: 20000002, tab: 6, track: "DE000000002DE", shop: "games.example", amount: "60", currency: "EUR" };
-    expect(plan(raw([{ price: 40 }]), { parcels: listed([eur]) }).warnings).toEqual(["with 20000002 (€60.00, NO split flights) from games.example, the same-store total is 326.00 GEL ≥ 300 GEL if they share a flight; this parcel has NO split flights"]);
+    expect(plan(raw([{ price: 40 }]), { parcels: listed([eur]) }).warnings).toEqual([
+      "with 20000002 (€60.00, NO split flights) from games.example, the same-store total is 326.00 GEL ≥ 300 GEL if they share a flight; this parcel has NO split flights",
+    ]);
     expect(plan(raw([{ price: 40 }]), { parcels: listed([{ ...eur, tab: 2 }]) }).warnings).toEqual([]);
     expect(plan(raw([{ price: 40 }]), { parcels: listed([{ ...eur, shop: "other.example" }]) }).warnings).toEqual([]);
   });
@@ -194,12 +367,25 @@ describe("the customs line", () => {
 
 describe("an update's plan", () => {
   test("a stored track code is not sent back, the id is; what differs is listed, a price by its value", () => {
-    const p = plan(raw([{ price: 37.2, qty: 2, description: "წიგნი", categoryId: 8 }], { trackCode: null, invoice: null, shipTo: undefined }), updating(WAITING));
-    expect(p.fields).toEqual({ shop: "games.example", product_type: "8", price: "37.20", currency: "GBP", quantity: "2", comment: "წიგნი", id: "20000001" });
+    const p = plan(
+      raw([{ price: 37.2, qty: 2, description: "წიგნი", categoryId: 8 }], { trackCode: null, invoice: null, shipTo: undefined }),
+      updating(WAITING),
+    );
+    expect(p.fields).toEqual({
+      shop: "games.example",
+      product_type: "8",
+      price: "37.20",
+      currency: "GBP",
+      quantity: "2",
+      comment: "წიგნი",
+      id: "20000001",
+    });
     expect(p.changes).toEqual(['product_type: "23" → "8"', 'quantity: "1" → "2"', `comment: "${KA}" → "წიგნი"`]);
     expect([p.uploads, p.trackCode]).toEqual([false, TRACK]);
     expect(plan(raw([{ price: 40 }], { invoice: null }), updating(WAITING)).changes).toEqual(['price: "37.2" → "40.00"']);
-    expect(plan({ ...raw(), orders: [{ ...order([{ price: 37.2 }]), shop: "other.example", currency: "EUR" }] }, updating(WAITING)).changes).toEqual(['shop: "games.example" → "other.example"', 'currency: "GBP" → "EUR"']);
+    expect(
+      plan({ ...raw(), orders: [{ ...order([{ price: 37.2 }]), shop: "other.example", currency: "EUR" }] }, updating(WAITING)).changes,
+    ).toEqual(['shop: "games.example" → "other.example"', 'currency: "GBP" → "EUR"']);
   });
 
   test("the track code is locked once stored; its other spelling is the same code; a parcel without one takes the spec's", () => {
@@ -218,7 +404,11 @@ describe("an update's plan", () => {
   test("only until it flies; a parcel Camex registered undeclared is declared at any stage", () => {
     expect(plan(raw(), updating({ ...WAITING, tab: 1 })).fields.id).toBe("20000001");
     for (const tab of [2, 3]) {
-      refused(raw(), /parcel 20000001 is (transit|arrived) and already declared: once it flies the declaration stays as it is — tell the user/, updating({ ...WAITING, tab }));
+      refused(
+        raw(),
+        /parcel 20000001 is (transit|arrived) and already declared: once it flies the declaration stays as it is — tell the user/,
+        updating({ ...WAITING, tab }),
+      );
     }
     for (const tab of [1, 2, 3]) {
       expect(plan(raw(), updating({ ...WAITING, tab, state: "needs-to-declared" })).fields.id).toBe("20000001");
@@ -228,7 +418,11 @@ describe("an update's plan", () => {
   });
 
   test("the invoice: the one on file stays when the spec names none; with none on file the spec must", () => {
-    refused(raw(undefined, { invoice: null }), /parcel 20000001 has no invoice on file: give the spec an invoice file/, updating(WAITING, { invoice: false }));
+    refused(
+      raw(undefined, { invoice: null }),
+      /parcel 20000001 has no invoice on file: give the spec an invoice file/,
+      updating(WAITING, { invoice: false }),
+    );
     expect(plan(raw(), updating(WAITING, { invoice: false })).uploads).toBe(true);
   });
 
@@ -250,7 +444,10 @@ describe("camex.ts create and update", () => {
     stop = fake.stop;
     const dir = tempDir();
     fakeBin(dir, "pass-cli", `echo '${passItem({ email: USER, password: PASSWORD, urls: ["https://camex.ge/"] })}'`);
-    writeFileSync(join(dir, "profile.toml"), `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["${ROOM}"]\napi = "${fake.url}"\n\n[forwarders.boxette-like]\nname = "Elsewhere"\nroom_codes = ["EL0000"]\n`);
+    writeFileSync(
+      join(dir, "profile.toml"),
+      `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["${ROOM}"]\napi = "${fake.url}"\n\n[forwarders.boxette-like]\nname = "Elsewhere"\nroom_codes = ["EL0000"]\n`,
+    );
     const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), AMANATI_NBG_URL: `${fake.url}nbg` };
     if (ledger.length) {
       writeFileSync(ledgerFile(dir), ledger.map((e) => JSON.stringify(e)).join("\n") + "\n");
@@ -258,10 +455,19 @@ describe("camex.ts create and update", () => {
 
     writeFileSync(join(dir, "invoice.pdf"), "%PDF-1.4 an invoice");
     const spec = (body: Record<string, unknown> = raw()) => {
-      writeFileSync(join(dir, "spec.json"), JSON.stringify({ ...body, ...(body.invoice === null ? {} : { invoice: join(dir, "invoice.pdf") }) }));
+      writeFileSync(
+        join(dir, "spec.json"),
+        JSON.stringify({ ...body, ...(body.invoice === null ? {} : { invoice: join(dir, "invoice.pdf") }) }),
+      );
       return join(dir, "spec.json");
     };
-    const entries = () => (existsSync(ledgerFile(dir)) ? readFileSync(ledgerFile(dir), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+    const entries = () =>
+      existsSync(ledgerFile(dir))
+        ? readFileSync(ledgerFile(dir), "utf8")
+            .trim()
+            .split("\n")
+            .map((l) => JSON.parse(l))
+        : [];
     const writes = () => fake.requests.filter((r) => r.method === "POST" && !r.query.includes("module=login"));
     return { dir, fake, state, spec, entries, writes, run: (args: string[]) => runScript("camex.ts", args, env) };
   }
@@ -309,15 +515,36 @@ describe("camex.ts create and update", () => {
   test("create --yes declares, records the parcel under the id Camex gave it, and uploads the invoice", async () => {
     const s = setup();
     const r = await s.run(["create", s.spec(), "--yes"]);
-    expect(r.out.trim().split("\n")).toEqual(["invoice on file: invoice.pdf", `filed: 20000100  expected  ${TRACK}  games.example  £37.20`]);
+    expect(r.out.trim().split("\n")).toEqual([
+      "invoice on file: invoice.pdf",
+      `filed: 20000100  expected  ${TRACK}  games.example  £37.20`,
+    ]);
     const [declared, uploaded] = s.writes();
-    expect([declared.query, Object.fromEntries(new URLSearchParams(declared.body))]).toEqual(["?module=predeclare", { tracking: TRACK, shop: "games.example", product_type: "23", price: "37.20", currency: "GBP", quantity: "1", comment: KA, id: "" }]);
+    expect([declared.query, Object.fromEntries(new URLSearchParams(declared.body))]).toEqual([
+      "?module=predeclare",
+      { tracking: TRACK, shop: "games.example", product_type: "23", price: "37.20", currency: "GBP", quantity: "1", comment: KA, id: "" },
+    ]);
     expect(uploaded.query).toBe("?module=upload");
-    for (const part of [`name="tracking"\r\n\r\n${TRACK}\r\n`, 'name="package_id"\r\n\r\n20000100\r\n', 'name="file"; filename="invoice.pdf"', "%PDF-1.4 an invoice"]) {
+    for (const part of [
+      `name="tracking"\r\n\r\n${TRACK}\r\n`,
+      'name="package_id"\r\n\r\n20000100\r\n',
+      'name="file"; filename="invoice.pdf"',
+      "%PDF-1.4 an invoice",
+    ]) {
       expect(uploaded.body).toContain(part);
     }
     expect(s.writes().length).toBe(2);
-    expect(s.entries()).toMatchObject([{ forwarder: "camex", parcel: 20000100, event: "create", trackCode: TRACK, currency: "GBP", declared: 3720, lines: [{ key: "games.example #G-1 /1", declared: 3720, categoryId: 23 }] }]);
+    expect(s.entries()).toMatchObject([
+      {
+        forwarder: "camex",
+        parcel: 20000100,
+        event: "create",
+        trackCode: TRACK,
+        currency: "GBP",
+        declared: 3720,
+        lines: [{ key: "games.example #G-1 /1", declared: 3720, categoryId: 23 }],
+      },
+    ]);
   });
 
   // The harness runs every command from the skill's folder, not the spec's.
@@ -341,7 +568,12 @@ describe("camex.ts create and update", () => {
   test("Camex's own refusal of the track code files nothing", async () => {
     const s = setup([], { declare: { answer: "2" } });
     const r = await s.run(["create", s.spec(), "--yes"]);
-    expect([r.code, r.err.trim(), s.entries(), s.writes().length]).toEqual([1, `camex: Camex refused the declaration: Camex says a parcel with this track code already exists`, [], 1]);
+    expect([r.code, r.err.trim(), s.entries(), s.writes().length]).toEqual([
+      1,
+      `camex: Camex refused the declaration: Camex says a parcel with this track code already exists`,
+      [],
+      1,
+    ]);
   });
 
   test("an unclear answer is settled by the list: stored is recorded, not stored says to look before filing again", async () => {
@@ -369,22 +601,38 @@ describe("camex.ts create and update", () => {
     ] as const) {
       const s = setup([], { declare });
       const r = await s.run(["create", s.spec(), "--yes"]);
-      expect([r.code, r.err.includes(says), r.err.includes(printed), s.entries(), s.state.parcels.length]).toEqual([code, true, true, [], 1]);
+      expect([r.code, r.err.includes(says), r.err.includes(printed), s.entries(), s.state.parcels.length]).toEqual([
+        code,
+        true,
+        true,
+        [],
+        1,
+      ]);
     }
   });
 
   test("an update's unclear answer is settled by the stored declaration even when the list cannot be read", async () => {
     const s = setup([{ ...WAITING, invoice: true, comment: KA, type: "23" }], { declare: { answer: "?", stores: true, breaksTabs: true } });
     const r = await s.run(["update", "20000001", s.spec(raw([{ price: 30 }], { invoice: null })), "--yes"]);
-    expect([r.code, r.out.trim().split("\n"), s.entries().map((e) => [e.parcel, e.event, e.declared])]).toEqual([0, ['Camex answered "?", but Camex holds the declaration', "filed: 20000001"], [[20000001, "update", 3000]]]);
+    expect([r.code, r.out.trim().split("\n"), s.entries().map((e) => [e.parcel, e.event, e.declared])]).toEqual([
+      0,
+      ['Camex answered "?", but Camex holds the declaration', "filed: 20000001"],
+      [[20000001, "update", 3000]],
+    ]);
   });
 
   // The stored declaration is what settles an update's unclear answer: when that read fails too,
   // the run says what the write may have done, never the read's own failure.
   test("an update's unclear answer with the stored declaration unreadable says it may have been stored, and records nothing", async () => {
-    const s = setup([{ ...WAITING, invoice: true, comment: KA, type: "23" }], { declare: { answer: "?", stores: true, breaksStored: true } });
+    const s = setup([{ ...WAITING, invoice: true, comment: KA, type: "23" }], {
+      declare: { answer: "?", stores: true, breaksStored: true },
+    });
     const r = await s.run(["update", "20000001", s.spec(raw([{ price: 30 }], { invoice: null })), "--yes"]);
-    expect([r.code, r.err.trim(), s.entries()]).toEqual([1, 'camex: Camex answered "?": the declaration may have been stored: run `list` before filing again', []]);
+    expect([r.code, r.err.trim(), s.entries()]).toEqual([
+      1,
+      'camex: Camex answered "?": the declaration may have been stored: run `list` before filing again',
+      [],
+    ]);
   });
 
   test("declared but not listed yet: the entry is printed for ledger-add and the invoice waits for update", async () => {
@@ -392,7 +640,9 @@ describe("camex.ts create and update", () => {
     const r = await s.run(["create", s.spec(), "--yes"]);
     expect([r.code, s.entries(), s.writes().length]).toEqual([0, [], 1]);
     expect(r.err).toContain('first replace "parcel": null with the id `list` shows');
-    expect(r.err).toContain('{"parcel":null,"lines":[{"key":"games.example #G-1 /1","title":"A game","qty":1,"paid":37.2,"declared":37.2,"categoryId":23}]}');
+    expect(r.err).toContain(
+      '{"parcel":null,"lines":[{"key":"games.example #G-1 /1","title":"A game","qty":1,"paid":37.2,"declared":37.2,"categoryId":23}]}',
+    );
     expect(r.err).toContain(`so its invoice is not uploaded: once \`list\` shows it, \`update <id> ${join(s.dir, "spec.json")} --yes\``);
   });
 
@@ -400,7 +650,9 @@ describe("camex.ts create and update", () => {
     const failed = setup([], { upload: { status: 500 } });
     const r = await failed.run(["create", failed.spec(), "--yes"]);
     expect([r.code, failed.entries().length]).toEqual([0, 1]);
-    expect(r.err).toContain(`camex: warning: the declaration is filed, but its invoice did not go up (Camex's invoice upload: HTTP 500): run \`update 20000100 ${join(failed.dir, "spec.json")} --yes\`, or upload it in Camex's web form`);
+    expect(r.err).toContain(
+      `camex: warning: the declaration is filed, but its invoice did not go up (Camex's invoice upload: HTTP 500): run \`update 20000100 ${join(failed.dir, "spec.json")} --yes\`, or upload it in Camex's web form`,
+    );
     expect(r.out).toContain("filed: 20000100");
 
     const dropped = setup([], { upload: { stores: false } });
@@ -410,10 +662,23 @@ describe("camex.ts create and update", () => {
   });
 
   test("a line the ledger holds on another parcel is refused before anything is sent", async () => {
-    const held = { at: "2026-11-01T00:00:00Z", forwarder: "boxette", parcel: 5, event: "create", trackCode: null, currency: "USD", declared: 100, lines: [{ key: "games.example #G-1 /1", title: "A game", qty: 1, paid: 100, declared: 100 }] };
+    const held = {
+      at: "2026-11-01T00:00:00Z",
+      forwarder: "boxette",
+      parcel: 5,
+      event: "create",
+      trackCode: null,
+      currency: "USD",
+      declared: 100,
+      lines: [{ key: "games.example #G-1 /1", title: "A game", qty: 1, paid: 100, declared: 100 }],
+    };
     const s = setup([], {}, [held]);
     const r = await s.run(["create", s.spec(), "--yes"]);
-    expect([r.code, r.err.trim(), s.writes()]).toEqual([1, "camex: games.example #G-1 /1 is already in the ledger on boxette:5: one order line is in one parcel", []]);
+    expect([r.code, r.err.trim(), s.writes()]).toEqual([
+      1,
+      "camex: games.example #G-1 /1 is already in the ledger on boxette:5: one order line is in one parcel",
+      [],
+    ]);
   });
 
   test("an order shipped to another forwarder is recorded as not filed; one to no forwarder is only said", async () => {
@@ -423,18 +688,32 @@ describe("camex.ts create and update", () => {
     expect(s.entries()).toMatchObject([{ event: "not-filed", order: "games.example #G-1", reason: "ships to Elsewhere" }]);
     const t = setup();
     const q = await t.run(["create", t.spec(raw(undefined, { shipTo: ["1 High St"] }))]);
-    expect([q.err.includes('camex: if it truly ships elsewhere: `ledger.ts dismiss "games.example #G-1" --reason …`'), t.entries()]).toEqual([true, []]);
+    expect([
+      q.err.includes('camex: if it truly ships elsewhere: `ledger.ts dismiss "games.example #G-1" --reason …`'),
+      t.entries(),
+    ]).toEqual([true, []]);
   });
 
   test("update previews what differs, then sends the form with the id and no track code, and replaces the invoice", async () => {
     const s = setup([{ ...WAITING, invoice: true, comment: KA, type: "23" }]);
     const path = s.spec(raw([{ price: 30 }]));
     const r = await s.run(["update", "20000001", path]);
-    expect(r.out).toContain("--- changes against the declaration as Camex has it:\n  price: \"37.2\" → \"30.00\"\n");
+    expect(r.out).toContain('--- changes against the declaration as Camex has it:\n  price: "37.2" → "30.00"\n');
     expect(s.writes()).toEqual([]);
     const done = await s.run(["update", "20000001", path, "--yes"]);
-    expect(Object.fromEntries(new URLSearchParams(s.writes()[0].body))).toEqual({ shop: "games.example", product_type: "23", price: "30.00", currency: "GBP", quantity: "1", comment: KA, id: "20000001" });
-    expect(done.out.trim().split("\n")).toEqual(["invoice on file: invoice.pdf", `filed: 20000001  expected  ${TRACK}  games.example  £30.00`]);
+    expect(Object.fromEntries(new URLSearchParams(s.writes()[0].body))).toEqual({
+      shop: "games.example",
+      product_type: "23",
+      price: "30.00",
+      currency: "GBP",
+      quantity: "1",
+      comment: KA,
+      id: "20000001",
+    });
+    expect(done.out.trim().split("\n")).toEqual([
+      "invoice on file: invoice.pdf",
+      `filed: 20000001  expected  ${TRACK}  games.example  £30.00`,
+    ]);
     expect(s.entries()).toMatchObject([{ parcel: 20000001, event: "update", declared: 3000 }]);
   });
 
@@ -442,7 +721,9 @@ describe("camex.ts create and update", () => {
     const s = setup([{ ...WAITING, invoice: true, comment: KA, type: "23" }]);
     const r = await s.run(["update", "20000001", s.spec(raw([{ price: 30 }], { invoice: null })), "--yes"]);
     expect([r.code, s.writes().length, r.out.trim()]).toEqual([0, 1, `filed: 20000001  expected  ${TRACK}  games.example  £30.00`]);
-    expect((await s.run(["update", "20000001", s.spec(raw([{ price: 30 }], { invoice: null }))])).out).toContain("invoice: the one on file stays\n--- no change against the declaration as Camex has it");
+    expect((await s.run(["update", "20000001", s.spec(raw([{ price: 30 }], { invoice: null }))])).out).toContain(
+      "invoice: the one on file stays\n--- no change against the declaration as Camex has it",
+    );
   });
 
   test("an update's unclear answer is settled by the stored declaration", async () => {
@@ -457,13 +738,23 @@ describe("camex.ts create and update", () => {
   test("an update Camex refuses as a taken track code files nothing", async () => {
     const s = setup([{ ...WAITING, invoice: true, comment: KA, type: "23" }], { declare: { answer: "2" } });
     const r = await s.run(["update", "20000001", s.spec(raw([{ price: 30 }], { invoice: null })), "--yes"]);
-    expect([r.code, r.err.trim(), s.entries(), s.writes().length]).toEqual([1, "camex: Camex refused the declaration: Camex says a parcel with this track code already exists", [], 1]);
+    expect([r.code, r.err.trim(), s.entries(), s.writes().length]).toEqual([
+      1,
+      "camex: Camex refused the declaration: Camex says a parcel with this track code already exists",
+      [],
+      1,
+    ]);
   });
 
   test("an update shipped to another forwarder is refused and records nothing", async () => {
     const s = setup([{ ...WAITING, invoice: true, comment: KA, type: "23" }]);
     const r = await s.run(["update", "20000001", s.spec(raw(undefined, { shipTo: ["Suite EL0000"] }))]);
-    expect([r.code, r.err.includes("not filed: the order ships to Elsewhere's warehouse"), s.entries(), s.writes()]).toEqual([1, true, [], []]);
+    expect([r.code, r.err.includes("not filed: the order ships to Elsewhere's warehouse"), s.entries(), s.writes()]).toEqual([
+      1,
+      true,
+      [],
+      [],
+    ]);
   });
 
   test("update: an id that is no number, or no parcel of the account", async () => {

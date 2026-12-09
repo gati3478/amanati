@@ -68,7 +68,8 @@ test("our charset comes first, so the message's own meta cannot re-decode the pa
 test("a plain-text message is escaped into a pre block, in its charset", () => {
   const latin = new Uint8Array([
     ...bytes("From: a@b.example\nSubject: Hi\nContent-Type: text/plain; charset=iso-8859-1\n\nPrice <5> "),
-    0xa3, 0x35,
+    0xa3,
+    0x35,
   ]);
   const page = emailToHtml(latin);
 
@@ -120,16 +121,18 @@ test("no meta tag of the email survives, however it is spelled", () => {
     '<meta http-equiv="&#114;efresh" content="0;url=https://x.example">',
     '<meta content="a>b" http-equiv="refresh" data-x="0;url=https://x.example">',
     '<meta x=a"b http-equiv=refresh content=0;url=https://x.example>',
-    '<meta\nhttp-equiv=refresh content=0;url=https://x.example>',
-    '<meta/http-equiv=refresh content=0;url=https://x.example>',
+    "<meta\nhttp-equiv=refresh content=0;url=https://x.example>",
+    "<meta/http-equiv=refresh content=0;url=https://x.example>",
   ];
   for (const tag of tags) {
-    const page = emailToHtml(bytes(`From: a@shop.example
+    const page = emailToHtml(
+      bytes(`From: a@shop.example
 Subject: x
 Content-Type: text/html; charset=utf-8
 
 <html><head>${tag}</head><body>Hi</body></html>
-`));
+`),
+    );
     expect(page.match(/<meta\b/gi)).toHaveLength(2);
   }
 });
@@ -200,7 +203,8 @@ ${b64("not a pdf")}
   expect(pdfAttachments(message).map((p) => new TextDecoder().decode(p))).toEqual(["%PDF-1.7 sent as octet"]);
 });
 
-const multipart = (parts: string) => bytes(`From: a@shop.test
+const multipart = (parts: string) =>
+  bytes(`From: a@shop.test
 Subject: x
 MIME-Version: 1.0
 Content-Type: multipart/mixed; boundary="b"
@@ -211,7 +215,8 @@ ${parts}
 
 test("text: parts decoded, markup and style dropped, entities decoded, invisibles gone, spaces folded", () => {
   const html = `<style>p{color:red}</style><script>var x = "Order #0000009";</script><p>Fish &amp; chips&nbsp;&#8212;‎  total​\n\n 5</p>`;
-  const text = emailText(multipart(`--b
+  const text = emailText(
+    multipart(`--b
 Content-Type: text/plain; charset=utf-8
 Content-Transfer-Encoding: quoted-printable
 
@@ -220,25 +225,36 @@ Plain =E2=80=94 body
 Content-Type: text/html; charset=utf-8
 Content-Transfer-Encoding: base64
 
-${b64(html)}`));
+${b64(html)}`),
+  );
   expect(text).toBe("Plain — body\nFish & chips — total 5");
 });
 
 test("text: inline markup does not split an id, block markup does", () => {
-  expect(emailText(multipart(`--b
+  expect(
+    emailText(
+      multipart(`--b
 Content-Type: text/html
 
-Order <b>#</b><span>4000000001</span>`))).toBe("Order #4000000001");
-  expect(emailText(multipart(`--b
+Order <b>#</b><span>4000000001</span>`),
+    ),
+  ).toBe("Order #4000000001");
+  expect(
+    emailText(
+      multipart(`--b
 Content-Type: text/html
 
-<td>Order</td><td>4000000001</td>`))).toBe("Order\n4000000001");
+<td>Order</td><td>4000000001</td>`),
+    ),
+  ).toBe("Order\n4000000001");
 });
 
 // Review 18-11-2026, C1: "order" ending one block and a token starting the next are two lines, so
 // the reader cannot take them for one phrase.
 test("text: a block tag or <br> ends a line, a plain part keeps its lines; spaces fold, blank lines fold to one", () => {
-  expect(emailText(partOf("text/html", "<p>A \t b</p>\n\n<p>c<br>d</p><table><tr><td> e </td><td>f</td></tr></table>"))).toBe("A b\nc\nd\ne\nf");
+  expect(emailText(partOf("text/html", "<p>A \t b</p>\n\n<p>c<br>d</p><table><tr><td> e </td><td>f</td></tr></table>"))).toBe(
+    "A b\nc\nd\ne\nf",
+  );
   expect(emailText(partOf("text/html", "one\nsource line"))).toBe("one source line");
   expect(emailText(partOf("text/plain", "line one \t \n\n\n  line\ttwo\r\nthree"))).toBe("line one\nline two\nthree");
   expect(emailText(partOf("text/plain", "a\rb\vc\fd\u2028e\u2029f"))).toBe("a\nb\nc\nd\ne\nf");
@@ -246,7 +262,8 @@ test("text: a block tag or <br> ends a line, a plain part keeps its lines; space
 
 test("text: an attachment contributes nothing", () => {
   const big = "Order #0000007\n".repeat(150_000);
-  const text = emailText(multipart(`--b
+  const text = emailText(
+    multipart(`--b
 Content-Type: text/plain
 
 Body
@@ -259,11 +276,13 @@ ${b64("%PDF-1.4 Order #0000008")}
 --b
 Content-Type: message/rfc822
 
-${big}`));
+${big}`),
+  );
   expect(text).toBe("Body");
 });
 
-const partOf = (type: string, body: string) => multipart(`--b
+const partOf = (type: string, body: string) =>
+  multipart(`--b
 Content-Type: ${type}
 
 ${body}`);

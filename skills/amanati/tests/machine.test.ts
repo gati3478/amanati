@@ -27,17 +27,27 @@ describe("how a program is installed", () => {
   test("by the system's own means, and a program with one way everywhere says that", () => {
     expect(install("himalaya", "darwin")).toBe("brew install himalaya");
     // Distributions carry himalaya 2 or none (repology, 07-12-2026); the mail search needs 3.
-    expect(install("himalaya", "linux")).toBe("cargo install himalaya, or its release binary (github.com/pimalaya/himalaya): distributions carry an older one or none");
+    expect(install("himalaya", "linux")).toBe(
+      "cargo install himalaya, or its release binary (github.com/pimalaya/himalaya): distributions carry an older one or none",
+    );
     expect(install("pdftotext", "darwin")).toBe("brew install poppler");
-    expect(install("pdftotext", "linux")).toBe("install poppler's tools (apt install poppler-utils, dnf install poppler-utils, pacman -S poppler)");
-    expect(install("secret-tool", "linux")).toBe("install libsecret's tools (apt install libsecret-tools, dnf install libsecret, pacman -S libsecret)");
+    expect(install("pdftotext", "linux")).toBe(
+      "install poppler's tools (apt install poppler-utils, dnf install poppler-utils, pacman -S poppler)",
+    );
+    expect(install("secret-tool", "linux")).toBe(
+      "install libsecret's tools (apt install libsecret-tools, dnf install libsecret, pacman -S libsecret)",
+    );
     expect(install("pass-cli", "linux")).toBe(install("pass-cli", "darwin"));
     expect(install("op", "linux")).toBe("install the 1Password CLI, op");
   });
 
   test("Chromium: Homebrew's cask is disabled, so macOS names the download; Linux its package", () => {
-    expect(install("chromium", "darwin")).toBe("install Chromium (chromium.org; Homebrew carries none), or set [browser] chromium in the profile to the binary of one you have");
-    expect(install("chromium", "linux")).toBe("install Chromium (apt install chromium, on Ubuntu chromium-browser; dnf install chromium; pacman -S chromium), or set [browser] chromium in the profile to the binary of one you have");
+    expect(install("chromium", "darwin")).toBe(
+      "install Chromium (chromium.org; Homebrew carries none), or set [browser] chromium in the profile to the binary of one you have",
+    );
+    expect(install("chromium", "linux")).toBe(
+      "install Chromium (apt install chromium, on Ubuntu chromium-browser; dnf install chromium; pacman -S chromium), or set [browser] chromium in the profile to the binary of one you have",
+    );
   });
 
   test("an older one is upgraded the same way", () => {

@@ -23,14 +23,24 @@ const option = (s: Shape, o: string): string => `${o} <${s.options?.[o]}>`;
 function describe(cmd: string, s: Shape): string {
   const required = s.required ?? [];
   const optional = Object.keys(s.options ?? {}).filter((o) => !required.includes(o));
-  return [cmd, ...s.args.map((a) => `<${a}>`), ...required.map((o) => option(s, o)), ...optional.map((o) => `[${option(s, o)}]`), ...s.flags.map((f) => `[${f}]`)].join(" ");
+  return [
+    cmd,
+    ...s.args.map((a) => `<${a}>`),
+    ...required.map((o) => option(s, o)),
+    ...optional.map((o) => `[${option(s, o)}]`),
+    ...s.flags.map((f) => `[${f}]`),
+  ].join(" ");
 }
 
 export function parseArgs(usage: Record<string, Shape>, argv: string[], script: string): Parsed {
   const [cmd, ...rest] = argv;
   const shape = usage[cmd];
   if (!shape) {
-    throw new CliError(`usage: ${basename(script)} ${Object.entries(usage).map(([c, s]) => describe(c, s)).join(" | ")}`);
+    throw new CliError(
+      `usage: ${basename(script)} ${Object.entries(usage)
+        .map(([c, s]) => describe(c, s))
+        .join(" | ")}`,
+    );
   }
 
   const pos: string[] = [];
@@ -47,7 +57,9 @@ export function parseArgs(usage: Record<string, Shape>, argv: string[], script: 
     } else if (shape.flags.includes(a)) {
       flags.add(a);
     } else if (a.startsWith("-")) {
-      throw new CliError(`${cmd}: unknown option ${a} (known: ${[...shape.flags, ...Object.keys(shape.options ?? {})].join(", ") || "none"})`);
+      throw new CliError(
+        `${cmd}: unknown option ${a} (known: ${[...shape.flags, ...Object.keys(shape.options ?? {})].join(", ") || "none"})`,
+      );
     } else {
       pos.push(a);
     }

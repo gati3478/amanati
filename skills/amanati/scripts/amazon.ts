@@ -16,8 +16,24 @@
 
 import { resolve } from "node:path";
 import {
-  checkHost, checkOrderId, DEFAULT_HOST, invoiceUrl, OrderError, orderUrl, PAGE_TEXT, parseOrder, readTrackPage, ORDER_LINKS, siteOrigin, SITES,
-  TRACK_LINKS, withTracking, type Item, type Shipment, type Totals, type TrackPage,
+  checkHost,
+  checkOrderId,
+  DEFAULT_HOST,
+  invoiceUrl,
+  OrderError,
+  orderUrl,
+  PAGE_TEXT,
+  parseOrder,
+  readTrackPage,
+  ORDER_LINKS,
+  siteOrigin,
+  SITES,
+  TRACK_LINKS,
+  withTracking,
+  type Item,
+  type Shipment,
+  type Totals,
+  type TrackPage,
 } from "./amazon-pages.ts";
 import { clickExpression, focusExpression, PAGE_PROBE, signInStep, type Page } from "./amazon-signin.ts";
 import { itemLine, orderOrWarning, type SpecOrder } from "./amazon-order.ts";
@@ -97,9 +113,16 @@ const SIGN_IN_WAIT: SignInWait = { waitMs: 5 * MS_PER_MIN, pollMs: 3_000, sleep:
 
 // Amazon asked for something only the user can give: the tab comes forward and the run waits for
 // the user to get past Amazon's sign-in, then goes on; when the wait runs out the hand-over stands.
-export async function waitForSignIn(tab: Pick<Tab, "evaluate" | "front">, host: string, handOver: HandOver, w: SignInWait = SIGN_IN_WAIT): Promise<void> {
+export async function waitForSignIn(
+  tab: Pick<Tab, "evaluate" | "front">,
+  host: string,
+  handOver: HandOver,
+  w: SignInWait = SIGN_IN_WAIT,
+): Promise<void> {
   await tab.front();
-  console.error(`amazon: ${handOver.reason}; finish it in the Chromium window brought forward (waiting up to ${w.waitMs / MS_PER_MIN} min)`);
+  console.error(
+    `amazon: ${handOver.reason}; finish it in the Chromium window brought forward (waiting up to ${w.waitMs / MS_PER_MIN} min)`,
+  );
   for (let waited = 0; waited < w.waitMs; waited += w.pollMs) {
     await w.sleep(w.pollMs);
     if (signInStep(await tab.evaluate<Page>(PAGE_PROBE), host).kind === "none") {
@@ -135,7 +158,12 @@ async function read(tab: Tab, url: string, host: string, secret: Secret): Promis
 
 // A sign-in may land elsewhere: the page asked for is opened again. Whatever Amazon asks on the
 // way back is the user's to answer, never typed a second time, and waited for like any hand-over.
-export async function backOn(tab: Pick<Tab, "evaluate" | "front" | "navigate">, url: string, host: string, w: SignInWait = SIGN_IN_WAIT): Promise<void> {
+export async function backOn(
+  tab: Pick<Tab, "evaluate" | "front" | "navigate">,
+  url: string,
+  host: string,
+  w: SignInWait = SIGN_IN_WAIT,
+): Promise<void> {
   const asked = new URL(url).pathname;
   if ((await tab.evaluate<string>("location.pathname")) === asked) {
     return;
@@ -147,7 +175,12 @@ export async function backOn(tab: Pick<Tab, "evaluate" | "front" | "navigate">, 
     return;
   }
 
-  await waitForSignIn(tab, host, new HandOver(step.kind === "handOver" ? step.reason : "Amazon asked to sign in again right after a sign-in"), w);
+  await waitForSignIn(
+    tab,
+    host,
+    new HandOver(step.kind === "handOver" ? step.reason : "Amazon asked to sign in again right after a sign-in"),
+    w,
+  );
   if ((await tab.evaluate<string>("location.pathname")) !== asked) {
     await tab.navigate(url);
   }
@@ -194,29 +227,46 @@ async function order(profile: Profile, host: string, orderId: string, pdfPath: s
   await ensureBrowser(profile.browser.cdpUrl, profile.browser.chromium);
   const tab = await openTab(profile.browser.cdpUrl);
   // After a hand-over the tab is where the user finishes the sign-in.
-  return withTab(tab, async () => {
-    const parsed = parseOrder(await read(tab, orderUrl(host, orderId), host, secret), host);
-    if (parsed.orderId !== orderId) {
-      throw new OrderError(`asked for order ${orderId}, but the page shows ${parsed.orderId}`);
-    }
+  return withTab(
+    tab,
+    async () => {
+      const parsed = parseOrder(await read(tab, orderUrl(host, orderId), host, secret), host);
+      if (parsed.orderId !== orderId) {
+        throw new OrderError(`asked for order ${orderId}, but the page shows ${parsed.orderId}`);
+      }
 
-    const shipments = withTracking(orderId, parsed.shipments, await trackPages(tab, host, secret));
-    const invoicePath = pdfPath ? await saveInvoice(tab, host, orderId, pdfPath, secret) : null;
+      const shipments = withTracking(orderId, parsed.shipments, await trackPages(tab, host, secret));
+      const invoicePath = pdfPath ? await saveInvoice(tab, host, orderId, pdfPath, secret) : null;
 
-    const { order: built, unresolved, warning } = orderOrWarning(host, parsed);
-    if (warning) {
-      console.error(`amazon: no order built, file it by hand from the invoice: ${warning}`);
-    }
+      const { order: built, unresolved, warning } = orderOrWarning(host, parsed);
+      if (warning) {
+        console.error(`amazon: no order built, file it by hand from the invoice: ${warning}`);
+      }
 
-    return { host, orderId, orderDate: parsed.orderDate, shipTo: parsed.shipTo, totals: parsed.totals, items: parsed.items, shipments, invoicePath, order: built, unresolved };
-  }, (e) => e instanceof HandOver);
+      return {
+        host,
+        orderId,
+        orderDate: parsed.orderDate,
+        shipTo: parsed.shipTo,
+        totals: parsed.totals,
+        items: parsed.items,
+        shipments,
+        invoicePath,
+        order: built,
+        unresolved,
+      };
+    },
+    (e) => e instanceof HandOver,
+  );
 }
 
 function printSummary(o: OrderRecord): void {
   const t = o.totals;
   console.log(`order ${o.orderId} on ${o.host}, placed ${o.orderDate}`);
   console.log(`ship to: ${o.shipTo.join("; ")}`);
-  console.log(`items ${formatMinor(t.items)}  shipping ${formatMinor(t.shipping)}  free shipping −${formatMinor(t.shippingDiscount)}  tax ${formatMinor(t.tax)}  total ${formatMinor(t.grandTotal)}`);
+  console.log(
+    `items ${formatMinor(t.items)}  shipping ${formatMinor(t.shipping)}  free shipping −${formatMinor(t.shippingDiscount)}  tax ${formatMinor(t.tax)}  total ${formatMinor(t.grandTotal)}`,
+  );
   t.other.forEach((x) => console.log(`  ${x.label} ${formatMinor(x.cents)}`));
 
   o.shipments.forEach((s, i) => {

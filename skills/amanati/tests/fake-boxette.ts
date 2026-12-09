@@ -31,9 +31,16 @@ export type FakeState = {
 
 const HANG_MS = 10_000;
 
-const EDITABLE = ["COMMON_STATUS_STATUS_WAITING_TO_RECEIVE", "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK", "COMMON_STATUS_PROCESSED_AT_THE_INSTOCK", "COMMON_STATUS_PREPARED_SHIPPING_FROM_FCOUNTRY"];
+const EDITABLE = [
+  "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE",
+  "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
+  "COMMON_STATUS_PROCESSED_AT_THE_INSTOCK",
+  "COMMON_STATUS_PREPARED_SHIPPING_FROM_FCOUNTRY",
+];
 
-const SERVICES = Object.fromEntries([2, 39, 113, 201, 203, 208, 209].map((id) => [id, { serviceId: id, labelEn: `service ${id}`, servicePriceUsd: 0 }]));
+const SERVICES = Object.fromEntries(
+  [2, 39, 113, 201, 203, 208, 209].map((id) => [id, { serviceId: id, labelEn: `service ${id}`, servicePriceUsd: 0 }]),
+);
 
 export const LIMITS = {
   customPriceLimitNational: 300,
@@ -47,10 +54,11 @@ const ok = (data: unknown) => Response.json({ data });
 
 // Boxette is PHP: json_encode escapes every non-ASCII character, so a Georgian message is six
 // bytes a letter and pushes error_fields far down the body.
-const php = (v: unknown, status: number) => new Response(
-  JSON.stringify(v).replace(/[\u0080-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
-  { status, headers: { "Content-Type": "application/json" } },
-);
+const php = (v: unknown, status: number) =>
+  new Response(
+    JSON.stringify(v).replace(/[\u0080-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
+    { status, headers: { "Content-Type": "application/json" } },
+  );
 
 const EMPTY = "მნიშვნელობა არ უნდა იყოს ცარიელი.";
 
@@ -113,8 +121,17 @@ export function startFakeBoxette(state: FakeState) {
 
           return parcel && EDITABLE.includes(parcel.commonStatusCode as string)
             ? ok({ ...(parcel.editForm as object), shipmentId: parcel.shipmentId })
-            // Boxette's own answer once a parcel has shipped, read live 17-11-2026: code 30 inside the error.
-            : Response.json({ error: { code: 30, message: "editing this parcel is impossible", initiator: "App\\Exception\\ValidateInputDataException" } }, { status: 400 });
+            : // Boxette's own answer once a parcel has shipped, read live 17-11-2026: code 30 inside the error.
+              Response.json(
+                {
+                  error: {
+                    code: 30,
+                    message: "editing this parcel is impossible",
+                    initiator: "App\\Exception\\ValidateInputDataException",
+                  },
+                },
+                { status: 400 },
+              );
         case "shipment/get-data-about-shipment-for-view":
           return parcel ? ok({ view: true, shipmentId: parcel.shipmentId }) : new Response("", { status: 404 });
         case "shipment/create-shipment":
@@ -140,7 +157,14 @@ export function startFakeBoxette(state: FakeState) {
           }
 
           if (state.writeStalls) {
-            return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"data":')); } }), { status: 200 });
+            return new Response(
+              new ReadableStream({
+                start(c) {
+                  c.enqueue(new TextEncoder().encode('{"data":'));
+                },
+              }),
+              { status: 200 },
+            );
           }
 
           return ok(path === "shipment/create-shipment" && "createAnswer" in state ? state.createAnswer : { shipmentId: 999 });
@@ -153,7 +177,10 @@ export function startFakeBoxette(state: FakeState) {
           return state.writeAnswer ? new Response(state.writeAnswer.body, { status: state.writeAnswer.status }) : ok(null);
         }
         case "dictionary/get-shipments-types":
-          return ok([{ shipmentTypeId: 3, shipmentTypeName: "სხვა" }, { shipmentTypeId: 21, shipmentTypeName: "სათამაშოები" }]);
+          return ok([
+            { shipmentTypeId: 3, shipmentTypeName: "სხვა" },
+            { shipmentTypeId: 21, shipmentTypeName: "სათამაშოები" },
+          ]);
         default:
           return new Response(`no ${path}`, { status: 404 });
       }
@@ -164,5 +191,4 @@ export function startFakeBoxette(state: FakeState) {
 }
 
 // Everything but reads and the login: what a preview and every refusal must never send.
-export const writes = (requests: Request[]): Request[] =>
-  requests.filter((r) => r.method !== "GET" && r.path !== "common/log-in");
+export const writes = (requests: Request[]): Request[] => requests.filter((r) => r.method !== "GET" && r.path !== "common/log-in");

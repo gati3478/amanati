@@ -21,10 +21,26 @@ const ADDRESS_MAX = 254; // RFC 5321's longest address
 // Moonrise Crystals' (27-11-2026) "Your Crystals Are In The Mail!". German too, since Camex ships
 // from Germany: Banzaï Editions' carrier (08-12-2026) wrote "Ihre Bestellung #… wurde versandt".
 export const SUBJECT_TERMS = [
-  "order", "ship", "dispatch", "despatch", "deliver",
-  "tracking", "receipt", "invoice", "purchase",
-  "on its way", "on the way", "on their way", "in the mail",
-  "bestell", "versand", "versendet", "sendung", "lieferung", "rechnung", "zugestellt",
+  "order",
+  "ship",
+  "dispatch",
+  "despatch",
+  "deliver",
+  "tracking",
+  "receipt",
+  "invoice",
+  "purchase",
+  "on its way",
+  "on the way",
+  "on their way",
+  "in the mail",
+  "bestell",
+  "versand",
+  "versendet",
+  "sendung",
+  "lieferung",
+  "rechnung",
+  "zugestellt",
 ];
 // Shipping mail follows an order within weeks; older ledger entries add no body term, which keeps
 // the IMAP command short as the ledger grows.
@@ -81,7 +97,11 @@ export function bodyQuery(since: string, orderIds: string[]): string | null {
 // A listing read to its end, newest first: a page shorter than `pageSize` is the last. Mail that
 // arrives meanwhile moves a row onto the next page, where merge() drops the repeat. `cut`: still
 // full at page `maxPages`.
-export async function listAll(page: (n: number) => Promise<Envelope[]>, pageSize = PAGE_SIZE, maxPages = MAX_PAGES): Promise<{ envelopes: Envelope[]; cut: boolean }> {
+export async function listAll(
+  page: (n: number) => Promise<Envelope[]>,
+  pageSize = PAGE_SIZE,
+  maxPages = MAX_PAGES,
+): Promise<{ envelopes: Envelope[]; cut: boolean }> {
   const envelopes: Envelope[] = [];
 
   for (let n = 1; n <= maxPages; n++) {

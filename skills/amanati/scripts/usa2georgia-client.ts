@@ -15,7 +15,23 @@ import { CENTS } from "./money.ts";
 import { readSecret } from "./secrets.ts";
 import { U2G_TABLE, type U2gSettings } from "./usa2georgia-profile.ts";
 import type { Declared } from "./usa2georgia-plan.ts";
-import { LISTS, PAGE, parseCodes, parseComment, parseFlights, parsePage, parseReading, parseShops, parseStored, U2G_NAME, type Flight, type Read, type Shop, type Stored, type U2gParcel } from "./usa2georgia-rules.ts";
+import {
+  LISTS,
+  PAGE,
+  parseCodes,
+  parseComment,
+  parseFlights,
+  parsePage,
+  parseReading,
+  parseShops,
+  parseStored,
+  U2G_NAME,
+  type Flight,
+  type Read,
+  type Shop,
+  type Stored,
+  type U2gParcel,
+} from "./usa2georgia-rules.ts";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 // The site's AI reads the invoice before the upload answers.
@@ -42,7 +58,11 @@ function said(body: unknown): string {
 export class Usa2Georgia {
   private token: string | null = null;
 
-  constructor(readonly settings: U2gSettings, private readonly secrets: Secrets, private readonly timeoutMs = REQUEST_TIMEOUT_MS) {}
+  constructor(
+    readonly settings: U2gSettings,
+    private readonly secrets: Secrets,
+    private readonly timeoutMs = REQUEST_TIMEOUT_MS,
+  ) {}
 
   private async reach(path: string, init: RequestInit, timeoutMs = this.timeoutMs): Promise<{ status: number; body: unknown }> {
     const what = path.split("?")[0];
@@ -54,7 +74,11 @@ export class Usa2Georgia {
       status = res.status;
       text = await res.text();
     } catch (e) {
-      throw new ParcelError((e as Error).name === "TimeoutError" ? `${U2G_NAME} did not answer ${what} within ${timeoutMs / MS_PER_S} s` : `cannot reach ${this.settings.api}: ${(e as Error).message}`);
+      throw new ParcelError(
+        (e as Error).name === "TimeoutError"
+          ? `${U2G_NAME} did not answer ${what} within ${timeoutMs / MS_PER_S} s`
+          : `cannot reach ${this.settings.api}: ${(e as Error).message}`,
+      );
     }
 
     try {
@@ -68,7 +92,11 @@ export class Usa2Georgia {
     const source = credentialSource(this.secrets, this.settings.login, { sites: [U2G_TABLE.site] });
     const email = await readSecret(source, "login", "usa2georgia");
     const password = await readSecret(source, "password", "usa2georgia");
-    const { status, body } = await this.reach("auth/login", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ email, password }) });
+    const { status, body } = await this.reach("auth/login", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ email, password }),
+    });
     const token = (body as { data?: { tokens?: { accessToken?: unknown } } } | null)?.data?.tokens?.accessToken;
     if (status === HTTP_UNAUTHORIZED) {
       throw new ParcelError(`${U2G_NAME} refused the sign-in (HTTP ${status}${said(body)}): check the login item ${this.settings.login}`);
@@ -109,11 +137,15 @@ export class Usa2Georgia {
       const page = parsePage(await this.get(`packages/${path}?offset=${offset}&limit=${PAGE}`), path);
       // A parcel that left the list between two pages shifts the rest: one would be skipped.
       if (stated !== null && page.parcelCount !== stated) {
-        throw new ParcelError(`${U2G_NAME}'s ${path} list changed while it was read (${stated} parcels, then ${page.parcelCount}): run it again`);
+        throw new ParcelError(
+          `${U2G_NAME}'s ${path} list changed while it was read (${stated} parcels, then ${page.parcelCount}): run it again`,
+        );
       }
 
       if (pages > MAX_PAGES) {
-        throw new ParcelError(`${U2G_NAME}'s ${path} list did not end within ${MAX_PAGES} pages: check usa2georgia-client.ts against the API`);
+        throw new ParcelError(
+          `${U2G_NAME}'s ${path} list did not end within ${MAX_PAGES} pages: check usa2georgia-client.ts against the API`,
+        );
       }
 
       stated = page.parcelCount;
@@ -125,7 +157,9 @@ export class Usa2Georgia {
 
       if (offset >= page.unitCount || page.units === 0) {
         if (parcels.length !== page.parcelCount) {
-          throw new ParcelError(`${U2G_NAME}'s ${path} list says ${page.parcelCount} parcels, ${parcels.length} were read: run it again, and if it repeats check usa2georgia-rules.ts against the API`);
+          throw new ParcelError(
+            `${U2G_NAME}'s ${path} list says ${page.parcelCount} parcels, ${parcels.length} were read: run it again, and if it repeats check usa2georgia-rules.ts against the API`,
+          );
         }
 
         return parcels;
@@ -204,7 +238,11 @@ export class Usa2Georgia {
     let status: number;
     let answer: { success?: unknown; data?: unknown } | null;
     try {
-      const res = await this.reach(path, { method: "POST", headers: { ...JSON_HEADERS, Authorization: `Bearer ${this.token}` }, body: JSON.stringify(body) }, timeoutMs);
+      const res = await this.reach(
+        path,
+        { method: "POST", headers: { ...JSON_HEADERS, Authorization: `Bearer ${this.token}` }, body: JSON.stringify(body) },
+        timeoutMs,
+      );
       status = res.status;
       answer = res.body as typeof answer;
     } catch (e) {
@@ -233,7 +271,11 @@ export class Usa2Georgia {
 
   // WRITES a parcel's declaration, new or corrected: the same call until the site closes it.
   async declare(id: number, d: Declared): Promise<void> {
-    await this.send(`packages/${id}/declare`, { ...d, items: d.items.map((i) => ({ code: i.code, unitPrice: i.unitPrice / CENTS, unitCount: i.unitCount })) }, "the declaration");
+    await this.send(
+      `packages/${id}/declare`,
+      { ...d, items: d.items.map((i) => ({ code: i.code, unitPrice: i.unitPrice / CENTS, unitCount: i.unitCount })) },
+      "the declaration",
+    );
   }
 
   // A parcel's comment, the note its card shows; null when it has none.
@@ -248,6 +290,13 @@ export class Usa2Georgia {
 
   // WRITES a file onto a parcel and has the site's AI read it; its reading, or null without one.
   async uploadInvoice(id: number, file: Uint8Array, extension: string): Promise<Read[] | null> {
-    return parseReading(await this.send(`packages/${id}/orders`, { file: Buffer.from(file).toString("base64"), extension, analyze: true }, "the invoice", UPLOAD_TIMEOUT_MS));
+    return parseReading(
+      await this.send(
+        `packages/${id}/orders`,
+        { file: Buffer.from(file).toString("base64"), extension, analyze: true },
+        "the invoice",
+        UPLOAD_TIMEOUT_MS,
+      ),
+    );
   }
 }

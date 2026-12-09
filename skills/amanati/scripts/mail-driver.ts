@@ -41,4 +41,3 @@ export async function himalaya(config: string, args: string[]): Promise<Uint8Arr
 
   return out;
 }
-

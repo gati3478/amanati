@@ -10,7 +10,10 @@ export const ADDON_FILE = "parcel-addon.ts";
 
 // In folder-name order, so two add-ons speak in the same order on every run.
 export async function addonsIn(skills: string): Promise<unknown[]> {
-  const files = readdirSync(skills).sort().map((name) => join(skills, name, ADDON_FILE)).filter((file) => existsSync(file));
+  const files = readdirSync(skills)
+    .sort()
+    .map((name) => join(skills, name, ADDON_FILE))
+    .filter((file) => existsSync(file));
   return Promise.all(files.map(async (file) => (await import(file)).default));
 }
 

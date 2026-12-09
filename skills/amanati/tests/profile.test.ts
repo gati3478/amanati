@@ -31,13 +31,18 @@ describe("parseProfile", () => {
 
   test("archiving is a mailbox's opt-in: its archive folder, and an inbox other than INBOX", () => {
     const p = parseProfile(proton.replace('archive = "Archive"', 'archive = "Archive"\ninbox = "Inbox"'), FIXTURES);
-    expect(p.mailboxes.map((m) => [m.name, m.inbox, m.archive])).toEqual([["mail", "INBOX", null], ["bridge", "Inbox", "Archive"]]);
+    expect(p.mailboxes.map((m) => [m.name, m.inbox, m.archive])).toEqual([
+      ["mail", "INBOX", null],
+      ["bridge", "Inbox", "Archive"],
+    ]);
     expect(() => parseProfile(proton.replace('archive = "Archive"', "archive = true"), FIXTURES)).toThrow(/mailboxes\[1\]\.archive/);
   });
 
   test("the dashboard url is read and defaults to none", () => {
     expect(parseProfile(proton, FIXTURES).dashboardUrl).toBeNull();
-    expect(parseProfile(proton + '\n[dashboard]\nurl = "https://claude.ai/artifact/abc"\n', FIXTURES).dashboardUrl).toBe("https://claude.ai/artifact/abc");
+    expect(parseProfile(proton + '\n[dashboard]\nurl = "https://claude.ai/artifact/abc"\n', FIXTURES).dashboardUrl).toBe(
+      "https://claude.ai/artifact/abc",
+    );
   });
 
   test("a page of the user's own is on offer until the profile names one or says none is wanted", () => {
@@ -46,41 +51,71 @@ describe("parseProfile", () => {
     expect(offer("[dashboard]\nartifact = false\n")).toBe(false);
     expect(offer('[dashboard]\nurl = "https://claude.ai/artifact/abc"\n')).toBe(false);
     expect(parseProfile(`${proton}\n[dashboard]\nartifact = false\n`, FIXTURES).dashboardUrl).toBeNull();
-    expect(() => offer("[dashboard]\nartifact = true\n")).toThrow("dashboard.artifact says only false (no page of the user's own is wanted): leave it out otherwise");
+    expect(() => offer("[dashboard]\nartifact = true\n")).toThrow(
+      "dashboard.artifact says only false (no page of the user's own is wanted): leave it out otherwise",
+    );
     expect(() => offer("[dashboard]\n")).toThrow("[dashboard] names a url or a look, or says artifact = false");
   });
 
   test("unknown and missing keys are refused by name", () => {
     expect(() => parseProfile(proton + "\n[extra]\nx = 1\n", FIXTURES)).toThrow(/unknown key "extra"/);
-    expect(() => parseProfile(proton.replace("always_on_services", "always_on_servics"), FIXTURES)).toThrow(/forwarders\.boxette: unknown key "always_on_servics"/);
-    expect(() => parseProfile(proton.replace(/always_on_services.*\n/, ""), FIXTURES)).toThrow(/forwarders\.boxette\.always_on_services is missing/);
+    expect(() => parseProfile(proton.replace("always_on_services", "always_on_servics"), FIXTURES)).toThrow(
+      /forwarders\.boxette: unknown key "always_on_servics"/,
+    );
+    expect(() => parseProfile(proton.replace(/always_on_services.*\n/, ""), FIXTURES)).toThrow(
+      /forwarders\.boxette\.always_on_services is missing/,
+    );
     // An explicit [] is a choice (ruled 17-11-2026); a missing or misspelt key is still refused above.
     expect(parseProfile(proton.replace("[113, 39, 203, 209]", "[]"), FIXTURES).boxette?.alwaysOnServices).toEqual([]);
     expect(() => parseProfile(proton.replace('search = ["All Mail"]', ""), FIXTURES)).toThrow(/mailboxes\[1\]\.search is missing/);
-    expect(() => parseProfile(proton.replace("from_country_id = 2", 'from_country_id = "2"'), FIXTURES)).toThrow(/from_country_id must be a whole number/);
+    expect(() => parseProfile(proton.replace("from_country_id = 2", 'from_country_id = "2"'), FIXTURES)).toThrow(
+      /from_country_id must be a whole number/,
+    );
   });
 
   test("always-on services: no duplicates, and never 208, which the line decides per parcel", () => {
-    expect(() => parseProfile(proton.replace("[113, 39, 203, 209]", "[113, 113, 39]"), FIXTURES)).toThrow(/forwarders\.boxette\.always_on_services lists 113 twice/);
-    expect(() => parseProfile(proton.replace("[113, 39, 203, 209]", "[113, 208]"), FIXTURES)).toThrow(/forwarders\.boxette\.always_on_services must not list 208/);
+    expect(() => parseProfile(proton.replace("[113, 39, 203, 209]", "[113, 113, 39]"), FIXTURES)).toThrow(
+      /forwarders\.boxette\.always_on_services lists 113 twice/,
+    );
+    expect(() => parseProfile(proton.replace("[113, 39, 203, 209]", "[113, 208]"), FIXTURES)).toThrow(
+      /forwarders\.boxette\.always_on_services must not list 208/,
+    );
   });
 
   test("Boxette's API is https (loopback excepted) and ends in a slash", () => {
-    expect(() => parseProfile(proton.replace(/^api = .*$/m, 'api = "http://boxette.example/api/v1/"'), FIXTURES)).toThrow(/forwarders\.boxette\.api must be https/);
-    expect(() => parseProfile(proton.replace(/^api = .*$/m, 'api = "not a url"'), FIXTURES)).toThrow(/forwarders\.boxette\.api must be https/);
-    expect(parseProfile(proton.replace(/^api = .*$/m, 'api = "https://api.boxette.example/api/v1"'), FIXTURES).boxette?.api).toBe("https://api.boxette.example/api/v1/");
+    expect(() => parseProfile(proton.replace(/^api = .*$/m, 'api = "http://boxette.example/api/v1/"'), FIXTURES)).toThrow(
+      /forwarders\.boxette\.api must be https/,
+    );
+    expect(() => parseProfile(proton.replace(/^api = .*$/m, 'api = "not a url"'), FIXTURES)).toThrow(
+      /forwarders\.boxette\.api must be https/,
+    );
+    expect(parseProfile(proton.replace(/^api = .*$/m, 'api = "https://api.boxette.example/api/v1"'), FIXTURES).boxette?.api).toBe(
+      "https://api.boxette.example/api/v1/",
+    );
     expect(parseProfile(proton, FIXTURES).boxette?.api).toBe("http://127.0.0.1:1/api/v1/");
   });
 
   test("a Proton Pass access token: the command that prints it, and a session folder of the scripts' own in the cache", () => {
-    const withToken = proton.replace('manager = "proton-pass"', 'manager = "proton-pass"\ntoken_command = ["security", "find-generic-password", "-s", "amanati", "-w"]');
+    const withToken = proton.replace(
+      'manager = "proton-pass"',
+      'manager = "proton-pass"\ntoken_command = ["security", "find-generic-password", "-s", "amanati", "-w"]',
+    );
     const p = parseProfile(withToken, FIXTURES);
-    expect(p.secrets.token).toEqual({ command: ["security", "find-generic-password", "-s", "amanati", "-w"], sessionDir: join(cacheDir(), "pass-session") });
+    expect(p.secrets.token).toEqual({
+      command: ["security", "find-generic-password", "-s", "amanati", "-w"],
+      sessionDir: join(cacheDir(), "pass-session"),
+    });
     expect(parseProfile(proton, FIXTURES).secrets.token).toBeNull();
-    expect(himalayaConfig(p)).toContain(`password.command = ["env", ${JSON.stringify(`PROTON_PASS_SESSION_DIR=${join(cacheDir(), "pass-session")}`)}, "PROTON_PASS_AGENT_REASON=amanati: read a mailbox for order mail", "pass-cli", "item", "view"`);
+    expect(himalayaConfig(p)).toContain(
+      `password.command = ["env", ${JSON.stringify(`PROTON_PASS_SESSION_DIR=${join(cacheDir(), "pass-session")}`)}, "PROTON_PASS_AGENT_REASON=amanati: read a mailbox for order mail", "pass-cli", "item", "view"`,
+    );
     expect(himalayaConfig(parseProfile(proton, FIXTURES))).toContain('password.command = ["pass-cli", "item", "view"');
-    expect(() => parseProfile(proton.replace('manager = "proton-pass"', 'manager = "proton-pass"\ntoken_command = []'), FIXTURES)).toThrow(/secrets\.token_command/);
-    expect(() => parseProfile(proton.replace('manager = "proton-pass"', 'manager = "proton-pass"\ntoken_command = "print-token"'), FIXTURES)).toThrow(/secrets\.token_command/);
+    expect(() => parseProfile(proton.replace('manager = "proton-pass"', 'manager = "proton-pass"\ntoken_command = []'), FIXTURES)).toThrow(
+      /secrets\.token_command/,
+    );
+    expect(() =>
+      parseProfile(proton.replace('manager = "proton-pass"', 'manager = "proton-pass"\ntoken_command = "print-token"'), FIXTURES),
+    ).toThrow(/secrets\.token_command/);
   });
 
   test("the token's session folder follows the environment the profile was loaded under", async () => {
@@ -91,13 +126,20 @@ describe("parseProfile", () => {
   });
 
   test("the day a token ends: a real day, beside the token it is the day of", () => {
-    const withToken = (extra: string): string => proton.replace('manager = "proton-pass"', `manager = "proton-pass"\ntoken_command = ["print-token"]\n${extra}`);
+    const withToken = (extra: string): string =>
+      proton.replace('manager = "proton-pass"', `manager = "proton-pass"\ntoken_command = ["print-token"]\n${extra}`);
     expect(parseProfile(withToken('token_expires = "2027-11-25"'), FIXTURES).tokenExpires).toBe("2027-11-25");
     expect(parseProfile(withToken(""), FIXTURES).tokenExpires).toBeNull();
-    expect(() => parseProfile(withToken('token_expires = "2027-02-30"'), FIXTURES)).toThrow(/secrets\.token_expires must be a day as YYYY-MM-DD, got "2027-02-30"/);
-    expect(() => parseProfile(withToken('token_expires = "25-11-2027"'), FIXTURES)).toThrow(/secrets\.token_expires must be a day as YYYY-MM-DD/);
+    expect(() => parseProfile(withToken('token_expires = "2027-02-30"'), FIXTURES)).toThrow(
+      /secrets\.token_expires must be a day as YYYY-MM-DD, got "2027-02-30"/,
+    );
+    expect(() => parseProfile(withToken('token_expires = "25-11-2027"'), FIXTURES)).toThrow(
+      /secrets\.token_expires must be a day as YYYY-MM-DD/,
+    );
     expect(() => parseProfile(withToken("token_expires = 2027"), FIXTURES)).toThrow(/secrets\.token_expires must be a non-empty string/);
-    expect(() => parseProfile(proton.replace('manager = "proton-pass"', 'manager = "proton-pass"\ntoken_expires = "2027-11-25"'), FIXTURES)).toThrow(/secrets\.token_expires needs secrets\.token_command: it is the day that token ends/);
+    expect(() =>
+      parseProfile(proton.replace('manager = "proton-pass"', 'manager = "proton-pass"\ntoken_expires = "2027-11-25"'), FIXTURES),
+    ).toThrow(/secrets\.token_expires needs secrets\.token_command: it is the day that token ends/);
   });
 
   test("[dashboard] look names a shipped look, or a file beside the profile; alone it declines nothing, and a look that is not there is refused", () => {
@@ -116,16 +158,25 @@ describe("parseProfile", () => {
   test("1Password takes a token command too: a service account's", async () => {
     const op = await Bun.file(join(FIXTURES, "profile-1password.toml")).text();
     const command = ["secret-tool", "lookup", "service", "parcels"];
-    expect(parseProfile(op.replace('manager = "1password"', `manager = "1password"\ntoken_command = ${JSON.stringify(command)}`), FIXTURES).secrets).toMatchObject({ manager: "1password", token: { command } });
+    expect(
+      parseProfile(op.replace('manager = "1password"', `manager = "1password"\ntoken_command = ${JSON.stringify(command)}`), FIXTURES)
+        .secrets,
+    ).toMatchObject({ manager: "1password", token: { command } });
   });
 
   test("the manager must be proton-pass or 1password", () => {
-    expect(() => parseProfile(proton.replace('"proton-pass"', '"bitwarden"'), FIXTURES)).toThrow(/secrets\.manager must be proton-pass or 1password/);
+    expect(() => parseProfile(proton.replace('"proton-pass"', '"bitwarden"'), FIXTURES)).toThrow(
+      /secrets\.manager must be proton-pass or 1password/,
+    );
   });
 
   test("references are checked in the manager's form", () => {
-    expect(() => parseProfile(proton.replace('manager = "proton-pass"', 'manager = "1password"'), FIXTURES)).toThrow(/amazon\.login must be op:\/\/<vault>\/<item>/);
-    expect(() => parseProfile(proton.replace('"Test/Boxette"', '"Boxette"'), FIXTURES)).toThrow(/forwarders\.boxette\.login must be <vault>\/<item title>/);
+    expect(() => parseProfile(proton.replace('manager = "proton-pass"', 'manager = "1password"'), FIXTURES)).toThrow(
+      /amazon\.login must be op:\/\/<vault>\/<item>/,
+    );
+    expect(() => parseProfile(proton.replace('"Test/Boxette"', '"Boxette"'), FIXTURES)).toThrow(
+      /forwarders\.boxette\.login must be <vault>\/<item title>/,
+    );
   });
 
   test("a mailbox name must be a bare word, and unique", () => {
@@ -155,19 +206,27 @@ describe("forwarder tables", () => {
     const old = proton.replace("[forwarders.boxette]", "[boxette]");
     expect(() => parseProfile(old, FIXTURES)).toThrow(/\[boxette\] is refused: since 17-11-2026 that table is \[forwarders\.boxette\]/);
     const others = proton + '\n[[other_forwarders]]\nname = "X"\nroom_code = "X1"\n';
-    expect(() => parseProfile(others, FIXTURES)).toThrow(/\[\[other_forwarders\]\] is refused: since 17-11-2026 each is its own \[forwarders\.<id>\] table, with name and room_codes/);
+    expect(() => parseProfile(others, FIXTURES)).toThrow(
+      /\[\[other_forwarders\]\] is refused: since 17-11-2026 each is its own \[forwarders\.<id>\] table, with name and room_codes/,
+    );
   });
 
   test("a forwarder table needs only name and room_codes", () => {
     const p = parseProfile(proton, FIXTURES);
     expect(p.forwarders.find((f) => f.id === "other")).toEqual({ id: "other", name: "OtherForwarder", roomCodes: ["OF1234"] });
     expect(() => parseProfile(proton.replace('room_codes = ["OF1234"]', ""), FIXTURES)).toThrow(/forwarders\.other\.room_codes is missing/);
-    expect(() => parseProfile(proton.replace('room_codes = ["OF1234"]', 'room_codes = ["OF1234"]\nlogin = "Test/X"'), FIXTURES)).toThrow(/forwarders\.other: unknown key "login"/);
+    expect(() => parseProfile(proton.replace('room_codes = ["OF1234"]', 'room_codes = ["OF1234"]\nlogin = "Test/X"'), FIXTURES)).toThrow(
+      /forwarders\.other: unknown key "login"/,
+    );
   });
 
   test("room_codes is a non-empty list of strings", () => {
-    expect(() => parseProfile(proton.replace('room_codes = ["OF1234"]', 'room_codes = "OF1234"'), FIXTURES)).toThrow(/forwarders\.other\.room_codes must be a non-empty list/);
-    expect(() => parseProfile(proton.replace('room_codes = ["OF1234"]', "room_codes = [1]"), FIXTURES)).toThrow(/room_codes\[0\] must be a non-empty string/);
+    expect(() => parseProfile(proton.replace('room_codes = ["OF1234"]', 'room_codes = "OF1234"'), FIXTURES)).toThrow(
+      /forwarders\.other\.room_codes must be a non-empty list/,
+    );
+    expect(() => parseProfile(proton.replace('room_codes = ["OF1234"]', "room_codes = [1]"), FIXTURES)).toThrow(
+      /room_codes\[0\] must be a non-empty string/,
+    );
   });
 
   test("Boxette's room codes are optional; without its table there are no Boxette settings", () => {
@@ -179,7 +238,9 @@ describe("forwarder tables", () => {
   });
 
   test("the ledger path is overridable and resolves against the profile dir", () => {
-    expect(parseProfile(proton + '\n[ledger]\npath = "data/ledger.jsonl"\n', FIXTURES).ledgerPath).toBe(join(FIXTURES, "data", "ledger.jsonl"));
+    expect(parseProfile(proton + '\n[ledger]\npath = "data/ledger.jsonl"\n', FIXTURES).ledgerPath).toBe(
+      join(FIXTURES, "data", "ledger.jsonl"),
+    );
     expect(parseProfile(proton + '\n[ledger]\npath = "~/l.jsonl"\n', FIXTURES).ledgerPath).toBe(join(homedir(), "l.jsonl"));
   });
 });
@@ -200,9 +261,17 @@ describe("cache", () => {
 describe("himalayaConfig", () => {
   test("escapes references: a quoted, spaced title round-trips to the exact argv", async () => {
     const config = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as any;
-    expect(config.accounts.mail.imap.sasl.plain.password.command).toEqual(
-      ["pass-cli", "item", "view", "--vault-name", "Test", "--item-title", 'Mail "main" box', "--field", "password"],
-    );
+    expect(config.accounts.mail.imap.sasl.plain.password.command).toEqual([
+      "pass-cli",
+      "item",
+      "view",
+      "--vault-name",
+      "Test",
+      "--item-title",
+      'Mail "main" box',
+      "--field",
+      "password",
+    ]);
     expect(config.accounts.mail.imap.server).toBe("imaps://imap.example.test:993");
     expect(config.accounts.mail.imap.sasl.plain.username).toBe("someone@example.test");
   });
@@ -232,14 +301,29 @@ test("a lone surrogate never reaches the mailbox values: refused as TOML at load
 
 describe("forwarder tables", () => {
   test("a new forwarder's table parses through the registry it is given, with no edit to profile.ts", () => {
-    const registry = { ...FORWARDER_TABLES, parcelo: { name: "Parcelo", site: "parcelo.example", ships: "from nowhere", defaults: {}, questions: [], roomCode: "none" as const, required: ["login"], optional: [], parse: (t: Record<string, unknown>) => ({ login: t.login }) } };
+    const registry = {
+      ...FORWARDER_TABLES,
+      parcelo: {
+        name: "Parcelo",
+        site: "parcelo.example",
+        ships: "from nowhere",
+        defaults: {},
+        questions: [],
+        roomCode: "none" as const,
+        required: ["login"],
+        optional: [],
+        parse: (t: Record<string, unknown>) => ({ login: t.login }),
+      },
+    };
     const p = parseProfile(`${proton}\n[forwarders.parcelo]\nname = "Parcelo"\nlogin = "Personal/Parcelo"\n`, FIXTURES, "/data", registry);
     expect(p.settings.get("parcelo")).toEqual({ login: "Personal/Parcelo" });
     expect(p.forwarders.map((f) => f.id)).toContain("parcelo");
   });
 
   test("a forwarder with no script takes only its name and room codes", () => {
-    expect(() => parseProfile(`${proton}\n[forwarders.parcelo]\nname = "Parcelo"\nlogin = "x"\n`, FIXTURES)).toThrow('forwarders.parcelo: unknown key "login"');
+    expect(() => parseProfile(`${proton}\n[forwarders.parcelo]\nname = "Parcelo"\nlogin = "x"\n`, FIXTURES)).toThrow(
+      'forwarders.parcelo: unknown key "login"',
+    );
   });
 });
 
@@ -250,33 +334,46 @@ describe("rulings as the profile's: [declare] and Boxette's two", () => {
     const p = parseProfile(proton, FIXTURES);
     expect(p.declare).toEqual({ shipping: false, giftCards: false });
     expect(p.boxette).toMatchObject({ insuranceTopUp: true, customsService: true });
-    const other = parseProfile(proton.replace("shipping = false", "shipping = true").replace("customs_service = true", "customs_service = false"), FIXTURES);
+    const other = parseProfile(
+      proton.replace("shipping = false", "shipping = true").replace("customs_service = true", "customs_service = false"),
+      FIXTURES,
+    );
     expect(other.declare).toEqual({ shipping: true, giftCards: false });
     expect(other.boxette?.customsService).toBe(false);
   });
 
   test("no default: a filing forwarder's table without [declare] is refused, naming both keys and what the law counts", () => {
     const bare = proton.replace(/\[declare\]\n(.*\n){2}/, "");
-    expect(() => parseProfile(bare, FIXTURES)).toThrow(/\[declare\] is required with \[forwarders\.boxette\]: shipping = true or false .*gift_cards = true or false/);
+    expect(() => parseProfile(bare, FIXTURES)).toThrow(
+      /\[declare\] is required with \[forwarders\.boxette\]: shipping = true or false .*gift_cards = true or false/,
+    );
     expect(() => parseProfile(without("gift_cards"), FIXTURES)).toThrow(/declare\.gift_cards is missing/);
     expect(() => parseProfile(without("insurance_top_up"), FIXTURES)).toThrow(/forwarders\.boxette\.insurance_top_up is missing/);
     expect(() => parseProfile(without("customs_service"), FIXTURES)).toThrow(/forwarders\.boxette\.customs_service is missing/);
   });
 
   test("each is true or false", () => {
-    expect(() => parseProfile(proton.replace("shipping = false", 'shipping = "no"'), FIXTURES)).toThrow(/declare\.shipping must be true or false/);
-    expect(() => parseProfile(proton.replace("insurance_top_up = true", "insurance_top_up = 1"), FIXTURES)).toThrow(/forwarders\.boxette\.insurance_top_up must be true or false/);
+    expect(() => parseProfile(proton.replace("shipping = false", 'shipping = "no"'), FIXTURES)).toThrow(
+      /declare\.shipping must be true or false/,
+    );
+    expect(() => parseProfile(proton.replace("insurance_top_up = true", "insurance_top_up = 1"), FIXTURES)).toThrow(
+      /forwarders\.boxette\.insurance_top_up must be true or false/,
+    );
   });
 
   test("a profile with no filing forwarder needs no [declare], and may still hold one", () => {
     const mailOnly = '[secrets]\nmanager = "proton-pass"\n\n[forwarders.other]\nname = "Other"\nroom_codes = ["OF1234"]\n';
     expect(parseProfile(mailOnly, FIXTURES).declare).toBeNull();
-    expect(parseProfile(`${mailOnly}\n[declare]\nshipping = true\ngift_cards = true\n`, FIXTURES).declare).toEqual({ shipping: true, giftCards: true });
+    expect(parseProfile(`${mailOnly}\n[declare]\nshipping = true\ngift_cards = true\n`, FIXTURES).declare).toEqual({
+      shipping: true,
+      giftCards: true,
+    });
   });
 });
 
 describe("what a second user may leave out", () => {
-  const minimal = '[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = true\ngift_cards = true\n\n[forwarders.boxette]\nname = "Boxette"\nlogin = "Personal/Boxette"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = [113]\ninsurance_top_up = false\ncustoms_service = true\n';
+  const minimal =
+    '[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = true\ngift_cards = true\n\n[forwarders.boxette]\nname = "Boxette"\nlogin = "Personal/Boxette"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = [113]\ninsurance_top_up = false\ncustoms_service = true\n';
 
   test("only [secrets] and a forwarder: no Amazon, no mailboxes, no sheet", () => {
     const p = parseProfile(minimal, FIXTURES);

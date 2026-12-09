@@ -46,4 +46,5 @@ export function install(program: string, platform: string = process.platform): s
 }
 
 // Homebrew upgrades by name; elsewhere a newer one is installed as a first one is.
-export const upgrade = (program: string, platform: string = process.platform): string => (osOf(platform) === "darwin" ? `brew upgrade ${program}` : install(program, platform));
+export const upgrade = (program: string, platform: string = process.platform): string =>
+  osOf(platform) === "darwin" ? `brew upgrade ${program}` : install(program, platform);

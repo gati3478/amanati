@@ -7,7 +7,8 @@ import { ParcelError } from "./errors.ts";
 export type Value = string | number | boolean | Value[];
 
 // A JSON string is a valid TOML basic string.
-const toml = (v: Value): string => (Array.isArray(v) ? `[${v.map(toml).join(", ")}]` : typeof v === "string" ? JSON.stringify(v) : String(v));
+const toml = (v: Value): string =>
+  Array.isArray(v) ? `[${v.map(toml).join(", ")}]` : typeof v === "string" ? JSON.stringify(v) : String(v);
 
 // `header` as it stands in a file: "[secrets]", "[forwarders.boxette]", "[[mailboxes]]". A key with
 // no value is left out.
@@ -63,7 +64,9 @@ export function removeTable(text: string, header: string, own?: string): string 
 
     return end;
   };
-  const start = lines.findIndex((l, i) => l.trim() === header && (own === undefined || lines.slice(i, ends(i)).some((x) => x.trim() === own)));
+  const start = lines.findIndex(
+    (l, i) => l.trim() === header && (own === undefined || lines.slice(i, ends(i)).some((x) => x.trim() === own)),
+  );
   if (start < 0) {
     throw new ParcelError(`the profile has no ${header} table${own ? ` with ${own}` : ""}`);
   }

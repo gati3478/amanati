@@ -30,7 +30,8 @@ const EMAIL_META = /<meta\b/gi;
 const IMAGE_TYPE = /^image\/[a-z0-9.+-]+$/;
 const INERT_META = "<x-meta";
 const CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
-const HEADER_STYLE = "font:12px/1.4 -apple-system,Helvetica,Arial,sans-serif;border-bottom:1px solid #999;padding-bottom:8px;margin-bottom:12px";
+const HEADER_STYLE =
+  "font:12px/1.4 -apple-system,Helvetica,Arial,sans-serif;border-bottom:1px solid #999;padding-bottom:8px;margin-bottom:12px";
 const TEXT_STYLE = "white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,monospace";
 const DEFAULT_CHARSET = "utf-8";
 const PDF_TYPE = "application/pdf";
@@ -163,20 +164,41 @@ export function emailToHtml(raw: Uint8Array): string {
 
   const decode = (p: Part) => decodeText(payload(p), param(p.headers.get("content-type"), "charset"));
   const content = html
-    ? decode(html).replace(/cid:([^"'\s)>]+)/gi, (cid, id: string) => images.get(id) ?? images.get(decodedCid(id)) ?? cid).replace(EMAIL_META, INERT_META)
+    ? decode(html)
+        .replace(/cid:([^"'\s)>]+)/gi, (cid, id: string) => images.get(id) ?? images.get(decodedCid(id)) ?? cid)
+        .replace(EMAIL_META, INERT_META)
     : `<pre style="${TEXT_STYLE}">${escapeHtml(plain ? decode(plain) : "")}</pre>`;
 
   const field = (label: string, name: string) => `<b>${label}:</b> ${escapeHtml(decodeWords(message.headers.get(name) ?? ""))}`;
   const header = [field("From", "from"), field("Date", "date"), field("Subject", "subject")].join("<br>");
 
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">${BLOCKED_IMAGES}` +
-    `<div style="${HEADER_STYLE}">${header}</div>\n${content}`;
+  return (
+    `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">${BLOCKED_IMAGES}` +
+    `<div style="${HEADER_STYLE}">${header}</div>\n${content}`
+  );
 }
 
 // Tags that sit inside a word run, so "Order <b>#</b><span>4000000001</span>" still reads as one;
 // any other tag ("</td><td>", "<br>") ends the line. <wbr> only marks where a word may wrap, and an
 // image sits in the line ("Order <img …>M0000000001").
-const INLINE_TAGS = new Set(["a", "b", "i", "u", "em", "strong", "span", "font", "small", "big", "sub", "sup", "abbr", "code", "wbr", "img"]);
+const INLINE_TAGS = new Set([
+  "a",
+  "b",
+  "i",
+  "u",
+  "em",
+  "strong",
+  "span",
+  "font",
+  "small",
+  "big",
+  "sub",
+  "sup",
+  "abbr",
+  "code",
+  "wbr",
+  "img",
+]);
 const OPAQUE_TAGS = new Set(["style", "script"]);
 const TAG_NAME = /^<\/?([a-z][a-z0-9]*)/i;
 const TAG_NAME_LOOKAHEAD = 16;
@@ -236,7 +258,18 @@ function htmlText(html: string): string {
   return out;
 }
 // The invisible ones resolve to nothing, so "4000&zwnj;000001" reads as one id.
-const NAMED_ENTITIES: Record<string, string> = { amp: "&", nbsp: " ", lt: "<", gt: ">", quot: '"', apos: "'", zwnj: "", zwj: "", shy: "", zerowidthspace: "" };
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  nbsp: " ",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  zwnj: "",
+  zwj: "",
+  shy: "",
+  zerowidthspace: "",
+};
 const MAX_CODE_POINT = 0x10ffff;
 const ENTITY = /&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi;
 
@@ -264,13 +297,21 @@ const ZERO_WIDTH_JOINER = /\u200d/g;
 // read. The order reader reads this: a change to the output bumps READER_VERSION in mail-orders.ts.
 export function emailText(raw: Uint8Array): string {
   const parts = leaves(parsePart(toBinary(raw).replace(/\r\n/g, "\n")));
-  const texts = parts.filter((p) => mediaType(p).startsWith("text/") && !isAttachment(p)).map((p) => {
-    const body = decodeText(payload(p), param(p.headers.get("content-type"), "charset")).slice(0, BODY_TEXT_MAX);
+  const texts = parts
+    .filter((p) => mediaType(p).startsWith("text/") && !isAttachment(p))
+    .map((p) => {
+      const body = decodeText(payload(p), param(p.headers.get("content-type"), "charset")).slice(0, BODY_TEXT_MAX);
 
-    return mediaType(p) === "text/html"
-      ? htmlText(body.replace(SOURCE_BREAKS, " ")).replace(ENTITY, decodedEntity)
-      : body.replace(PLAIN_BREAKS, "\n");
-  });
+      return mediaType(p) === "text/html"
+        ? htmlText(body.replace(SOURCE_BREAKS, " ")).replace(ENTITY, decodedEntity)
+        : body.replace(PLAIN_BREAKS, "\n");
+    });
 
-  return texts.join("\n").replace(ZERO_WIDTH_JOINER, "").split("\n").map((line) => prose(line, Infinity)).filter(Boolean).join("\n");
+  return texts
+    .join("\n")
+    .replace(ZERO_WIDTH_JOINER, "")
+    .split("\n")
+    .map((line) => prose(line, Infinity))
+    .filter(Boolean)
+    .join("\n");
 }

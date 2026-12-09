@@ -21,15 +21,23 @@ const refuses = (fn: () => unknown, msg: RegExp) => expect(fn).toThrow(msg);
 
 describe("toOrder: the Order model from the page", () => {
   // Claude adds categoryId and description; the rest is the page's.
-  const filed = (o: ReturnType<typeof toOrder>["order"]) => parseSpec({
-    invoice: "/x/a.pdf",
-    orders: [{ ...o, lines: o.lines.map((l) => ({ ...l, categoryId: 3, description: "x" })) }],
-  }).orders[0];
+  const filed = (o: ReturnType<typeof toOrder>["order"]) =>
+    parseSpec({
+      invoice: "/x/a.pdf",
+      orders: [{ ...o, lines: o.lines.map((l) => ({ ...l, categoryId: 3, description: "x" })) }],
+    }).orders[0];
 
   test("the order's lines and totals pass parseSpec unchanged", () => {
     const { order, unresolved } = toOrder("amazon.com", parseOrder(TWO_SHIPMENTS));
     expect(unresolved).toEqual([]);
-    expect(order).toMatchObject({ shop: "amazon.com", orderId: "111-0000000-0000001", currency: "USD", shipping: 0, tax: 2.85, total: 1050.33 });
+    expect(order).toMatchObject({
+      shop: "amazon.com",
+      orderId: "111-0000000-0000001",
+      currency: "USD",
+      shipping: 0,
+      tax: 2.85,
+      total: 1050.33,
+    });
     expect(order.lines.map((l) => [l.line, l.title, l.qty, l.price])).toEqual([
       [1, "Stainless Steel Water Bottle, 24 oz, Blue", 1, 1024.99],
       [2, "USB-C Cable, 2-Pack, 6 ft", 1, 9.99],
@@ -56,7 +64,9 @@ describe("toOrder: the Order model from the page", () => {
   });
 
   test("a quantity on a later item of the same shipment", () => {
-    const later = QUANTITY.replace("2\nPolishing", "Polishing").replace("Desk Lamp Bulb", "3\nDesk Lamp Bulb").replace(/\$23\.00/g, "$33.00");
+    const later = QUANTITY.replace("2\nPolishing", "Polishing")
+      .replace("Desk Lamp Bulb", "3\nDesk Lamp Bulb")
+      .replace(/\$23\.00/g, "$33.00");
     expect(parseOrder(later).items.map((i) => [i.title, i.qty, i.priceCents, i.shipmentIndex])).toEqual([
       ["Polishing Cloth", 1, 900, 0],
       ["Desk Lamp Bulb", 3, 500, 0],
@@ -105,9 +115,15 @@ describe("toOrder: the Order model from the page", () => {
   const SHORT = UNSHIPPED.replace("$18.00\n$18.00", "$9.00\n$9.00");
 
   test("items that do not add up to the subtotal stop the order, not the read", () => {
-    refuses(() => toOrder("amazon.com", parseOrder(SHORT)), /the items, each price × quantity, add up to 9\.00, but Item\(s\) Subtotal is 18\.00/);
+    refuses(
+      () => toOrder("amazon.com", parseOrder(SHORT)),
+      /the items, each price × quantity, add up to 9\.00, but Item\(s\) Subtotal is 18\.00/,
+    );
     // Above it by less than the tax is not VAT in the prices: amazon.com's are before tax.
-    refuses(() => toOrder("amazon.com", parseOrder(TWO_SHIPMENTS.replace("$9.99\n$9.99", "$10.99\n$10.99"))), /add up to 1048\.48, but Item\(s\) Subtotal is 1047\.48/);
+    refuses(
+      () => toOrder("amazon.com", parseOrder(TWO_SHIPMENTS.replace("$9.99\n$9.99", "$10.99\n$10.99"))),
+      /add up to 1048\.48, but Item\(s\) Subtotal is 1047\.48/,
+    );
   });
 
   test("parseOrder reads an order whose items miss the subtotal", () => {
@@ -131,7 +147,10 @@ describe("orderOrWarning", () => {
   });
 
   test("rows to place by hand stay listed when no order is built", () => {
-    const page = UNSHIPPED.replace("$18.00\n$18.00", "$9.00\n$9.00").replace("Grand Total:\t$22.25", "Reward Points:\t-$2.00\nGrand Total:\t$20.25");
+    const page = UNSHIPPED.replace("$18.00\n$18.00", "$9.00\n$9.00").replace(
+      "Grand Total:\t$22.25",
+      "Reward Points:\t-$2.00\nGrand Total:\t$20.25",
+    );
     const r = orderOrWarning("amazon.com", parseOrder(page));
     expect(r.order).toBeNull();
     expect(r.unresolved).toEqual(["Reward Points: -2.00"]);

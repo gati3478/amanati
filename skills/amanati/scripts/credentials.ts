@@ -76,7 +76,9 @@ export function passwordCommand(secrets: Secrets, ref: string): string[] {
   if (secrets.manager === "1password") {
     // Under a service account the shell puts the token in op's environment alone: "$@" is the
     // command that prints it, "$0" what to read, so neither is quoted into the script.
-    return secrets.token ? ["sh", "-c", `${OP_TOKEN_ENV}="$("$@")" op read "$0"`, `${ref}/password`, ...secrets.token.command] : ["op", "read", `${ref}/password`];
+    return secrets.token
+      ? ["sh", "-c", `${OP_TOKEN_ENV}="$("$@")" op read "$0"`, `${ref}/password`, ...secrets.token.command]
+      : ["op", "read", `${ref}/password`];
   }
 
   const view = [PASS_CLI, "item", "view", ...passSelect(ref), "--field", "password"];
@@ -143,7 +145,10 @@ function opIdentity(stdout: string): Identity {
     const item = JSON.parse(stdout) as { urls?: { href?: unknown }[]; fields?: { id?: unknown; purpose?: unknown; value?: unknown }[] };
     return {
       hosts: (item.urls ?? []).flatMap((u) => hostOf(text(u.href))),
-      logins: (item.fields ?? []).filter((f) => f.id === "username" || f.purpose === "USERNAME").map((f) => text(f.value)).filter(Boolean),
+      logins: (item.fields ?? [])
+        .filter((f) => f.id === "username" || f.purpose === "USERNAME")
+        .map((f) => text(f.value))
+        .filter(Boolean),
     };
   } catch {
     return { hosts: [], logins: [] };
@@ -166,7 +171,9 @@ export function useProblem(source: Source, said: Identity): string | null {
     return `${name} carries no address, so nothing says it is the login for ${sites}: add the site's address to the item`;
   }
 
-  return said.hosts.some((h) => use.sites.some((s) => under(h, s))) ? null : `${name} is not the login for ${sites}: its address is another site's. Check which item the profile names there`;
+  return said.hosts.some((h) => use.sites.some((s) => under(h, s)))
+    ? null
+    : `${name} is not the login for ${sites}: its address is another site's. Check which item the profile names there`;
 }
 
 // `pass-cli item totp --output json` prints {"totp": "<code>", "totp_uri": "<the seed>"}: only the
@@ -184,7 +191,8 @@ function passTotp(stdout: string): string {
 // only the user unlocks it: pass-cli takes the lock code from a terminal alone, which a command
 // run through a harness does not have.
 export const PASS_LOCKED = /SessionLocked|session is locked/i;
-export const PASS_UNLOCK = "run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks (reference/credentials.md)";
+export const PASS_UNLOCK =
+  "run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks (reference/credentials.md)";
 // pass-cli 2.7.1 once its session has ended (seen 20-11-2026): no unlock helps, only a new sign-in.
 const PASS_SIGNED_OUT = /there is no session/i;
 
@@ -276,7 +284,9 @@ export const VAULT_LIST = [PASS_CLI, "vault", "list", "--output", "json"];
 // The vault names of `vault list --output json` ({"vaults": [{"name": …}]}, seen 25-11-2026).
 export function vaultNames(stdout: string): string[] {
   try {
-    return ((JSON.parse(stdout) as { vaults?: { name?: unknown }[] }).vaults ?? []).flatMap((v) => (typeof v.name === "string" ? [v.name] : []));
+    return ((JSON.parse(stdout) as { vaults?: { name?: unknown }[] }).vaults ?? []).flatMap((v) =>
+      typeof v.name === "string" ? [v.name] : [],
+    );
   } catch {
     return [];
   }
@@ -290,7 +300,9 @@ export const TOKEN_LIFE_YEARS = 1;
 
 // A new agent on one vault, or a new token for one that exists (its old token ends at once).
 export const agentMake = (agent: string, vault: string, renew: boolean): string[] =>
-  renew ? [PASS_CLI, "agent", "renew", agent, "--expiration", TOKEN_LIFE] : [PASS_CLI, "agent", "create", agent, "--expiration", TOKEN_LIFE, "--vault", vault];
+  renew
+    ? [PASS_CLI, "agent", "renew", agent, "--expiration", TOKEN_LIFE]
+    : [PASS_CLI, "agent", "create", agent, "--expiration", TOKEN_LIFE, "--vault", vault];
 
 // The token, printed once by `agent create` and `agent renew`, inside JSON or after
 // PROTON_PASS_PERSONAL_ACCESS_TOKEN= (both seen 25-11-2026): only its own characters are taken.
@@ -307,12 +319,29 @@ export function agentIn(listing: string, agent: string): { listed: boolean; expi
 }
 
 // A login made from a template on standard input, so its password is on no command line.
-export const loginCreate = (vault: string): string[] => [PASS_CLI, "item", "create", "login", "--vault-name", vault, "--from-template", "-"];
+export const loginCreate = (vault: string): string[] => [
+  PASS_CLI,
+  "item",
+  "create",
+  "login",
+  "--vault-name",
+  vault,
+  "--from-template",
+  "-",
+];
 // What makes a stored login its use's own (`useProblem`): a site's address, or the login a mailbox's
 // server takes where that is not the address itself.
 export type Own = { site: string } | { user: string };
 export const loginTemplate = (title: string, email: string, password: string, own: Own): string =>
-  JSON.stringify({ title, username: "user" in own && own.user !== email ? own.user : null, email, password, totp_uri: null, urls: "site" in own ? [`https://${own.site}`] : [], extra_fields: [] });
+  JSON.stringify({
+    title,
+    username: "user" in own && own.user !== email ? own.user : null,
+    email,
+    password,
+    totp_uri: null,
+    urls: "site" in own ? [`https://${own.site}`] : [],
+    extra_fields: [],
+  });
 
 // Where a token is kept, and what the user calls it. `read` prints the token (the profile's
 // token_command); `store` takes `stdin(token)` on its standard input, so the token is on no command
@@ -323,7 +352,11 @@ const MANAGER_TOKEN: Record<Manager, string> = { "proton-pass": "Proton Pass", "
 
 // The keyring of this machine for `manager`'s token, under `service`: the macOS login Keychain, or
 // libsecret's on Linux (GNOME Keyring, KWallet); null where neither tool is installed.
-export function keyring(service: string, manager: Manager, has: (bin: string) => boolean = (bin) => Bun.which(bin) !== null): Keyring | null {
+export function keyring(
+  service: string,
+  manager: Manager,
+  has: (bin: string) => boolean = (bin) => Bun.which(bin) !== null,
+): Keyring | null {
   const account = `${manager}-token`;
   const label = `${service}: ${MANAGER_TOKEN[manager]} access token`;
   if (has("security")) {

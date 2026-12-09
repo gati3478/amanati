@@ -28,4 +28,3 @@ export function appendDismissal(path: string, d: Dismissal): void {
   appendFileSync(path, `${JSON.stringify(d)}\n`, { mode: OWNER_FILE });
   chmodSync(path, OWNER_FILE);
 }
-

@@ -14,11 +14,23 @@ const OWNER_ONLY = 0o600;
 const PAGE_SIZE = 500;
 const MAX_PAGES = 20;
 
-const envelope = (id: string, subject: string, date: string, from = "orders@shop.test", messageId: string | null = `<${id}@shop.test>`) =>
-  ({ id, messageId, subject, date, from: [{ name: null, email: from }] });
+const envelope = (
+  id: string,
+  subject: string,
+  date: string,
+  from = "orders@shop.test",
+  messageId: string | null = `<${id}@shop.test>`,
+) => ({ id, messageId, subject, date, from: [{ name: null, email: from }] });
 
 // `bodyHits`: per folder, what the body search answers; `unpaged`: every page asked for is the first.
-type Reads = { raws?: Record<string, string>; failing?: string[]; locked?: string[]; slow?: boolean; bodyHits?: Record<string, unknown[]>; unpaged?: boolean };
+type Reads = {
+  raws?: Record<string, string>;
+  failing?: string[];
+  locked?: string[];
+  slow?: boolean;
+  bodyHits?: Record<string, unknown[]>;
+  unpaged?: boolean;
+};
 
 // How long a `slow` fake `message read` takes, so that reads running together overlap.
 const READ_SECONDS = 0.4;
@@ -34,14 +46,19 @@ const raw = (from: string, body: string): string => `From: ${from}\r\nSubject: U
 // `locked` one, an empty message for any other. A read
 // logs "start <id>" and "end <id>" to $CALLS-reads; every call is logged to $CALLS.
 function himalaya(folders: Record<string, unknown[]>, reads: Reads = {}): string {
-  const answer = (key: string, envs: unknown[]): string => `  ${JSON.stringify(key)}) echo ${JSON.stringify(JSON.stringify({ envelopes: envs }))};;`;
+  const answer = (key: string, envs: unknown[]): string =>
+    `  ${JSON.stringify(key)}) echo ${JSON.stringify(JSON.stringify({ envelopes: envs }))};;`;
   const pages = (folder: string, kind: string, envs: unknown[]): string[] =>
-    Array.from({ length: Math.ceil(envs.length / PAGE_SIZE) }, (_, i) => answer(`${folder}|${kind}|${i + 1}`, envs.slice(i * PAGE_SIZE, (i + 1) * PAGE_SIZE)));
+    Array.from({ length: Math.ceil(envs.length / PAGE_SIZE) }, (_, i) =>
+      answer(`${folder}|${kind}|${i + 1}`, envs.slice(i * PAGE_SIZE, (i + 1) * PAGE_SIZE)),
+    );
   const cases = [
     ...Object.entries(folders).flatMap(([folder, envs]) => pages(folder, "list", envs)),
     ...Object.entries(reads.bodyHits ?? {}).flatMap(([folder, envs]) => pages(folder, "body", envs)),
   ].join("\n");
-  const messages = Object.entries(reads.raws ?? {}).map(([id, text]) => `    ${JSON.stringify(id)}) printf '%b' '${text}';;`).join("\n");
+  const messages = Object.entries(reads.raws ?? {})
+    .map(([id, text]) => `    ${JSON.stringify(id)}) printf '%b' '${text}';;`)
+    .join("\n");
   const failing = (reads.failing ?? []).map((id) => JSON.stringify(id)).join("|") || '""';
   const locked = (reads.locked ?? []).map((id) => JSON.stringify(id)).join("|") || '""';
 
@@ -99,7 +116,12 @@ const stored = (dir: string): unknown => {
 // A search where no folder lists anything is not stored (the test below says why).
 const QUIET = { INBOX: [envelope("q1", "Weekly newsletter", "2026-11-10 10:00+00:00")] };
 
-const lines = (out: string) => out.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const lines = (out: string) =>
+  out
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
 
 // The mail client asks for a mailbox's password itself, so the item is held against the mailbox's
 // login before the client starts: a forwarder's login named as a mailbox's goes to no mail server.
@@ -110,7 +132,12 @@ describe("a mailbox's item that is not its login", () => {
   const asked = (calls: string[]) => calls.filter((c) => !c.startsWith("pass-cli"));
 
   test("every command on that mailbox stops before the client runs", async () => {
-    for (const args of [["find", "--since", FULL_SINCE, "--account", "bridge"], ["eml", "bridge", "INBOX", "42", "/nowhere/out.eml"], ["inbox", "bridge", "from shop.test"], ["archive", "bridge", "7,9"]]) {
+    for (const args of [
+      ["find", "--since", FULL_SINCE, "--account", "bridge"],
+      ["eml", "bridge", "INBOX", "42", "/nowhere/out.eml"],
+      ["inbox", "bridge", "from shop.test"],
+      ["archive", "bridge", "7,9"],
+    ]) {
       const r = await run("profile-proton.toml", args, { "pass-cli": PASS, himalaya: himalaya({}) });
       expect(r.code).toBe(1);
       expect(r.err).toContain(REFUSED);
@@ -119,7 +146,10 @@ describe("a mailbox's item that is not its login", () => {
   });
 
   test("a search of every mailbox loses only that one: its folders are named as not searched, the rest are read, and nothing is stored", async () => {
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], { "pass-cli": PASS, himalaya: himalaya({ INBOX: [envelope("2", "Your order shipped", "2026-11-12 09:00+00:00")] }) });
+    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], {
+      "pass-cli": PASS,
+      himalaya: himalaya({ INBOX: [envelope("2", "Your order shipped", "2026-11-12 09:00+00:00")] }),
+    });
     expect(r.code).toBe(1);
     expect(r.err).toContain(`mail: bridge/All Mail was not searched: ${REFUSED}`);
     expect(r.err).toContain("1 of 3 searches failed (above); the messages printed are from the rest");
@@ -129,9 +159,14 @@ describe("a mailbox's item that is not its login", () => {
   });
 
   test("a command on another mailbox reads only that one's item", async () => {
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--account", "mail"], { "pass-cli": PASS, himalaya: himalaya({}) });
+    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--account", "mail"], {
+      "pass-cli": PASS,
+      himalaya: himalaya({}),
+    });
     expect(r.code).toBe(0);
-    expect(r.calls.filter((c) => c.startsWith("pass-cli item"))).toEqual(['pass-cli item view --vault-name Test --item-title Mail "main" box --output json']);
+    expect(r.calls.filter((c) => c.startsWith("pass-cli item"))).toEqual([
+      'pass-cli item view --vault-name Test --item-title Mail "main" box --output json',
+    ]);
   });
 });
 
@@ -152,19 +187,28 @@ describe("find", () => {
   });
 
   test("--account limits the search to one mailbox", async () => {
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--account", "bridge"], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya({}) });
+    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--account", "bridge"], {
+      "pass-cli": UNLOCKED_PASS,
+      himalaya: himalaya({}),
+    });
     const searches = r.calls.filter((c) => c.includes("envelope search"));
     expect(searches).toHaveLength(1);
     expect(searches[0]).toContain("-a bridge");
   });
 
   test("an unknown account is named", async () => {
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--account", "nope"], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya({}) });
+    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--account", "nope"], {
+      "pass-cli": UNLOCKED_PASS,
+      himalaya: himalaya({}),
+    });
     expect(r.err).toMatch(/no mailbox "nope" in the profile/);
   });
 
   test("a 1Password profile never calls pass-cli", async () => {
-    const r = await run("profile-1password.toml", ["find", "--since", FULL_SINCE], { op: OP, himalaya: himalaya({ INBOX: [envelope("1", "Order", "2026-11-11 09:00+00:00")] }) });
+    const r = await run("profile-1password.toml", ["find", "--since", FULL_SINCE], {
+      op: OP,
+      himalaya: himalaya({ INBOX: [envelope("1", "Order", "2026-11-11 09:00+00:00")] }),
+    });
     expect(r.err).toBe("");
     expect(lines(r.out)).toHaveLength(1);
   });
@@ -192,9 +236,14 @@ describe("find", () => {
 
   test("a mailbox that never pages to its end is cut, named, and the run is not stored", async () => {
     const full = Array.from({ length: PAGE_SIZE }, (_, i) => envelope(String(i), "Order #N1234", "2026-11-11 09:00+00:00"));
-    const r = await run("profile-1password.toml", ["find", "--since", FULL_SINCE], { op: OP, himalaya: himalaya({ INBOX: full }, { unpaged: true }) });
+    const r = await run("profile-1password.toml", ["find", "--since", FULL_SINCE], {
+      op: OP,
+      himalaya: himalaya({ INBOX: full }, { unpaged: true }),
+    });
     expect(r.calls.filter((c) => c.includes("-m INBOX"))).toHaveLength(MAX_PAGES);
-    expect(r.err).toContain(`mail: mail/INBOX holds more than ${PAGE_SIZE * MAX_PAGES} messages since ${FULL_SINCE}, so the oldest are missing: search again with a later --since`);
+    expect(r.err).toContain(
+      `mail: mail/INBOX holds more than ${PAGE_SIZE * MAX_PAGES} messages since ${FULL_SINCE}, so the oldest are missing: search again with a later --since`,
+    );
     expect(r.err).toContain("mail: not stored for status: a listing was cut");
     expect(stored(r.dir)).toBeUndefined();
   });
@@ -204,7 +253,13 @@ describe("find", () => {
   test("the listing asks for the window alone, and only subjects holding a term are listed", async () => {
     const r = await run("profile-1password.toml", ["find", "--since", FULL_SINCE], {
       op: OP,
-      himalaya: himalaya({ INBOX: [envelope("1", "Shipped: a book", "2026-11-11 09:00+00:00"), envelope("2", "Weekly newsletter", "2026-11-12 09:00+00:00"), envelope("3", "Your item was despatched", "2026-11-13 09:00+00:00")] }),
+      himalaya: himalaya({
+        INBOX: [
+          envelope("1", "Shipped: a book", "2026-11-11 09:00+00:00"),
+          envelope("2", "Weekly newsletter", "2026-11-12 09:00+00:00"),
+          envelope("3", "Your item was despatched", "2026-11-13 09:00+00:00"),
+        ],
+      }),
     });
     expect(r.err).toBe("");
     expect(lines(r.out).map((m) => m.id)).toEqual(["1", "3"]);
@@ -222,12 +277,26 @@ describe("find", () => {
 
   test("find searches the body for an order id the ledger holds", async () => {
     const home = tempDir();
-    writeFileSync(join(home, "profile.toml"), readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n');
-    const entry = { at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 1, event: "create", trackCode: null, currency: "USD", declared: 100,
-      lines: [{ key: "shop.test #ZZ9AB1 /1", title: "x", qty: 1, paid: 100, declared: 100 }] };
+    writeFileSync(
+      join(home, "profile.toml"),
+      readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+    );
+    const entry = {
+      at: "2026-11-10T10:00:00Z",
+      forwarder: "boxette",
+      parcel: 1,
+      event: "create",
+      trackCode: null,
+      currency: "USD",
+      declared: 100,
+      lines: [{ key: "shop.test #ZZ9AB1 /1", title: "x", qty: 1, paid: 100, declared: 100 }],
+    };
     writeFileSync(join(home, "ledger.jsonl"), `${JSON.stringify(entry)}\n`);
 
-    const r = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(QUIET) });
+    const r = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE], {
+      "pass-cli": UNLOCKED_PASS,
+      himalaya: himalaya(QUIET),
+    });
     expect(r.err).toBe("");
     const searches = r.calls.filter((c) => c.includes("envelope search"));
     expect(searches).toHaveLength(6);
@@ -236,9 +305,20 @@ describe("find", () => {
 
   test("a message the body search finds is listed whatever its subject says, once", async () => {
     const home = tempDir();
-    writeFileSync(join(home, "profile.toml"), readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n');
-    const entry = { at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 1, event: "create", trackCode: null, currency: "USD", declared: 100,
-      lines: [{ key: "shop.test #ZZ9AB1 /1", title: "x", qty: 1, paid: 100, declared: 100 }] };
+    writeFileSync(
+      join(home, "profile.toml"),
+      readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+    );
+    const entry = {
+      at: "2026-11-10T10:00:00Z",
+      forwarder: "boxette",
+      parcel: 1,
+      event: "create",
+      trackCode: null,
+      currency: "USD",
+      declared: 100,
+      lines: [{ key: "shop.test #ZZ9AB1 /1", title: "x", qty: 1, paid: 100, declared: 100 }],
+    };
     writeFileSync(join(home, "ledger.jsonl"), `${JSON.stringify(entry)}\n`);
     const quiet = envelope("7", "A note from us", "2026-11-12 09:00+00:00");
     const loud = envelope("8", "Order update", "2026-11-13 09:00+00:00");
@@ -252,13 +332,27 @@ describe("find", () => {
 
   test("a body search that never pages to its end is cut too", async () => {
     const home = tempDir();
-    writeFileSync(join(home, "profile.toml"), readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n');
-    const entry = { at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 1, event: "create", trackCode: null, currency: "USD", declared: 100,
-      lines: [{ key: "shop.test #ZZ9AB1 /1", title: "x", qty: 1, paid: 100, declared: 100 }] };
+    writeFileSync(
+      join(home, "profile.toml"),
+      readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+    );
+    const entry = {
+      at: "2026-11-10T10:00:00Z",
+      forwarder: "boxette",
+      parcel: 1,
+      event: "create",
+      trackCode: null,
+      currency: "USD",
+      declared: 100,
+      lines: [{ key: "shop.test #ZZ9AB1 /1", title: "x", qty: 1, paid: 100, declared: 100 }],
+    };
     writeFileSync(join(home, "ledger.jsonl"), `${JSON.stringify(entry)}\n`);
     const full = Array.from({ length: PAGE_SIZE }, (_, i) => envelope(String(i), "Order #ZZ9AB1", "2026-11-11 09:00+00:00"));
 
-    const r = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(QUIET, { bodyHits: { INBOX: full }, unpaged: true }) });
+    const r = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE], {
+      "pass-cli": UNLOCKED_PASS,
+      himalaya: himalaya(QUIET, { bodyHits: { INBOX: full }, unpaged: true }),
+    });
     expect(r.err).toContain("mail: not stored for status: a listing was cut");
   });
 
@@ -271,7 +365,10 @@ describe("find", () => {
 
   const brokenLedger = (): string => {
     const home = tempDir();
-    writeFileSync(join(home, "profile.toml"), readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n');
+    writeFileSync(
+      join(home, "profile.toml"),
+      readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+    );
     writeFileSync(join(home, "ledger.jsonl"), "{not json\n");
     return join(home, "profile.toml");
   };
@@ -306,10 +403,24 @@ describe("find reads the body of a message whose subject names no order", () => 
   const readCalls = (calls: string[]): string[] => calls.filter((c) => c.includes(" message read "));
 
   test("(a) an id-less mail is read once and its body's order printed in orders, with no body field", async () => {
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } }));
+    const r = await run(
+      "profile-proton.toml",
+      ["find", "--since", FULL_SINCE],
+      bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } }),
+    );
     expect(r.err).toBe("");
     expect(lines(r.out).map((m) => [m.id, m.orders])).toEqual([["1", ["M0000000001"]]]);
-    expect(Object.keys(lines(r.out)[0]).sort()).toEqual(["account", "date", "filed", "from", "fromName", "id", "mailbox", "orders", "subject"]);
+    expect(Object.keys(lines(r.out)[0]).sort()).toEqual([
+      "account",
+      "date",
+      "filed",
+      "from",
+      "fromName",
+      "id",
+      "mailbox",
+      "orders",
+      "subject",
+    ]);
     expect(readCalls(r.calls)).toHaveLength(1);
     expect(readCalls(r.calls)[0]).toContain("-m INBOX --raw 1");
     expect(JSON.stringify(stored(r.dir))).toContain("shop.test #M0000000001");
@@ -318,7 +429,9 @@ describe("find reads the body of a message whose subject names no order", () => 
   test("(b) a second run answers from the cache: no message read", async () => {
     const home = tempDir();
     const folders = { INBOX: [envelope("1", IDLESS, DAY), envelope("2", IDLESS, DAY)] };
-    const reads = { raws: { "1": raw("orders@shop.test", "Order number: M0000000001"), "2": raw("orders@shop.test", "Thanks for shopping") } };
+    const reads = {
+      raws: { "1": raw("orders@shop.test", "Order number: M0000000001"), "2": raw("orders@shop.test", "Thanks for shopping") },
+    };
     const first = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins(folders, reads), home);
     expect(readCalls(first.calls)).toHaveLength(2);
 
@@ -328,14 +441,24 @@ describe("find reads the body of a message whose subject names no order", () => 
   });
 
   test("(c) a mail whose subject names an order is never read", async () => {
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins({ INBOX: [envelope("1", "Order #M0000000002 shipped", DAY)] }, { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } }));
+    const r = await run(
+      "profile-proton.toml",
+      ["find", "--since", FULL_SINCE],
+      bins(
+        { INBOX: [envelope("1", "Order #M0000000002 shipped", DAY)] },
+        { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } },
+      ),
+    );
     expect(readCalls(r.calls)).toEqual([]);
     expect(lines(r.out).map((m) => m.orders)).toEqual([["M0000000002"]]);
   });
 
   test("(d) a mail from one of the profile's own addresses is never read and names nothing", async () => {
     const own = [envelope("1", IDLESS, DAY, " Someone@Example.test "), envelope("2", IDLESS, DAY, "someone@proton.test")];
-    const raws = { "1": raw("someone@example.test", "Order number: M0000000001"), "2": raw("someone@proton.test", "Order number: M0000000002") };
+    const raws = {
+      "1": raw("someone@example.test", "Order number: M0000000001"),
+      "2": raw("someone@proton.test", "Order number: M0000000002"),
+    };
     const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins({ INBOX: [own[0]], "All Mail": [own[1]] }, { raws }));
     expect(readCalls(r.calls)).toEqual([]);
     expect(lines(r.out).map((m) => m.orders)).toEqual([[], []]);
@@ -358,7 +481,10 @@ describe("find reads the body of a message whose subject names no order", () => 
 
   test("(f) a failed read is named once per mailbox, the others print, the run is not stored, and the next run tries again", async () => {
     const home = tempDir();
-    const folders = { INBOX: [envelope("1", IDLESS, DAY), envelope("2", IDLESS, DAY), envelope("3", IDLESS, DAY)], "All Mail": [envelope("4", IDLESS, DAY)] };
+    const folders = {
+      INBOX: [envelope("1", IDLESS, DAY), envelope("2", IDLESS, DAY), envelope("3", IDLESS, DAY)],
+      "All Mail": [envelope("4", IDLESS, DAY)],
+    };
     const reads = { raws: { "3": raw("orders@shop.test", "Order number: M0000000003") }, failing: ["1", "2", "4"] };
     const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins(folders, reads), home);
     expect(r.code).toBe(0);
@@ -375,11 +501,16 @@ describe("find reads the body of a message whose subject names no order", () => 
 
   test("(g) nothing a body says beyond its ids reaches stdout, stderr, state.json or the cache", async () => {
     const marker = "SECRET-MARKER-ZEBRA";
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { raws: { "1": raw("orders@shop.test", `Order number: M0000000001 ${marker}`) } }));
+    const r = await run(
+      "profile-proton.toml",
+      ["find", "--since", FULL_SINCE],
+      bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { raws: { "1": raw("orders@shop.test", `Order number: M0000000001 ${marker}`) } }),
+    );
     expect(r.out).toContain("M0000000001");
     expect(r.out + r.err).not.toContain(marker);
 
-    const under = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? under(join(dir, e.name)) : [join(dir, e.name)]));
+    const under = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? under(join(dir, e.name)) : [join(dir, e.name)]));
     const files = under(r.dir).filter((f) => !["himalaya", "pass-cli"].includes(f.slice(r.dir.length + 1)));
     expect(files.some((f) => f.endsWith("mail-ids.json"))).toBe(true);
     expect(files.some((f) => f.endsWith("state.json"))).toBe(true);
@@ -401,7 +532,11 @@ describe("find reads the body of a message whose subject names no order", () => 
   });
 
   test("(j) a failed read that is not a lock says nothing of the password manager", async () => {
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { failing: ["1"] }));
+    const r = await run(
+      "profile-proton.toml",
+      ["find", "--since", FULL_SINCE],
+      bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { failing: ["1"] }),
+    );
     expect(r.err).not.toContain("password manager");
   });
 
@@ -409,7 +544,12 @@ describe("find reads the body of a message whose subject names no order", () => 
   test("(k) an id cache that cannot be written warns once and keeps the run's results", async () => {
     const home = tempDir();
     mkdirSync(join(home, ".cache", "amanati", "mail-ids.json", "in-the-way"), { recursive: true });
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } }), home);
+    const r = await run(
+      "profile-proton.toml",
+      ["find", "--since", FULL_SINCE],
+      bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } }),
+      home,
+    );
     expect(r.code).toBe(0);
     expect(r.err).toBe("mail: the id cache could not be written: bodies will be read again next time\n");
     expect(lines(r.out).map((m) => m.orders)).toEqual([["M0000000001"]]);
@@ -423,9 +563,17 @@ describe("find reads the body of a message whose subject names no order", () => 
     const old = `${before} 09:00+00:00`;
     const file = join(home, ".cache", "amanati", "mail-ids.json");
     mkdirSync(join(home, ".cache", "amanati"), { recursive: true });
-    writeFileSync(file, JSON.stringify({ version: 1, reader: READER_VERSION, entries: { "mail\n<old@shop.test>": { ids: ["M0000000007"], date: old } } }));
+    writeFileSync(
+      file,
+      JSON.stringify({ version: 1, reader: READER_VERSION, entries: { "mail\n<old@shop.test>": { ids: ["M0000000007"], date: old } } }),
+    );
     const folders = { INBOX: [envelope("old", IDLESS, old), envelope("new", IDLESS, DAY)] };
-    const first = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins(folders, { raws: { new: raw("orders@shop.test", "Order number: M0000000008") } }), home);
+    const first = await run(
+      "profile-proton.toml",
+      ["find", "--since", FULL_SINCE],
+      bins(folders, { raws: { new: raw("orders@shop.test", "Order number: M0000000008") } }),
+      home,
+    );
     expect(readCalls(first.calls).map((c) => c.split(" ").at(-1))).toEqual(["new"]);
     expect(lines(first.out).map((m) => m.orders)).toEqual([["M0000000007"], ["M0000000008"]]);
     expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).entries).sort()).toEqual(["mail\n<new@shop.test>", "mail\n<old@shop.test>"]);
@@ -455,7 +603,7 @@ describe("pdf", () => {
 });
 
 test("himalaya printing something other than JSON is named in one line", async () => {
-  const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: 'echo oops' });
+  const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: "echo oops" });
   expect(r.code).toBe(1);
   expect(r.err).toContain("himalaya printed no JSON for");
   expect(r.err).toContain("oops");
@@ -495,22 +643,50 @@ test("a whole search where no folder lists a message is not stored: the query wa
 
 test("find folds settled messages (filed, or from a dismissed sender), unless --all, and keeps the unfiled ones for status", async () => {
   const home = tempDir();
-  writeFileSync(join(home, "profile.toml"), readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n');
-  const filed = { at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: null, currency: "USD", declared: 100, lines: [{ key: "shop.test #ZZ9AB1 /1", title: "x", qty: 1, paid: 100, declared: 100 }] };
+  writeFileSync(
+    join(home, "profile.toml"),
+    readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+  );
+  const filed = {
+    at: "2026-11-10T10:00:00Z",
+    forwarder: "boxette",
+    parcel: 7,
+    event: "create",
+    trackCode: null,
+    currency: "USD",
+    declared: 100,
+    lines: [{ key: "shop.test #ZZ9AB1 /1", title: "x", qty: 1, paid: 100, declared: 100 }],
+  };
   const sender = { at: "2026-11-10T10:00:00Z", event: "not-filed", shop: "receipts.digital.test", reason: "digital" };
   writeFileSync(join(home, "ledger.jsonl"), `${JSON.stringify(filed)}\n${JSON.stringify(sender)}\n`);
-  const folders = { INBOX: [envelope("1", "Order #ZZ9AB1 shipped", "2026-11-12 09:00+00:00"), envelope("2", "Order #NEW123 confirmed", "2026-11-13 09:00+00:00")] };
-  const r = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(folders) });
+  const folders = {
+    INBOX: [
+      envelope("1", "Order #ZZ9AB1 shipped", "2026-11-12 09:00+00:00"),
+      envelope("2", "Order #NEW123 confirmed", "2026-11-13 09:00+00:00"),
+    ],
+  };
+  const r = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE], {
+    "pass-cli": UNLOCKED_PASS,
+    himalaya: himalaya(folders),
+  });
   expect(lines(r.out).map((m) => [m.id, m.orders, m.filed])).toEqual([["2", ["NEW123"], []]]);
   expect(r.err).toContain("mail: 1 message is settled (filed, dismissed, or from a dismissed sender) and folded: --all lists it");
 
   const receipt = { INBOX: [...folders.INBOX, envelope("3", "Your receipt", "2026-11-14 09:00+00:00", "no-reply@receipts.digital.test")] };
-  const both = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(receipt) }, tempDir());
+  const both = await run(
+    join(home, "profile.toml"),
+    ["find", "--since", FULL_SINCE],
+    { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(receipt) },
+    tempDir(),
+  );
   expect(lines(both.out).map((m) => m.id)).toEqual(["2"]);
   expect(both.err).toContain("mail: 2 messages are settled (filed, dismissed, or from a dismissed sender) and folded: --all lists them");
   const state = JSON.parse(readFileSync(join(r.dir, ".cache", "amanati", "state.json"), "utf8"));
   expect(state.mail.unfiled.map((u: { order: string }) => u.order)).toEqual(["shop.test #NEW123"]);
-  const all = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE, "--all"], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(folders) });
+  const all = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE, "--all"], {
+    "pass-cli": UNLOCKED_PASS,
+    himalaya: himalaya(folders),
+  });
   expect(lines(all.out)).toHaveLength(2);
 });
 
@@ -533,23 +709,35 @@ test("invoice saves the message's PDF attachment and its text beside it, in one 
 
 test("eml saves the raw message readable by its owner only", async () => {
   const out = join(tempDir(), "m.eml");
-  const r = await run("profile-proton.toml", ["eml", "mail", "INBOX", "42", out], { "pass-cli": UNLOCKED_PASS, himalaya: `printf 'From: a@shop.test\\r\\n\\r\\nbody'` });
+  const r = await run("profile-proton.toml", ["eml", "mail", "INBOX", "42", out], {
+    "pass-cli": UNLOCKED_PASS,
+    himalaya: `printf 'From: a@shop.test\\r\\n\\r\\nbody'`,
+  });
   expect(r.code).toBe(0);
   expect(statSync(out).mode & PERMISSIONS).toBe(OWNER_ONLY);
 });
 
 test("a partial search is printed but not stored: status keeps the last whole picture, with its age", async () => {
-  const short = await run("profile-proton.toml", ["find", "--since", new Date().toISOString().slice(0, 10)], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(QUIET) });
+  const short = await run("profile-proton.toml", ["find", "--since", new Date().toISOString().slice(0, 10)], {
+    "pass-cli": UNLOCKED_PASS,
+    himalaya: himalaya(QUIET),
+  });
   expect(short.code).toBe(0);
   expect(stored(short.dir)).toBeUndefined();
   expect(short.err).toContain("mail: not stored for status: --since is inside its 30-day window");
 
-  const one = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--account", "bridge"], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya({}) });
+  const one = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--account", "bridge"], {
+    "pass-cli": UNLOCKED_PASS,
+    himalaya: himalaya({}),
+  });
   expect(stored(one.dir)).toBeUndefined();
   expect(one.err).toContain("mail: not stored for status: one account searched");
 
   const many = Array.from({ length: PAGE_SIZE }, (_, i) => envelope(String(i), "Order #N1234", "2026-11-11 09:00+00:00"));
-  const full = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya({ INBOX: many }, { unpaged: true }) });
+  const full = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], {
+    "pass-cli": UNLOCKED_PASS,
+    himalaya: himalaya({ INBOX: many }, { unpaged: true }),
+  });
   expect(stored(full.dir)).toBeUndefined();
   expect(full.err).toContain("mail: not stored for status: a listing was cut");
 });
@@ -559,9 +747,15 @@ test("invoice prints a message with no PDF attached, and reads the print's text"
   try {
     const home = tempDir();
     const bin = join(home, "chromium");
-    writeFileSync(bin, `#!/bin/sh\nfor a in "$@"; do case "$a" in --user-data-dir=*) d="\${a#--user-data-dir=}";; esac; done\nprintf '${new URL(chromium.url).port}\\n/devtools/browser/x\\n' > "$d/DevToolsActivePort"\nexec /bin/sleep 30\n`);
+    writeFileSync(
+      bin,
+      `#!/bin/sh\nfor a in "$@"; do case "$a" in --user-data-dir=*) d="\${a#--user-data-dir=}";; esac; done\nprintf '${new URL(chromium.url).port}\\n/devtools/browser/x\\n' > "$d/DevToolsActivePort"\nexec /bin/sleep 30\n`,
+    );
     chmodSync(bin, 0o755);
-    writeFileSync(join(home, "profile.toml"), `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[browser]\nchromium = "${bin}"\n`);
+    writeFileSync(
+      join(home, "profile.toml"),
+      `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[browser]\nchromium = "${bin}"\n`,
+    );
     const out = tempDir();
     const r = await run(join(home, "profile.toml"), ["invoice", "mail", "INBOX", "43", out], {
       "pass-cli": UNLOCKED_PASS,
@@ -592,11 +786,16 @@ describe("inbox and archive", () => {
     const r = await run("profile-proton.toml", ["archive", "bridge", "7,9"], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya({}) });
     expect(r.err).toBe("");
     expect(r.out.trim()).toBe("2 moved from bridge/INBOX to Archive");
-    expect(r.calls.filter((c) => c.includes("message move"))).toEqual(["-c " + join(r.dir, ".cache", "amanati", "himalaya.toml") + " -a bridge message move -f INBOX -t Archive 7 9"]);
+    expect(r.calls.filter((c) => c.includes("message move"))).toEqual([
+      "-c " + join(r.dir, ".cache", "amanati", "himalaya.toml") + " -a bridge message move -f INBOX -t Archive 7 9",
+    ]);
   });
 
   test("a mailbox with no archive folder is never touched", async () => {
-    for (const args of [["archive", "mail", "7"], ["inbox", "mail", "from shop.test"]]) {
+    for (const args of [
+      ["archive", "mail", "7"],
+      ["inbox", "mail", "from shop.test"],
+    ]) {
       const r = await run("profile-proton.toml", args, { "pass-cli": UNLOCKED_PASS, himalaya: himalaya({}) });
       expect(r.err).toMatch(/mailbox "mail" has no archive folder/);
       expect(r.calls.filter((c) => !c.startsWith("pass-cli"))).toEqual([]);

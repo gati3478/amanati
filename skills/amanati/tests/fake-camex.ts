@@ -76,7 +76,12 @@ export const DECL_FORM = `
               </div>`;
 
 const HANG_MS = 10_000;
-const TAB_NAMES: [number, string][] = [[6, "On the way to our warehouse"], [1, "In our warehouse"], [2, "On the way"], [3, "Received"]];
+const TAB_NAMES: [number, string][] = [
+  [6, "On the way to our warehouse"],
+  [1, "In our warehouse"],
+  [2, "On the way"],
+  [3, "Received"],
+];
 const SESSION = "PHPSESSID=s1; id=1; hash=h1";
 
 const row = (p: FakeParcel): string => `
@@ -93,7 +98,7 @@ const row = (p: FakeParcel): string => `
                 <div class="box size4"><span>${p.freight ?? "36.53 ₾"}</span></div>
                 <div class="box size5 "><span>Digomi Office</span></div>
                 <div class="box size6"> <form action="" method="" class="edit">
-                  ${p.tab === 7 ? p.handedOver ?? "Nov 3, 2026" : `<a href="#declaration" id="declare" data-id="${p.id}"><button class="reset" type="reset" value="Reset" title="Declaration"></button></a>`} <div class="clear"></div>
+                  ${p.tab === 7 ? (p.handedOver ?? "Nov 3, 2026") : `<a href="#declaration" id="declare" data-id="${p.id}"><button class="reset" type="reset" value="Reset" title="Declaration"></button></a>`} <div class="clear"></div>
                   </form>
                   <div></div>
                 </div>
@@ -162,18 +167,30 @@ const PRE_DECLARED_AT = "20.11.2026 14:50";
 export function tabPage(state: FakeCamex, tab: number): string {
   const mine = state.parcels.filter((p) => p.tab === tab);
   const count = (t: number): number => state.counters?.[t] ?? state.parcels.filter((p) => p.tab === t).length;
-  const bar = TAB_NAMES.map(([t, name]) => `
+  const bar = TAB_NAMES.map(
+    ([t, name]) => `
               <div class="item ${t === tab ? "active" : ""}">
                 <a href="?module=profile&lang=en&t=${t}"><span>${name}</span>
                 <span class="num">${count(t)}</span></a>
-              </div>`).join("");
+              </div>`,
+  ).join("");
   const pre = mine.filter((p) => p.pre);
-  const preBoxes = [...new Set(pre.map((p) => p.declaredAt ?? PRE_DECLARED_AT))].map((at) => preBox(at, pre.filter((p) => (p.declaredAt ?? PRE_DECLARED_AT) === at))).join("");
+  const preBoxes = [...new Set(pre.map((p) => p.declaredAt ?? PRE_DECLARED_AT))]
+    .map((at) =>
+      preBox(
+        at,
+        pre.filter((p) => (p.declaredAt ?? PRE_DECLARED_AT) === at),
+      ),
+    )
+    .join("");
   const arrived = mine.filter((p) => !p.pre);
   const flights = [...new Set(arrived.map((p) => p.flight ?? "DE 01.01.2026"))];
-  const boxes = preBoxes + flights.map((flight, n) => {
-    const rows = arrived.filter((p) => (p.flight ?? "DE 01.01.2026") === flight);
-    return `
+  const boxes =
+    preBoxes +
+    flights
+      .map((flight, n) => {
+        const rows = arrived.filter((p) => (p.flight ?? "DE 01.01.2026") === flight);
+        return `
           <div class="arrival-box ${n ? "arrival-box2" : ""}">
             <div class="branch-row">
               <div class="col-lg-6 lg-pl-0 col-xs-12">
@@ -185,7 +202,8 @@ export function tabPage(state: FakeCamex, tab: number): string {
               <div class="clear"></div>
             </div>${rows.map(row).join("")}
           </div>`;
-  }).join("");
+      })
+      .join("");
 
   return `<html><body><main class="page-dashboard">
           <div class="status-box">
@@ -200,9 +218,14 @@ export function tabPage(state: FakeCamex, tab: number): string {
           </div>${state.form ?? DECL_FORM}</main></body></html>`;
 }
 
-const LOGIN_FORM = '<html><body><form action="?module=login&lang=en" method="post"><input type="email" name="username"><input type="password" name="password"><input type="hidden" name="submited" value="1" /></form></body></html>';
+const LOGIN_FORM =
+  '<html><body><form action="?module=login&lang=en" method="post"><input type="email" name="username"><input type="password" name="password"><input type="hidden" name="submited" value="1" /></form></body></html>';
 
-export function startFakeCamex(state: FakeCamex): { url: string; requests: { method: string; query: string; body: string }[]; stop: () => void } {
+export function startFakeCamex(state: FakeCamex): {
+  url: string;
+  requests: { method: string; query: string; body: string }[];
+  stop: () => void;
+} {
   const requests: { method: string; query: string; body: string }[] = [];
   let declared = false;
   const server = Bun.serve({
@@ -212,7 +235,16 @@ export function startFakeCamex(state: FakeCamex): { url: string; requests: { met
       const url = new URL(req.url);
       // NBG's rates for the commands that need the customs line; not a Camex request, so not logged.
       if (url.pathname === "/nbg") {
-        return Response.json([{ date: new Date().toISOString(), currencies: [["GBP", 3.5], ["EUR", 3.1], ["USD", 2.7]].map(([code, rate]) => ({ code, quantity: 1, rate })) }]);
+        return Response.json([
+          {
+            date: new Date().toISOString(),
+            currencies: [
+              ["GBP", 3.5],
+              ["EUR", 3.1],
+              ["USD", 2.7],
+            ].map(([code, rate]) => ({ code, quantity: 1, rate })),
+          },
+        ]);
       }
 
       const body = await req.text();
@@ -222,7 +254,13 @@ export function startFakeCamex(state: FakeCamex): { url: string; requests: { met
         const form = new URLSearchParams(body);
         const ok = form.get("username") === state.username && form.get("password") === state.password && form.get("submited") === "1";
         return ok
-          ? new Response("", { status: 302, headers: [["Location", `${url.origin}/?module=profile&lang=en`], ...(state.signInCookies ?? SESSION.split("; ")).map((c): [string, string] => ["Set-Cookie", `${c}; path=/`])] })
+          ? new Response("", {
+              status: 302,
+              headers: [
+                ["Location", `${url.origin}/?module=profile&lang=en`],
+                ...(state.signInCookies ?? SESSION.split("; ")).map((c): [string, string] => ["Set-Cookie", `${c}; path=/`]),
+              ],
+            })
           : new Response(LOGIN_FORM, { headers: { "Set-Cookie": "PHPSESSID=anon; path=/" } });
       }
 
@@ -237,7 +275,9 @@ export function startFakeCamex(state: FakeCamex): { url: string; requests: { met
         }
 
         const answer = state.tabAnswer?.[tab];
-        return answer ? new Response(answer.body, { status: answer.status }) : new Response(tabPage(state, tab), { headers: { "Content-Type": "text/html; charset=UTF-8" } });
+        return answer
+          ? new Response(answer.body, { status: answer.status })
+          : new Response(tabPage(state, tab), { headers: { "Content-Type": "text/html; charset=UTF-8" } });
       }
 
       const signedIn = req.headers.get("cookie") === SESSION;
@@ -250,11 +290,24 @@ export function startFakeCamex(state: FakeCamex): { url: string; requests: { met
           return new Response("Error!");
         }
 
-        return new Response(!parcel || parcel.tab === 7 ? "" : JSON.stringify({
-          id: String(parcel.id), track: parcel.track ?? "UK0000000001", shop: parcel.shop ?? "shop.example", shen: parcel.amount ?? "39", invoice_ccy: parcel.currency ?? "EUR",
-          comment: parcel.comment ?? "წიგნი", package_type_id: parcel.type ?? "8", item_count: parcel.quantity === undefined ? "1" : parcel.quantity,
-          invoice_file: parcel.invoice ? `${url.origin}/?module=invoice&package_id=${parcel.id}` : null, receipt_file: null, is_pre: parcel.pre ? 1 : 0, country_id: parcel.pre ? "0" : 1,
-        }));
+        return new Response(
+          !parcel || parcel.tab === 7
+            ? ""
+            : JSON.stringify({
+                id: String(parcel.id),
+                track: parcel.track ?? "UK0000000001",
+                shop: parcel.shop ?? "shop.example",
+                shen: parcel.amount ?? "39",
+                invoice_ccy: parcel.currency ?? "EUR",
+                comment: parcel.comment ?? "წიგნი",
+                package_type_id: parcel.type ?? "8",
+                item_count: parcel.quantity === undefined ? "1" : parcel.quantity,
+                invoice_file: parcel.invoice ? `${url.origin}/?module=invoice&package_id=${parcel.id}` : null,
+                receipt_file: null,
+                is_pre: parcel.pre ? 1 : 0,
+                country_id: parcel.pre ? "0" : 1,
+              }),
+        );
       }
 
       if (module === "check_invoice" && req.method === "GET") {
@@ -271,12 +324,25 @@ export function startFakeCamex(state: FakeCamex): { url: string; requests: { met
         }
 
         if (d.answer === undefined || d.stores) {
-          const fields = { shop: form.get("shop") ?? "", amount: form.get("price") ?? "", currency: form.get("currency") ?? "", comment: form.get("comment") ?? "", type: form.get("product_type") ?? "", quantity: form.get("quantity") };
+          const fields = {
+            shop: form.get("shop") ?? "",
+            amount: form.get("price") ?? "",
+            currency: form.get("currency") ?? "",
+            comment: form.get("comment") ?? "",
+            type: form.get("product_type") ?? "",
+            quantity: form.get("quantity"),
+          };
           if (edited) {
             Object.assign(edited, fields, { state: "paid" }, form.has("tracking") ? { track: form.get("tracking")! } : {});
           } else {
             // As seen 20-11-2026: a declaration sent before Camex has the parcel is its own row in tab 6.
-            state.parcels.push({ id: Math.max(20000100, ...state.parcels.map((p) => p.id + 1)), tab: d.hidden ? 0 : 6, pre: true, track: form.get("tracking")!, ...fields });
+            state.parcels.push({
+              id: Math.max(20000100, ...state.parcels.map((p) => p.id + 1)),
+              tab: d.hidden ? 0 : 6,
+              pre: true,
+              track: form.get("tracking")!,
+              ...fields,
+            });
           }
         }
 

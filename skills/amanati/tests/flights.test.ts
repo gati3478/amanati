@@ -4,19 +4,34 @@
 import { describe, expect, test } from "bun:test";
 import { arrivalRecord, lanes, RECORD_MIN, RECORD_SIZE } from "../scripts/flights.ts";
 import type { ParcelView } from "../scripts/parcel.ts";
+import { lacking, type Loose } from "./specs.ts";
 
-const view = (id: number, over: Partial<ParcelView> = {}): ParcelView => ({
-  forwarder: "boxette", id, track: null, shop: "a.com", stage: "transit", declared: 1000, currency: "USD",
-  freightPaid: null, heldAtCustoms: false, notDeclared: false, splitFlights: true, readyForPickup: false, since: null, ...over,
-});
+const view = (id: number, over: Loose<ParcelView> = {}): ParcelView =>
+  lacking<ParcelView>({
+    forwarder: "boxette",
+    id,
+    track: null,
+    shop: "a.com",
+    stage: "transit",
+    declared: 1000,
+    currency: "USD",
+    freightPaid: null,
+    heldAtCustoms: false,
+    notDeclared: false,
+    splitFlights: true,
+    readyForPickup: false,
+    since: null,
+    ...over,
+  });
 
 const plus = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 // Delivered parcels, each landed `diff` days after the day it was expected.
-const landed = (diffs: number[], forwarder = "boxette", from = 1000): ParcelView[] => diffs.map((diff, n) => {
-  const eta = plus("2026-06-01", n);
-  return view(from + n, { forwarder, stage: "delivered", eta, landed: plus(eta, diff) });
-});
+const landed = (diffs: number[], forwarder = "boxette", from = 1000): ParcelView[] =>
+  diffs.map((diff, n) => {
+    const eta = plus("2026-06-01", n);
+    return view(from + n, { forwarder, stage: "delivered", eta, landed: plus(eta, diff) });
+  });
 
 // Sorted: -6 -4 -3 -2 -2 -2 -1 0 0 1. The 10th percentile is the second (-4), the median the sixth (-2);
 // 8 of the 10 landed between -4 and 0.
@@ -38,11 +53,21 @@ describe("arrivalRecord", () => {
 
   test(`fewer than ${RECORD_MIN} landings is no record; a parcel missing either day is not one`, () => {
     expect(arrivalRecord(landed(RECORD.slice(1)))).toBeNull();
-    expect(arrivalRecord([...landed(RECORD.slice(1)), view(1, { stage: "delivered", eta: "2026-06-01" }), view(2, { stage: "delivered", landed: "2026-06-01" })])).toBeNull();
+    expect(
+      arrivalRecord([
+        ...landed(RECORD.slice(1)),
+        view(1, { stage: "delivered", eta: "2026-06-01" }),
+        view(2, { stage: "delivered", landed: "2026-06-01" }),
+      ]),
+    ).toBeNull();
   });
 
   test(`only the last ${RECORD_SIZE} landings count, by the day they landed`, () => {
-    const old = landed(Array.from({ length: 15 }, () => -20), "boxette", 1).map((v) => ({ ...v, eta: plus(v.eta!, -400), landed: plus(v.landed!, -400) }));
+    const old = landed(
+      Array.from({ length: 15 }, () => -20),
+      "boxette",
+      1,
+    ).map((v) => ({ ...v, eta: plus(v.eta!, -400), landed: plus(v.landed!, -400) }));
     const recent = landed(Array.from({ length: RECORD_SIZE }, (_, n) => -(n % 3)));
     expect(arrivalRecord([...old, ...recent])).toMatchObject({ basis: RECORD_SIZE, early: -2 });
   });
@@ -50,10 +75,14 @@ describe("arrivalRecord", () => {
 
 describe("lanes", () => {
   const TODAY = "2026-11-29";
-  const flying = (id: number, over: Partial<ParcelView> = {}): ParcelView => view(id, { stage: "transit", since: "2026-11-19", eta: "2026-11-30", ...over });
+  const flying = (id: number, over: Loose<ParcelView> = {}): ParcelView =>
+    view(id, { stage: "transit", since: "2026-11-19", eta: "2026-11-30", ...over });
 
   test("a lane is a flight: one forwarder's parcels in transit sharing an origin, a flight day and an expected day", () => {
-    const ls = lanes([flying(1), flying(2), flying(3, { eta: "2026-12-02" }), flying(4, { origin: "eu" }), flying(5, { forwarder: "camex" })], TODAY);
+    const ls = lanes(
+      [flying(1), flying(2), flying(3, { eta: "2026-12-02" }), flying(4, { origin: "eu" }), flying(5, { forwarder: "camex" })],
+      TODAY,
+    );
     expect(ls.map((l) => [l.forwarder, l.origin, l.flew, l.expected, l.parcels])).toEqual([
       ["boxette", null, "2026-11-19", "2026-11-30", 2],
       ["boxette", "eu", "2026-11-19", "2026-11-30", 1],
@@ -63,7 +92,17 @@ describe("lanes", () => {
   });
 
   test("only parcels in the air: none still abroad, none in Tbilisi, none delivered", () => {
-    expect(lanes([flying(1, { stage: "expected" }), flying(2, { stage: "warehouse" }), flying(3, { stage: "arrived" }), flying(4, { stage: "delivered" })], TODAY)).toEqual([]);
+    expect(
+      lanes(
+        [
+          flying(1, { stage: "expected" }),
+          flying(2, { stage: "warehouse" }),
+          flying(3, { stage: "arrived" }),
+          flying(4, { stage: "delivered" }),
+        ],
+        TODAY,
+      ),
+    ).toEqual([]);
     // In transit by its stage, but landed: its status's day is not a flight day.
     expect(lanes([flying(5, { since: "2026-11-28", landed: "2026-11-28" })], TODAY)).toEqual([]);
   });
@@ -71,15 +110,30 @@ describe("lanes", () => {
   test("with a record, a window from the record's early day to the expected day, and the likely day inside it", () => {
     const [l] = lanes([...landed(RECORD), flying(1)], TODAY);
     expect(l).toEqual({
-      key: "boxette||2026-11-19|2026-11-30", forwarder: "boxette", origin: null, flew: "2026-11-19", parcels: 1,
-      earliest: "2026-11-26", likely: "2026-11-28", expected: "2026-11-30", state: "due", days: null, basis: 10, inside: 80,
+      key: "boxette||2026-11-19|2026-11-30",
+      forwarder: "boxette",
+      origin: null,
+      flew: "2026-11-19",
+      parcels: 1,
+      earliest: "2026-11-26",
+      likely: "2026-11-28",
+      expected: "2026-11-30",
+      state: "due",
+      days: null,
+      basis: 10,
+      inside: 80,
     });
   });
 
   test("the state, day by day: before the likely day, on it, after it, on the expected day, and late by so many days", () => {
     const state = (today: string) => lanes([...landed(RECORD), flying(1)], today).map((l) => [l.state, l.days])[0];
     expect(["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-04"].map(state)).toEqual([
-      ["ahead", null], ["likely", null], ["due", null], ["due-today", null], ["late", 1], ["late", 4],
+      ["ahead", null],
+      ["likely", null],
+      ["due", null],
+      ["due-today", null],
+      ["late", 1],
+      ["late", 4],
     ]);
   });
 
@@ -90,21 +144,37 @@ describe("lanes", () => {
   });
 
   test("no expected day: open, counting the days since the flight; no flight day either: unknown", () => {
-    expect(lanes([flying(1, { forwarder: "usa2georgia", eta: undefined, since: "2026-11-17" }), flying(2, { forwarder: "camex", eta: undefined, since: null })], TODAY)
-      .map((l) => [l.forwarder, l.state, l.days, l.earliest, l.likely, l.expected])).toEqual([
+    expect(
+      lanes(
+        [
+          flying(1, { forwarder: "usa2georgia", eta: undefined, since: "2026-11-17" }),
+          flying(2, { forwarder: "camex", eta: undefined, since: null }),
+        ],
+        TODAY,
+      ).map((l) => [l.forwarder, l.state, l.days, l.earliest, l.likely, l.expected]),
+    ).toEqual([
       ["usa2georgia", "open", 12, null, null, null],
       ["camex", "unknown", null, null, null, null],
     ]);
   });
 
   test("in order: those with an expected day, the earliest first; then open ones, the oldest flight first; then unknown ones", () => {
-    const ls = lanes([
-      flying(1, { forwarder: "camex", eta: undefined, since: null }),
-      flying(2, { forwarder: "usa2georgia", eta: undefined, since: "2026-11-18" }),
-      flying(3, { eta: "2026-12-07", since: "2026-11-26" }),
-      flying(4, { forwarder: "usa2georgia", eta: undefined, since: "2026-11-17" }),
-      flying(5, { eta: "2026-11-30" }),
-    ], TODAY);
-    expect(ls.map((l) => [l.forwarder, l.flew])).toEqual([["boxette", "2026-11-19"], ["boxette", "2026-11-26"], ["usa2georgia", "2026-11-17"], ["usa2georgia", "2026-11-18"], ["camex", null]]);
+    const ls = lanes(
+      [
+        flying(1, { forwarder: "camex", eta: undefined, since: null }),
+        flying(2, { forwarder: "usa2georgia", eta: undefined, since: "2026-11-18" }),
+        flying(3, { eta: "2026-12-07", since: "2026-11-26" }),
+        flying(4, { forwarder: "usa2georgia", eta: undefined, since: "2026-11-17" }),
+        flying(5, { eta: "2026-11-30" }),
+      ],
+      TODAY,
+    );
+    expect(ls.map((l) => [l.forwarder, l.flew])).toEqual([
+      ["boxette", "2026-11-19"],
+      ["boxette", "2026-11-26"],
+      ["usa2georgia", "2026-11-17"],
+      ["usa2georgia", "2026-11-18"],
+      ["camex", null],
+    ]);
   });
 });

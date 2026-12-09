@@ -45,15 +45,22 @@ describe("readSecret", () => {
 
   test("a read that failed is not kept: the next one asks again", async () => {
     const twice = `const s = credentialSource(${PROTON}, "Test/Item", ${SHOP}); try { await readSecret(s, "password", "boxette"); } catch (e) { console.log(e.message); } console.log(await readSecret(s, "password", "boxette"));`;
-    const r = await sealed(twice, { "pass-cli": `echo "pass-cli $*" >> "$CALLS"; if [ -f "$MARK" ]; then echo '${ITEM}'; else : > "$MARK"; echo "Error: try again" >&2; exit 1; fi` });
-    expect(r.out.trim().split("\n")).toEqual(["could not read the password from Proton Pass Test/Item: Error: try again", "invented-secret"]);
+    const r = await sealed(twice, {
+      "pass-cli": `echo "pass-cli $*" >> "$CALLS"; if [ -f "$MARK" ]; then echo '${ITEM}'; else : > "$MARK"; echo "Error: try again" >&2; exit 1; fi`,
+    });
+    expect(r.out.trim().split("\n")).toEqual([
+      "could not read the password from Proton Pass Test/Item: Error: try again",
+      "invented-secret",
+    ]);
     expect(r.calls).toEqual([VIEW, VIEW]);
   });
 
   test("a locked session is the user's to unlock: said once with how, read once, no stdout quoted", async () => {
     const r = await sealed(READ, { "pass-cli": LOCKED });
     expect(r.code).toBe(1);
-    expect(r.err).toMatch(/CredentialError: Proton Pass Test\/Item is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks \(reference\/credentials\.md\)/);
+    expect(r.err).toMatch(
+      /CredentialError: Proton Pass Test\/Item is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks \(reference\/credentials\.md\)/,
+    );
     expect(r.err).not.toContain("invented-secret");
     expect(r.calls).toHaveLength(1);
   });
@@ -75,29 +82,43 @@ describe("readSecret", () => {
 // 26-11-2026 nothing of an item is handed out unless the item says it is that use's own.
 describe("whose login an item is", () => {
   const LOGGED = `echo "pass-cli $*" >> "$CALLS"; `;
-  const bothFields = (use: string) => `const s = credentialSource(${PROTON}, "Test/Item", ${use}); for (const f of ["login", "password", "totp"]) { try { console.log("HANDED OUT " + await readSecret(s, f, "camex")); } catch (e) { console.log(e.message); } }`;
+  const bothFields = (use: string) =>
+    `const s = credentialSource(${PROTON}, "Test/Item", ${use}); for (const f of ["login", "password", "totp"]) { try { console.log("HANDED OUT " + await readSecret(s, f, "camex")); } catch (e) { console.log(e.message); } }`;
 
   test("another site's login: neither its login, its password nor a one-time code is handed out, and nothing of it is quoted", async () => {
     const r = await sealed(bothFields(`{ sites: ["elsewhere.test"] }`), { "pass-cli": `${LOGGED}echo '${ITEM}'` });
-    expect(r.out.trim().split("\n")).toEqual(Array(3).fill("Proton Pass Test/Item is not the login for elsewhere.test: its address is another site's. Check which item the profile names there"));
+    expect(r.out.trim().split("\n")).toEqual(
+      Array(3).fill(
+        "Proton Pass Test/Item is not the login for elsewhere.test: its address is another site's. Check which item the profile names there",
+      ),
+    );
     expect(`${r.out}${r.err}`).not.toMatch(/invented-secret|me@example|shop\.test/);
     expect(r.calls).toEqual([VIEW]);
   });
 
   test("an item with no address is refused the same way, with what to add", async () => {
-    const r = await sealed(bothFields(SHOP), { "pass-cli": `${LOGGED}echo '${passItem({ email: "me@example.test", password: "invented-secret" })}'` });
-    expect(r.out.trim().split("\n")).toEqual(Array(3).fill("Proton Pass Test/Item carries no address, so nothing says it is the login for shop.test: add the site's address to the item"));
+    const r = await sealed(bothFields(SHOP), {
+      "pass-cli": `${LOGGED}echo '${passItem({ email: "me@example.test", password: "invented-secret" })}'`,
+    });
+    expect(r.out.trim().split("\n")).toEqual(
+      Array(3).fill(
+        "Proton Pass Test/Item carries no address, so nothing says it is the login for shop.test: add the site's address to the item",
+      ),
+    );
     expect(r.calls).toEqual([VIEW]);
   });
 
   test("the one-time code of a site's own login is read after the item, never before", async () => {
-    const r = await sealed(`console.log(await readSecret(credentialSource(${PROTON}, "Test/Item", ${SHOP}), "totp", "amazon"));`, { "pass-cli": `${LOGGED}case "$2" in totp) echo '{"totp":"123456"}';; *) echo '${ITEM}';; esac` });
+    const r = await sealed(`console.log(await readSecret(credentialSource(${PROTON}, "Test/Item", ${SHOP}), "totp", "amazon"));`, {
+      "pass-cli": `${LOGGED}case "$2" in totp) echo '{"totp":"123456"}';; *) echo '${ITEM}';; esac`,
+    });
     expect(r.out.trim()).toBe("123456");
     expect(r.calls).toEqual([VIEW, "pass-cli item totp --vault-name Test --item-title Item --output json"]);
   });
 
   test("1Password: the item is read whole before any field, and another site's is refused before one is", async () => {
-    const op = (site: string) => `echo "op $*" >> "$CALLS"; case "$1" in item) echo '{"urls":[{"href":"https://${site}/"}],"fields":[{"id":"username","value":"me@example.test"}]}';; *) echo invented-secret;; esac`;
+    const op = (site: string) =>
+      `echo "op $*" >> "$CALLS"; case "$1" in item) echo '{"urls":[{"href":"https://${site}/"}],"fields":[{"id":"username","value":"me@example.test"}]}';; *) echo invented-secret;; esac`;
     const read = `console.log(await readSecret(credentialSource(${OP}, "op://Private/Shop", ${SHOP}), "password", "boxette"));`;
     const own = await sealed(read, { op: op("shop.test") });
     expect(own.out.trim()).toBe("invented-secret");
@@ -108,7 +129,8 @@ describe("whose login an item is", () => {
   });
 
   test("mailboxes: each item is held against its mailbox's login before any client asks for a password", async () => {
-    const boxes = (second: string) => `await ensureMailboxes(${PROTON}, [{ user: "me@example.test", password: "Test/Item" }, { user: "${second}", password: "Test/Other" }]); console.log("ok");`;
+    const boxes = (second: string) =>
+      `await ensureMailboxes(${PROTON}, [{ user: "me@example.test", password: "Test/Item" }, { user: "${second}", password: "Test/Other" }]); console.log("ok");`;
     const pass = `${LOGGED}case "$*" in "vault list"*) echo '{"vaults":[]}';; *Other*) echo '${passItem({ username: "Second@Example.test", password: "invented-secret", urls: ["https://shop.test"] })}';; *) echo '${ITEM}';; esac`;
     const ok = await sealed(boxes("second@example.test"), { "pass-cli": pass });
     expect(ok.out.trim()).toBe("ok");
@@ -116,13 +138,18 @@ describe("whose login an item is", () => {
     expect(ok.calls.slice(1).sort()).toEqual([VIEW, "pass-cli item view --vault-name Test --item-title Other --output json"]);
     const wrong = await sealed(boxes("third@example.test"), { "pass-cli": pass });
     expect(wrong.code).toBe(1);
-    expect(wrong.err.trim()).toBe("CredentialError: Proton Pass Test/Other is not the login third@example.test: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it");
+    expect(wrong.err.trim()).toBe(
+      "CredentialError: Proton Pass Test/Other is not the login third@example.test: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it",
+    );
   });
 });
 
 describe("ensureSignedIn", () => {
   test("1Password: never calls pass-cli", async () => {
-    const r = await sealed(`await ensureSignedIn(${OP}); console.log("ok");`, { op: "echo '{}'", "pass-cli": 'echo "pass-cli" >> "$CALLS"' });
+    const r = await sealed(`await ensureSignedIn(${OP}); console.log("ok");`, {
+      op: "echo '{}'",
+      "pass-cli": 'echo "pass-cli" >> "$CALLS"',
+    });
     expect(r.out.trim()).toBe("ok");
     expect(r.calls).toEqual([]);
   });
@@ -133,7 +160,9 @@ describe("ensureSignedIn", () => {
   });
 
   test("Proton, answering: one listing and no more", async () => {
-    const r = await sealed(`await ensureSignedIn(${PROTON}); console.log("ok");`, { "pass-cli": `echo "pass-cli $*" >> "$CALLS"; echo '{"vaults":[]}'` });
+    const r = await sealed(`await ensureSignedIn(${PROTON}); console.log("ok");`, {
+      "pass-cli": `echo "pass-cli $*" >> "$CALLS"; echo '{"vaults":[]}'`,
+    });
     expect(r.out.trim()).toBe("ok");
     expect(r.calls).toEqual(["pass-cli vault list --output json"]);
   });
@@ -159,11 +188,15 @@ describe("1Password", () => {
     expect(ok.calls).toEqual(["op vault list --format json"]);
     const out = await sealed(`await ensureSignedIn(${OP});`, { op: `echo "[ERROR] account is not signed in" >&2; exit 1` });
     expect(out.code).toBe(1);
-    expect(out.err).toContain("1Password is not signed in: unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again");
+    expect(out.err).toContain(
+      "1Password is not signed in: unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again",
+    );
   });
 
   test("a one-time code comes from the item's one-time password field", async () => {
-    const r = await sealed(`console.log(await readSecret(credentialSource(${OP}, "op://Personal/Amazon", ${SHOP}), "totp", "amazon"));`, { op: `echo "op $*" >> "$CALLS"; case "$1" in item) echo '{"urls":[{"href":"shop.test"}]}';; *) echo 123456;; esac` });
+    const r = await sealed(`console.log(await readSecret(credentialSource(${OP}, "op://Personal/Amazon", ${SHOP}), "totp", "amazon"));`, {
+      op: `echo "op $*" >> "$CALLS"; case "$1" in item) echo '{"urls":[{"href":"shop.test"}]}';; *) echo 123456;; esac`,
+    });
     expect(r.out.trim()).toBe("123456");
     expect(r.calls[1]).toContain("one-time password?attribute=otp");
   });
@@ -215,13 +248,19 @@ esac`;
   });
 
   test("reads started together share one sign-in", async () => {
-    const r = await sealed(`const s = ${SOURCE}; console.log((await Promise.all([readSecret(s, "login", "camex"), readSecret(s, "password", "camex")])).join());`, bins());
+    const r = await sealed(
+      `const s = ${SOURCE}; console.log((await Promise.all([readSecret(s, "login", "camex"), readSecret(s, "password", "camex")])).join());`,
+      bins(),
+    );
     expect(r.out.trim()).toBe("me@example.test,invented-secret");
     expect(names(r.calls).filter((c) => c === "pass-cli login")).toHaveLength(1);
   });
 
   test("a token command that gives none is named, and nothing signs in", async () => {
-    const r = await sealed(`await readSecret(${SOURCE}, "password", "boxette");`, bins(PASS, `echo print-token >> "$CALLS"; echo "no such keychain item" >&2; exit 44`));
+    const r = await sealed(
+      `await readSecret(${SOURCE}, "password", "boxette");`,
+      bins(PASS, `echo print-token >> "$CALLS"; echo "no such keychain item" >&2; exit 44`),
+    );
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/CredentialError: secrets\.token_command gave no token: no such keychain item/);
     expect(names(r.calls)).not.toContain("pass-cli login");
@@ -231,18 +270,29 @@ esac`;
     const other = secret("pst_another::key");
     const r = await sealed(`await readSecret(${SOURCE}, "password", "boxette");`, bins(PASS, `echo "${other}"`));
     expect(r.code).toBe(1);
-    expect(r.err).toMatch(/CredentialError: Proton Pass took no sign-in with the token \(expired, revoked, or no network\): Error: Error in personal access token login flow <token>/);
+    expect(r.err).toMatch(
+      /CredentialError: Proton Pass took no sign-in with the token \(expired, revoked, or no network\): Error: Error in personal access token login flow <token>/,
+    );
     expect(r.err).toContain("reference/credentials.md");
   });
 
   test("before several readers start: an ended session is signed in once, with no reason asked of a listing", async () => {
     const r = await sealed(`await ensureSignedIn(${SECRETS}); console.log("ok");`, bins());
     expect(r.out.trim()).toBe("ok");
-    expect(names(r.calls)).toEqual(["pass-cli vault list --output json", "print-token", "pass-cli logout --force", "pass-cli login", "pass-cli vault list --output json"]);
+    expect(names(r.calls)).toEqual([
+      "pass-cli vault list --output json",
+      "print-token",
+      "pass-cli logout --force",
+      "pass-cli login",
+      "pass-cli vault list --output json",
+    ]);
   });
 
   test("a session that will not start stops the readers with the reason", async () => {
-    const r = await sealed(`await ensureSignedIn(${SECRETS});`, bins(`case "$1" in login|logout) ;; *) echo "Error: could not resolve host" >&2; exit 1 ;; esac`));
+    const r = await sealed(
+      `await ensureSignedIn(${SECRETS});`,
+      bins(`case "$1" in login|logout) ;; *) echo "Error: could not resolve host" >&2; exit 1 ;; esac`),
+    );
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/CredentialError: could not reach Proton Pass: Error: could not resolve host/);
   });
@@ -259,10 +309,18 @@ case "$1" in item) echo '{"urls":[{"href":"https://shop.test"}]}';; vault) echo 
   const PRINTS = `echo print-token >> "$CALLS"; echo "${TOKEN}"`;
 
   test("the item and its field are read under the token, printed once, and the token is on no command line", async () => {
-    const r = await sealed(`const s = credentialSource(${SECRETS}, "op://Parcels/Shop", ${SHOP}); console.log(await readSecret(s, "password", "boxette"), await readSecret(s, "login", "boxette"));`, { op: OP_BIN, "print-token": PRINTS });
+    const r = await sealed(
+      `const s = credentialSource(${SECRETS}, "op://Parcels/Shop", ${SHOP}); console.log(await readSecret(s, "password", "boxette"), await readSecret(s, "login", "boxette"));`,
+      { op: OP_BIN, "print-token": PRINTS },
+    );
     expect(r.err).toBe("");
     expect(r.out.trim()).toBe("invented-secret invented-secret");
-    expect(r.calls).toEqual(["print-token", "op item get Shop --vault Parcels --format json [token]", "op read op://Parcels/Shop/password [token]", "op read op://Parcels/Shop/username [token]"]);
+    expect(r.calls).toEqual([
+      "print-token",
+      "op item get Shop --vault Parcels --format json [token]",
+      "op read op://Parcels/Shop/password [token]",
+      "op read op://Parcels/Shop/username [token]",
+    ]);
   });
 
   test("before several readers start: one listing under the token; a token 1Password refuses is said, quoting neither it nor what was printed", async () => {
@@ -270,11 +328,16 @@ case "$1" in item) echo '{"urls":[{"href":"https://shop.test"}]}';; vault) echo 
     expect(ok.calls).toEqual(["print-token", "op vault list --format json [token]"]);
     const r = await sealed(`await ensureSignedIn(${SECRETS});`, { op: OP_BIN, "print-token": `echo "ops_another"` });
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe("CredentialError: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints (reference/credentials.md)");
+    expect(r.err.trim()).toBe(
+      "CredentialError: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints (reference/credentials.md)",
+    );
   });
 
   test("a read the token is refused says to replace the token, never to unlock an app the account has none of", async () => {
-    const r = await sealed(`await readSecret(credentialSource(${SECRETS}, "op://Parcels/Shop", ${SHOP}), "password", "boxette");`, { op: OP_BIN, "print-token": `echo "ops_another"` });
+    const r = await sealed(`await readSecret(credentialSource(${SECRETS}, "op://Parcels/Shop", ${SHOP}), "password", "boxette");`, {
+      op: OP_BIN,
+      "print-token": `echo "ops_another"`,
+    });
     expect(r.code).toBe(1);
     expect(r.err).toContain("replace the token secrets.token_command prints (reference/credentials.md)");
     expect(r.err).not.toContain("unlock the 1Password app");
@@ -291,10 +354,16 @@ case "$1" in item) echo '{"urls":[{"href":"https://shop.test"}]}';; vault) echo 
     fakeBin(dir, "op", OP_BIN);
     fakeBin(dir, "print-token", PRINTS);
     const { passwordCommand } = await import("../scripts/credentials.ts");
-    const argv = passwordCommand({ manager: "1password", token: { command: ["print-token", "it's"], sessionDir: "/unused" } }, "op://Parcels/Mail");
+    const argv = passwordCommand(
+      { manager: "1password", token: { command: ["print-token", "it's"], sessionDir: "/unused" } },
+      "op://Parcels/Mail",
+    );
     expect(argv.join(" ")).not.toContain(TOKEN);
     const ran = Bun.spawnSync(argv, { env: { PATH: `${dir}:/bin:/usr/bin`, CALLS: join(dir, "calls") } });
     expect(ran.stdout.toString().trim()).toBe("invented-secret");
-    expect(readFileSync(join(dir, "calls"), "utf8").trim().split("\n")).toEqual(["print-token", "op read op://Parcels/Mail/password [token]"]);
+    expect(readFileSync(join(dir, "calls"), "utf8").trim().split("\n")).toEqual([
+      "print-token",
+      "op read op://Parcels/Mail/password [token]",
+    ]);
   });
 });

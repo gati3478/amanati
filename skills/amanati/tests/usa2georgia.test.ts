@@ -19,26 +19,72 @@ const USER = "user@example.test";
 const PASSWORD = secret("sesame-0000");
 const site = (over: Partial<FakeU2g> = {}): FakeU2g => ({ email: USER, password: PASSWORD, ...over });
 
-const ROW = { packageId: 20000001, tracking: "TBA000000000001", aliasTracking: "", comment: "", country: "DELAWARE", transportMethod: "PLANE", shipperName: "books.example", price: "39.00" };
+const ROW = {
+  packageId: 20000001,
+  tracking: "TBA000000000001",
+  aliasTracking: "",
+  comment: "",
+  country: "DELAWARE",
+  transportMethod: "PLANE",
+  shipperName: "books.example",
+  price: "39.00",
+};
 const flat = (rows: unknown[], packageCount = rows.length) => ({ packages: rows, packageCount });
-const grouped = (shipments: { hawb: unknown; packages: object[] }[], packageCount = shipments.reduce((n, s) => n + s.packages.length, 0)) => ({ shipments, shipmentCount: shipments.length, packageCount });
+const grouped = (
+  shipments: { hawb: unknown; packages: object[] }[],
+  packageCount = shipments.reduce((n, s) => n + s.packages.length, 0),
+) => ({ shipments, shipmentCount: shipments.length, packageCount });
 
 describe("a list's page", () => {
   test("a waiting parcel: id, track code, shop, its total in its warehouse's money; no flight yet", () => {
     expect(parsePage(flat([ROW]), "awaiting")).toEqual({
-      parcels: [{ id: 20000001, stage: "expected", track: "TBA000000000001", shop: "books.example", priced: true, declared: 3900, currency: "USD", origin: "DELAWARE", flight: null }],
-      units: 1, unitCount: 1, parcelCount: 1,
+      parcels: [
+        {
+          id: 20000001,
+          stage: "expected",
+          track: "TBA000000000001",
+          shop: "books.example",
+          priced: true,
+          declared: 3900,
+          currency: "USD",
+          origin: "DELAWARE",
+          flight: null,
+        },
+      ],
+      units: 1,
+      unitCount: 1,
+      parcelCount: 1,
     });
   });
 
   test("each list is its stage", () => {
-    const page = (path: string) => parsePage(path === "awaiting" || path === "warehouse" ? flat([ROW]) : grouped([{ hawb: "H0000001", packages: [ROW] }]), path);
-    expect(LISTS.map(({ path }) => [path, page(path).parcels[0].stage])).toEqual([["awaiting", "expected"], ["warehouse", "warehouse"], ["in-transit", "transit"], ["arrived", "arrived"], ["received", "delivered"]]);
+    const page = (path: string) =>
+      parsePage(path === "awaiting" || path === "warehouse" ? flat([ROW]) : grouped([{ hawb: "H0000001", packages: [ROW] }]), path);
+    expect(LISTS.map(({ path }) => [path, page(path).parcels[0].stage])).toEqual([
+      ["awaiting", "expected"],
+      ["warehouse", "warehouse"],
+      ["in-transit", "transit"],
+      ["arrived", "arrived"],
+      ["received", "delivered"],
+    ]);
   });
 
   test("from the flight on, parcels come by shipment: each carries its flight, and the page counts shipments", () => {
-    const page = parsePage(grouped([{ hawb: "H0000001", packages: [ROW, { ...ROW, packageId: 20000002 }] }, { hawb: " H0000002 ", packages: [{ ...ROW, packageId: 20000003 }] }], 7), "in-transit");
-    expect(page.parcels.map((p) => [p.id, p.flight])).toEqual([[20000001, "H0000001"], [20000002, "H0000001"], [20000003, "H0000002"]]);
+    const page = parsePage(
+      grouped(
+        [
+          { hawb: "H0000001", packages: [ROW, { ...ROW, packageId: 20000002 }] },
+          { hawb: " H0000002 ", packages: [{ ...ROW, packageId: 20000003 }] },
+        ],
+        7,
+      ),
+      "in-transit",
+    );
+    expect(page.parcels.map((p) => [p.id, p.flight])).toEqual([
+      [20000001, "H0000001"],
+      [20000002, "H0000001"],
+      [20000003, "H0000002"],
+    ]);
     expect([page.units, page.unitCount, page.parcelCount]).toEqual([2, 2, 7]);
   });
 
@@ -51,15 +97,23 @@ describe("a list's page", () => {
   test("Greece's parcels are in euros; a warehouse whose money this skill holds no rate for leaves the parcel listed, priced and without a value", () => {
     const read = (country: string) => parsePage(flat([{ ...ROW, country }]), "awaiting").parcels[0];
     expect([read("GREECE").currency, read("GREECE").declared]).toEqual(["EUR", 3900]);
-    expect(["TURKEY", "CHINA", "ELSEWHERE"].map((c) => [read(c).origin, read(c).priced, read(c).declared, read(c).currency])).toEqual([["TURKEY", true, null, null], ["CHINA", true, null, null], ["ELSEWHERE", true, null, null]]);
+    expect(["TURKEY", "CHINA", "ELSEWHERE"].map((c) => [read(c).origin, read(c).priced, read(c).declared, read(c).currency])).toEqual([
+      ["TURKEY", true, null, null],
+      ["CHINA", true, null, null],
+      ["ELSEWHERE", true, null, null],
+    ]);
   });
 
   test("an empty track code or shop is none", () => {
-    expect(parsePage(flat([{ ...ROW, tracking: " ", shipperName: null }]), "awaiting").parcels[0]).toMatchObject({ track: null, shop: null });
+    expect(parsePage(flat([{ ...ROW, tracking: " ", shipperName: null }]), "awaiting").parcels[0]).toMatchObject({
+      track: null,
+      shop: null,
+    });
   });
 
   test("an answer in another shape is refused by what is wrong with it, never read short", () => {
-    const refused = (data: unknown, path: string, what: string) => expect(() => parsePage(data, path)).toThrow(`USA2Georgia's ${path} list did not read as expected (${what}): its API changed`);
+    const refused = (data: unknown, path: string, what: string) =>
+      expect(() => parsePage(data, path)).toThrow(`USA2Georgia's ${path} list did not read as expected (${what}): its API changed`);
     refused(flat([ROW]), "pending", "not a parcel list");
     refused({ packages: [ROW] }, "awaiting", "no parcel count");
     refused(null, "awaiting", "no parcel count");
@@ -79,95 +133,199 @@ describe("a list's page", () => {
 
 describe("the flights' days", () => {
   test("the day a flight left, by its number; a day written another way, or a month it does not know, dates nothing", () => {
-    const flights = parseFlights({ shipments: [
-      { hawb: "H0000001", hawbDate: "November 18, 2026" }, { hawb: "H0000002", hawbDate: "January 2, 2026" }, { hawb: "H0000003", hawbDate: "18.11.2026" },
-      { hawb: "H0000004", hawbDate: "Novembre 18, 2026" }, { hawb: "H0000005" }, { hawb: "H0000006", hawbDate: "Left November 18, 2026" }, { hawb: "H0000007", hawbDate: "November 18, 2026 (late)" }, { hawb: "H0000008", hawbDate: "November 123, 2026" }, { hawbDate: "November 18, 2026" }, null,
-    ] });
-    expect([...flights]).toEqual([["H0000001", { left: "2026-11-18", eta: null }], ["H0000002", { left: "2026-01-02", eta: null }]]);
-    expect([...parseFlights({ shipments: [{ hawb: " H0000001 ", hawbDate: "November 18, 2026" }] })]).toEqual([["H0000001", { left: "2026-11-18", eta: null }]]);
+    const flights = parseFlights({
+      shipments: [
+        { hawb: "H0000001", hawbDate: "November 18, 2026" },
+        { hawb: "H0000002", hawbDate: "January 2, 2026" },
+        { hawb: "H0000003", hawbDate: "18.11.2026" },
+        { hawb: "H0000004", hawbDate: "Novembre 18, 2026" },
+        { hawb: "H0000005" },
+        { hawb: "H0000006", hawbDate: "Left November 18, 2026" },
+        { hawb: "H0000007", hawbDate: "November 18, 2026 (late)" },
+        { hawb: "H0000008", hawbDate: "November 123, 2026" },
+        { hawbDate: "November 18, 2026" },
+        null,
+      ],
+    });
+    expect([...flights]).toEqual([
+      ["H0000001", { left: "2026-11-18", eta: null }],
+      ["H0000002", { left: "2026-01-02", eta: null }],
+    ]);
+    expect([...parseFlights({ shipments: [{ hawb: " H0000001 ", hawbDate: "November 18, 2026" }] })]).toEqual([
+      ["H0000001", { left: "2026-11-18", eta: null }],
+    ]);
     expect([...parseFlights(null), ...parseFlights({ shipments: "none" })]).toEqual([]);
   });
 
   // The flight list's comment, as read on 29-11-2026 across its 100 flights: in the air, landed, or late and re-dated.
   test("the day a flight is expected in Tbilisi, from its comment; a landed flight, or a comment of another kind, gives none", () => {
-    const eta = (comments: unknown) => parseFlights({ shipments: [{ hawb: "H0000001", hawbDate: "November 18, 2026", comments }] }).get("H0000001")!.eta;
+    const eta = (comments: unknown) =>
+      parseFlights({ shipments: [{ hawb: "H0000001", hawbDate: "November 18, 2026", comments }] }).get("H0000001")!.eta;
     expect([
       eta("Expected Arrival: December 2, 2026. "),
-      eta("Unfortunately, there has been a delay in transit shipping, which is causing the cargo to be late. We apologize for any inconvenience caused. Expected package delivery date: December 10, 2026. "),
+      eta(
+        "Unfortunately, there has been a delay in transit shipping, which is causing the cargo to be late. We apologize for any inconvenience caused. Expected package delivery date: December 10, 2026. ",
+      ),
       eta("Arrived 1 Day Earlier. Delivery of Parcels Will Start from November 25, 2026, at 5:00 PM."),
       eta("Arrived. Delivery of Parcels Will Start from November 25, 2026, at 5:00 PM."),
-      eta("Expected Arrival: Decembre 2, 2026. "), eta("Expected Arrival: soon. "), eta("Expected Arrival: December 2, 20261. "), eta(""), eta(undefined), eta(42),
+      eta("Expected Arrival: Decembre 2, 2026. "),
+      eta("Expected Arrival: soon. "),
+      eta("Expected Arrival: December 2, 20261. "),
+      eta(""),
+      eta(undefined),
+      eta(42),
     ]).toEqual(["2026-12-02", "2026-12-10", null, null, null, null, null, null, null, null]);
   });
 });
 
 describe("a parcel's view", () => {
-  const parcel = (over: Partial<U2gParcel> = {}): U2gParcel => ({ id: 20000001, stage: "transit", track: "TBA000000000001", shop: "books.example", priced: true, declared: 3900, currency: "USD", origin: "DELAWARE", flight: "H0000001", ...over });
+  const parcel = (over: Partial<U2gParcel> = {}): U2gParcel => ({
+    id: 20000001,
+    stage: "transit",
+    track: "TBA000000000001",
+    shop: "books.example",
+    priced: true,
+    declared: 3900,
+    currency: "USD",
+    origin: "DELAWARE",
+    flight: "H0000001",
+    ...over,
+  });
   const FLIGHTS = new Map([["H0000001", { left: "2026-11-18", eta: null }]]);
 
   test("what every forwarder's parcel says, and what this one's lists cannot", () => {
     expect(u2gView(parcel(), FLIGHTS)).toEqual({
-      forwarder: "usa2georgia", id: 20000001, track: "TBA000000000001", shop: "books.example", stage: "transit", declared: 3900, currency: "USD", freightPaid: null, heldAtCustoms: false,
-      notDeclared: false, declareHint: "declare it with `usa2georgia.ts update 20000001 <spec.json>`", splitFlights: false, readyForPickup: false, since: "2026-11-18", origin: "DELAWARE",
+      forwarder: "usa2georgia",
+      id: 20000001,
+      track: "TBA000000000001",
+      shop: "books.example",
+      stage: "transit",
+      declared: 3900,
+      currency: "USD",
+      freightPaid: null,
+      heldAtCustoms: false,
+      notDeclared: false,
+      declareHint: "declare it with `usa2georgia.ts update 20000001 <spec.json>`",
+      splitFlights: false,
+      readyForPickup: false,
+      since: "2026-11-18",
+      origin: "DELAWARE",
     });
   });
 
   test("a flight's day dates a parcel only on the flight and until it is handed over; an unknown flight dates nothing", () => {
     const since = (over: Partial<U2gParcel>) => u2gView(parcel(over), FLIGHTS).since;
-    expect([since({ stage: "transit" }), since({ stage: "arrived" }), since({ stage: "delivered" }), since({ stage: "warehouse" }), since({ flight: "H0000009" }), since({ flight: null })]).toEqual(["2026-11-18", "2026-11-18", null, null, null, null]);
+    expect([
+      since({ stage: "transit" }),
+      since({ stage: "arrived" }),
+      since({ stage: "delivered" }),
+      since({ stage: "warehouse" }),
+      since({ flight: "H0000009" }),
+      since({ flight: null }),
+    ]).toEqual(["2026-11-18", "2026-11-18", null, null, null, null]);
     expect(u2gView(parcel()).since).toBeNull();
   });
 
   test("a parcel in the air takes its flight's expected day; one landed, or on a flight that gives none, takes none", () => {
-    const flights = new Map([["H0000001", { left: "2026-11-18", eta: "2026-12-02" }], ["H0000002", { left: "2026-11-18", eta: null }]]);
+    const flights = new Map([
+      ["H0000001", { left: "2026-11-18", eta: "2026-12-02" }],
+      ["H0000002", { left: "2026-11-18", eta: null }],
+    ]);
     expect(u2gView(parcel(), flights).eta).toBe("2026-12-02");
     expect(u2gView(parcel({ stage: "arrived" }), flights)).not.toContainKey("eta");
     expect(u2gView(parcel({ flight: "H0000002" }), flights)).not.toContainKey("eta");
   });
 
   test("arrived is ready for pick-up; freight is paid once handed over, or once arrived with nothing owed on the account", () => {
-    const freight = (settled: boolean) => (["expected", "warehouse", "transit", "arrived", "delivered"] as const).map((stage) => [u2gView(parcel({ stage }), FLIGHTS, settled).readyForPickup, u2gView(parcel({ stage }), FLIGHTS, settled).freightPaid]);
-    expect(freight(false)).toEqual([[false, null], [false, null], [false, null], [true, null], [false, true]]);
-    expect(freight(true)).toEqual([[false, null], [false, null], [false, null], [true, true], [false, true]]);
+    const freight = (settled: boolean) =>
+      (["expected", "warehouse", "transit", "arrived", "delivered"] as const).map((stage) => [
+        u2gView(parcel({ stage }), FLIGHTS, settled).readyForPickup,
+        u2gView(parcel({ stage }), FLIGHTS, settled).freightPaid,
+      ]);
+    expect(freight(false)).toEqual([
+      [false, null],
+      [false, null],
+      [false, null],
+      [true, null],
+      [false, true],
+    ]);
+    expect(freight(true)).toEqual([
+      [false, null],
+      [false, null],
+      [false, null],
+      [true, true],
+      [false, true],
+    ]);
   });
 
   // status calls an arrived parcel unpaid unless its freight is known paid: both wordings must be true.
   test("in status an arrived parcel is ready for pick-up when nothing is owed, and unpaid when the account owes", () => {
-    const kinds = (settled: boolean) => parcelItems([u2gView(parcel({ stage: "arrived" }), FLIGHTS, settled)], Date.now(), STAGE_AGE_DAYS).map((i) => i.kind);
+    const kinds = (settled: boolean) =>
+      parcelItems([u2gView(parcel({ stage: "arrived" }), FLIGHTS, settled)], Date.now(), STAGE_AGE_DAYS).map((i) => i.kind);
     expect([kinds(true), kinds(false)]).toEqual([["pick-up"], ["pay-freight"]]);
   });
 
   test("no stored total is not declared; a total in money without a rate is declared, with no value", () => {
     expect(u2gView(parcel({ priced: false, declared: null }))).toMatchObject({ notDeclared: true, declared: null, currency: "USD" });
-    expect(u2gView(parcel({ declared: null, currency: null, origin: "TURKEY" }))).toMatchObject({ notDeclared: false, declared: null, currency: "USD", origin: "TURKEY" });
+    expect(u2gView(parcel({ declared: null, currency: null, origin: "TURKEY" }))).toMatchObject({
+      notDeclared: false,
+      declared: null,
+      currency: "USD",
+      origin: "TURKEY",
+    });
   });
 });
 
 describe("the profile's table", () => {
-  const profile = (table: string) => parseProfile(`[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.usa2georgia]\n${table}\n`, "/x");
+  const profile = (table: string) =>
+    parseProfile(
+      `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.usa2georgia]\n${table}\n`,
+      "/x",
+    );
 
   test("name, login and room codes; the API's address by default", () => {
     const p = profile('name = "USA2Georgia"\nlogin = "Test/U2G"\nroom_codes = ["UG0000"]');
-    expect(p.settings.get("usa2georgia")).toEqual({ name: "USA2Georgia", roomCodes: ["UG0000"], login: "Test/U2G", api: "https://core.usa2georgia.com/api/client/v1/" });
+    expect(p.settings.get("usa2georgia")).toEqual({
+      name: "USA2Georgia",
+      roomCodes: ["UG0000"],
+      login: "Test/U2G",
+      api: "https://core.usa2georgia.com/api/client/v1/",
+    });
     expect(p.forwarders).toEqual([{ id: "usa2georgia", name: "USA2Georgia", roomCodes: ["UG0000"] }]);
   });
 
   test("the login is required; the address is https, or loopback; another key is refused", () => {
     expect(() => profile('name = "USA2Georgia"\nroom_codes = ["UG0000"]')).toThrow(/forwarders\.usa2georgia\.login is missing/);
-    expect(() => profile('name = "USA2Georgia"\nlogin = "Test/U2G"\napi = "http://core.usa2georgia.com"')).toThrow(/forwarders\.usa2georgia\.api must be https/);
-    expect((profile('name = "USA2Georgia"\nlogin = "Test/U2G"\napi = "http://127.0.0.1:9"').settings.get("usa2georgia") as { api: string }).api).toBe("http://127.0.0.1:9/");
+    expect(() => profile('name = "USA2Georgia"\nlogin = "Test/U2G"\napi = "http://core.usa2georgia.com"')).toThrow(
+      /forwarders\.usa2georgia\.api must be https/,
+    );
+    expect(
+      (profile('name = "USA2Georgia"\nlogin = "Test/U2G"\napi = "http://127.0.0.1:9"').settings.get("usa2georgia") as { api: string }).api,
+    ).toBe("http://127.0.0.1:9/");
     expect(() => profile('name = "USA2Georgia"\nlogin = "Test/U2G"\nhanded_over = [1]')).toThrow(/unknown key "handed_over"/);
   });
 });
 
 describe("the source", () => {
-  const client = (parcels: U2gParcel[], calls: string[] = []) => ({
-    parcels: async () => parcels,
-    flights: async () => (calls.push("flights"), new Map([["H0000001", { left: "2026-11-18", eta: null }]])),
-    owes: async () => (calls.push("owes"), false),
-    roomCode: async () => "UG0000",
-  }) as unknown as Usa2Georgia;
-  const parcel = (over: Partial<U2gParcel>): U2gParcel => ({ id: 20000001, stage: "transit", track: null, shop: null, priced: true, declared: 3900, currency: "USD", origin: "DELAWARE", flight: "H0000001", ...over });
+  const client = (parcels: U2gParcel[], calls: string[] = []) =>
+    ({
+      parcels: async () => parcels,
+      flights: async () => (calls.push("flights"), new Map([["H0000001", { left: "2026-11-18", eta: null }]])),
+      owes: async () => (calls.push("owes"), false),
+      roomCode: async () => "UG0000",
+    }) as unknown as Usa2Georgia;
+  const parcel = (over: Partial<U2gParcel>): U2gParcel => ({
+    id: 20000001,
+    stage: "transit",
+    track: null,
+    shop: null,
+    priced: true,
+    declared: 3900,
+    currency: "USD",
+    origin: "DELAWARE",
+    flight: "H0000001",
+    ...over,
+  });
 
   test("its line is the law's 300 GEL at NBG's rates; its room code is its secret; its list drops old parcels; printed books are its book code", async () => {
     const source = u2gSource(client([parcel({})]), async () => ({ USD: 2.7 }));
@@ -182,22 +340,35 @@ describe("the source", () => {
       await u2gSource(client(parcels, calls)).parcels();
       return calls.sort().join(" ");
     };
-    expect([await asked([parcel({})]), await asked([parcel({ stage: "arrived" })]), await asked([parcel({ stage: "delivered" }), parcel({ stage: "expected", flight: null })]), await asked([])]).toEqual(["flights", "flights owes", "", ""]);
+    expect([
+      await asked([parcel({})]),
+      await asked([parcel({ stage: "arrived" })]),
+      await asked([parcel({ stage: "delivered" }), parcel({ stage: "expected", flight: null })]),
+      await asked([]),
+    ]).toEqual(["flights", "flights owes", "", ""]);
   });
 
   test("an arrived parcel's freight is paid when the account owes nothing", async () => {
-    const paid = async (owes: boolean) => (await u2gSource({ ...client([parcel({ stage: "arrived" })]), owes: async () => owes } as unknown as Usa2Georgia).parcels())[0].freightPaid;
+    const paid = async (owes: boolean) =>
+      (await u2gSource({ ...client([parcel({ stage: "arrived" })]), owes: async () => owes } as unknown as Usa2Georgia).parcels())[0]
+        .freightPaid;
     expect([await paid(false), await paid(true)]).toEqual([true, null]);
   });
 
   // Left out of this list, a forwarder vanishes from status, the sheet and the dashboard without a word.
   test("the profile's table makes it a source, after the others", () => {
-    const tables = '[forwarders.camex]\nname = "Camex"\nlogin = "Test/C"\nroom_codes = ["CX0000"]\n\n[forwarders.usa2georgia]\nname = "USA2Georgia"\nlogin = "Test/U2G"\nroom_codes = ["UG0000"]\n';
-    expect(sourcesFor(parseProfile(`[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n${tables}`, "/x")).map((s) => s.forwarder)).toEqual(["camex", "usa2georgia"]);
+    const tables =
+      '[forwarders.camex]\nname = "Camex"\nlogin = "Test/C"\nroom_codes = ["CX0000"]\n\n[forwarders.usa2georgia]\nname = "USA2Georgia"\nlogin = "Test/U2G"\nroom_codes = ["UG0000"]\n';
+    expect(
+      sourcesFor(
+        parseProfile(`[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n${tables}`, "/x"),
+      ).map((s) => s.forwarder),
+    ).toEqual(["camex", "usa2georgia"]);
   });
 });
 
-const shipments = (from: number, n: number, hawb = (i: number) => `H${String(i).padStart(7, "0")}`): FakeShipment[] => Array.from({ length: n }, (_, i) => ({ hawb: hawb(from + i), packages: [{ packageId: 20000000 + from + i }] }));
+const shipments = (from: number, n: number, hawb = (i: number) => `H${String(i).padStart(7, "0")}`): FakeShipment[] =>
+  Array.from({ length: n }, (_, i) => ({ hawb: hawb(from + i), packages: [{ packageId: 20000000 + from + i }] }));
 
 describe("the client", () => {
   let stop: (() => void) | null = null;
@@ -214,8 +385,10 @@ describe("the client", () => {
     const home = tempDir();
     fakeBin(home, "pass-cli", `echo '${passItem({ email: USER, password: password, urls: ["https://usa2georgia.com/"] })}'`);
     const settings = JSON.stringify({ name: "USA2Georgia", roomCodes: ["UG0000"], login: "Test/U2G", api: fake.url });
-    const r = await runScript("-e", [
-      `import { Usa2Georgia } from "./scripts/usa2georgia-client.ts";
+    const r = await runScript(
+      "-e",
+      [
+        `import { Usa2Georgia } from "./scripts/usa2georgia-client.ts";
        import { ParcelError } from "./scripts/errors.ts";
        const ug = new Usa2Georgia(${settings}, { manager: "proton-pass", token: null });
        try {
@@ -224,17 +397,44 @@ describe("the client", () => {
        } catch (e) {
          console.log(JSON.stringify({ error: e.message, parcelError: e instanceof ParcelError }));
        }`,
-    ], { HOME: home, PATH: `${home}:/bin:/usr/bin` });
-    return { ...(JSON.parse(r.out) as { ids?: [number, string][]; map?: [string, unknown][]; got?: unknown; error?: string; parcelError?: boolean }), err: r.err, requests: fake.requests };
+      ],
+      { HOME: home, PATH: `${home}:/bin:/usr/bin` },
+    );
+    return {
+      ...(JSON.parse(r.out) as {
+        ids?: [number, string][];
+        map?: [string, unknown][];
+        got?: unknown;
+        error?: string;
+        parcelError?: boolean;
+      }),
+      err: r.err,
+      requests: fake.requests,
+    };
   }
 
   test("every list in a parcel's order, after one sign-in; nothing but the sign-in is not a GET", async () => {
-    const r = await withClient(site({
-      awaiting: [{ packageId: 20000001 }], warehouse: [{ packageId: 20000002 }], inTransit: [{ hawb: "H0000001", packages: [{ packageId: 20000003 }, { packageId: 20000004 }] }],
-      arrived: [{ hawb: "H0000002", packages: [{ packageId: 20000005 }] }], received: [{ hawb: "H0000003", packages: [{ packageId: 20000006 }] }],
-    }));
-    expect(r.ids).toEqual([[20000001, "expected"], [20000002, "warehouse"], [20000003, "transit"], [20000004, "transit"], [20000005, "arrived"], [20000006, "delivered"]]);
-    expect(r.requests.map((q) => `${q.method} ${q.path}`)).toEqual(["POST auth/login", ...["awaiting", "warehouse", "in-transit", "arrived", "received"].map((l) => `GET packages/${l}?offset=0&limit=100`)]);
+    const r = await withClient(
+      site({
+        awaiting: [{ packageId: 20000001 }],
+        warehouse: [{ packageId: 20000002 }],
+        inTransit: [{ hawb: "H0000001", packages: [{ packageId: 20000003 }, { packageId: 20000004 }] }],
+        arrived: [{ hawb: "H0000002", packages: [{ packageId: 20000005 }] }],
+        received: [{ hawb: "H0000003", packages: [{ packageId: 20000006 }] }],
+      }),
+    );
+    expect(r.ids).toEqual([
+      [20000001, "expected"],
+      [20000002, "warehouse"],
+      [20000003, "transit"],
+      [20000004, "transit"],
+      [20000005, "arrived"],
+      [20000006, "delivered"],
+    ]);
+    expect(r.requests.map((q) => `${q.method} ${q.path}`)).toEqual([
+      "POST auth/login",
+      ...["awaiting", "warehouse", "in-transit", "arrived", "received"].map((l) => `GET packages/${l}?offset=0&limit=100`),
+    ]);
   });
 
   test("a list longer than a page is read to its end, by the list's own unit", async () => {
@@ -244,8 +444,11 @@ describe("the client", () => {
     const r = await withClient(site({ awaiting: rows, inTransit: flights }));
     expect(r.ids!.length).toBe(407);
     expect(r.requests.map((q) => q.path).filter((p) => /awaiting|in-transit/.test(p))).toEqual([
-      "packages/awaiting?offset=0&limit=100", "packages/awaiting?offset=100&limit=100", "packages/awaiting?offset=200&limit=100",
-      "packages/in-transit?offset=0&limit=100", "packages/in-transit?offset=100&limit=100",
+      "packages/awaiting?offset=0&limit=100",
+      "packages/awaiting?offset=100&limit=100",
+      "packages/awaiting?offset=200&limit=100",
+      "packages/in-transit?offset=0&limit=100",
+      "packages/in-transit?offset=100&limit=100",
     ]);
   });
 
@@ -257,20 +460,31 @@ describe("the client", () => {
 
   test("a list that states another count than was read is refused; the received list's count is not held to its page", async () => {
     const r = await withClient(site({ awaiting: [{ packageId: 20000001 }], miscount: 1 }));
-    expect(r).toMatchObject({ error: "USA2Georgia's awaiting list says 2 parcels, 1 were read: run it again, and if it repeats check usa2georgia-rules.ts against the API", parcelError: true });
+    expect(r).toMatchObject({
+      error:
+        "USA2Georgia's awaiting list says 2 parcels, 1 were read: run it again, and if it repeats check usa2georgia-rules.ts against the API",
+      parcelError: true,
+    });
     const short = await withClient(site({ inTransit: [{ hawb: "H0000001", packages: [{ packageId: 20000001 }] }], miscount: -1 }));
-    expect(short.error).toBe("USA2Georgia's awaiting list says -1 parcels, 0 were read: run it again, and if it repeats check usa2georgia-rules.ts against the API");
+    expect(short.error).toBe(
+      "USA2Georgia's awaiting list says -1 parcels, 0 were read: run it again, and if it repeats check usa2georgia-rules.ts against the API",
+    );
   });
 
   test("a refused sign-in names the login item and what the site said, and reads nothing", async () => {
     const r = await withClient(site(), "parcels", "wrong-0000");
-    expect(r).toMatchObject({ error: "USA2Georgia refused the sign-in (HTTP 401 Invalid email or password): check the login item Test/U2G", parcelError: true });
+    expect(r).toMatchObject({
+      error: "USA2Georgia refused the sign-in (HTTP 401 Invalid email or password): check the login item Test/U2G",
+      parcelError: true,
+    });
     expect(r.requests.length).toBe(1);
     expect(JSON.stringify(r) + r.err).not.toContain("wrong-0000");
   });
 
   test("a session ended midway, and an answer that is not a success, stop the run with what was asked", async () => {
-    expect((await withClient(site({ endSessionAt: "packages/warehouse" }))).error).toBe("USA2Georgia ended the session before packages/warehouse: run it again");
+    expect((await withClient(site({ endSessionAt: "packages/warehouse" }))).error).toBe(
+      "USA2Georgia ended the session before packages/warehouse: run it again",
+    );
     expect((await withClient(site({ fail: "packages/arrived" }))).error).toBe("USA2Georgia's packages/arrived: HTTP 500 Internal error");
   });
 
@@ -281,47 +495,91 @@ describe("the client", () => {
 
   // A client already signed in, in this process: what the lists do between two reads is the test's.
   const signedIn = (url: string, timeoutMs?: number): Client => {
-    const ug = new Client({ name: "USA2Georgia", roomCodes: ["UG0000"], login: "Test/U2G", api: url }, { manager: "proton-pass", token: null }, timeoutMs);
+    const ug = new Client(
+      { name: "USA2Georgia", roomCodes: ["UG0000"], login: "Test/U2G", api: url },
+      { manager: "proton-pass", token: null },
+      timeoutMs,
+    );
     (ug as unknown as { token: string }).token = TOKEN;
     return ug;
   };
-  const failure = (ug: Client) => ug.parcels().then(() => "read", (e: Error) => e.message);
+  const failure = (ug: Client) =>
+    ug.parcels().then(
+      () => "read",
+      (e: Error) => e.message,
+    );
 
   test("a list that changes between its pages is refused: a parcel that left would hide another", async () => {
     const rows: FakeRow[] = Array.from({ length: 101 }, (_, i) => ({ packageId: 20000001 + i }));
     let fake!: ReturnType<typeof startFakeU2g>;
     const reads = () => fake.requests.filter((r) => r.path.startsWith("packages/awaiting")).length;
-    fake = startFakeU2g({ email: USER, password: PASSWORD, get awaiting() { return reads() <= 1 ? rows : rows.slice(1); } } as FakeU2g);
+    fake = startFakeU2g({
+      email: USER,
+      password: PASSWORD,
+      get awaiting() {
+        return reads() <= 1 ? rows : rows.slice(1);
+      },
+    } as FakeU2g);
     stop = fake.stop;
-    expect(await failure(signedIn(fake.url))).toBe("USA2Georgia's awaiting list changed while it was read (101 parcels, then 100): run it again");
+    expect(await failure(signedIn(fake.url))).toBe(
+      "USA2Georgia's awaiting list changed while it was read (101 parcels, then 100): run it again",
+    );
   });
 
   test("a parcel in two lists, moved on between their reads, is refused", async () => {
     let fake!: ReturnType<typeof startFakeU2g>;
     fake = startFakeU2g(site({ awaiting: [{ packageId: 20000001 }], warehouse: [{ packageId: 20000001 }] }));
     stop = fake.stop;
-    expect(await failure(signedIn(fake.url))).toBe("USA2Georgia's lists changed while they were read (parcel 20000001 is in two): run it again");
+    expect(await failure(signedIn(fake.url))).toBe(
+      "USA2Georgia's lists changed while they were read (parcel 20000001 is in two): run it again",
+    );
   });
 
   test("an answer whose body never ends is said to be late; a redirect is an answer, never followed", async () => {
-    const stalled = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('{"success":')) }), { headers: { "Content-Type": "application/json" } }) });
-    const elsewhere = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("", { status: 307, headers: { Location: `http://127.0.0.1:${stalled.port}/` } }) });
+    const stalled = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () =>
+        new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('{"success":')) }), {
+          headers: { "Content-Type": "application/json" },
+        }),
+    });
+    const elsewhere = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => new Response("", { status: 307, headers: { Location: `http://127.0.0.1:${stalled.port}/` } }),
+    });
     stop = () => (stalled.stop(true), elsewhere.stop(true));
-    expect(await failure(signedIn(`http://127.0.0.1:${stalled.port}/`, 200))).toBe("USA2Georgia did not answer packages/awaiting within 0.2 s");
+    expect(await failure(signedIn(`http://127.0.0.1:${stalled.port}/`, 200))).toBe(
+      "USA2Georgia did not answer packages/awaiting within 0.2 s",
+    );
     expect(await failure(signedIn(`http://127.0.0.1:${elsewhere.port}/`, 200))).toBe("USA2Georgia's packages/awaiting: HTTP 307");
   });
 
   test("the invoice's upload waits longer than any other request: the site's AI reads it first", async () => {
-    const slow = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async () => (await Bun.sleep(400), Response.json({ success: true, data: {} })) });
+    const slow = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async () => (await Bun.sleep(400), Response.json({ success: true, data: {} })),
+    });
     stop = () => slow.stop(true);
     const ug = signedIn(`http://127.0.0.1:${slow.port}/`, 100);
     expect(await ug.uploadInvoice(20000001, new Uint8Array([1]), "pdf")).toBeNull();
-    expect(await ug.declare(20000001, { shipper: 108, shipperName: "books.example", country: "DELAWARE", items: [] }).then(() => "stored", (e: Error) => e.message)).toBe("USA2Georgia did not answer packages/20000001/declare within 0.1 s: the declaration may or may not have been stored");
+    expect(
+      await ug.declare(20000001, { shipper: 108, shipperName: "books.example", country: "DELAWARE", items: [] }).then(
+        () => "stored",
+        (e: Error) => e.message,
+      ),
+    ).toBe("USA2Georgia did not answer packages/20000001/declare within 0.1 s: the declaration may or may not have been stored");
   });
 
   test("an answer that is not JSON, and a success said with another status, stop the run", async () => {
     const page = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("<html>Bad Gateway</html>", { status: 502 }) });
-    const odd = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.json({ success: true, data: { packages: [], packageCount: 0 } }, { status: 203 }) });
+    const odd = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ success: true, data: { packages: [], packageCount: 0 } }, { status: 203 }),
+    });
     stop = () => (page.stop(true), odd.stop(true));
     expect(await failure(signedIn(`http://127.0.0.1:${page.port}/`))).toBe("USA2Georgia's packages/awaiting: HTTP 502");
     expect(await failure(signedIn(`http://127.0.0.1:${odd.port}/`))).toBe("USA2Georgia's packages/awaiting: HTTP 203");
@@ -333,8 +591,14 @@ describe("the client", () => {
   });
 
   test("the flights' days and the account's room code", async () => {
-    expect((await withClient(site({ flights: [{ hawb: "H0000001", hawbDate: "November 18, 2026", comments: "Expected Arrival: December 2, 2026. " }] }), "flights")).map)
-      .toEqual([["H0000001", { left: "2026-11-18", eta: "2026-12-02" }]]);
+    expect(
+      (
+        await withClient(
+          site({ flights: [{ hawb: "H0000001", hawbDate: "November 18, 2026", comments: "Expected Arrival: December 2, 2026. " }] }),
+          "flights",
+        )
+      ).map,
+    ).toEqual([["H0000001", { left: "2026-11-18", eta: "2026-12-02" }]]);
     expect((await withClient(site({ suite: " UG0000 " }), "roomCode")).got).toBe("UG0000");
     expect((await withClient(site({ suite: " " }), "roomCode")).error).toBe("USA2Georgia's account data has no room code");
   });
@@ -349,7 +613,15 @@ describe("the command", () => {
 
   const SITE = site({
     awaiting: [{ packageId: 20000001, tracking: "TBA000000000001", shipperName: "games.example", price: null }],
-    inTransit: [{ hawb: "H0000001", packages: [{ packageId: 20000002, tracking: "tba000000000002", price: "46.98" }, { packageId: 20000003, tracking: "TBA000000000003", price: "30000", country: "TURKEY" }] }],
+    inTransit: [
+      {
+        hawb: "H0000001",
+        packages: [
+          { packageId: 20000002, tracking: "tba000000000002", price: "46.98" },
+          { packageId: 20000003, tracking: "TBA000000000003", price: "30000", country: "TURKEY" },
+        ],
+      },
+    ],
     arrived: [{ hawb: "H0000009", packages: [{ packageId: 20000004, tracking: "TBA000000000004", price: "9.5", country: "GREECE" }] }],
     received: [{ hawb: "H0000000", packages: [{ packageId: 20000005, tracking: "TBA000000000005", shipperName: "old.example" }] }],
     flights: [{ hawb: "H0000001", hawbDate: "November 18, 2026", comments: "Expected Arrival: December 2, 2026. " }],
@@ -360,7 +632,10 @@ describe("the command", () => {
     stop = fake.stop;
     const dir = tempDir();
     fakeBin(dir, "pass-cli", `echo '${passItem({ email: USER, password: PASSWORD, urls: ["https://usa2georgia.com/"] })}'`);
-    writeFileSync(join(dir, "profile.toml"), `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.usa2georgia]\nname = "USA2Georgia"\nlogin = "Test/U2G"\nroom_codes = ["UG0000"]\napi = "${fake.url}"\n`);
+    writeFileSync(
+      join(dir, "profile.toml"),
+      `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.usa2georgia]\nname = "USA2Georgia"\nlogin = "Test/U2G"\nroom_codes = ["UG0000"]\napi = "${fake.url}"\n`,
+    );
     const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") };
     if (ledger.length) {
       writeFileSync(ledgerFile(dir), ledger.map((e) => JSON.stringify(e)).join("\n") + "\n");
@@ -398,16 +673,43 @@ describe("the command", () => {
     const done = await s.run(["ledger-add", path, "--yes"]);
     expect(done.code).toBe(0);
     const stored = JSON.parse(readFileSync(ledgerFile(s.dir), "utf8").trim());
-    expect(stored).toMatchObject({ forwarder: "usa2georgia", parcel: 20000002, event: "backfill", trackCode: "TBA000000000002", currency: "USD", declared: 4698, lines: [{ key: "books.example #A-0001 /1", title: "A book", qty: 1, paid: 4698, declared: null }] });
+    expect(stored).toMatchObject({
+      forwarder: "usa2georgia",
+      parcel: 20000002,
+      event: "backfill",
+      trackCode: "TBA000000000002",
+      currency: "USD",
+      declared: 4698,
+      lines: [{ key: "books.example #A-0001 /1", title: "A book", qty: 1, paid: 4698, declared: null }],
+    });
   });
 
   test("ledger-add refuses a parcel the lists do not show, one not declared, one in money without a rate, and a line another parcel holds", async () => {
-    const s = setup([{ at: "2026-01-01T00:00:00Z", forwarder: "boxette", parcel: 10000001, event: "create", trackCode: "TBA000000000009", currency: "USD", declared: 1000, lines: [{ key: "books.example #A-0002 /1", title: "Held", qty: 1, paid: 10 }] }]);
+    const s = setup([
+      {
+        at: "2026-01-01T00:00:00Z",
+        forwarder: "boxette",
+        parcel: 10000001,
+        event: "create",
+        trackCode: "TBA000000000009",
+        currency: "USD",
+        declared: 1000,
+        lines: [{ key: "books.example #A-0002 /1", title: "Held", qty: 1, paid: 10 }],
+      },
+    ]);
     const refused = async (body: object) => (await s.run(["ledger-add", s.entry(body), "--yes"])).err.trim();
-    expect(await refused({ parcel: 20000009, lines: LINES })).toBe("usa2georgia: no parcel 20000009 in this account's lists (of the received, only the latest are read)");
-    expect(await refused({ parcel: 20000001, lines: LINES })).toBe("usa2georgia: parcel 20000001 is not declared at USA2Georgia: declare it there first");
-    expect(await refused({ parcel: 20000003, lines: LINES })).toBe("usa2georgia: parcel 20000003 is declared in a currency this skill holds no rate for (its warehouse is TURKEY)");
-    expect(await refused({ parcel: 20000002, lines: [{ ...LINES[0], key: "books.example #A-0002 /1" }] })).toBe("usa2georgia: books.example #A-0002 /1 is already in the ledger on boxette:10000001: one order line is in one parcel");
+    expect(await refused({ parcel: 20000009, lines: LINES })).toBe(
+      "usa2georgia: no parcel 20000009 in this account's lists (of the received, only the latest are read)",
+    );
+    expect(await refused({ parcel: 20000001, lines: LINES })).toBe(
+      "usa2georgia: parcel 20000001 is not declared at USA2Georgia: declare it there first",
+    );
+    expect(await refused({ parcel: 20000003, lines: LINES })).toBe(
+      "usa2georgia: parcel 20000003 is declared in a currency this skill holds no rate for (its warehouse is TURKEY)",
+    );
+    expect(await refused({ parcel: 20000002, lines: [{ ...LINES[0], key: "books.example #A-0002 /1" }] })).toBe(
+      "usa2georgia: books.example #A-0002 /1 is already in the ledger on boxette:10000001: one order line is in one parcel",
+    );
     expect(readFileSync(ledgerFile(s.dir), "utf8").trim().split("\n").length).toBe(1);
   });
 

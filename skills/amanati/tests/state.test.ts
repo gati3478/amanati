@@ -12,8 +12,18 @@ describe("stored results", () => {
   test("a part saved is read back, the others kept; the file is owner-only", () => {
     const env = { HOME: tempDir() };
     saveState("dashboard", { at }, env);
-    saveState("mail", { at, unfiled: [{ order: "a.com #1", from: "o@a.com", fromName: "", subject: "Your order", date: at, account: "gmail" }] }, env);
-    expect(readState(env)).toEqual({ state: { dashboard: { at }, mail: { at, unfiled: [{ order: "a.com #1", from: "o@a.com", fromName: "", subject: "Your order", date: at, account: "gmail" }] } }, stale: null });
+    saveState(
+      "mail",
+      { at, unfiled: [{ order: "a.com #1", from: "o@a.com", fromName: "", subject: "Your order", date: at, account: "gmail" }] },
+      env,
+    );
+    expect(readState(env)).toEqual({
+      state: {
+        dashboard: { at },
+        mail: { at, unfiled: [{ order: "a.com #1", from: "o@a.com", fromName: "", subject: "Your order", date: at, account: "gmail" }] },
+      },
+      stale: null,
+    });
     expect(statSync(join(env.HOME, ".cache", "amanati", "state.json")).mode & 0o777).toBe(0o600);
   });
 
@@ -31,7 +41,11 @@ describe("stored results", () => {
     const env = { HOME: tempDir() };
     mkdirSync(join(env.HOME, ".cache", "amanati"), { recursive: true });
     const file = join(env.HOME, ".cache", "amanati", "state.json");
-    for (const odd of [{ mail: { at, unfiled: "x" } }, { mail: { at, unfiled: [{ order: 1 }] } }, { mail: { at, unfiled: [{ order: "a.com #1", subject: "s", date: at, account: "g" }] } }]) {
+    for (const odd of [
+      { mail: { at, unfiled: "x" } },
+      { mail: { at, unfiled: [{ order: 1 }] } },
+      { mail: { at, unfiled: [{ order: "a.com #1", subject: "s", date: at, account: "g" }] } },
+    ]) {
       writeFileSync(file, JSON.stringify(odd));
       expect(readState(env)).toMatchObject({ state: {}, stale: expect.stringContaining("is not what this version writes") });
     }

@@ -51,20 +51,53 @@ export type FakeU2g = {
   comments?: Record<number, string | null>; // each parcel's comment; absent is none
 };
 
-export const CODES = [{ code: "0902", description: "Tea" }, { code: "3303", description: "Perfumery" }, { code: "4901", description: "Printed Books" }, { code: "8519-1", description: "Audio equipment parts" }, { code: "9503", description: "Toys" }];
-export const SHOPS = [{ id: 108, name: "books.example" }, { id: 5647, name: "books.example.ca" }];
+export const CODES = [
+  { code: "0902", description: "Tea" },
+  { code: "3303", description: "Perfumery" },
+  { code: "4901", description: "Printed Books" },
+  { code: "8519-1", description: "Audio equipment parts" },
+  { code: "9503", description: "Toys" },
+];
+export const SHOPS = [
+  { id: 108, name: "books.example" },
+  { id: 5647, name: "books.example.ca" },
+];
 const NEW_ID = 20000900;
 
 export const TOKEN = secret("token-0000");
 const CAP = 100;
 
-const row = (r: FakeRow): object => ({ packageId: r.packageId, tracking: r.tracking ?? "TBA000000000001", aliasTracking: "", comment: "", country: r.country ?? "DELAWARE", transportMethod: "PLANE", shipperName: r.shipperName ?? "books.example", price: r.price === undefined ? "39.00" : r.price });
-const shipment = (s: FakeShipment, n: number): object => ({ shipmentId: n + 1, hawb: s.hawb, branchCode: "OFFICE_0", lockerId: null, proxyCountry: "", packages: s.packages.map(row) });
+const row = (r: FakeRow): object => ({
+  packageId: r.packageId,
+  tracking: r.tracking ?? "TBA000000000001",
+  aliasTracking: "",
+  comment: "",
+  country: r.country ?? "DELAWARE",
+  transportMethod: "PLANE",
+  shipperName: r.shipperName ?? "books.example",
+  price: r.price === undefined ? "39.00" : r.price,
+});
+const shipment = (s: FakeShipment, n: number): object => ({
+  shipmentId: n + 1,
+  hawb: s.hawb,
+  branchCode: "OFFICE_0",
+  lockerId: null,
+  proxyCountry: "",
+  packages: s.packages.map(row),
+});
 const count = (shipments: FakeShipment[]): number => shipments.reduce((n, s) => n + s.packages.length, 0);
 
-export function startFakeU2g(state: FakeU2g): { url: string; requests: { method: string; path: string; body?: unknown }[]; stop: () => void } {
+export function startFakeU2g(state: FakeU2g): {
+  url: string;
+  requests: { method: string; path: string; body?: unknown }[];
+  stop: () => void;
+} {
   const requests: { method: string; path: string; body?: unknown }[] = [];
-  const every = (): FakeRow[] => [...(state.awaiting ?? []), ...(state.warehouse ?? []), ...[...(state.inTransit ?? []), ...(state.arrived ?? []), ...(state.received ?? [])].flatMap((s) => s.packages)];
+  const every = (): FakeRow[] => [
+    ...(state.awaiting ?? []),
+    ...(state.warehouse ?? []),
+    ...[...(state.inTransit ?? []), ...(state.arrived ?? []), ...(state.received ?? [])].flatMap((s) => s.packages),
+  ];
   let wrote = false;
   const ok = (data: unknown): Response => Response.json({ success: true, data });
   const server = Bun.serve({
@@ -74,7 +107,16 @@ export function startFakeU2g(state: FakeU2g): { url: string; requests: { method:
       const url = new URL(req.url);
       // NBG's rates for the commands that need the customs line; not a USA2Georgia request, so not logged.
       if (url.pathname === "/nbg") {
-        return Response.json([{ date: new Date().toISOString(), currencies: [["GBP", 3.5], ["EUR", 3.1], ["USD", 2.7]].map(([code, rate]) => ({ code, quantity: 1, rate })) }]);
+        return Response.json([
+          {
+            date: new Date().toISOString(),
+            currencies: [
+              ["GBP", 3.5],
+              ["EUR", 3.1],
+              ["USD", 2.7],
+            ].map(([code, rate]) => ({ code, quantity: 1, rate })),
+          },
+        ]);
       }
 
       const path = url.pathname.replace(/^\//, "");
@@ -90,13 +132,19 @@ export function startFakeU2g(state: FakeU2g): { url: string; requests: { method:
 
         const body = (await req.json().catch(() => null)) as { email?: unknown; password?: unknown } | null;
         return body?.email === state.email && body?.password === state.password
-          ? ok({ customer: { id: 1, type: "individual" }, tokens: { accessToken: state.token ?? TOKEN, tokenType: "Bearer", expiresIn: 1800 } })
+          ? ok({
+              customer: { id: 1, type: "individual" },
+              tokens: { accessToken: state.token ?? TOKEN, tokenType: "Bearer", expiresIn: 1800 },
+            })
           : Response.json({ success: false, error: "Invalid email or password" }, { status: 401 });
       }
 
       const authorization = req.headers.get("authorization");
       if (authorization !== `Bearer ${TOKEN}` || path === state.endSessionAt) {
-        return Response.json({ success: false, error: { code: 401, message: authorization ? "Invalid or expired token" : "Authentication required" } }, { status: 401 });
+        return Response.json(
+          { success: false, error: { code: 401, message: authorization ? "Invalid or expired token" : "Authentication required" } },
+          { status: 401 },
+        );
       }
 
       const parcelPath = /^packages\/(\d+)\/(declare|orders|declaration|comment)$/.exec(path);
@@ -128,20 +176,31 @@ export function startFakeU2g(state: FakeU2g): { url: string; requests: { method:
             return Response.json({ success: false, error: "Tracking already exists" }, { status: 400 });
           }
 
-          (state.awaiting ??= []).push({ packageId: NEW_ID, tracking: String(body?.tracking), country: String(body?.country), shipperName: "", price: null });
+          (state.awaiting ??= []).push({
+            packageId: NEW_ID,
+            tracking: String(body?.tracking),
+            country: String(body?.country),
+            shipperName: "",
+            price: null,
+          });
           return broken ? page : ok({ message: "Package added" });
         }
 
         if (target && parcelPath?.[2] === "declare") {
           const items = (body?.items ?? []) as { code: string; unitPrice: number; unitCount: number }[];
-          (state.declarations ??= {})[target.packageId] = { shipper: String(body?.shipperName), products: items.map((i) => ({ ...i, code: /^\d+$/.test(i.code) ? Number(i.code) : i.code })) };
+          (state.declarations ??= {})[target.packageId] = {
+            shipper: String(body?.shipperName),
+            products: items.map((i) => ({ ...i, code: /^\d+$/.test(i.code) ? Number(i.code) : i.code })),
+          };
           target.shipperName = String(body?.shipperName);
           target.price = items.reduce((s, i) => s + Math.round(i.unitPrice * 100) * i.unitCount, 0) / 100;
           return broken ? page : ok({});
         }
 
         if (target && parcelPath?.[2] === "orders") {
-          ((state.files ??= {})[target.packageId] ??= []).push(`purchase_order_${(state.files[target.packageId] ?? []).length}.${String(body?.extension)}`);
+          ((state.files ??= {})[target.packageId] ??= []).push(
+            `purchase_order_${(state.files[target.packageId] ?? []).length}.${String(body?.extension)}`,
+          );
           return broken ? page : ok(state.reading === null ? {} : { order: { aiData: [{ products: state.reading ?? [] }] } });
         }
 
@@ -170,7 +229,9 @@ export function startFakeU2g(state: FakeU2g): { url: string; requests: { method:
         }
 
         const d = state.declarations?.[target.packageId];
-        return ok({ declaration: { online: 1, shipper: d?.shipper ?? "", currencyCode: "USD", currencySymbol: "$", products: d?.products ?? [] } });
+        return ok({
+          declaration: { online: 1, shipper: d?.shipper ?? "", currencyCode: "USD", currencySymbol: "$", products: d?.products ?? [] },
+        });
       }
 
       if (target && parcelPath?.[2] === "orders") {
@@ -185,14 +246,23 @@ export function startFakeU2g(state: FakeU2g): { url: string; requests: { method:
       const one = detail ? every().find((r) => r.packageId === Number(detail[1])) : undefined;
       if (one) {
         const comment = state.comments?.[one.packageId];
-        return ok({ package: { packageId: one.packageId, tracking: one.tracking ?? "TBA000000000001", status: "AWAITING", ...(comment === undefined ? {} : { comment }) } });
+        return ok({
+          package: {
+            packageId: one.packageId,
+            tracking: one.tracking ?? "TBA000000000001",
+            status: "AWAITING",
+            ...(comment === undefined ? {} : { comment }),
+          },
+        });
       }
 
       const offset = Number(url.searchParams.get("offset") ?? 0);
       const limit = Math.min(Number(url.searchParams.get("limit") ?? 20), CAP);
       const extra = state.miscount ?? 0;
       const flat = { "packages/awaiting": state.awaiting, "packages/warehouse": state.warehouse }[path];
-      const grouped = { "packages/in-transit": state.inTransit, "packages/arrived": state.arrived, "packages/received": state.received }[path];
+      const grouped = { "packages/in-transit": state.inTransit, "packages/arrived": state.arrived, "packages/received": state.received }[
+        path
+      ];
       if (path in { "packages/awaiting": 1, "packages/warehouse": 1 }) {
         const rows = flat ?? [];
         return ok({ packages: rows.slice(offset, offset + limit).map(row), packageCount: rows.length + extra });
@@ -200,7 +270,11 @@ export function startFakeU2g(state: FakeU2g): { url: string; requests: { method:
 
       if (path in { "packages/in-transit": 1, "packages/arrived": 1, "packages/received": 1 }) {
         const all = grouped ?? [];
-        return ok({ shipments: all.slice(offset, offset + limit).map((s, n) => shipment(s, offset + n)), shipmentCount: all.length, packageCount: count(all) + extra });
+        return ok({
+          shipments: all.slice(offset, offset + limit).map((s, n) => shipment(s, offset + n)),
+          shipmentCount: all.length,
+          packageCount: count(all) + extra,
+        });
       }
 
       if (path === "shipments/hawb/list") {

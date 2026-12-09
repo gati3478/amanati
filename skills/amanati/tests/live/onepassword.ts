@@ -71,13 +71,37 @@ if (!vault) {
 
 console.log(`vault: ${vault}\n\nsigned in`);
 console.log(`  ensureSignedIn: ${await said(() => ensureSignedIn(SECRETS))}`);
-const made = await run([OP, "item", "create", "--category", "login", "--title", MADE, "--vault", vault, "--url", `https://www.${SITE}/sign-in`, `username=${LOGIN}`, `password=${PASSWORD}`, `one-time password[otp]=otpauth://totp/check?secret=${SEED}`]);
-console.log(`  item create (username ${LOGIN}, password ${PASSWORD}, website www.${SITE}, a one-time code): exit ${made.code}${made.code ? `, ${firstLine(made.err)}` : ""}`);
+const made = await run([
+  OP,
+  "item",
+  "create",
+  "--category",
+  "login",
+  "--title",
+  MADE,
+  "--vault",
+  vault,
+  "--url",
+  `https://www.${SITE}/sign-in`,
+  `username=${LOGIN}`,
+  `password=${PASSWORD}`,
+  `one-time password[otp]=otpauth://totp/check?secret=${SEED}`,
+]);
+console.log(
+  `  item create (username ${LOGIN}, password ${PASSWORD}, website www.${SITE}, a one-time code): exit ${made.code}${made.code ? `, ${firstLine(made.err)}` : ""}`,
+);
 await readAll(MADE, vault);
 
 console.log("\nwhose login it is: ok, refused, ok, refused");
-for (const use of [ITS_SITE, { sites: ["another.example"] }, { mailbox: LOGIN.toUpperCase() }, { mailbox: "another@example.com" }] satisfies Use[]) {
-  console.log(`  ${JSON.stringify(use)}: ${await said(async () => ((await checkItem(credentialSource(SECRETS, `op://${vault}/${MADE}`, use), "login", "amazon")), "its own"))}`);
+for (const use of [
+  ITS_SITE,
+  { sites: ["another.example"] },
+  { mailbox: LOGIN.toUpperCase() },
+  { mailbox: "another@example.com" },
+] satisfies Use[]) {
+  console.log(
+    `  ${JSON.stringify(use)}: ${await said(async () => (await checkItem(credentialSource(SECRETS, `op://${vault}/${MADE}`, use), "login", "amazon"), "its own"))}`,
+  );
 }
 
 console.log("\na login made in the 1Password app, if there is one");

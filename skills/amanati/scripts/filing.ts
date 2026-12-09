@@ -23,7 +23,13 @@ export const NEW_PARCEL = 0;
 
 // After a dry run's own lines: what each add-on will do once it is filed. `listed`: a create's
 // parcel as its forwarder will list it; null for an update, already listed.
-export async function previewAddons(profile: Profile, spec: string, filing: Filing, entry: LedgerEntry, listed: ParcelView | null): Promise<void> {
+export async function previewAddons(
+  profile: Profile,
+  spec: string,
+  filing: Filing,
+  entry: LedgerEntry,
+  listed: ParcelView | null,
+): Promise<void> {
   for (const a of await addons()) {
     await a.filing.preview(profile, spec, filing, entry, listed);
   }
@@ -31,7 +37,13 @@ export async function previewAddons(profile: Profile, spec: string, filing: Fili
 
 // After a filing: each add-on's part, as the dry run showed it. `listed`: the filed parcel as its
 // forwarder lists it, when its list does not show it yet.
-export async function filedAddons(profile: Profile, spec: string, filing: Filing, entry: LedgerEntry, listed: ParcelView | null): Promise<void> {
+export async function filedAddons(
+  profile: Profile,
+  spec: string,
+  filing: Filing,
+  entry: LedgerEntry,
+  listed: ParcelView | null,
+): Promise<void> {
   for (const a of await addons()) {
     await a.filing.filed(profile, spec, filing, entry, listed);
   }
@@ -48,7 +60,9 @@ export const now = (): string => new Date().toISOString().replace(/\.\d{3}Z$/, "
 
 // A relative `invoice` is the spec's neighbour, read against the spec's folder, not the shell's.
 export async function readSpec(path: string): Promise<Record<string, unknown>> {
-  const text = await Bun.file(path).text().catch((e: Error) => die(`cannot read the spec at ${path}: ${e.message}`));
+  const text = await Bun.file(path)
+    .text()
+    .catch((e: Error) => die(`cannot read the spec at ${path}: ${e.message}`));
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -67,11 +81,21 @@ export async function readSpec(path: string): Promise<Record<string, unknown>> {
 // The approval view's table: every line from the invoice to the declaration. Postage has a
 // column only where the profile declares it and the order has some.
 export function printLines(lines: Line[]): void {
-  const row = (cells: string[]): string => cells.map((c, i) => (i === 0 ? c.padStart(2) : i === 1 ? c.padEnd(28) : c.padStart(9))).join(" ");
+  const row = (cells: string[]): string =>
+    cells.map((c, i) => (i === 0 ? c.padStart(2) : i === 1 ? c.padEnd(28) : c.padStart(9))).join(" ");
   const postage = lines.some((x) => x.shipping > 0);
   console.log(row(["#", "description", "printed", "−disc", "+tax", ...(postage ? ["+ship"] : []), "−credit", "declared"]));
   for (const x of lines) {
-    const cells = [String(x.index + 1), (x.description ?? "").slice(0, 28), formatMinor(x.printed), formatMinor(x.discount), formatMinor(x.tax), ...(postage ? [formatMinor(x.shipping)] : []), formatMinor(x.credit), x.otherParcel ? "(other)" : formatMinor(x.declared)];
+    const cells = [
+      String(x.index + 1),
+      (x.description ?? "").slice(0, 28),
+      formatMinor(x.printed),
+      formatMinor(x.discount),
+      formatMinor(x.tax),
+      ...(postage ? [formatMinor(x.shipping)] : []),
+      formatMinor(x.credit),
+      x.otherParcel ? "(other)" : formatMinor(x.declared),
+    ];
     console.log(row(cells));
   }
 }
@@ -79,8 +103,19 @@ export function printLines(lines: Line[]): void {
 // A create's parcel as its forwarder will list it once filed: expected, declared, nothing billed.
 export function expectedView(e: LedgerDraft, id: number): ParcelView {
   return {
-    forwarder: e.forwarder, id, track: e.trackCode, shop: parseKey(e.lines[0]?.key ?? "")?.host ?? null, stage: "expected", declared: e.declared,
-    currency: e.currency, freightPaid: null, heldAtCustoms: false, notDeclared: false, splitFlights: false, readyForPickup: false, since: null,
+    forwarder: e.forwarder,
+    id,
+    track: e.trackCode,
+    shop: parseKey(e.lines[0]?.key ?? "")?.host ?? null,
+    stage: "expected",
+    declared: e.declared,
+    currency: e.currency,
+    freightPaid: null,
+    heldAtCustoms: false,
+    notDeclared: false,
+    splitFlights: false,
+    readyForPickup: false,
+    since: null,
   };
 }
 
@@ -116,10 +151,17 @@ const LEDGER_ADD_STEPS = "save the next line as entry.json, check it with `ledge
 
 // The filing has happened by now, so a ledger that cannot take the entry must not fail the run:
 // the entry is printed for `ledger-add`. `listCmd` is the command that shows a new parcel's id.
-export function record(profile: Profile, e: Omit<LedgerEntry, "parcel"> & { parcel: number | null }, script: string, listCmd: string): void {
+export function record(
+  profile: Profile,
+  e: Omit<LedgerEntry, "parcel"> & { parcel: number | null },
+  script: string,
+  listCmd: string,
+): void {
   const warn = (msg: string): void => console.error(`${script}: warning: ${msg}`);
   if (e.parcel === null) {
-    warn(`the new parcel's id is unknown, so the ledger has no entry for it: ${LEDGER_ADD_STEPS}; first replace "parcel": null with the id \`${listCmd}\` shows`);
+    warn(
+      `the new parcel's id is unknown, so the ledger has no entry for it: ${LEDGER_ADD_STEPS}; first replace "parcel": null with the id \`${listCmd}\` shows`,
+    );
     printLedgerAddInput(e);
     return;
   }
@@ -136,13 +178,22 @@ export function record(profile: Profile, e: Omit<LedgerEntry, "parcel"> & { parc
 // line saved as a file is the input.
 function printLedgerAddInput(e: { parcel: number | null; lines: LedgerEntry["lines"] }): void {
   const dec = (minor: number | null): number | null => (minor === null ? null : minor / CENTS);
-  const lines = e.lines.map((l) => ({ key: l.key, title: l.title, qty: l.qty, paid: dec(l.paid), declared: dec(l.declared), categoryId: l.categoryId }));
+  const lines = e.lines.map((l) => ({
+    key: l.key,
+    title: l.title,
+    qty: l.qty,
+    paid: dec(l.paid),
+    declared: dec(l.declared),
+    categoryId: l.categoryId,
+  }));
   console.error(JSON.stringify({ parcel: e.parcel, lines }));
 }
 
 // A JSON object from a file the user names (a ledger-add entry).
 export async function readEntry(path: string): Promise<Record<string, unknown>> {
-  const text = await Bun.file(path).text().catch((e: Error) => die(`cannot read ${path}: ${e.message}`));
+  const text = await Bun.file(path)
+    .text()
+    .catch((e: Error) => die(`cannot read ${path}: ${e.message}`));
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -166,17 +217,36 @@ export function refuseHeldLines(ledger: ReturnType<typeof readLedger>, keys: str
 
 // A parcel declared at a forwarder by hand: the order lines it holds, with the forwarder's own
 // track code and declared total. Appended only with `yes`. `note` is said under the entry.
-export function backfill(profile: Profile, p: { forwarder: string; name: string; id: number; track: string | null; declared: number; currency: Currency }, input: LedgerInput, yes: boolean, note: string | null = null): void {
+export function backfill(
+  profile: Profile,
+  p: { forwarder: string; name: string; id: number; track: string | null; declared: number; currency: Currency },
+  input: LedgerInput,
+  yes: boolean,
+  note: string | null = null,
+): void {
   const ledger = readLedger(profile.ledgerPath);
   const own = ledgerId(p.forwarder, p.id);
-  refuseHeldLines(ledger, input.lines.map((l) => l.key), own);
+  refuseHeldLines(
+    ledger,
+    input.lines.map((l) => l.key),
+    own,
+  );
   const prior = ledger.get(own);
   const refusal = ledgerAddRefusal(input, prior, p.declared, p.name, p.currency);
   if (refusal) {
     die(refusal);
   }
 
-  const entry: LedgerEntry = { at: new Date().toISOString(), forwarder: p.forwarder, parcel: p.id, event: "backfill", trackCode: normalizeStored(p.track), currency: p.currency, declared: p.declared, lines: input.lines };
+  const entry: LedgerEntry = {
+    at: new Date().toISOString(),
+    forwarder: p.forwarder,
+    parcel: p.id,
+    event: "backfill",
+    trackCode: normalizeStored(p.track),
+    currency: p.currency,
+    declared: p.declared,
+    lines: input.lines,
+  };
   console.log(JSON.stringify(entry, null, 1));
   if (note) {
     console.log(note);

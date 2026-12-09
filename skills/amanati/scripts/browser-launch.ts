@@ -34,7 +34,16 @@ export async function launchHeadless(binary: string, timeoutMs: number = LAUNCH_
   let proc: Subprocess;
   try {
     proc = Bun.spawn(
-      [binary, HEADLESS, "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", BLANK_PAGE],
+      [
+        binary,
+        HEADLESS,
+        "--remote-debugging-port=0",
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-extensions",
+        BLANK_PAGE,
+      ],
       { stdout: "ignore", stderr: "ignore" },
     );
   } catch (e) {
@@ -128,7 +137,11 @@ export function launchDetached(binary: string, args: string[]): void {
 // The machine as it is (never `open -a`, which can attach to a running app without the port).
 function realProbe(cdpUrl: string, chromium: string, port: string): BrowserProbe {
   return {
-    answers: async () => fetch(`${cdpUrl}/json/version`).then((r) => r.ok, () => false),
+    answers: async () =>
+      fetch(`${cdpUrl}/json/version`).then(
+        (r) => r.ok,
+        () => false,
+      ),
     running: async () => (await run(["/bin/ps", "-axo", "args="])).out.split("\n").some((line) => isUsersChromium(line.trim(), chromium)),
     launch: async () => launchDetached(chromium, [`--remote-debugging-port=${port}`]),
     sleep: (ms) => Bun.sleep(ms),
@@ -154,7 +167,9 @@ export async function ensureBrowser(cdpUrl: string, chromium: string, probe?: Br
   }
 
   if (state === "no-port") {
-    throw new NoBrowserError(`Chromium is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=${port}`);
+    throw new NoBrowserError(
+      `Chromium is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=${port}`,
+    );
   }
 
   await p.launch();
@@ -166,5 +181,7 @@ export async function ensureBrowser(cdpUrl: string, chromium: string, probe?: Br
     await p.sleep(ATTACH_POLL_MS);
   }
 
-  throw new NoBrowserError(`started ${chromium} with --remote-debugging-port=${port}, but it did not answer in ${ATTACH_WAIT_MS / 1_000} s`);
+  throw new NoBrowserError(
+    `started ${chromium} with --remote-debugging-port=${port}, but it did not answer in ${ATTACH_WAIT_MS / 1_000} s`,
+  );
 }

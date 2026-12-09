@@ -24,4 +24,14 @@ function camexSettings(t: Table, at: string, roomCodes: string[], ref: (v: unkno
   };
 }
 
-export const CAMEX_TABLE: ForwarderTable = { name: "Camex", site: "camex.ge", ships: "from the UK and Germany", defaults: {}, questions: [], roomCode: "asked", required: ["login"], optional: ["api", "handed_over"], parse: camexSettings };
+export const CAMEX_TABLE: ForwarderTable = {
+  name: "Camex",
+  site: "camex.ge",
+  ships: "from the UK and Germany",
+  defaults: {},
+  questions: [],
+  roomCode: "asked",
+  required: ["login"],
+  optional: ["api", "handed_over"],
+  parse: camexSettings,
+};

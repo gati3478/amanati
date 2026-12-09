@@ -50,9 +50,7 @@ export function allocate(totalCents: number, weights: number[]): number[] {
   }
 
   const shares = weights.map((w) => Math.floor((totalCents * w) / sum));
-  const order = weights
-    .map((w, i) => ({ i, rem: (totalCents * w) % sum }))
-    .sort((a, b) => b.rem - a.rem || a.i - b.i);
+  const order = weights.map((w, i) => ({ i, rem: (totalCents * w) % sum })).sort((a, b) => b.rem - a.rem || a.i - b.i);
   let left = totalCents - shares.reduce((s, x) => s + x, 0);
   for (const { i } of order) {
     if (left-- <= 0) {
@@ -79,9 +77,7 @@ const mulDiv = (a: number, b: number, c: number): number => Math.floor((2 * a * 
 // stay on its own lines. `currency` is the one the forwarder declares in; an order in another is
 // refused, since no ruling converts it.
 export function declare(spec: Spec, currency: Currency, policy: DeclarePolicy): Declaration {
-  const lines = spec.orders
-    .flatMap((order, i) => orderLines(order, `orders[${i}]`, currency, policy))
-    .map((l, index) => ({ ...l, index }));
+  const lines = spec.orders.flatMap((order, i) => orderLines(order, `orders[${i}]`, currency, policy)).map((l, index) => ({ ...l, index }));
 
   const here = lines.filter((l) => !l.otherParcel);
   if (!here.length) {
@@ -100,7 +96,9 @@ export function declare(spec: Spec, currency: Currency, policy: DeclarePolicy): 
 // One order's lines, its amounts spread over its own lines only; `at` names it in messages.
 function orderLines(order: Order, at: string, currency: Currency, policy: DeclarePolicy): Line[] {
   if (order.currency !== currency) {
-    fail(`${at}: the invoice is in ${order.currency}, but this forwarder declares in ${currency} and no ruling converts it — stop and ask the user`);
+    fail(
+      `${at}: the invoice is in ${order.currency}, but this forwarder declares in ${currency} and no ruling converts it — stop and ask the user`,
+    );
   }
 
   order.lines.forEach((l, i) => {
@@ -127,7 +125,13 @@ function orderLines(order: Order, at: string, currency: Currency, policy: Declar
   const discountShares = allocate(discount, printed);
   const net = printed.map((c, i) => c - discountShares[i]);
   const netSum = items - discount;
-  const declaredTax = policy.shipping ? tax : order.pricesIncludeTax ? 0 : order.shippingTaxed ? mulDiv(tax, netSum, netSum + shipping) : tax;
+  const declaredTax = policy.shipping
+    ? tax
+    : order.pricesIncludeTax
+      ? 0
+      : order.shippingTaxed
+        ? mulDiv(tax, netSum, netSum + shipping)
+        : tax;
   const taxShares = declaredTax ? allocate(declaredTax, net) : net.map(() => 0);
   const postage = policy.shipping ? shipping : 0;
   const shippingShares = postage ? allocate(postage, net) : net.map(() => 0);
@@ -135,7 +139,9 @@ function orderLines(order: Order, at: string, currency: Currency, policy: Declar
   const grossSum = netSum + declaredTax + postage;
   const offCredit = policy.giftCards ? 0 : credit;
   if (offCredit >= grossSum) {
-    fail(`${at}: credit ${formatMinor(credit)} covers all of the items'${postage ? " and postage's" : ""} ${formatMinor(grossSum)}: nothing left to declare`);
+    fail(
+      `${at}: credit ${formatMinor(credit)} covers all of the items'${postage ? " and postage's" : ""} ${formatMinor(grossSum)}: nothing left to declare`,
+    );
   }
 
   const creditShares = offCredit ? allocate(offCredit, gross) : gross.map(() => 0);

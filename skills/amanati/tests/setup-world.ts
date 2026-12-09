@@ -83,7 +83,8 @@ export const OPENSSL = `case "$1" in s_client) [ -f "$STATE/no-bridge" ] && exit
 export const AUTOCONFIG = `<clientConfig version="1.1"><emailProvider id="provider.test">
 <incomingServer type="imap"><hostname>imap.provider.test</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILLOCALPART%</username></incomingServer>
 </emailProvider></clientConfig>`;
-export const folders = (...listed: [string, ...string[]][]): string => JSON.stringify({ mailboxes: listed.map(([name, ...attributes]) => ({ name, delimiter: "/", attributes })) });
+export const folders = (...listed: [string, ...string[]][]): string =>
+  JSON.stringify({ mailboxes: listed.map(([name, ...attributes]) => ({ name, delimiter: "/", attributes })) });
 export const ALL_MAIL = folders(["INBOX"], ["Everything", "\\All"], ["Bin", "\\Trash"]);
 
 const stops: (() => void)[] = [];
@@ -91,13 +92,25 @@ const stops: (() => void)[] = [];
 export const stopWorlds = (): void => stops.splice(0).forEach((stop) => stop());
 
 // `parcels`: what the stand-in Boxette lists, a test's to fill.
-export type World = { dir: string; state: string; profile: string; env: Record<string, string>; boxetteUrl: string; boxette: ReturnType<typeof startFakeBoxette>; parcels: Record<string, unknown>[] };
+export type World = {
+  dir: string;
+  state: string;
+  profile: string;
+  env: Record<string, string>;
+  boxetteUrl: string;
+  boxette: ReturnType<typeof startFakeBoxette>;
+  parcels: Record<string, unknown>[];
+};
 
 // A machine with every stand-in installed and nothing made yet.
 export function world(bins: Record<string, string | null> = {}): World {
   const parcels: Record<string, unknown>[] = [];
   const boxette = startFakeBoxette({ token: "t", roomCode: "BX5555", parcels });
-  const autoconfig = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (req) => (new URL(req.url).pathname === "/provider.test" ? new Response(AUTOCONFIG) : new Response(AUTOCONFIG, { status: 404 })) });
+  const autoconfig = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req) => (new URL(req.url).pathname === "/provider.test" ? new Response(AUTOCONFIG) : new Response(AUTOCONFIG, { status: 404 })),
+  });
   stops.push(boxette.stop, () => autoconfig.stop(true));
   const dir = tempDir();
   const state = join(dir, "state");
@@ -109,7 +122,14 @@ export function world(bins: Record<string, string | null> = {}): World {
   }
 
   const profile = join(dir, "config", "profile.toml");
-  const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: profile, STATE: state, CALLS: join(dir, "calls"), AMANATI_AUTOCONFIG_URL: `http://127.0.0.1:${autoconfig.port}` };
+  const env = {
+    PATH: dir,
+    HOME: dir,
+    AMANATI_PROFILE: profile,
+    STATE: state,
+    CALLS: join(dir, "calls"),
+    AMANATI_AUTOCONFIG_URL: `http://127.0.0.1:${autoconfig.port}`,
+  };
   return { dir, state, profile, env, boxetteUrl: boxette.url, boxette, parcels };
 }
 
@@ -120,13 +140,19 @@ export const written = (w: World): Record<string, unknown> => Bun.TOML.parse(rea
 // The forwarders asked about: none, or Boxette answering at the stand-in, with its room code
 // asked, read from the account, or left out.
 export const registry = (w: World, roomCode?: "asked" | "read" | "none"): string =>
-  roomCode ? `{ boxette: { ...BOXETTE_TABLE, roomCode: ${JSON.stringify(roomCode)}, defaults: { ...BOXETTE_TABLE.defaults, api: ${JSON.stringify(w.boxetteUrl)} } } }` : "{}";
+  roomCode
+    ? `{ boxette: { ...BOXETTE_TABLE, roomCode: ${JSON.stringify(roomCode)}, defaults: { ...BOXETTE_TABLE.defaults, api: ${JSON.stringify(w.boxetteUrl)} } } }`
+    : "{}";
 
 // The interview with `answers` given in order (an empty one is Enter) and `typed` as the passwords.
 // The output is what was said, each question as the terminal puts it after "? " (its last line
 // the prompt, with what Enter gives in brackets), each password prompt after "?* ", then how many
 // answers were left.
-export async function interview(w: World, answers: string[], o: { typed?: string[]; forwarders?: string; vault?: string; argv?: string[] } = {}) {
+export async function interview(
+  w: World,
+  answers: string[],
+  o: { typed?: string[]; forwarders?: string; vault?: string; argv?: string[] } = {},
+) {
   // With `argv`, the whole run as the command makes it; else the interview alone.
   const call = o.argv
     ? `console.log("doctor exited " + (await setup(io, ${JSON.stringify(o.argv)}, process.env, {})));`
@@ -146,7 +172,12 @@ catch (e) { console.error(e.constructor.name + ": " + e.message); process.exit(1
   const r = await runScript("-e", [script], w.env);
   // `asked`: each question's first line; `prompts`: each whole, down to its prompt.
   const prompts = [...r.out.matchAll(/^\? ([\s\S]*?^(?:\[[^\]\n]*\] )?>)$/gm)].map((m) => m[1]);
-  return { ...r, lines: r.out.trim().split("\n"), asked: r.out.split("\n").filter((l) => l.startsWith("? ") || l.startsWith("?* ")), prompts };
+  return {
+    ...r,
+    lines: r.out.trim().split("\n"),
+    asked: r.out.split("\n").filter((l) => l.startsWith("? ") || l.startsWith("?* ")),
+    prompts,
+  };
 }
 
 // A named command as the command line makes it (`argv` after "setup.ts"), with no terminal.

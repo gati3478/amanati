@@ -6,7 +6,26 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { writes } from "./fake-boxette.ts";
 import { passItem, SCRIPTS } from "./harness.ts";
-import { ALL_MAIL, EXPIRES, PASSWORD, RENEWED, TOKEN, TYPED, calls, folders, interview, mailItem, put, registry, world, written, stopWorlds, type World, OP, SECRET_TOOL } from "./setup-world.ts";
+import {
+  ALL_MAIL,
+  EXPIRES,
+  PASSWORD,
+  RENEWED,
+  TOKEN,
+  TYPED,
+  calls,
+  folders,
+  interview,
+  mailItem,
+  put,
+  registry,
+  world,
+  written,
+  stopWorlds,
+  type World,
+  OP,
+  SECRET_TOOL,
+} from "./setup-world.ts";
 
 afterEach(stopWorlds);
 
@@ -27,7 +46,13 @@ describe("the token", () => {
     const r = await interview(w, ["proton-pass", "y", ...NO_MORE]);
     expect(r.err).toBe("");
     expect(r.lines).toContain('  ok   vault "Parcels", agent "parcels" and its token in the Keychain: the token signs in');
-    expect(written(w)).toEqual({ secrets: { manager: "proton-pass", token_command: ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"], token_expires: EXPIRES } });
+    expect(written(w)).toEqual({
+      secrets: {
+        manager: "proton-pass",
+        token_command: ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"],
+        token_expires: EXPIRES,
+      },
+    });
     expect(calls(w).filter((c) => !c.includes("[token]"))).toEqual([
       "security find-generic-password -s parcels -a proton-pass-token -w",
       "pass-cli vault list --output json []",
@@ -52,7 +77,9 @@ describe("the token", () => {
     put(w, "locked", "");
     const r = await interview(w, ["proton-pass", "y"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe("CredentialError: your own Proton Pass session is locked: run `pass-cli session unlock` in a terminal, then run setup again");
+    expect(r.err.trim()).toBe(
+      "CredentialError: your own Proton Pass session is locked: run `pass-cli session unlock` in a terminal, then run setup again",
+    );
     expect(existsSync(w.profile)).toBe(false);
     expect(calls(w).some((c) => c.includes("agent") || c.includes("security -i"))).toBe(false);
   });
@@ -87,7 +114,9 @@ describe("the token", () => {
     put(w, "token", TOKEN);
     put(w, "token-vault", "Elsewhere");
     const r = await interview(w, ["proton-pass", "y"]);
-    expect(r.err.trim()).toBe('CredentialError: the token the keyring holds does not read the vault "Parcels": name the vault it reads with --vault');
+    expect(r.err.trim()).toBe(
+      'CredentialError: the token the keyring holds does not read the vault "Parcels": name the vault it reads with --vault',
+    );
     expect(existsSync(w.profile)).toBe(false);
   });
 
@@ -97,9 +126,13 @@ describe("the token", () => {
     put(w, "agents", `- [id1]: parcels (expires: 2026-12-01)\n`);
     put(w, "token-vault", "Parcels");
     const no = await interview(w, ["proton-pass", "y", "n"]);
-    expect(no.err.trim()).toBe("ParcelError: nothing made: delete the agent (`pass-cli agent delete parcels`) or name another vault with --vault, then run setup again");
+    expect(no.err.trim()).toBe(
+      "ParcelError: nothing made: delete the agent (`pass-cli agent delete parcels`) or name another vault with --vault, then run setup again",
+    );
     expect(calls(w).some((c) => c.includes("agent renew"))).toBe(false);
-    expect(no.prompts.at(-1)).toBe('The agent "parcels" exists and the Keychain holds no token of its. Renew it?\n  y  a token of its kept anywhere else stops working\n  n  nothing is made\n[n] >');
+    expect(no.prompts.at(-1)).toBe(
+      'The agent "parcels" exists and the Keychain holds no token of its. Renew it?\n  y  a token of its kept anywhere else stops working\n  n  nothing is made\n[n] >',
+    );
 
     const yes = await interview(w, ["proton-pass", "y", "y", ...NO_MORE]);
     expect(yes.err).toBe("");
@@ -111,7 +144,9 @@ describe("the token", () => {
   test("a Keychain that does not keep the token is said, and no profile is written", async () => {
     const w = world({ security: `case "$1" in -i) read -r line; exit 1;; *) exit 44;; esac` });
     const r = await interview(w, ["proton-pass", "y"]);
-    expect(r.err.trim()).toBe("CredentialError: the keyring did not keep the token (security exited 1): the agent parcels now has a token nothing holds; run setup again and it is renewed");
+    expect(r.err.trim()).toBe(
+      "CredentialError: the keyring did not keep the token (security exited 1): the agent parcels now has a token nothing holds; run setup again and it is renewed",
+    );
     expect(existsSync(w.profile)).toBe(false);
   });
 
@@ -122,13 +157,19 @@ describe("the token", () => {
     expect(r.lines).toContain('  ok   vault "Parcels", agent "parcels" and its token in the keyring: the token signs in');
     expect(readFileSync(join(w.state, "keychain"), "utf8")).toBe(TOKEN);
     expect(calls(w)).toContain("secret-tool store --label parcels: Proton Pass access token service parcels account proton-pass-token");
-    expect(written(w).secrets).toEqual({ manager: "proton-pass", token_command: ["secret-tool", "lookup", "service", "parcels", "account", "proton-pass-token"], token_expires: EXPIRES });
+    expect(written(w).secrets).toEqual({
+      manager: "proton-pass",
+      token_command: ["secret-tool", "lookup", "service", "parcels", "account", "proton-pass-token"],
+      token_expires: EXPIRES,
+    });
   });
 
   test("with no keyring on the machine nothing is made: what would be one is named", async () => {
     const w = world({ security: null });
     const r = await interview(w, ["proton-pass", "y"]);
-    expect(r.err.trim()).toBe("ParcelError: a token needs a keyring to be kept in, and this machine has none: install libsecret's tools (apt install libsecret-tools, dnf install libsecret, pacman -S libsecret)");
+    expect(r.err.trim()).toBe(
+      "ParcelError: a token needs a keyring to be kept in, and this machine has none: install libsecret's tools (apt install libsecret-tools, dnf install libsecret, pacman -S libsecret)",
+    );
     expect(calls(w)).toEqual([]);
   });
 
@@ -139,7 +180,11 @@ describe("the token", () => {
     const op = world({ op: OP });
     const r = await interview(op, ["zoho", "1password", "", ...NO_MORE]);
     expect(written(op)).toEqual({ secrets: { manager: "1password" } });
-    expect(r.asked.slice(0, 3)).toEqual(["? Which password manager holds your logins: proton-pass or 1password?", "? Which password manager holds your logins: proton-pass or 1password?", "? Read 1Password through a service account's token?"]);
+    expect(r.asked.slice(0, 3)).toEqual([
+      "? Which password manager holds your logins: proton-pass or 1password?",
+      "? Which password manager holds your logins: proton-pass or 1password?",
+      "? Read 1Password through a service account's token?",
+    ]);
     expect(r.prompts[0]).toEndWith("\n[proton-pass] >");
     expect(r.prompts[2]).toEndWith("\n  n  they use your own op session\n[n] >");
     expect(calls(op)).toEqual([]);
@@ -153,29 +198,44 @@ describe("the token", () => {
     const r = await interview(w, ["1password", "y", "2027-03-01", ...NO_MORE]);
     expect(r.err).toBe("");
     expect(r.lines).toContain("  ok   the service account's token in the Keychain signs in");
-    expect(calls(w)).toEqual(["security find-generic-password -s parcels -a 1password-token -w", "security find-generic-password -s parcels -a 1password-token -w", "op vault list --format json [token]"]);
-    expect(written(w).secrets).toEqual({ manager: "1password", token_command: ["security", "find-generic-password", "-s", "parcels", "-a", "1password-token", "-w"], token_expires: "2027-03-01" });
+    expect(calls(w)).toEqual([
+      "security find-generic-password -s parcels -a 1password-token -w",
+      "security find-generic-password -s parcels -a 1password-token -w",
+      "op vault list --format json [token]",
+    ]);
+    expect(written(w).secrets).toEqual({
+      manager: "1password",
+      token_command: ["security", "find-generic-password", "-s", "parcels", "-a", "1password-token", "-w"],
+      token_expires: "2027-03-01",
+    });
   });
 
   test("a keyring with no token of the service account's stops setup with the one command that takes it", async () => {
     const mac = world({ op: OP });
-    expect((await interview(mac, ["1password", "y"])).err.trim()).toBe("ParcelError: the Keychain holds no token: in a terminal run `security add-generic-password -U -s parcels -a 1password-token -w`, paste the service account's token at its prompt, then run this again");
+    expect((await interview(mac, ["1password", "y"])).err.trim()).toBe(
+      "ParcelError: the Keychain holds no token: in a terminal run `security add-generic-password -U -s parcels -a 1password-token -w`, paste the service account's token at its prompt, then run this again",
+    );
     expect(existsSync(mac.profile)).toBe(false);
     const linux = world({ op: OP, security: null, "secret-tool": SECRET_TOOL });
-    expect((await interview(linux, ["1password", "y"])).err.trim()).toBe("ParcelError: the keyring holds no token: in a terminal run `secret-tool store --label parcels-1password-token service parcels account 1password-token`, paste the service account's token at its prompt, then run this again");
+    expect((await interview(linux, ["1password", "y"])).err.trim()).toBe(
+      "ParcelError: the keyring holds no token: in a terminal run `secret-tool store --label parcels-1password-token service parcels account 1password-token`, paste the service account's token at its prompt, then run this again",
+    );
   });
 
   test("a token 1Password refuses is said, and no profile is written", async () => {
     const w = world({ op: OP });
     put(w, "keychain", "ops_another");
     const r = await interview(w, ["1password", "y"]);
-    expect(r.err.trim()).toBe("CredentialError: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints (reference/credentials.md)");
+    expect(r.err.trim()).toBe(
+      "CredentialError: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints (reference/credentials.md)",
+    );
     expect(existsSync(w.profile)).toBe(false);
   });
 });
 
 describe("a profile that exists", () => {
-  const EXISTING = '# mine: a comment setup must keep\n[secrets]\nmanager = "proton-pass"\n# kept where it is\ntoken_command = ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"]\n\n[dashboard]\nurl = "https://example.test/dash"\n';
+  const EXISTING =
+    '# mine: a comment setup must keep\n[secrets]\nmanager = "proton-pass"\n# kept where it is\ntoken_command = ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"]\n\n[dashboard]\nurl = "https://example.test/dash"\n';
   const seeded = (text: string): World => {
     const w = world();
     mkdirSync(join(w.dir, "config"));
@@ -193,7 +253,9 @@ describe("a profile that exists", () => {
     put(w, "agents", `- [id1]: parcels (expires: ${EXPIRES})\n`);
     const r = await interview(w, ["y", "", "", ""]);
     expect(r.err).toBe("");
-    expect(r.prompts[0]).toMatch(/^The token: [45] days left \(expires .*\)\. Renew it now\?\n  y  a new one is made\n  n  it stays as it is\n\[y\] >$/);
+    expect(r.prompts[0]).toMatch(
+      /^The token: [45] days left \(expires .*\)\. Renew it now\?\n  y  a new one is made\n  n  it stays as it is\n\[y\] >$/,
+    );
     expect(calls(w)).toContain("pass-cli agent renew parcels --expiration 1y []");
     expect(readFileSync(w.profile, "utf8")).toContain(`token_expires = "${EXPIRES}"`);
     expect(readFileSync(w.profile, "utf8")).not.toContain(soon);
@@ -202,7 +264,9 @@ describe("a profile that exists", () => {
 
   test("a service account's token near its end is not setup's to renew: nothing is asked, and nothing is made at Proton Pass", async () => {
     const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
-    const w = seeded(`[secrets]\nmanager = "1password"\ntoken_command = ["security", "find-generic-password", "-s", "parcels", "-a", "1password-token", "-w"]\ntoken_expires = "${soon}"\n`);
+    const w = seeded(
+      `[secrets]\nmanager = "1password"\ntoken_command = ["security", "find-generic-password", "-s", "parcels", "-a", "1password-token", "-w"]\ntoken_expires = "${soon}"\n`,
+    );
     const r = await interview(w, ["", "", ""]);
     expect(r.err).toBe("");
     expect(r.asked.some((q) => q.includes("Renew"))).toBe(false);
@@ -230,14 +294,25 @@ describe("a forwarder", () => {
     const w = withToken();
     const r = await interview(w, ["proton-pass", "y", PICK, "2", ...LAW, ...RULINGS, ...NO_MORE], { forwarders: registry(w, "none") });
     expect(r.err).toBe("");
-    expect(r.prompts[2]).toBe("Which forwarders do you use?\n    1  Boxette (boxette.ge)  from the USA\n  Numbers, spaces between; Enter for none.\n>");
-    expect(r.prompts[3]).toBe('Boxette (boxette.ge): which item in "Parcels" holds your login?\n    1  Amazon\n    2  Boxette\n    3  Mail\n  Number or title; "new" to type one in; Enter to skip.\n>');
+    expect(r.prompts[2]).toBe(
+      "Which forwarders do you use?\n    1  Boxette (boxette.ge)  from the USA\n  Numbers, spaces between; Enter for none.\n>",
+    );
+    expect(r.prompts[3]).toBe(
+      'Boxette (boxette.ge): which item in "Parcels" holds your login?\n    1  Amazon\n    2  Boxette\n    3  Mail\n  Number or title; "new" to type one in; Enter to skip.\n>',
+    );
     expect(calls(w)).toContain("pass-cli item list Parcels --filter-type login --filter-state active --output json [token]");
     expect(r.lines).toContain("  ok   Boxette: signed in, 0 parcels read");
     expect(written(w).declare).toEqual({ shipping: true, gift_cards: true });
     expect((written(w).forwarders as Record<string, unknown>).boxette).toEqual({
-      name: "Boxette", login: "Parcels/Boxette", from_country_id: 2, delivery_type_id: 1, pickup_office_id: 1, api: w.boxetteUrl,
-      always_on_services: [113, 39, 203, 209], insurance_top_up: true, customs_service: true,
+      name: "Boxette",
+      login: "Parcels/Boxette",
+      from_country_id: 2,
+      delivery_type_id: 1,
+      pickup_office_id: 1,
+      api: w.boxetteUrl,
+      always_on_services: [113, 39, 203, 209],
+      insurance_top_up: true,
+      customs_service: true,
     });
     expect(writes(w.boxette.requests)).toEqual([]);
   });
@@ -245,38 +320,63 @@ describe("a forwarder", () => {
   // 29-11-2026: what is declared is the user's own ruling, so nothing is written as shipped.
   test("the rulings are asked once the login has signed in, the law's or the covering answer first: [declare], then the forwarder's own, its services off its own list by their place on it", async () => {
     const w = withToken();
-    const r = await interview(w, ["proton-pass", "y", PICK, "Boxette", "maybe", "n", "n", "2 999", "", "n", "n", ...NO_MORE], { forwarders: registry(w, "none") });
+    const r = await interview(w, ["proton-pass", "y", PICK, "Boxette", "maybe", "n", "n", "2 999", "", "n", "n", ...NO_MORE], {
+      forwarders: registry(w, "none"),
+    });
     expect(r.err).toBe("");
-    expect(r.lines.indexOf("  ok   Boxette: signed in, 0 parcels read")).toBeLessThan(r.lines.indexOf("? Declare the shop's shipping charge as part of a parcel's value?"));
+    expect(r.lines.indexOf("  ok   Boxette: signed in, 0 parcels read")).toBeLessThan(
+      r.lines.indexOf("? Declare the shop's shipping charge as part of a parcel's value?"),
+    );
     expect(r.asked.slice(4, 7)).toEqual([
       "? Declare the shop's shipping charge as part of a parcel's value?",
       "? Declare the shop's shipping charge as part of a parcel's value?",
       "? Declare what a gift card or store credit paid?",
     ]);
-    expect(r.prompts[4]).toBe("Declare the shop's shipping charge as part of a parcel's value?\n  The law counts it (Customs Code Art. 44 §6); 18% VAT starts at 300 GEL.\n  y  items and shipping\n  n  items only\n[y] >");
+    expect(r.prompts[4]).toBe(
+      "Declare the shop's shipping charge as part of a parcel's value?\n  The law counts it (Customs Code Art. 44 §6); 18% VAT starts at 300 GEL.\n  y  items and shipping\n  n  items only\n[y] >",
+    );
     expect(r.lines).toContain("  maybe is not y or n");
     // Boxette's own list, its customs service (208) left out, each with the price Boxette gives.
-    expect(r.prompts[7]).toBe(["Which Boxette services go on every parcel? Its own list and prices.",
-      ...[2, 39, 113, 201, 203, 209].map((id, i) => `    ${i + 1}  service ${String(id).padEnd(3)}  $0.00`), "  Numbers, spaces between; Enter for none.", ">"].join("\n"));
+    expect(r.prompts[7]).toBe(
+      [
+        "Which Boxette services go on every parcel? Its own list and prices.",
+        ...[2, 39, 113, 201, 203, 209].map((id, i) => `    ${i + 1}  service ${String(id).padEnd(3)}  $0.00`),
+        "  Numbers, spaces between; Enter for none.",
+        ">",
+      ].join("\n"),
+    );
     expect(r.lines).toContain("  999 is not on the list");
-    expect(r.asked.slice(9)).toEqual(expect.arrayContaining(["? When a parcel is worth more than Boxette's insurance covers, pay its extra insurance?", "? At 300 GEL or more, have Boxette file the customs declaration?"]));
+    expect(r.asked.slice(9)).toEqual(
+      expect.arrayContaining([
+        "? When a parcel is worth more than Boxette's insurance covers, pay its extra insurance?",
+        "? At 300 GEL or more, have Boxette file the customs declaration?",
+      ]),
+    );
     expect(written(w).declare).toEqual({ shipping: false, gift_cards: false });
-    expect((written(w).forwarders as Record<string, unknown>).boxette).toMatchObject({ always_on_services: [], insurance_top_up: false, customs_service: false });
+    expect((written(w).forwarders as Record<string, unknown>).boxette).toMatchObject({
+      always_on_services: [],
+      insurance_top_up: false,
+      customs_service: false,
+    });
   });
 
   test("a room code the account itself gives is read from it; one it does not is asked", async () => {
     const read = withToken();
     await interview(read, ["proton-pass", "y", PICK, "Boxette", ...LAW, ...RULINGS, ...NO_MORE], { forwarders: registry(read, "read") });
-    expect(((written(read).forwarders as Record<string, Record<string, unknown>>).boxette).room_codes).toEqual(["BX5555"]);
+    expect((written(read).forwarders as Record<string, Record<string, unknown>>).boxette.room_codes).toEqual(["BX5555"]);
     const asked = withToken();
-    const r = await interview(asked, ["proton-pass", "y", PICK, "Boxette", "ROOM77", ...LAW, ...RULINGS, ...NO_MORE], { forwarders: registry(asked, "asked") });
+    const r = await interview(asked, ["proton-pass", "y", PICK, "Boxette", "ROOM77", ...LAW, ...RULINGS, ...NO_MORE], {
+      forwarders: registry(asked, "asked"),
+    });
     expect(r.prompts[4]).toBe("Your room code at Boxette, from the address it gave you to ship to?\n>");
-    expect(((written(asked).forwarders as Record<string, Record<string, unknown>>).boxette).room_codes).toEqual(["ROOM77"]);
+    expect((written(asked).forwarders as Record<string, Record<string, unknown>>).boxette.room_codes).toEqual(["ROOM77"]);
   });
 
   test("a title the vault lacks is said and asked again, before anything is read; [declare] is not asked again once the profile has it", async () => {
     const w = withToken();
-    const r = await interview(w, ["proton-pass", "y", PICK, "Boxete", "Boxette", ...LAW, ...RULINGS, ...NO_MORE], { forwarders: registry(w, "none") });
+    const r = await interview(w, ["proton-pass", "y", PICK, "Boxete", "Boxette", ...LAW, ...RULINGS, ...NO_MORE], {
+      forwarders: registry(w, "none"),
+    });
     expect(r.err).toBe("");
     expect(r.lines).toContain('  no login titled "Boxete" in "Parcels"');
     expect(calls(w).filter((c) => c.includes("item view"))).toHaveLength(1);
@@ -292,16 +392,24 @@ describe("a forwarder", () => {
     const one = world();
     const r = await interview(one, ["proton-pass", "n", "2", "", ...NO_MORE], { forwarders: two(one) });
     expect(r.err).toBe("");
-    expect(r.asked.filter((q) => q.includes("holds your login?"))).toEqual(["? Camex (camex.ge): which item in Proton Pass holds your login?"]);
+    expect(r.asked.filter((q) => q.includes("holds your login?"))).toEqual([
+      "? Camex (camex.ge): which item in Proton Pass holds your login?",
+    ]);
     const none = world();
-    expect((await interview(none, ["proton-pass", "n", "", ...NO_MORE], { forwarders: two(none) })).asked.filter((q) => q.includes("holds your login?"))).toEqual([]);
+    expect(
+      (await interview(none, ["proton-pass", "n", "", ...NO_MORE], { forwarders: two(none) })).asked.filter((q) =>
+        q.includes("holds your login?"),
+      ),
+    ).toEqual([]);
   });
 
   test("a vault with no login in it says so, with where to store one", async () => {
     const w = withToken();
     put(w, "titles", '{"items":[]}');
     const r = await interview(w, ["proton-pass", "y", PICK, "", ...NO_MORE], { forwarders: registry(w, "none") });
-    expect(r.prompts[3]).toBe('Boxette (boxette.ge): which item in "Parcels" holds your login?\n  That vault holds no login yet: store it there in Proton Pass, then give its title; "new" to type one in; Enter to skip.\n>');
+    expect(r.prompts[3]).toBe(
+      'Boxette (boxette.ge): which item in "Parcels" holds your login?\n  That vault holds no login yet: store it there in Proton Pass, then give its title; "new" to type one in; Enter to skip.\n>',
+    );
   });
 
   test("a login that does not sign in is said and asked again, before any ruling is asked; Enter then leaves the forwarder out and nothing is written", async () => {
@@ -317,7 +425,10 @@ describe("a forwarder", () => {
 
   // 25-11-2026: answers a question out of step sent four logins to the wrong sites as sign-ins.
   test("a login of another site, or of none, is refused before anything is sent to the forwarder", async () => {
-    for (const [urls, said] of [[["https://camex.ge/"], "its address is another site's. Check which item the profile names there"], [[], "add the site's address to the item"]] as const) {
+    for (const [urls, said] of [
+      [["https://camex.ge/"], "its address is another site's. Check which item the profile names there"],
+      [[], "add the site's address to the item"],
+    ] as const) {
       const w = withToken();
       put(w, "item", passItem({ email: "test@example.test", password: PASSWORD, urls: [...urls] }));
       const r = await interview(w, ["proton-pass", "y", PICK, "Parcels/Camex", "", ...NO_MORE], { forwarders: registry(w, "none") });
@@ -340,35 +451,55 @@ describe("a forwarder", () => {
   test('"new" stores a login in the own session, its password on standard input and on no command line', async () => {
     const w = withToken();
     put(w, "vaults", "Parcels\n");
-    const r = await interview(w, ["proton-pass", "y", PICK, "new", "me@example.test", ...LAW, ...RULINGS, ...NO_MORE], { forwarders: registry(w, "none"), typed: [TYPED] });
+    const r = await interview(w, ["proton-pass", "y", PICK, "new", "me@example.test", ...LAW, ...RULINGS, ...NO_MORE], {
+      forwarders: registry(w, "none"),
+      typed: [TYPED],
+    });
     expect(r.err).toBe("");
     expect(r.asked.slice(4, 6)).toEqual(["? Its email or user name", "?* Its password"]);
-    expect(JSON.parse(readFileSync(join(w.state, "stored-login"), "utf8"))).toEqual({ title: "Boxette", username: null, email: "me@example.test", password: TYPED, totp_uri: null, urls: ["https://boxette.ge"], extra_fields: [] });
+    expect(JSON.parse(readFileSync(join(w.state, "stored-login"), "utf8"))).toEqual({
+      title: "Boxette",
+      username: null,
+      email: "me@example.test",
+      password: TYPED,
+      totp_uri: null,
+      urls: ["https://boxette.ge"],
+      extra_fields: [],
+    });
     expect(calls(w)).toContain("pass-cli item create login --vault-name Parcels --from-template - []");
     expect(calls(w).join("\n")).not.toContain(TYPED);
-    expect(((written(w).forwarders as Record<string, Record<string, unknown>>).boxette).login).toBe("Parcels/Boxette");
+    expect((written(w).forwarders as Record<string, Record<string, unknown>>).boxette.login).toBe("Parcels/Boxette");
   });
 
   test("with the own session locked nothing is stored: said, and asked again", async () => {
     const w = withToken();
     put(w, "locked", "");
-    const r = await interview(w, ["proton-pass", "y", "2027-01-01", PICK, "new", "", ...NO_MORE], { forwarders: registry(w, "none"), typed: [TYPED] });
-    expect(r.lines).toContain("  FIX  your own Proton Pass session is locked: run `pass-cli session unlock` in a terminal, then run setup again");
+    const r = await interview(w, ["proton-pass", "y", "2027-01-01", PICK, "new", "", ...NO_MORE], {
+      forwarders: registry(w, "none"),
+      typed: [TYPED],
+    });
+    expect(r.lines).toContain(
+      "  FIX  your own Proton Pass session is locked: run `pass-cli session unlock` in a terminal, then run setup again",
+    );
     expect(r.asked.some((q) => q.startsWith("?*"))).toBe(false);
     expect(existsSync(join(w.state, "stored-login"))).toBe(false);
   });
 
   test("without a token a reference is typed whole, and 1Password stores nothing", async () => {
     const own = world();
-    const r = await interview(own, ["proton-pass", "n", PICK, "Personal/Boxette", ...LAW, ...RULINGS, ...NO_MORE], { forwarders: registry(own, "none") });
-    expect(r.prompts[3]).toBe('Boxette (boxette.ge): which item in Proton Pass holds your login?\n  As <vault>/<item title>; "new" to type one in; Enter to skip.\n>');
-    expect(((written(own).forwarders as Record<string, Record<string, unknown>>).boxette).login).toBe("Personal/Boxette");
+    const r = await interview(own, ["proton-pass", "n", PICK, "Personal/Boxette", ...LAW, ...RULINGS, ...NO_MORE], {
+      forwarders: registry(own, "none"),
+    });
+    expect(r.prompts[3]).toBe(
+      'Boxette (boxette.ge): which item in Proton Pass holds your login?\n  As <vault>/<item title>; "new" to type one in; Enter to skip.\n>',
+    );
+    expect((written(own).forwarders as Record<string, Record<string, unknown>>).boxette.login).toBe("Personal/Boxette");
     const op = world();
     const asked = (await interview(op, ["1password", "", PICK, "", ...NO_MORE], { forwarders: registry(op, "none") })).prompts;
     expect(asked[3]).toBe("Boxette (boxette.ge): which item in 1Password holds your login?\n  As op://<vault>/<item>; Enter to skip.\n>");
   });
 
-  test("without a token a bare title is no reference, and under 1Password \"new\" is only a word: each is said, asked again, and nothing is written or stored", async () => {
+  test('without a token a bare title is no reference, and under 1Password "new" is only a word: each is said, asked again, and nothing is written or stored', async () => {
     const own = world();
     const bare = await interview(own, ["proton-pass", "n", PICK, "Bare", "", ...NO_MORE], { forwarders: registry(own, "none") });
     expect(bare.lines).toContain("  FIX  profile: forwarders.boxette.login must be <vault>/<item title>, got Bare");
@@ -391,10 +522,27 @@ describe("a mailbox", () => {
     const r = await interview(w, [...start, "Some.One@Provider.Test", "Personal/Mail", "y", ...NO_MORE]);
     expect(r.err).toBe("");
     expect(r.lines).toContain("  ok   provider: 2 folders answer");
-    expect(written(w).mailboxes).toEqual([{ name: "provider", imap: "imaps://imap.provider.test:993", user: "Some.One", password: "Personal/Mail", search: ["Everything", "Bin"], archive: "Everything" }]);
-    expect(r.prompts).toContain('Once an order arrives, move its mail from the inbox to "Everything"?\n  y  moved\n  n  left where it is\n[n] >');
-    expect(r.prompts[3]).toBe("Some.One@Provider.Test: which item in Proton Pass holds its password?\n  An app password for Gmail or iCloud; the Bridge's for Proton.\n  As <vault>/<item title>; \"new\" to type one in; Enter to skip.\n>");
-    expect(calls(w).filter((c) => c.startsWith("himalaya")).map((c) => c.replace(/ -c \S+/, ""))).toEqual([
+    expect(written(w).mailboxes).toEqual([
+      {
+        name: "provider",
+        imap: "imaps://imap.provider.test:993",
+        user: "Some.One",
+        password: "Personal/Mail",
+        search: ["Everything", "Bin"],
+        archive: "Everything",
+      },
+    ]);
+    expect(r.prompts).toContain(
+      'Once an order arrives, move its mail from the inbox to "Everything"?\n  y  moved\n  n  left where it is\n[n] >',
+    );
+    expect(r.prompts[3]).toBe(
+      'Some.One@Provider.Test: which item in Proton Pass holds its password?\n  An app password for Gmail or iCloud; the Bridge\'s for Proton.\n  As <vault>/<item title>; "new" to type one in; Enter to skip.\n>',
+    );
+    expect(
+      calls(w)
+        .filter((c) => c.startsWith("himalaya"))
+        .map((c) => c.replace(/ -c \S+/, "")),
+    ).toEqual([
       "himalaya -a provider --json imap list --all",
       "himalaya -a provider --json envelope list -m Everything -s 1",
       "himalaya -a provider --json envelope list -m Bin -s 1",
@@ -422,7 +570,18 @@ describe("a mailbox", () => {
     put(w, "item", mailItem("someone@proton.me"));
     const r = await interview(w, [...start, "someone@proton.me", "Personal/Bridge", "y", ...NO_MORE]);
     expect(r.err).toBe("");
-    expect(written(w).mailboxes).toEqual([{ name: "proton", imap: "imap://127.0.0.1:1143", starttls: true, cert: "bridge-cert.pem", user: "someone@proton.me", password: "Personal/Bridge", search: ["All Mail", "Trash"], archive: "Archive" }]);
+    expect(written(w).mailboxes).toEqual([
+      {
+        name: "proton",
+        imap: "imap://127.0.0.1:1143",
+        starttls: true,
+        cert: "bridge-cert.pem",
+        user: "someone@proton.me",
+        password: "Personal/Bridge",
+        search: ["All Mail", "Trash"],
+        archive: "Archive",
+      },
+    ]);
     const cert = join(w.dir, "config", "bridge-cert.pem");
     expect(readFileSync(cert, "utf8")).toBe("-----BEGIN CERTIFICATE-----\naW52ZW50ZWQ=\n-----END CERTIFICATE-----\n");
     expect(statSync(cert).mode & 0o777).toBe(0o600);
@@ -453,11 +612,30 @@ describe("a mailbox", () => {
     const w = world();
     put(w, "folders-elsewhere.json", folders(["INBOX"]));
     put(w, "item", mailItem("me@elsewhere.test"));
-    const r = await interview(w, [...start, "me@elsewhere.test", "mail.elsewhere.test", "me@elsewhere.test", "mail.elsewhere.test:143 starttls", "Personal/Else", ...NO_MORE]);
+    const r = await interview(w, [
+      ...start,
+      "me@elsewhere.test",
+      "mail.elsewhere.test",
+      "me@elsewhere.test",
+      "mail.elsewhere.test:143 starttls",
+      "Personal/Else",
+      ...NO_MORE,
+    ]);
     expect(r.err).toBe("");
-    expect(r.prompts[3]).toBe('No published settings for elsewhere.test. Its IMAP server, as host:port (add " starttls" after a plain port)?\n>');
+    expect(r.prompts[3]).toBe(
+      'No published settings for elsewhere.test. Its IMAP server, as host:port (add " starttls" after a plain port)?\n>',
+    );
     expect(r.lines).toContain("  FIX  that is not host:port");
-    expect(written(w).mailboxes).toEqual([{ name: "elsewhere", imap: "imap://mail.elsewhere.test:143", starttls: true, user: "me@elsewhere.test", password: "Personal/Else", search: ["INBOX"] }]);
+    expect(written(w).mailboxes).toEqual([
+      {
+        name: "elsewhere",
+        imap: "imap://mail.elsewhere.test:143",
+        starttls: true,
+        user: "me@elsewhere.test",
+        password: "Personal/Else",
+        search: ["INBOX"],
+      },
+    ]);
   });
 
   test("what is not an address, and a sign-in the server refuses, are each said; nothing is written", async () => {
@@ -473,7 +651,9 @@ describe("a mailbox", () => {
     const w = world();
     put(w, "folders-provider.json", ALL_MAIL);
     const r = await interview(w, [...start, "a@provider.test", "Personal/Boxette", ...NO_MORE]);
-    expect(r.lines).toContain("  FIX  Proton Pass Personal/Boxette is not the login a: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it");
+    expect(r.lines).toContain(
+      "  FIX  Proton Pass Personal/Boxette is not the login a: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it",
+    );
     expect(calls(w).filter((c) => c.startsWith("himalaya"))).toEqual([]);
     expect(written(w).mailboxes).toBeUndefined();
   });
@@ -484,7 +664,13 @@ describe("a mailbox", () => {
     put(w, "folders-provider.json", ALL_MAIL);
     const r = await interview(w, [...start, "a@provider.test", "new", "Personal", "", ...NO_MORE], { typed: [TYPED] });
     expect(r.err).toBe("");
-    expect(JSON.parse(readFileSync(join(w.state, "stored-login"), "utf8"))).toMatchObject({ title: "a@provider.test (app password)", email: "a@provider.test", username: "a", password: TYPED, urls: [] });
+    expect(JSON.parse(readFileSync(join(w.state, "stored-login"), "utf8"))).toMatchObject({
+      title: "a@provider.test (app password)",
+      email: "a@provider.test",
+      username: "a",
+      password: TYPED,
+      urls: [],
+    });
     expect((written(w).mailboxes as Record<string, unknown>[])[0].password).toBe("Personal/a@provider.test (app password)");
     expect(r.asked).not.toContain("? Its email or user name");
   });
@@ -503,11 +689,18 @@ describe("Amazon", () => {
 describe("setup.ts itself", () => {
   test("answers that are not typed at a terminal are refused before the first question: nothing is asked of any account", async () => {
     const w = world();
-    const proc = Bun.spawn([process.execPath, join(SCRIPTS, "setup.ts")], { env: w.env, stdin: new TextEncoder().encode("proton-pass\ny\n"), stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn([process.execPath, join(SCRIPTS, "setup.ts")], {
+      env: w.env,
+      stdin: new TextEncoder().encode("proton-pass\ny\n"),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
     const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
     expect(code).toBe(1);
     expect(out).toBe("");
-    expect(err.trim()).toBe("setup: setup asks its questions in a terminal, of you: run it there yourself, never with its answers piped in");
+    expect(err.trim()).toBe(
+      "setup: setup asks its questions in a terminal, of you: run it there yourself, never with its answers piped in",
+    );
     expect(calls(w)).toEqual([]);
     expect(existsSync(w.profile)).toBe(false);
   });
@@ -517,14 +710,29 @@ describe("setup.ts itself", () => {
     const r = await interview(w, ["proton-pass", "y", ...NO_MORE], { argv: ["--vault", "Amanati Rehearsal"] });
     expect(r.err).toBe("");
     expect(calls(w)).toContain("pass-cli agent create amanati-rehearsal --expiration 1y --vault Amanati Rehearsal []");
-    expect((written(w).secrets as Record<string, unknown>).token_command).toEqual(["security", "find-generic-password", "-s", "amanati-rehearsal", "-a", "proton-pass-token", "-w"]);
+    expect((written(w).secrets as Record<string, unknown>).token_command).toEqual([
+      "security",
+      "find-generic-password",
+      "-s",
+      "amanati-rehearsal",
+      "-a",
+      "proton-pass-token",
+      "-w",
+    ]);
     expect(r.out).toMatch(/\ndoctor — /);
     expect(r.lines).toContain("  ok   Proton Pass: the token signs in");
     expect(r.lines.slice(0, 2)).toEqual(["Amanati: setup", ""]);
     expect(r.lines).toContain("── 1 of 4 · Password manager ──".replace("4", String(4 + ADDONS)));
     // No forwarder was picked, so nothing can be filed: doctor says so, and the run does not end on "Set up."
-    expect(r.lines).toContain("  FIX  forwarders: the profile has none to file through → `setup.ts add forwarder <id>`, one of boxette, camex, usa2georgia (reference/setup.md)");
-    expect(r.lines.slice(-4)).toEqual(["1 to fix.", "", "A line above says FIX: do what it says, then run doctor.ts again.", "doctor exited 1"]);
+    expect(r.lines).toContain(
+      "  FIX  forwarders: the profile has none to file through → `setup.ts add forwarder <id>`, one of boxette, camex, usa2georgia (reference/setup.md)",
+    );
+    expect(r.lines.slice(-4)).toEqual([
+      "1 to fix.",
+      "",
+      "A line above says FIX: do what it says, then run doctor.ts again.",
+      "doctor exited 1",
+    ]);
   });
 
   test("an option it does not know is refused before anything is asked", async () => {

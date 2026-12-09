@@ -37,12 +37,22 @@ function facts(over: Over = {}): FilingFacts {
 }
 
 const form = (over: Record<string, unknown> = {}) => ({
-  trackCode: null, isDeclared: true, shipmentServiceIds: [113, 39, 203, 209], departIdPreDelivery: 1, addressIdPreDelivery: null, ...over,
+  trackCode: null,
+  isDeclared: true,
+  shipmentServiceIds: [113, 39, 203, 209],
+  departIdPreDelivery: 1,
+  addressIdPreDelivery: null,
+  ...over,
 });
 
-const update = (over: Over = {}): FilingFacts => facts({
-  cmd: "update", id: 4, parcels: [{ shipmentId: 4, commonStatusCode: OPEN_STATUS, trCode: null } as never], form: form(), ...over,
-});
+const update = (over: Over = {}): FilingFacts =>
+  facts({
+    cmd: "update",
+    id: 4,
+    parcels: [{ shipmentId: 4, commonStatusCode: OPEN_STATUS, trCode: null } as never],
+    form: form(),
+    ...over,
+  });
 
 const refused = (f: FilingFacts, msg: RegExp | string) => {
   expect(() => planFiling(f)).toThrow(Refusal);
@@ -55,17 +65,29 @@ describe("the address gate", () => {
   });
 
   test("another forwarder's room code is refused, naming it", () => {
-    refused(facts({ spec: spec([{ price: 20 }], { total: 20 }, { shipTo: ["Someone", "9 Other St OF1234"] }) }), "not filed: the order ships to OtherForwarder's warehouse, not Boxette's");
+    refused(
+      facts({ spec: spec([{ price: 20 }], { total: 20 }, { shipTo: ["Someone", "9 Other St OF1234"] }) }),
+      "not filed: the order ships to OtherForwarder's warehouse, not Boxette's",
+    );
   });
 
   test("a home address is refused, quoting it", () => {
-    refused(facts({ spec: spec([{ price: 20 }], { total: 20 }, { shipTo: ["Rua Exemplo 1", "Lisboa"] }) }), /no forwarder's room code: Rua Exemplo 1, Lisboa/);
+    refused(
+      facts({ spec: spec([{ price: 20 }], { total: 20 }, { shipTo: ["Rua Exemplo 1", "Lisboa"] }) }),
+      /no forwarder's room code: Rua Exemplo 1, Lisboa/,
+    );
   });
 
   test("a profile room code that is not the account's stops the filing", () => {
-    refused(facts({ settings: { ...SETTINGS, name: "Boxette", roomCodes: ["ZZ0000"] } }), `the account's room code ${ROOM} is not in [forwarders.boxette] room_codes`);
+    refused(
+      facts({ settings: { ...SETTINGS, name: "Boxette", roomCodes: ["ZZ0000"] } }),
+      `the account's room code ${ROOM} is not in [forwarders.boxette] room_codes`,
+    );
     // The check is of the account, not the address: it runs on an update that gives no shipTo.
-    refused(update({ spec: spec([{ price: 20 }], { total: 20 }), settings: { ...SETTINGS, name: "Boxette", roomCodes: ["ZZ0000"] } }), `the account's room code ${ROOM} is not in [forwarders.boxette] room_codes`);
+    refused(
+      update({ spec: spec([{ price: 20 }], { total: 20 }), settings: { ...SETTINGS, name: "Boxette", roomCodes: ["ZZ0000"] } }),
+      `the account's room code ${ROOM} is not in [forwarders.boxette] room_codes`,
+    );
   });
 
   test("create needs shipTo and an invoice file", () => {
@@ -100,18 +122,22 @@ describe("update", () => {
   test("a null track code keeps the stored one; a USPS twin of it is no change", () => {
     expect(planFiling(update({ form: form({ trackCode: "9300100000000000000258" }) })).body.trackCode).toBe("9300100000000000000258");
     const twin = spec([{ price: 20 }], { total: 20 }, { trackCode: "420197209300100000000000000258" });
-    expect(planFiling(update({ spec: twin, form: form({ trackCode: "9300100000000000000258" }) })).body.trackCode).toBe("9300100000000000000258");
+    expect(planFiling(update({ spec: twin, form: form({ trackCode: "9300100000000000000258" }) })).body.trackCode).toBe(
+      "9300100000000000000258",
+    );
   });
 
   test("changes list what differs from the edit form; a create has none", () => {
     const p = planFiling(update({ spec: spec([{ price: 20 }], { total: 20 }, { trackCode: "1Z123" }) }));
-    expect(p.changes!.some((c) => c.startsWith("trackCode: null -> \"1Z123\""))).toBe(true);
+    expect(p.changes!.some((c) => c.startsWith('trackCode: null -> "1Z123"'))).toBe(true);
     expect(planFiling(facts()).changes).toBeNull();
   });
 
   test("invoice null sends the stored invoice back, and says so", () => {
     const stored = { fileExtension: "pdf", fileContentInBase64: "QkI=" };
-    const p = planFiling(update({ spec: spec([{ price: 20 }], { total: 20 }, { invoice: null }), invoiceFile: null, form: form({ invoiceFile: stored }) }));
+    const p = planFiling(
+      update({ spec: spec([{ price: 20 }], { total: 20 }, { invoice: null }), invoiceFile: null, form: form({ invoiceFile: stored }) }),
+    );
     expect(p.body.invoiceFile).toEqual(stored);
     expect(p.invoiceNote).toBe("invoiceFile: the stored one, sent back unchanged");
   });
@@ -124,7 +150,10 @@ describe("update", () => {
 
 describe("duplicates", () => {
   test("a code Boxette already holds is refused", () => {
-    refused(facts({ spec: spec([{ price: 20 }], { total: 20 }, { shipTo: SHIPPED_TO, trackCode: "1Z123" }), trackTaken: true }), "track code 1Z123 is already on a parcel; update that one instead");
+    refused(
+      facts({ spec: spec([{ price: 20 }], { total: 20 }, { shipTo: SHIPPED_TO, trackCode: "1Z123" }), trackTaken: true }),
+      "track code 1Z123 is already on a parcel; update that one instead",
+    );
   });
 
   test("a USPS twin in the account's list is a duplicate", () => {
@@ -137,12 +166,34 @@ describe("duplicates", () => {
 describe("the ledger entry", () => {
   // Sheet sync types a book row 📖 from it (category 190).
   test("the ledger draft carries each line's categoryId", () => {
-    const p = planFiling(facts({ spec: spec([{ price: 12, categoryId: 190 }, { price: 8, categoryId: 3 }], { total: 20 }, { shipTo: SHIPPED_TO }) }));
+    const p = planFiling(
+      facts({
+        spec: spec(
+          [
+            { price: 12, categoryId: 190 },
+            { price: 8, categoryId: 3 },
+          ],
+          { total: 20 },
+          { shipTo: SHIPPED_TO },
+        ),
+      }),
+    );
     expect(p.ledger.lines.map((l) => l.categoryId)).toEqual([190, 3]);
   });
 
   test("it carries this parcel's lines only, keyed for the sheet", () => {
-    const o = { ...order([{ price: 30, title: "Magnet" }, { price: 10, otherParcel: true }, { price: 20, title: "Calendar", line: 4 }], { total: 60 }, "MPR-1"), shop: "mapprints.com" };
+    const o = {
+      ...order(
+        [
+          { price: 30, title: "Magnet" },
+          { price: 10, otherParcel: true },
+          { price: 20, title: "Calendar", line: 4 },
+        ],
+        { total: 60 },
+        "MPR-1",
+      ),
+      shop: "mapprints.com",
+    };
     const p = planFiling(facts({ spec: { trackCode: "9434", shipTo: SHIPPED_TO, invoice: "/x/i.pdf", orders: [o] } }));
     expect(p.ledger).toEqual({
       forwarder: "boxette",
@@ -160,13 +211,19 @@ describe("the ledger entry", () => {
 test("the profile's [declare] reaches the declaration: postage declared is in the body's prices", () => {
   const withPostage = spec([{ price: 20 }], { shipping: 5, total: 25 }, { shipTo: SHIPPED_TO });
   expect(planFiling(facts({ spec: withPostage })).body.shipmentProducts).toMatchObject([{ productPriceUsd: 20 }]);
-  expect(planFiling(facts({ spec: withPostage, policy: { shipping: true, giftCards: false } })).body.shipmentProducts).toMatchObject([{ productPriceUsd: 25 }]);
+  expect(planFiling(facts({ spec: withPostage, policy: { shipping: true, giftCards: false } })).body.shipmentProducts).toMatchObject([
+    { productPriceUsd: 25 },
+  ]);
 });
 
 test("customs_service false: a parcel at the line is filed without 208, and warned of, since the user clears customs", () => {
   const settings = { ...SETTINGS, customsService: false };
   const plan = planFiling(facts({ spec: spec([{ price: 200 }], { total: 200 }, { shipTo: SHIPPED_TO }), settings }));
   expect(plan.services).not.toContain(208);
-  expect(plan.warnings).toContain("540.00 GEL at NBG 2.7 reaches the 300 GEL line: customs will charge this parcel, and your profile files it without Boxette's customs declaration (208): clear it with the Revenue Service yourself");
-  expect(planFiling(facts({ spec: spec([{ price: 200 }], { total: 200 }, { shipTo: SHIPPED_TO }) })).warnings.join("\n")).not.toContain("clear it");
+  expect(plan.warnings).toContain(
+    "540.00 GEL at NBG 2.7 reaches the 300 GEL line: customs will charge this parcel, and your profile files it without Boxette's customs declaration (208): clear it with the Revenue Service yourself",
+  );
+  expect(planFiling(facts({ spec: spec([{ price: 200 }], { total: 200 }, { shipTo: SHIPPED_TO }) })).warnings.join("\n")).not.toContain(
+    "clear it",
+  );
 });

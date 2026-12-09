@@ -16,7 +16,17 @@ const CATEGORY_IDS = new Set(
   (JSON.parse(readFileSync(join(import.meta.dir, "..", "..", "boxette-categories.json"), "utf8")) as { id: number }[]).map((c) => c.id),
 );
 
-export type Filed = { declaration: unknown; services: number[]; body: unknown; warnings: string[]; ledger: unknown; changes: string[] | null; invoiceNote: string | null } | { refused: string };
+export type Filed =
+  | {
+      declaration: unknown;
+      services: number[];
+      body: unknown;
+      warnings: string[];
+      ledger: unknown;
+      changes: string[] | null;
+      invoiceNote: string | null;
+    }
+  | { refused: string };
 
 // What else the filing meets: the account's other parcels (same-store neighbours, a taken track
 // code), and for an update the parcel's id and edit form.

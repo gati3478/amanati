@@ -27,7 +27,11 @@ function steps(page: string): { script: string; argv: string[]; printed: string[
 
 test("the sample profile is one the parser takes", () => {
   const p = parseProfile(readFileSync(join(DOCS, "sample-profile.toml"), "utf8"), DOCS);
-  expect([p.forwarders.map((f) => f.id), p.mailboxes.map((m) => m.name), p.declare]).toEqual([["boxette"], ["provider"], { shipping: false, giftCards: false }]);
+  expect([p.forwarders.map((f) => f.id), p.mailboxes.map((m) => m.name), p.declare]).toEqual([
+    ["boxette"],
+    ["provider"],
+    { shipping: false, giftCards: false },
+  ]);
 });
 
 test("the walk-through's commands print what it says, and leave the sample profile", async () => {

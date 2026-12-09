@@ -9,7 +9,9 @@ export type Listed = { name: string; attributes: string[] };
 
 export function addressParts(address: string): { local: string; domain: string } | null {
   const parts = address.trim().split("@");
-  return parts.length === 2 && parts[0] && /^[^.\s]+(\.[^.\s]+)+$/.test(parts[1]) ? { local: parts[0], domain: parts[1].toLowerCase() } : null;
+  return parts.length === 2 && parts[0] && /^[^.\s]+(\.[^.\s]+)+$/.test(parts[1])
+    ? { local: parts[0], domain: parts[1].toLowerCase() }
+    : null;
 }
 
 // Asked by domain alone: the address never leaves the machine.
@@ -55,7 +57,11 @@ export function serverFrom(typed: string, address: string): Server | null {
 
 // The first label of the domain, as a himalaya account name; a second mailbox there is numbered.
 export function mailboxName(domain: string, taken: string[]): string {
-  const base = domain.split(".")[0].toLowerCase().replace(/[^a-z0-9_-]/g, "") || "mail";
+  const base =
+    domain
+      .split(".")[0]
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "") || "mail";
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base}${n}`;
     if (!taken.includes(name)) {

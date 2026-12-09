@@ -32,7 +32,12 @@ describe("allocate", () => {
 describe("declare — real filing", () => {
   test("ScentShelf #7000000 matches a filing made by hand, 2000000, line for line", () => {
     const prices = [5.4, 5.4, 4.5, 4.5, 10.8, 6.3, 5.4, 4.5];
-    const d = decl(spec(prices.map((price) => ({ price })), { shipping: 6, total: 52.8 }));
+    const d = decl(
+      spec(
+        prices.map((price) => ({ price })),
+        { shipping: 6, total: 52.8 },
+      ),
+    );
     expect(d.lines.map((l) => l.declared)).toEqual([540, 540, 450, 450, 1080, 630, 540, 450]);
     expect(d.declaredCents).toBe(4680);
   });
@@ -90,15 +95,34 @@ describe("declare — discounts (D)", () => {
     const d = decl(balanced([{ price: 44.99 }], { shipping: 3.32, tax: 0.67, pricesIncludeTax: true }));
     expect([itemTax(d), d.declaredCents]).toEqual([0, 4499]);
     // A discount and a credit still come off the items.
-    expect(decl(balanced([{ price: 40 }, { price: 10 }], { discount: 5, credit: 9, shipping: 3.32, tax: 0.67, pricesIncludeTax: true })).declaredCents).toBe(3600);
-    refuses(() => decl(balanced([{ price: 44.99 }], { shipping: 3.32, tax: 0.67, pricesIncludeTax: true, shippingTaxed: true })), /orders\[0\]: pricesIncludeTax and shippingTaxed both: with tax inside the prices, the tax row is the shipping's already/);
+    expect(
+      decl(balanced([{ price: 40 }, { price: 10 }], { discount: 5, credit: 9, shipping: 3.32, tax: 0.67, pricesIncludeTax: true }))
+        .declaredCents,
+    ).toBe(3600);
+    refuses(
+      () => decl(balanced([{ price: 44.99 }], { shipping: 3.32, tax: 0.67, pricesIncludeTax: true, shippingTaxed: true })),
+      /orders\[0\]: pricesIncludeTax and shippingTaxed both: with tax inside the prices, the tax row is the shipping's already/,
+    );
     // The tax outside the prices is the postage's: without postage there is none to leave out.
-    refuses(() => decl(balanced([{ price: 44.99 }], { tax: 0.67, pricesIncludeTax: true })), /orders\[0\]: pricesIncludeTax with tax 0.67 and no shipping: with tax inside the prices only the shipping's is outside them/);
+    refuses(
+      () => decl(balanced([{ price: 44.99 }], { tax: 0.67, pricesIncludeTax: true })),
+      /orders\[0\]: pricesIncludeTax with tax 0.67 and no shipping: with tax inside the prices only the shipping's is outside them/,
+    );
     // One shop prints its prices one way: two orders of a box that disagree are a slip.
-    const two = (flag: boolean) => ({ ...balanced([{ price: 44.99 }], {}), orders: [balancedOrder([{ price: 44.99 }], { shipping: 3.32, tax: 0.67, pricesIncludeTax: true }, "1"), balancedOrder([{ price: 20 }], { shipping: 3.32, tax: 0.67, pricesIncludeTax: flag }, "2")] });
+    const two = (flag: boolean) => ({
+      ...balanced([{ price: 44.99 }], {}),
+      orders: [
+        balancedOrder([{ price: 44.99 }], { shipping: 3.32, tax: 0.67, pricesIncludeTax: true }, "1"),
+        balancedOrder([{ price: 20 }], { shipping: 3.32, tax: 0.67, pricesIncludeTax: flag }, "2"),
+      ],
+    });
     expect(decl(two(true)).declaredCents).toBe(6499);
     refuses(() => decl(two(false)), /the orders disagree on pricesIncludeTax: one shop prints its prices one way/);
-    refuses(() => decl({ ...balanced([{ price: 44.99 }], {}), orders: [{ ...balanced([{ price: 44.99 }], {}).orders[0], pricesIncludeTax: "yes" }] }), /orders\[0\]: pricesIncludeTax must be true or false/);
+    refuses(
+      () =>
+        decl({ ...balanced([{ price: 44.99 }], {}), orders: [{ ...balanced([{ price: 44.99 }], {}).orders[0], pricesIncludeTax: "yes" }] }),
+      /orders\[0\]: pricesIncludeTax must be true or false/,
+    );
   });
 
   test("D12 Subscribe & Save and a clipped coupon, printed per line", () => {
@@ -109,8 +133,18 @@ describe("declare — discounts (D)", () => {
   test("D13 one order in two parcels: order-level amounts spread over the whole order", () => {
     const products = [{ price: 60 }, { price: 30 }, { price: 10 }];
     const money = { discount: 10, tax: 7.2 };
-    const first = decl(balanced(products.map((p, i) => ({ ...p, otherParcel: i > 0 })), money));
-    const second = decl(balanced(products.map((p, i) => ({ ...p, otherParcel: i === 0 })), money));
+    const first = decl(
+      balanced(
+        products.map((p, i) => ({ ...p, otherParcel: i > 0 })),
+        money,
+      ),
+    );
+    const second = decl(
+      balanced(
+        products.map((p, i) => ({ ...p, otherParcel: i === 0 })),
+        money,
+      ),
+    );
     expect(first.declaredCents).toBe(5832);
     expect(second.declaredCents).toBe(2916 + 972);
     expect(first.declaredCents + second.declaredCents).toBe(9720);
@@ -120,7 +154,13 @@ describe("declare — discounts (D)", () => {
   test("D14 several orders in one box: each order's discount stays on its own lines", () => {
     // Boxette 5000000 (17-11-2026): the ornament order's $3.75 promotion over its $91.94, two of
     // its lines in 4000000; the AirPods order had no discount and must stay at its printed price.
-    const ornamentLines: P[] = [{ price: 27.99, otherParcel: true }, { price: 16.98, otherParcel: true }, { price: 19.99 }, { price: 16.99 }, { price: 9.99 }];
+    const ornamentLines: P[] = [
+      { price: 27.99, otherParcel: true },
+      { price: 16.98, otherParcel: true },
+      { price: 19.99 },
+      { price: 16.99 },
+      { price: 9.99 },
+    ];
     const ornaments = balancedOrder(ornamentLines, { discount: 3.75 }, "A");
     const airpods = balancedOrder([{ price: 179.99 }], { shipping: 10.18 }, "B");
     const box = { trackCode: null, invoice: null, orders: [ornaments, airpods] };
@@ -130,7 +170,11 @@ describe("declare — discounts (D)", () => {
     expect(d.lines.map((l) => l.index)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(d.declaredCents).toBe(1917 + 1630 + 958 + 17999);
     // the other box's spec, one order, gets the rest of the same promotion: 4000000's $43.14
-    const flipped = balancedOrder(ornamentLines.map((l) => ({ ...l, otherParcel: !l.otherParcel })), { discount: 3.75 }, "A");
+    const flipped = balancedOrder(
+      ornamentLines.map((l) => ({ ...l, otherParcel: !l.otherParcel })),
+      { discount: 3.75 },
+      "A",
+    );
     expect(decl({ trackCode: null, invoice: null, orders: [flipped] }).declaredCents).toBe(4314);
   });
 
@@ -141,7 +185,10 @@ describe("declare — discounts (D)", () => {
     refuses(() => decl(box([one], { tax: 0 })), /tax goes inside each order/);
     refuses(() => decl(box([])), /orders must be a non-empty list/);
     refuses(() => decl(box([{ ...one, trackCode: "X" }])), /orders\[0\]: unknown field\(s\) trackCode/);
-    refuses(() => decl(box([{ ...one, lines: [{ ...one.lines[0], categoryId: 999 }] }])), /orders\[0\]\.lines\[0\]: unknown categoryId 999/);
+    refuses(
+      () => decl(box([{ ...one, lines: [{ ...one.lines[0], categoryId: 999 }] }])),
+      /orders\[0\]\.lines\[0\]: unknown categoryId 999/,
+    );
     expect(decl(box([one, { ...one, orderId: "2" }])).declaredCents).toBe(2000);
   });
 
@@ -170,7 +217,12 @@ describe("declare — discounts (D)", () => {
 
 describe("declare — transcription checks (V)", () => {
   test("V1 many lines: tax spread to the cent", () => {
-    const d = decl(balanced(Array.from({ length: 16 }, () => ({ price: 4.25 })), { tax: 6.04 }));
+    const d = decl(
+      balanced(
+        Array.from({ length: 16 }, () => ({ price: 4.25 })),
+        { tax: 6.04 },
+      ),
+    );
     expect(d.declaredCents).toBe(7404);
     expect(d.lines.filter((l) => l.declared === 463)).toHaveLength(12);
     expect(d.lines.filter((l) => l.declared === 462)).toHaveLength(4);
@@ -226,10 +278,29 @@ describe("declare — input robustness (R)", () => {
 
 describe("the neutral allocation", () => {
   test("lines with no category and no description allocate: what a forwarder that reads the invoice itself needs", () => {
-    const raw = { invoice: null, orders: [{ shop: "x.com", orderId: "1", currency: "USD", tax: 1, shipping: 0, total: 31, lines: [{ title: "a", qty: 1, price: 10 }, { title: "b", qty: 1, price: 20 }] }] };
+    const raw = {
+      invoice: null,
+      orders: [
+        {
+          shop: "x.com",
+          orderId: "1",
+          currency: "USD",
+          tax: 1,
+          shipping: 0,
+          total: 31,
+          lines: [
+            { title: "a", qty: 1, price: 10 },
+            { title: "b", qty: 1, price: 20 },
+          ],
+        },
+      ],
+    };
     const d = declare(parseSpec(raw), "USD", FIRST_USER);
     expect(d.lines.map((l) => l.declared)).toEqual([1033, 2067]);
-    expect(d.lines.map((l) => [l.categoryId, l.description])).toEqual([[null, null], [null, null]]);
+    expect(d.lines.map((l) => [l.categoryId, l.description])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
   });
 });
 
@@ -240,7 +311,10 @@ describe("the profile's [declare]", () => {
   test("shipping declared: postage spreads over the lines by what each paid, and all of the tax is declared", () => {
     // 30 / 10, tax 4.00, postage 8.00: tax 3.00 / 1.00, postage 6.00 / 2.00
     const d = decl(balanced([{ price: 30 }, { price: 10 }], { tax: 4, shipping: 8 }), SHIPPING);
-    expect(d.lines.map((l) => [l.tax, l.shipping, l.declared])).toEqual([[300, 600, 3900], [100, 200, 1300]]);
+    expect(d.lines.map((l) => [l.tax, l.shipping, l.declared])).toEqual([
+      [300, 600, 3900],
+      [100, 200, 1300],
+    ]);
     expect(d.declaredCents).toBe(5200);
   });
 
@@ -257,8 +331,13 @@ describe("the profile's [declare]", () => {
 
   test("shipping declared: credit as large as the items is no refusal while postage is left to declare", () => {
     // 30 / 10, postage 8.00, a 40.00 card: 36 / 12 before it, 6.00 / 2.00 after
-    expect(decl(balanced([{ price: 30 }, { price: 10 }], { shipping: 8, credit: 40 }), SHIPPING).lines.map((l) => l.declared)).toEqual([600, 200]);
-    refuses(() => decl(balanced([{ price: 30 }, { price: 10 }], { shipping: 8, credit: 48 }), SHIPPING), /credit 48\.00 covers all of the items' and postage's 48\.00/);
+    expect(decl(balanced([{ price: 30 }, { price: 10 }], { shipping: 8, credit: 40 }), SHIPPING).lines.map((l) => l.declared)).toEqual([
+      600, 200,
+    ]);
+    refuses(
+      () => decl(balanced([{ price: 30 }, { price: 10 }], { shipping: 8, credit: 48 }), SHIPPING),
+      /credit 48\.00 covers all of the items' and postage's 48\.00/,
+    );
   });
 
   test("shipping left out: each line's shipping is 0", () => {
@@ -266,13 +345,34 @@ describe("the profile's [declare]", () => {
   });
 
   test("gift cards declared: nothing comes off for credit, and a credit that paid for everything is no refusal", () => {
-    expect(decl(balanced([{ price: 30 }, { price: 10 }], { credit: 10 }), GIFT_CARDS).lines.map((l) => [l.credit, l.declared])).toEqual([[0, 3000], [0, 1000]]);
+    expect(decl(balanced([{ price: 30 }, { price: 10 }], { credit: 10 }), GIFT_CARDS).lines.map((l) => [l.credit, l.declared])).toEqual([
+      [0, 3000],
+      [0, 1000],
+    ]);
     expect(decl(balanced([{ price: 30 }, { price: 10 }], { credit: 40 }), GIFT_CARDS).declaredCents).toBe(4000);
     refuses(() => decl(balanced([{ price: 30 }, { price: 10 }], { credit: 40 })), /credit 40\.00 covers all/);
   });
 });
 
 test("a negative line as printed is refused before anything is allocated, saying where a refund goes", () => {
-  const raw = { invoice: null, orders: [{ shop: "x.com", orderId: "1", currency: "USD", tax: 0, shipping: 0, total: 15, lines: [{ title: "a", qty: 1, price: -5 }, { title: "b", qty: 1, price: 20 }] }] };
-  expect(() => declare(parseSpec(raw), "USD", FIRST_USER)).toThrow("orders[0].lines[0]: price -5.00 is below 0 as printed; a refund or a credit goes in `credit`");
+  const raw = {
+    invoice: null,
+    orders: [
+      {
+        shop: "x.com",
+        orderId: "1",
+        currency: "USD",
+        tax: 0,
+        shipping: 0,
+        total: 15,
+        lines: [
+          { title: "a", qty: 1, price: -5 },
+          { title: "b", qty: 1, price: 20 },
+        ],
+      },
+    ],
+  };
+  expect(() => declare(parseSpec(raw), "USD", FIRST_USER)).toThrow(
+    "orders[0].lines[0]: price -5.00 is below 0 as printed; a refund or a credit goes in `credit`",
+  );
 });

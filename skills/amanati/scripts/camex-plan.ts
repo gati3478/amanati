@@ -47,9 +47,17 @@ function refuse(msg: string): never {
 const MIN_TRACK = 5;
 // What an update shows as changed, in the form's order; the track code is locked once stored.
 const SHOWN: (keyof StoredDeclaration & string)[] = ["shop", "type", "price", "currency", "quantity", "comment"];
-const FIELD_OF: Record<string, (typeof DECL_FIELDS)[number]> = { shop: "shop", type: "product_type", price: "price", currency: "currency", quantity: "quantity", comment: "comment" };
+const FIELD_OF: Record<string, (typeof DECL_FIELDS)[number]> = {
+  shop: "shop",
+  type: "product_type",
+  price: "price",
+  currency: "currency",
+  quantity: "quantity",
+  comment: "comment",
+};
 
-const same = (field: string, stored: string, sent: string): boolean => (field === "price" ? Number(stored) === Number(sent) : stored === sent);
+const same = (field: string, stored: string, sent: string): boolean =>
+  field === "price" ? Number(stored) === Number(sent) : stored === sent;
 
 export function planCamexFiling(f: CamexFacts): CamexPlan {
   const { cmd, id, spec, form } = f;
@@ -63,7 +71,11 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
     const refusal = shipToRefusal(spec.shipTo, f.own, f.others);
     if (refusal) {
       const other = forwarderOf(spec.shipTo, f.others);
-      throw new NotFiled(`not filed: the order ${refusal}`, other ? `ships to ${other}` : "ships to an address with no forwarder's room code", other ?? null);
+      throw new NotFiled(
+        `not filed: the order ${refusal}`,
+        other ? `ships to ${other}` : "ships to an address with no forwarder's room code",
+        other ?? null,
+      );
     }
   }
 
@@ -93,14 +105,14 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
     }
   }
 
-  const parcel = cmd === "update" ? f.parcels.find((p) => p.id === id) ?? refuse(`no parcel ${id} in this account's tabs`) : null;
+  const parcel = cmd === "update" ? (f.parcels.find((p) => p.id === id) ?? refuse(`no parcel ${id} in this account's tabs`)) : null;
   // A declaration is corrected only until the parcel flies (camex-rulings.md); one Camex registered
   // itself is declared at any stage.
   if (parcel && parcel.stage !== "expected" && parcel.stage !== "warehouse" && parcel.state !== "needs-to-declared") {
     refuse(`parcel ${id} is ${parcel.stage} and already declared: once it flies the declaration stays as it is — tell the user`);
   }
 
-  const stored = parcel ? f.stored ?? refuse(`parcel ${id}'s declaration was not read`) : null;
+  const stored = parcel ? (f.stored ?? refuse(`parcel ${id}'s declaration was not read`)) : null;
   const storedTrack = normalizeStored(stored?.track);
   if (storedTrack && d.trackCode && !sameTrack(d.trackCode, storedTrack)) {
     refuse(`parcel ${id}'s track code is locked at ${stored!.track}`);
@@ -117,13 +129,22 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
   }
 
   if (spec.invoice === null && !stored?.invoice) {
-    refuse(cmd === "create" ? "create needs an invoice file (null keeps the stored one, on update only)" : `parcel ${id} has no invoice on file: give the spec an invoice file`);
+    refuse(
+      cmd === "create"
+        ? "create needs an invoice file (null keeps the stored one, on update only)"
+        : `parcel ${id} has no invoice on file: give the spec an invoice file`,
+    );
   }
 
   // One package type for the parcel: its lines' own when they share one, else "Other", which the
   // form takes only with a comment (there always is one).
   const types = [...new Set(here.map((l) => l.categoryId as number))];
-  const type = types.length === 1 ? types[0] : form.types.has(OTHER_TYPE) ? OTHER_TYPE : refuse(`the lines are of ${types.length} package types and ${f.own.name}'s form has no "Other" (${OTHER_TYPE})`);
+  const type =
+    types.length === 1
+      ? types[0]
+      : form.types.has(OTHER_TYPE)
+        ? OTHER_TYPE
+        : refuse(`the lines are of ${types.length} package types and ${f.own.name}'s form has no "Other" (${OTHER_TYPE})`);
   const fields: DeclFields = {
     // The site's form disables a stored track code, so its script never sends one back.
     ...(storedTrack ? {} : { tracking: trackCode }),
@@ -138,7 +159,9 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
 
   const warnings: string[] = [];
   if (reachesLimit(d.declaredCents, currency, f.line)) {
-    warnings.push(`${gel(d.declaredCents, currency, f.line).toFixed(2)} GEL at NBG ${rateOf(f.line, currency)} reaches the ${f.line.limitGel} GEL line: customs will charge this parcel`);
+    warnings.push(
+      `${gel(d.declaredCents, currency, f.line).toFixed(2)} GEL at NBG ${rateOf(f.line, currency)} reaches the ${f.line.limitGel} GEL line: customs will charge this parcel`,
+    );
   }
 
   const near = nearLimitWarning(d.declaredCents, currency, f.line);
@@ -148,7 +171,9 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
 
   // A new parcel's origin is not known until it arrives, so every waiting same-store parcel of
   // the account counts: the warning itself says "if they share a flight".
-  warnings.push(...neighbourWarnings(d.shop, d.declaredCents, currency, false, f.line, neighboursOf(f.parcels.map(camexView)), id ?? undefined));
+  warnings.push(
+    ...neighbourWarnings(d.shop, d.declaredCents, currency, false, f.line, neighboursOf(f.parcels.map(camexView)), id ?? undefined),
+  );
 
   return {
     declaration: { ...d, trackCode },
@@ -156,13 +181,24 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
     trackCode,
     uploads: spec.invoice !== null,
     warnings,
-    changes: stored ? SHOWN.filter((k) => !same(k, String(stored[k]), fields[FIELD_OF[k]]!)).map((k) => `${FIELD_OF[k]}: ${JSON.stringify(stored[k])} → ${JSON.stringify(fields[FIELD_OF[k]])}`) : null,
+    changes: stored
+      ? SHOWN.filter((k) => !same(k, String(stored[k]), fields[FIELD_OF[k]]!)).map(
+          (k) => `${FIELD_OF[k]}: ${JSON.stringify(stored[k])} → ${JSON.stringify(fields[FIELD_OF[k]])}`,
+        )
+      : null,
     ledger: {
       forwarder: CAMEX_ID,
       trackCode,
       currency,
       declared: d.declaredCents,
-      lines: here.map((l) => ({ key: l.key, title: l.title, qty: l.qty, paid: l.paid, declared: l.declared, categoryId: l.categoryId as number })),
+      lines: here.map((l) => ({
+        key: l.key,
+        title: l.title,
+        qty: l.qty,
+        paid: l.paid,
+        declared: l.declared,
+        categoryId: l.categoryId as number,
+      })),
     },
   };
 }

@@ -32,7 +32,11 @@ export class Camex {
   private cookies: string | null = null;
   private page: string | null = null; // the last tab read: every tab carries the declaration form
 
-  constructor(readonly settings: CamexSettings, private readonly secrets: Secrets, private readonly timeoutMs = REQUEST_TIMEOUT_MS) {}
+  constructor(
+    readonly settings: CamexSettings,
+    private readonly secrets: Secrets,
+    private readonly timeoutMs = REQUEST_TIMEOUT_MS,
+  ) {}
 
   // Redirects are never followed: a 302 is itself the answer (signed in, or the session ended).
   private async reach(path: string, init: RequestInit = {}): Promise<Response> {
@@ -40,7 +44,11 @@ export class Camex {
       return await fetch(this.settings.api + path, { ...init, redirect: "manual", signal: AbortSignal.timeout(this.timeoutMs) });
     } catch (e) {
       const what = path.split("&")[0];
-      throw new ParcelError((e as Error).name === "TimeoutError" ? `Camex did not answer ${what} within ${this.timeoutMs / MS_PER_S} s` : `cannot reach ${this.settings.api}: ${(e as Error).message}`);
+      throw new ParcelError(
+        (e as Error).name === "TimeoutError"
+          ? `Camex did not answer ${what} within ${this.timeoutMs / MS_PER_S} s`
+          : `cannot reach ${this.settings.api}: ${(e as Error).message}`,
+      );
     }
   }
 
@@ -73,7 +81,9 @@ export class Camex {
     for (const { tab } of TABS) {
       const res = await this.reach(`${PROFILE}&t=${tab}`, { headers: { Cookie: this.cookies } });
       if (!res.ok) {
-        throw new ParcelError(res.status === HTTP_FOUND ? `Camex ended the session before tab ${tab}: run it again` : `Camex's tab ${tab}: HTTP ${res.status}`);
+        throw new ParcelError(
+          res.status === HTTP_FOUND ? `Camex ended the session before tab ${tab}: run it again` : `Camex's tab ${tab}: HTTP ${res.status}`,
+        );
       }
 
       this.page = await res.text();
@@ -123,7 +133,11 @@ export class Camex {
     this.cookies ??= await this.signIn();
     let answer: string;
     try {
-      const res = await this.reach(DECLARE, { method: "POST", headers: { Cookie: this.cookies, ...FROM_PAGE }, body: new URLSearchParams(fields) });
+      const res = await this.reach(DECLARE, {
+        method: "POST",
+        headers: { Cookie: this.cookies, ...FROM_PAGE },
+        body: new URLSearchParams(fields),
+      });
       answer = res.ok ? (await res.text()).trim() : `HTTP ${res.status}`;
     } catch (e) {
       throw new AmbiguousWrite((e as Error).message, "the declaration may or may not have been stored");
