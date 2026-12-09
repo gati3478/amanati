@@ -11,6 +11,7 @@ import { addons } from "./addon.ts";
 import { tbilisiTime } from "./calendar.ts";
 import { amazon, browser, forwarder, installed, mailbox, mailConfig, manager, NO_BROWSER, notChecked, plugin, programs, render, tokenVerdict, type Verdict } from "./checks.ts";
 import { parseArgs, runMain, type Shape } from "./cli.ts";
+import { FORWARDER_TABLES } from "./forwarders.ts";
 import { sourcesFor } from "./parcel-sources.ts";
 import { loadProfile, ProfileError, type Profile } from "./profile.ts";
 
@@ -19,6 +20,13 @@ const SETUP = "set it up: `setup.ts add secrets` first (reference/setup.md), or 
 const NO_PROFILE = /^no profile at /;
 
 const NO_MANAGER = "the password manager did not answer";
+// A profile no forwarder can be filed through is not set up, whatever else it holds.
+const NO_FORWARDER: Verdict = {
+  state: "fix",
+  name: "forwarders",
+  fact: "the profile has none to file through",
+  fix: `\`setup.ts add forwarder <id>\`, one of ${Object.keys(FORWARDER_TABLES).join(", ")} (reference/setup.md)`,
+};
 
 // The profile, or why there is none as a verdict.
 async function profileOr(): Promise<Profile | Verdict> {
@@ -70,7 +78,7 @@ async function main(): Promise<void> {
     const added = Promise.all(on.map((a) => a.checks(profile, answers)));
     const shops = answers || !profile.amazon ? amazon(profile) : [notChecked("Amazon", NO_BROWSER)];
 
-    say(await forwarders);
+    say(sources.length ? await forwarders : [NO_FORWARDER]);
     say(await mailboxes);
     say((await added).flat());
     say(await shops);

@@ -41,7 +41,10 @@ test("on a terminal the interview asks, reads each answer, runs doctor and ends"
   child.kill();
   expect(seen).toContain("\r\nWhich password manager holds your logins: proton-pass or 1password?\r\n[proton-pass] > ");
   expect(seen).toContain("── 1 of ");
-  expect(seen).toContain("Set up. Next, say to your agent:");
+  // Every question skipped leaves a profile with no forwarder: doctor says so, and the run does not call it set up.
+  expect(seen).toContain("FIX  forwarders: the profile has none to file through");
+  expect(seen).toContain("A line above says FIX: do what it says, then run doctor.ts again.");
+  expect(seen).not.toContain("Set up. Next, say to your agent:");
   expect(seen).toContain("The profile is ");
   expect(seen).toContain("doctor — ");
   expect(existsSync(w.profile)).toBe(true);

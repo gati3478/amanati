@@ -143,7 +143,7 @@ describe("create", () => {
     const r = await t.run(["create", t.spec({ shipTo: ["Alex Example", "Rua de Teste 1", "SEIXAL, SEIXAL 0000-000", "Portugal"], orders: [euro] }), "--yes"]);
     expect(r.code).toBe(1);
     expect(r.err).toContain("not filed: the order ships to an address with no forwarder's room code: Alex Example, Rua de Teste 1, SEIXAL, SEIXAL 0000-000, Portugal");
-    expect(r.err).toContain('if it truly ships elsewhere: `boxette.ts dismiss "amazon.es #222-0000000-0000013" --reason …`');
+    expect(r.err).toContain('if it truly ships elsewhere: `ledger.ts dismiss "amazon.es #222-0000000-0000013" --reason …`');
     expect(r.err).not.toContain("declares in USD");
     expect(t.ledger()).toEqual([]);
     expect(writes(t.fake.requests)).toEqual([]);
@@ -974,7 +974,7 @@ describe("dismissals", () => {
     const r = await t.run(["create", t.spec({ shipTo: ["Someone", "1 Warehouse Rd", "Wilmington, DE"] })]);
     expect(r.code).toBe(1);
     expect(existsSync(ledgerFile(t.dir)) ? notFiledLines(t) : []).toEqual([]);
-    expect(r.err).toContain('if it truly ships elsewhere: `boxette.ts dismiss "shop.example #1" --reason …`');
+    expect(r.err).toContain('if it truly ships elsewhere: `ledger.ts dismiss "shop.example #1" --reason …`');
   });
 });
 
@@ -1113,7 +1113,7 @@ describe("a line is filed once", () => {
     const t = await setup({ parcels: [parcel({ shipmentId: 77, onlineShop: "shop.example", declaredUsd: "20.00", trCode: null })] });
     const r = await t.run(["create", t.spec(), "--yes"]);
     expect(r.code).toBe(1);
-    expect(r.err).toContain("parcel 77 (shop.example, $20.00) is not in the ledger and may be this filing: `ledger-add` it, or `dismiss 77 --reason …`, then file again");
+    expect(r.err).toContain("parcel 77 (shop.example, $20.00) is not in the ledger and may be this filing: `ledger-add` it, or `ledger.ts dismiss boxette:77 --reason …`, then file again");
     expect(writes(t.fake.requests)).toEqual([]);
   });
 });

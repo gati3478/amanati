@@ -7,7 +7,7 @@ import { gel, nearLimitWarning, neighbourWarnings, rateOf, reachesLimit } from "
 import { NotFiled, ParcelError, Refusal } from "./errors.ts";
 import { forwarderOf, shipToRefusal, type ForwarderProfile } from "./forwarder.ts";
 import { declare, type DeclarePolicy } from "./invoice.ts";
-import type { Dismissal, LedgerDraft, LedgerEntry } from "./ledger.ts";
+import { ledgerId, type Dismissal, type LedgerDraft, type LedgerEntry } from "./ledger-format.ts";
 import { formatMinor } from "./money.ts";
 import { parseKey, shopBrand, type Spec } from "./order.ts";
 import { normalizeStored, sameTrack } from "./track.ts";
@@ -203,7 +203,7 @@ export function refuseUnledgeredTwin(ledger: Map<string, LedgerEntry>, dismissal
   const twin = parcels.find((p) => p.commonStatusCode === OPEN_STATUS && !ledgered.has(p.shipmentId) && !dismissed.has(p.shipmentId)
     && brands.has(shopBrand(p.onlineShop)) && parcelCents(p) === entry.declared);
   if (twin) {
-    throw new ParcelError(`parcel ${twin.shipmentId} (${twin.onlineShop}, $${formatMinor(entry.declared)}) is not in the ledger and may be this filing: \`ledger-add\` it, or \`dismiss ${twin.shipmentId} --reason …\`, then file again`);
+    throw new ParcelError(`parcel ${twin.shipmentId} (${twin.onlineShop}, $${formatMinor(entry.declared)}) is not in the ledger and may be this filing: \`ledger-add\` it, or \`ledger.ts dismiss ${ledgerId(BOXETTE_ID, twin.shipmentId)} --reason …\`, then file again`);
   }
 }
 

@@ -8,7 +8,7 @@ import { gel, nearLimitWarning, neighbourWarnings, rateOf, reachesLimit, type Li
 import { NotFiled, Refusal } from "./errors.ts";
 import { forwarderOf, shipToRefusal, type ForwarderProfile } from "./forwarder.ts";
 import { declare, type Declaration, type DeclarePolicy } from "./invoice.ts";
-import type { LedgerDraft } from "./ledger.ts";
+import type { LedgerDraft } from "./ledger-format.ts";
 import { formatMinor } from "./money.ts";
 import type { Spec } from "./order.ts";
 import { neighboursOf } from "./parcel.ts";

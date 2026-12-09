@@ -1,7 +1,7 @@
 // mail-orders.ts: which orders a message names, and whether each is filed. Pure.
 
 import { describe, expect, test } from "bun:test";
-import type { Dismissal, LedgerEntry } from "../scripts/ledger.ts";
+import type { Dismissal, LedgerEntry } from "../scripts/ledger-format.ts";
 import { emailText } from "../scripts/eml.ts";
 import { markFound, ORDER_ID_MAX, orderIdsIn, orderIdsInBody, stillUnfiled } from "../scripts/mail-orders.ts";
 import { unfiledItem } from "../scripts/status-items.ts";

@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { boxetteView, type ListedParcel } from "../scripts/boxette-rules.ts";
 import { buildDashboard, NO_EXTRAS, type DashboardInput, type Extras } from "../scripts/dashboard-data.ts";
-import type { LedgerEntry } from "../scripts/ledger.ts";
+import type { LedgerEntry } from "../scripts/ledger-format.ts";
 import { mountPage, PAGE } from "./page.ts";
 
 const TRACK = "1Z999AA10000002075";

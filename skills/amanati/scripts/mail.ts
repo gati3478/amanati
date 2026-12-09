@@ -30,7 +30,7 @@ import { saveState } from "./state.ts";
 import { ParcelError } from "./errors.ts";
 import { DAY_MS } from "./calendar.ts";
 import { MAIL_WINDOW_DAYS } from "./status-items.ts";
-import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger.ts";
+import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger-format.ts";
 import { readDismissals, readLedger } from "./ledger-store.ts";
 import { writePrivate } from "./cache.ts";
 import { CONFIG_FILE, himalaya } from "./mail-driver.ts";

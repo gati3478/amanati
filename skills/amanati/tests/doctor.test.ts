@@ -223,7 +223,19 @@ describe("doctor.ts", () => {
     writeFileSync(join(dir, "profile.toml"), '[secrets]\nmanager = "1password"\n');
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
     // No sheet, Amazon login or mailbox: nothing in this profile uses a browser, so none is asked about.
-    expect(r.out.trim().split("\n").slice(1)).toEqual([expect.stringMatching(/^  ok   bun: /), "  ok   op: 9.8.7", "  ok   1Password: its app answers", "All good."]);
+    expect(r.out.trim().split("\n").slice(1, 4)).toEqual([expect.stringMatching(/^  ok   bun: /), "  ok   op: 9.8.7", "  ok   1Password: its app answers"]);
+  });
+
+  test("a profile with no forwarder is a fix naming the command that adds one: nothing can be filed with it", async () => {
+    const dir = tempDir();
+    fakeBin(dir, "op", `case "$*" in --version) echo "9.8.7";; "vault list"*) echo "[]";; *) exit 1;; esac`);
+    writeFileSync(join(dir, "profile.toml"), '[secrets]\nmanager = "1password"\n');
+    const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
+    expect(r.out.trim().split("\n").slice(4)).toEqual([
+      "  FIX  forwarders: the profile has none to file through → `setup.ts add forwarder <id>`, one of boxette, camex, usa2georgia (reference/setup.md)",
+      "1 to fix.",
+    ]);
+    expect(r.code).toBe(1);
   });
 
   test("a profile the scripts refuse is a fix in the refusal's words", async () => {

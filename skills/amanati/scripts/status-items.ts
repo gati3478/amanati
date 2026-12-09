@@ -3,7 +3,7 @@
 
 import { DAY_MS, daysSince, isIsoDay, ISO_DAY_LENGTH, shortDay, tbilisiTime } from "./calendar.ts";
 import { nearLimitWarning, neighbourWarnings, type Line300 } from "./customs.ts";
-import { ledgerId, type Dismissal, type LedgerEntry } from "./ledger.ts";
+import { ledgerId, type Dismissal, type LedgerEntry } from "./ledger-format.ts";
 import { isMailRelay, shopBrand, shopHost, siteOf } from "./order.ts";
 import { flightGroups, neighboursOf, type ParcelView } from "./parcel.ts";
 import { normalizeStored, sameTrack, trackSuffix } from "./track.ts";
@@ -59,7 +59,7 @@ export function ledgerGaps(views: ParcelView[], ledger: Map<string, LedgerEntry>
         text: advance ? `arrived as ${ledgerId(v.forwarder, advance)}, declared before it reached the forwarder` : NOT_IN_LEDGER,
         hint: advance
           ? `\`${v.arrivalCommand} ${advance} ${v.id}\` moves its lines here (a preview until --yes)`
-          : `\`${v.forwarder}.ts ledger-add\` its lines, or \`dismiss ${ledgerId(v.forwarder, v.id)} --reason …\``,
+          : `\`${v.forwarder}.ts ledger-add\` its lines, or \`ledger.ts dismiss ${ledgerId(v.forwarder, v.id)} --reason …\``,
         since: v.since,
         of: { forwarder: v.forwarder, parcel: v.id },
       };
@@ -171,12 +171,12 @@ export function unfiledItem(u: UnfiledOrder): Item {
   const item = (name: string, how: string): Item => ({ kind: shipped ? "unfiled-mail" : "unshipped", name, text: shipped ? "has no parcel" : "not shipped yet", hint: `"${subject}": ${how}`, since: u.date.slice(0, ISO_DAY_LENGTH) });
   if (!isMailRelay(host)) {
     const order = `${siteOf(host)} #${id}`;
-    return item(order, `file it${when}, or \`dismiss "${order}" --reason …\``);
+    return item(order, `file it${when}, or \`ledger.ts dismiss "${order}" --reason …\``);
   }
 
   // A sender whose display name is its address names no shop.
   const shop = (u.fromName.includes("@") ? "" : plain(u.fromName.replace(VIA, ""), SHOP_MAX)) || "the shop";
-  return item(`${shop} #${id} (via ${host})`, `file it under the shop's own site${shipped ? ", which its invoice names" : when}, or \`dismiss "<that site> #${id}" --reason …\``);
+  return item(`${shop} #${id} (via ${host})`, `file it under the shop's own site${shipped ? ", which its invoice names" : when}, or \`ledger.ts dismiss "<that site> #${id}" --reason …\``);
 }
 
 // The stored orders worth showing: unfiled still (`open`, by the ledger as it is now), mailed in

@@ -11,7 +11,7 @@ import type { NotFiled } from "./errors.ts";
 import type { Line } from "./invoice.ts";
 import { appendDismissal, appendEntry, readDismissals, readLedger } from "./ledger-store.ts";
 import { arrivalEntries, ledgerAddRefusal, type LedgerInput } from "./ledger-entry.ts";
-import { ledgerId, type LedgerDraft, type LedgerEntry } from "./ledger.ts";
+import { ledgerId, type LedgerDraft, type LedgerEntry } from "./ledger-format.ts";
 import { CENTS, formatMinor, type Currency } from "./money.ts";
 import { isObject, parseKey, type Spec } from "./order.ts";
 import type { ParcelView } from "./parcel.ts";
@@ -90,7 +90,7 @@ export function recordNotFiled(profile: Profile, spec: Spec, refused: NotFiled, 
   const orders = new Set(spec.orders.map((o) => `${o.shop} #${o.orderId}`));
   // An address naming no forwarder may be a transcription slip: the order stays raised.
   if (refused.forwarder === null) {
-    orders.forEach((order) => console.error(`${script}: if it truly ships elsewhere: \`boxette.ts dismiss "${order}" --reason …\``));
+    orders.forEach((order) => console.error(`${script}: if it truly ships elsewhere: \`ledger.ts dismiss "${order}" --reason …\``));
     return;
   }
 

@@ -6,7 +6,7 @@
 import { installedAddons } from "./addon-files.ts";
 import type { Verdict } from "./checks.ts";
 import type { Extras } from "./dashboard-data.ts";
-import type { LedgerEntry } from "./ledger.ts";
+import type { LedgerEntry } from "./ledger-format.ts";
 import type { ParcelSource, ParcelView } from "./parcel.ts";
 import type { Value } from "./profile-text.ts";
 import type { Profile, ProfilePart } from "./profile.ts";

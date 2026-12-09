@@ -20,6 +20,9 @@
 //   boxette.ts ledger-add <entry.json> [--yes] record a parcel filed before the ledger
 //   boxette.ts dismiss <id | forwarder:id | "shop #order" | sender-host> --reason <why> [--yes]   stop status raising it
 //
+// ledger and dismiss are ledger.ts check and ledger.ts dismiss, which need no Boxette table; the
+// verbs here keep working through 4.x.
+//
 // The spec is the invoice transcribed as printed; invoice.ts turns it into declared lines and
 // forwarders/boxette.md has the rules that fill it.
 
@@ -31,9 +34,10 @@ import { gel, rateOf } from "./customs.ts";
 import { parseSpec } from "./order.ts";
 import { addedParcel, planFiling, refuseFiledLines, refuseUnledgeredTwin, type FilingPlan } from "./boxette-plan.ts";
 import { AmbiguousWrite, NotFiled, ParcelError } from "./errors.ts";
-import { ledgerId, type LedgerEntry } from "./ledger.ts";
-import { ledgerAddRefusal, ledgerMismatches, parseLedgerInput } from "./ledger-entry.ts";
-import { itemLine, ledgerGaps } from "./status-items.ts";
+import { ledgerId, type LedgerEntry } from "./ledger-format.ts";
+import { ledgerAddRefusal, parseLedgerInput } from "./ledger-entry.ts";
+import { checkLedger } from "./ledger-check.ts";
+import { boxetteSource } from "./parcel-sources.ts";
 import { appendEntry, readDismissals, readLedger } from "./ledger-store.ts";
 import { formatMinor } from "./money.ts";
 import { normalizeStored, trackSuffix } from "./track.ts";
@@ -365,33 +369,6 @@ async function ledgerAdd(bx: Boxette, profile: Profile, path: string, yes: boole
   console.log(`appended to ${profile.ledgerPath}`);
 }
 
-// The ledger against Boxette's live list: a verdict first, then each entry that no longer matches
-// (a parcel gone, a track code or declared total that differs) and each live parcel the ledger
-// lacks (unless dismissed).
-async function ledgerList(bx: Boxette, profile: Profile): Promise<void> {
-  const views = (await bx.parcels()).map(boxetteView);
-  const live = new Map(views.map((v) => [v.id, v]));
-  const ledger = readLedger(profile.ledgerPath);
-  const entries = [...ledger.values()].filter((e) => e.forwarder === BOXETTE_ID);
-  const off = entries.map((e) => ({ e, mismatches: ledgerMismatches(e, live.get(e.parcel), BOXETTE_NAME) })).filter((x) => x.mismatches.length);
-  const gaps = ledgerGaps(views, ledger, readDismissals(profile.ledgerPath));
-
-  const matching = entries.length - off.length;
-  const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
-  console.log([
-    `${count(matching, "entry matches", "entries match")} Boxette`,
-    ...(off.length ? [`${count(off.length, "entry does not", "entries do not")}`] : []),
-    ...(gaps.length ? [`${count(gaps.length, "live parcel is", "live parcels are")} not in the ledger`] : []),
-  ].join("; "));
-
-  for (const { e, mismatches } of off) {
-    console.log([e.parcel, e.trackCode ?? "-", `$${formatMinor(e.declared)}`, e.lines.map((l) => l.key).join(", ")].join("  "));
-    mismatches.forEach((m) => console.log(`  MISMATCH: ${m}`));
-  }
-
-  gaps.forEach((g) => console.log(itemLine(g)));
-}
-
 // Deletes an expected parcel: a preview until --yes, and only a parcel the list read here shows as expected.
 async function remove(bx: Boxette, profile: Profile, shipmentId: string, yes: boolean): Promise<void> {
   const p = (await bx.parcels()).find((x) => String(x.shipmentId) === shipmentId);
@@ -550,7 +527,7 @@ async function main(): Promise<void> {
     }
 
     case "ledger": {
-      await ledgerList(bx, profile);
+      await checkLedger(profile, [{ name: BOXETTE_NAME, source: boxetteSource(bx) }]);
       break;
     }
   }

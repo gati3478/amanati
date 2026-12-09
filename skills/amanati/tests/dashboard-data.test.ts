@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { boxetteView, type Limits, type ListedParcel } from "../scripts/boxette-rules.ts";
 import type { ParcelView } from "../scripts/parcel.ts";
 import { buildDashboard as whole, leaksIn, NO_EXTRAS, STALE_HOURS, TIER, TODO_KINDS, type DashboardInput, type Extras, type Secret } from "../scripts/dashboard-data.ts";
-import type { LedgerEntry } from "../scripts/ledger.ts";
+import type { LedgerEntry } from "../scripts/ledger-format.ts";
 
 const EXPECTED = "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE";
 const WAREHOUSE = "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK";

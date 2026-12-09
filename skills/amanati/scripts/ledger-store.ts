@@ -4,7 +4,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { OWNER_DIR, OWNER_FILE } from "./files.ts";
-import { dismissals, latestEntries, type Dismissal, type LedgerEntry } from "./ledger.ts";
+import { dismissals, latestEntries, type Dismissal, type LedgerEntry } from "./ledger-format.ts";
 
 // One line, appended: an earlier entry is never rewritten, and a malformed one elsewhere in the
 // file cannot stop a filing from being recorded.

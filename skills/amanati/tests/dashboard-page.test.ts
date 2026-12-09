@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { boxetteView, type Limits, type ListedParcel } from "../scripts/boxette-rules.ts";
 import { buildDashboard, DATASETS, NO_EXTRAS, TODO_KINDS, type DashboardInput, type Extras } from "../scripts/dashboard-data.ts";
-import type { LedgerEntry } from "../scripts/ledger.ts";
+import type { LedgerEntry } from "../scripts/ledger-format.ts";
 import type { ParcelView } from "../scripts/parcel.ts";
 import { all, loadPage, textOf, type Node } from "./page.ts";
 

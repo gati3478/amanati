@@ -1,7 +1,7 @@
 // The layer rule over the import graph: domain modules (pure) import only domain modules; drivers
 // (network, browser, password manager, files) and the profile import domain modules, drivers and
 // the profile; commands import anything, entry points included only through cli.ts, addon.ts,
-// filing.ts, dismiss.ts and checks.ts, the command helpers. No cycle anywhere. A module missing from LAYER fails by name, so a new
+// filing.ts, dismiss.ts, ledger-check.ts and checks.ts, the command helpers. No cycle anywhere. A module missing from LAYER fails by name, so a new
 // file is placed on purpose. Type-only, re-exported and dynamic imports all count.
 
 import { expect, test } from "bun:test";
@@ -16,13 +16,14 @@ const LAYER: Record<string, Layer> = {
   "customs": "domain", "dashboard-data": "domain", "flights": "domain", "dashboard-page": "domain", "eml": "domain", "errors": "domain", "forwarder": "domain",
   "forwarders": "domain", "invoice": "domain", "ledger-entry": "domain", "money": "domain", "order": "domain",
   "parcel": "domain", "toml-check": "domain",
-  "track": "domain", "status-items": "domain", "mail-orders": "domain", "mail-search": "domain", "plain": "domain", "calendar": "domain", "credentials": "domain", "ledger": "domain",
+  "track": "domain", "status-items": "domain", "mail-orders": "domain", "mail-search": "domain", "plain": "domain", "calendar": "domain", "credentials": "domain", "ledger-format": "domain",
   "profile": "config", "parcel-sources": "config",
   "boxette-client": "driver", "camex-client": "driver", "usa2georgia-client": "driver", "nbg": "driver", "browser": "driver", "browser-launch": "driver", "cache": "driver", "dirs": "driver",
   "files": "driver", "ledger-store": "driver", "mail-driver": "driver", "secrets": "driver",
   "addon-files": "driver", "proc": "driver", "state": "driver", "mail-ids": "driver", "mail-bodies": "driver",
   "amazon": "command", "boxette": "command", "camex": "command", "usa2georgia": "command", "cli": "command", "dashboard": "command", "mail": "command",
   "addon": "command", "filing": "command", "dismiss": "command", "status": "command", "checks": "command", "doctor": "command", "setup": "command",
+  "ledger": "command", "ledger-check": "command",
   "setup-mail": "domain", "machine": "domain", "profile-text": "domain", "setup-io": "command", "vault-setup": "driver",
 };
 
@@ -38,7 +39,7 @@ const MAY: Record<Layer, Layer[]> = {
 const IMPORT = /(?:from|import)\s*\(?\s*["']\.\/([\w-]+)\.ts["']/g;
 
 // Commands that only help other commands; every other command is an entry point no one imports.
-const HELPERS = new Set(["cli", "addon", "filing", "dismiss", "checks", "setup-io"]);
+const HELPERS = new Set(["cli", "addon", "filing", "dismiss", "ledger-check", "checks", "setup-io"]);
 
 function graph(): Map<string, string[]> {
   const g = new Map<string, string[]>();

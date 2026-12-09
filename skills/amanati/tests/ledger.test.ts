@@ -1,10 +1,10 @@
-// Offline tests for ledger.ts on temporary files.
+// Offline tests for ledger-format.ts and ledger-store.ts on temporary files.
 
 import { describe, expect, test } from "bun:test";
 import { appendFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ParcelError } from "../scripts/errors.ts";
-import { dismissals, latestEntries, type Dismissal, type LedgerEntry } from "../scripts/ledger.ts";
+import { dismissals, latestEntries, type Dismissal, type LedgerEntry } from "../scripts/ledger-format.ts";
 import { appendEntry, readLedger } from "../scripts/ledger-store.ts";
 import { tempDir } from "./harness.ts";
 

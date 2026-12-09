@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { recentOrderIds, type LedgerEntry } from "../scripts/ledger.ts";
+import { recentOrderIds, type LedgerEntry } from "../scripts/ledger-format.ts";
 import type { Found } from "../scripts/mail-orders.ts";
 import { bodyQuery, listAll, merge as mergeSeen, SUBJECT_TERMS, subjectMatches, windowQuery, type Envelope } from "../scripts/mail-search.ts";
 

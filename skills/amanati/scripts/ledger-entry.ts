@@ -2,7 +2,7 @@
 // when it must refuse, and how an entry is checked against the forwarder's view of its parcel. Pure.
 
 import { ParcelError } from "./errors.ts";
-import { ledgerId, type LedgerEntry, type LedgerLine } from "./ledger.ts";
+import { ledgerId, type LedgerEntry, type LedgerLine } from "./ledger-format.ts";
 import { formatMoney, toMinor, type Currency } from "./money.ts";
 import { isObject, KEY } from "./order.ts";
 import type { ParcelView } from "./parcel.ts";

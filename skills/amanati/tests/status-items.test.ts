@@ -1,7 +1,7 @@
 // status-items.ts: what needs the user, from the forwarders' views, the ledger and the dismissals. Pure.
 
 import { describe, expect, test } from "bun:test";
-import type { LedgerEntry } from "../scripts/ledger.ts";
+import type { LedgerEntry } from "../scripts/ledger-format.ts";
 import type { ParcelView } from "../scripts/parcel.ts";
 import { itemLine, ledgerGaps, nearLineItems, parcelItems, rank, saysShipped, STAGE_AGE_DAYS, storedItems, type Item } from "../scripts/status-items.ts";
 
@@ -15,9 +15,9 @@ describe("ledgerGaps", () => {
   test("a live parcel the ledger lacks is raised; filed, delivered or dismissed ones are not", () => {
     const views = [view(1), view(2, { shop: "moma.org", since: "2026-11-10" }), view(3, { stage: "delivered" }), view(4)];
     const items = ledgerGaps(views, new Map([["boxette:1", entry]]), [{ at: "x", event: "not-filed", forwarder: "boxette", parcel: 4, reason: "r" }]);
-    expect(items.map(itemLine)).toEqual(["parcel 2 (moma.org): not in the ledger — `boxette.ts ledger-add` its lines, or `dismiss boxette:2 --reason …`"]);
+    expect(items.map(itemLine)).toEqual(["parcel 2 (moma.org): not in the ledger — `boxette.ts ledger-add` its lines, or `ledger.ts dismiss boxette:2 --reason …`"]);
     // The hint names the parcel's own forwarder: its command records the lines, its key dismisses it.
-    expect(itemLine(ledgerGaps([view(7, { forwarder: "usa2georgia" })], new Map(), [])[0])).toContain("`usa2georgia.ts ledger-add` its lines, or `dismiss usa2georgia:7 --reason …`");
+    expect(itemLine(ledgerGaps([view(7, { forwarder: "usa2georgia" })], new Map(), [])[0])).toContain("`usa2georgia.ts ledger-add` its lines, or `ledger.ts dismiss usa2georgia:7 --reason …`");
     expect(items[0]).toMatchObject({ kind: "ledger-gap", name: "parcel 2 (moma.org)", text: "not in the ledger", since: "2026-11-10", of: { forwarder: "boxette", parcel: 2 } });
   });
 
@@ -38,7 +38,7 @@ describe("ledgerGaps", () => {
 
   test("a sender dismissal names no parcel: it neither crashes nor quiets one", () => {
     const items = ledgerGaps([view(2)], new Map(), [{ at: "x", event: "not-filed", shop: "a.com", reason: "digital" }]);
-    expect(items.map(itemLine)).toEqual(["parcel 2 (a.com): not in the ledger — `boxette.ts ledger-add` its lines, or `dismiss boxette:2 --reason …`"]);
+    expect(items.map(itemLine)).toEqual(["parcel 2 (a.com): not in the ledger — `boxette.ts ledger-add` its lines, or `ledger.ts dismiss boxette:2 --reason …`"]);
   });
 });
 
@@ -170,31 +170,31 @@ describe("what reaches status is current and plain", () => {
       { order: "b.com #8", from: "o@b.com", fromName: "", subject: "Order shipped", date: fresh, account: "gmail" },
     ] } };
     const { items } = storedItems(state, now, (u) => u.order !== "a.com #9");
-    expect(items.map(itemLine)).toEqual(["b.com #8: has no parcel — \"Order shipped\": file it, or `dismiss \"b.com #8\" --reason …`"]);
+    expect(items.map(itemLine)).toEqual(["b.com #8: has no parcel — \"Order shipped\": file it, or `ledger.ts dismiss \"b.com #8\" --reason …`"]);
   });
 
   test("an order a relay mailed names the shop by its display name, and the dismissal asks for the shop's own site", () => {
     const state = { mail: { at: fresh, unfiled: [{ order: "squarespace.info #1234", from: "no-reply@squarespace.info", fromName: "Brand Name", subject: "Order shipped", date: fresh, account: "gmail" }] } };
-    expect(itemLine(storedItems(state, now).items[0])).toBe("Brand Name #1234 (via squarespace.info): has no parcel — \"Order shipped\": file it under the shop's own site, which its invoice names, or `dismiss \"<that site> #1234\" --reason …`");
+    expect(itemLine(storedItems(state, now).items[0])).toBe("Brand Name #1234 (via squarespace.info): has no parcel — \"Order shipped\": file it under the shop's own site, which its invoice names, or `ledger.ts dismiss \"<that site> #1234\" --reason …`");
   });
 
   test("an order is named by the shop's site, not the address its mail came from", () => {
     const stored = (order: string) => ({ order, from: `x@${order.split(" #")[0]}`, fromName: "", subject: "Order shipped", date: fresh, account: "gmail" });
     const items = storedItems({ mail: { at: fresh, unfiled: [stored("account.marketplace.com #77"), stored("orders.shop.co.uk #88"), stored("shop.example #99")] } }, now).items;
     expect(items.map((i) => i.name)).toEqual(["marketplace.com #77", "shop.co.uk #88", "shop.example #99"]);
-    expect(items[0].hint).toBe('"Order shipped": file it, or `dismiss "marketplace.com #77" --reason …`');
+    expect(items[0].hint).toBe('"Order shipped": file it, or `ledger.ts dismiss "marketplace.com #77" --reason …`');
   });
 
   test("a shop on a store platform is named by its own host there, so two such shops sharing an order number stay two", () => {
     const stored = (order: string) => ({ order, from: `x@${order.split(" #")[0]}`, fromName: "", subject: "Order shipped", date: fresh, account: "gmail" });
     const items = storedItems({ mail: { at: fresh, unfiled: [stored("small-press.myshopify.com #1001"), stored("mail.zine-shop.myshopify.com #1001")] } }, now).items;
     expect(items.map((i) => i.name)).toEqual(["small-press.myshopify.com #1001", "zine-shop.myshopify.com #1001"]);
-    expect(items[0].hint).toBe('"Order shipped": file it, or `dismiss "small-press.myshopify.com #1001" --reason …`');
+    expect(items[0].hint).toBe('"Order shipped": file it, or `ledger.ts dismiss "small-press.myshopify.com #1001" --reason …`');
   });
 
   test("a relayed order is named once, without the relay's own words in the shop's name", () => {
     const state = { mail: { at: fresh, unfiled: [{ order: "getpurpledot.com #PD1", from: "no-reply@getpurpledot.com", fromName: "Brand Name via Purple Dot", subject: "Your pre-order has shipped", date: fresh, account: "gmail" }] } };
-    expect(itemLine(storedItems(state, now).items[0])).toBe("Brand Name #PD1 (via getpurpledot.com): has no parcel — \"Your pre-order has shipped\": file it under the shop's own site, which its invoice names, or `dismiss \"<that site> #PD1\" --reason …`");
+    expect(itemLine(storedItems(state, now).items[0])).toBe("Brand Name #PD1 (via getpurpledot.com): has no parcel — \"Your pre-order has shipped\": file it under the shop's own site, which its invoice names, or `ledger.ts dismiss \"<that site> #PD1\" --reason …`");
   });
 
 

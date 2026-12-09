@@ -1,7 +1,7 @@
 // mail-orders.ts — which orders an order or shipping mail names, and which of them a parcel already
 // holds: what `mail.ts find` marks and folds, and the unfiled orders `status` raises. Pure.
 
-import type { Dismissal, LedgerEntry } from "./ledger.ts";
+import type { Dismissal, LedgerEntry } from "./ledger-format.ts";
 import { AMAZON_BRAND, folded, HOSTNAME, hasWordRun, isMailRelay, isUnder, parseKey, shopBrand } from "./order.ts";
 import { plain } from "./plain.ts";
 import type { UnfiledOrder } from "./status-items.ts";

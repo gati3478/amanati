@@ -16,16 +16,18 @@ A skill for a coding agent (Claude Code, or any harness that reads `SKILL.md` sk
 
 Built and used on macOS. On Linux the tests pass, and nobody has filed from there.
 
-| Program | For | macOS | Linux |
+| Program | Needed | macOS | Linux |
 |---|---|---|---|
-| [Bun](https://bun.sh) (built on 1.4) | running the scripts | `brew install bun` | bun.sh's installer |
-| A password manager's CLI: Proton Pass (`pass-cli`) or 1Password (`op`) | every sign-in | from its maker | from its maker |
-| [himalaya](https://github.com/pimalaya/himalaya) 3 or later | reading your mailboxes over IMAP | `brew install himalaya` | `cargo install himalaya` or its release binary; distributions carry an older one or none |
-| `pdftotext` | reading an invoice PDF | `brew install poppler` | `poppler-utils` (apt, dnf), `poppler` (pacman) |
-| Chromium | optional, below | chromium.org | `chromium` (apt, dnf, pacman) |
+| [Bun](https://bun.sh) (built on 1.4) | always: it runs the scripts | `brew install bun` | bun.sh's installer |
+| A password manager's CLI: Proton Pass (`pass-cli`) or 1Password (`op`) | always: every sign-in is read from it | from its maker | from its maker |
+| [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox: it reads your mail over IMAP | `brew install himalaya` | `cargo install himalaya` or its release binary; distributions carry an older one or none |
+| `pdftotext` | with a mailbox: it reads an invoice PDF | `brew install poppler` | `poppler-utils` (apt, dnf), `poppler` (pacman) |
+| Chromium | with a mailbox, or for Amazon: below | chromium.org | `chromium` (apt, dnf, pacman) |
 | `secret-tool` | Linux only, and only for an access token: the keyring | not needed (Keychain) | `libsecret-tools` (apt), `libsecret` (dnf, pacman) |
 
-**Chromium** reads two things that have no API: an Amazon order's page and, with the add-on, a Google Sheet. The scripts start one on its own profile with a debugging port, and you sign in once. Any process on your machine can drive it through that port, as you: `reference/credentials.md` has the reasoning. Without it, an Amazon order is read from its invoice like any shop's.
+**Two of these cost money.** Proton Pass's CLI comes with a paid Pass plan (Plus, Family, Professional or a Proton bundle), not the free one. A Proton Mail address is read through Proton Mail Bridge, which needs a paid Proton Mail plan.
+
+**Chromium** does two jobs. With a mailbox, its binary prints an order's mail as the invoice a filing uploads: no window, no sign-in. For Amazon, the scripts start one on its own profile with a debugging port to read an order's page, and you sign in once. Any process on your machine can drive it through that port, as you: `reference/credentials.md` has the reasoning. Without Amazon set up, an Amazon order is read from its invoice like any shop's.
 
 `doctor.ts` checks all of this and says how to install what is missing:
 
@@ -42,9 +44,9 @@ claude plugin marketplace add gati3478/amanati
 claude plugin install amanati@gati3478
 ```
 
-The plugin carries both skills and a hook that says one line until the skill is set up.
+The plugin carries the skill and a hook that says one line until it is set up.
 
-**Another harness:** clone the repository (`git clone https://github.com/gati3478/amanati`), run `bun install`, and link `skills/amanati` (with `skills/spending-sheet` beside it, for the add-on) into the folder your harness reads:
+**Another harness:** clone the repository (`git clone https://github.com/gati3478/amanati`) and link `skills/amanati` into the folder your harness reads. The scripts need nothing installed beside the programs above:
 
 | Harness | Folder |
 |---|---|
@@ -80,10 +82,6 @@ At 300 GEL or more declared, a parcel pays 18 % VAT and a fee. The scripts hold 
 - **Your mail provider.** Order mail is found by subject and sender; a shop that mails under another name may need pointing at once (`reference/mail.md`).
 - **Linux.** The keyring, Chromium's place and the install hints are written from documentation.
 - **Any other forwarder or destination** is not supported. [`docs/ADDING-A-FORWARDER.md`](skills/amanati/docs/ADDING-A-FORWARDER.md) says what a fourth takes.
-
-## The spending-sheet add-on
-
-`skills/spending-sheet` keeps a Google Sheet in step with what is filed. It was built for one sheet's layout and is of little use without it; the main skill is whole alone.
 
 ## Working on it
 

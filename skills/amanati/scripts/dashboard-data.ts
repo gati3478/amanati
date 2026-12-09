@@ -6,7 +6,7 @@
 // is decided here.
 
 import { gel, NEAR_LIMIT_MARGIN, rateOf, reachesLimit, REVENUE_FEE_GEL, sumGel, sumReachesLimit, VAT_RATE, type Amount, type Line300 } from "./customs.ts";
-import { ledgerId, type Dismissal, type LedgerEntry } from "./ledger.ts";
+import { ledgerId, type Dismissal, type LedgerEntry } from "./ledger-format.ts";
 import { flightGroups, neighboursOf, STAGES, type ParcelView } from "./parcel.ts";
 import { DAY_MS, isIsoDay, shortDay, tbilisiDay } from "./calendar.ts";
 import { inAir, laneKey, lanes } from "./flights.ts";

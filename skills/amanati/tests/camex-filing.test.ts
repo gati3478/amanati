@@ -423,7 +423,7 @@ describe("camex.ts create and update", () => {
     expect(s.entries()).toMatchObject([{ event: "not-filed", order: "games.example #G-1", reason: "ships to Elsewhere" }]);
     const t = setup();
     const q = await t.run(["create", t.spec(raw(undefined, { shipTo: ["1 High St"] }))]);
-    expect([q.err.includes('camex: if it truly ships elsewhere: `boxette.ts dismiss "games.example #G-1" --reason …`'), t.entries()]).toEqual([true, []]);
+    expect([q.err.includes('camex: if it truly ships elsewhere: `ledger.ts dismiss "games.example #G-1" --reason …`'), t.entries()]).toEqual([true, []]);
   });
 
   test("update previews what differs, then sends the form with the id and no track code, and replaces the invoice", async () => {

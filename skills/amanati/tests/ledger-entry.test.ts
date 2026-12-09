@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { arrivalEntries, ledgerAddRefusal, ledgerMismatches, parseLedgerInput } from "../scripts/ledger-entry.ts";
-import type { LedgerEntry } from "../scripts/ledger.ts";
+import type { LedgerEntry } from "../scripts/ledger-format.ts";
 import type { ParcelView } from "../scripts/parcel.ts";
 
 const view = (over: Partial<ParcelView> = {}): ParcelView => ({

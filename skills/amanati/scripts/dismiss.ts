@@ -1,10 +1,11 @@
 // dismiss.ts — an order, a parcel of any forwarder, or a sender that status should stop raising:
-// one ledger line with its reason. A command helper; boxette.ts carries the command.
+// one ledger line with its reason. A command helper; ledger.ts carries the command, and boxette.ts
+// keeps the old verb.
 
 import { die } from "./cli.ts";
 import { BOXETTE_ID } from "./boxette-rules.ts";
 import { AMAZON_BRAND, HOSTNAME, isMailRelay, isSharedByShops, isUnder, parseKey, shopBrand, shopHost } from "./order.ts";
-import type { Dismissal } from "./ledger.ts";
+import type { Dismissal } from "./ledger-format.ts";
 import { appendDismissal, readDismissals, readLedger } from "./ledger-store.ts";
 import { senderHost } from "./mail-orders.ts";
 import { now } from "./filing.ts";

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { boxetteView, type ListedParcel } from "../scripts/boxette-rules.ts";
 import { buildDashboard, NO_EXTRAS, type DashboardInput } from "../scripts/dashboard-data.ts";
 import { GUARANTEED_TOKENS, localPage, readLook, type Look } from "../scripts/dashboard-page.ts";
-import type { LedgerEntry } from "../scripts/ledger.ts";
+import type { LedgerEntry } from "../scripts/ledger-format.ts";
 import { SKILL_ROOT } from "./harness.ts";
 import { PAGE } from "./page.ts";
 

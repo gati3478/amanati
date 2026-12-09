@@ -15,7 +15,7 @@ bun $S/boxette.ts check-track <code>        # exists | new
 bun $S/boxette.ts limits                    # 300 GEL line, NBG rate, service prices; --json
 bun $S/boxette.ts update <shipmentId> spec.json                 # a preview; --yes sends
 bun $S/boxette.ts delete <shipmentId>       # a preview; --yes deletes (expected parcels only, on the user's yes)
-bun $S/boxette.ts ledger                    # a verdict, then entries Boxette contradicts and live parcels the ledger lacks
+bun $S/ledger.ts check                      # a verdict per forwarder, then entries its list contradicts and live parcels the ledger lacks
 bun $S/boxette.ts ledger-add entry.json     # a preview; --yes appends an entry by hand (reference/ledger.md)
 bun $S/camex.ts list [--all]                # Camex's parcels on their way; --all adds its history
 bun $S/camex.ts types                       # Camex's package types, a spec's categoryId there
@@ -29,7 +29,7 @@ bun $S/usa2georgia.ts ledger-add entry.json # the order lines of a parcel declar
 bun $S/usa2georgia.ts comment               # each parcel on its way with the comment its ledger lines give; --yes writes it where none is
 bun $S/boxette.ts login                     # signs in and caches the token; prints where, never the token
 bun $S/boxette.ts categories [--refresh]    # Boxette's category list; --refresh reads it again into the cache
-bun $S/boxette.ts dismiss <id | forwarder:id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; another forwarder's parcel as status prints it, camex:2000000
+bun $S/ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; another forwarder's parcel as status prints it, camex:2000000
 bun $S/mail.ts eml <account> <mailbox> <id> <out.eml>          # one raw message
 bun $S/mail.ts pdf <in.eml> <out.pdf>                           # a saved message, printed
 bun $S/mail.ts inbox <account> <query>                          # the inbox's matches, for archive (an opted-in mailbox only)

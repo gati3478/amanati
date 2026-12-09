@@ -522,7 +522,9 @@ describe("setup.ts itself", () => {
     expect(r.lines).toContain("  ok   Proton Pass: the token signs in");
     expect(r.lines.slice(0, 2)).toEqual(["Amanati: setup", ""]);
     expect(r.lines).toContain("── 1 of 4 · Password manager ──".replace("4", String(4 + ADDONS)));
-    expect(r.lines.slice(-4)).toEqual(["All good.", "", 'Set up. Next, say to your agent: "what needs me", or "my order from <a shop> shipped".', "doctor exited 0"]);
+    // No forwarder was picked, so nothing can be filed: doctor says so, and the run does not end on "Set up."
+    expect(r.lines).toContain("  FIX  forwarders: the profile has none to file through → `setup.ts add forwarder <id>`, one of boxette, camex, usa2georgia (reference/setup.md)");
+    expect(r.lines.slice(-4)).toEqual(["1 to fix.", "", "A line above says FIX: do what it says, then run doctor.ts again.", "doctor exited 1"]);
   });
 
   test("an option it does not know is refused before anything is asked", async () => {

@@ -22,7 +22,7 @@ import { gel, rateOf, type Line300 } from "./customs.ts";
 import { AmbiguousWrite, NotFiled, ParcelError } from "./errors.ts";
 import { arrive, backfill, expectedView, filedAddons, ledgerForChecks, NEW_PARCEL, now, previewAddons, printLines, readEntry, readSpec, record, recordNotFiled, refuseHeldLines, unnumberedAddons } from "./filing.ts";
 import { parseLedgerInput, type LedgerInput } from "./ledger-entry.ts";
-import { ledgerId, type LedgerEntry } from "./ledger.ts";
+import { ledgerId, type LedgerEntry } from "./ledger-format.ts";
 import { formatMinor, formatMoney } from "./money.ts";
 import { parseSpec } from "./order.ts";
 import { camexSource } from "./parcel-sources.ts";
