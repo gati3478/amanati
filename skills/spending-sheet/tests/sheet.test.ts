@@ -75,7 +75,7 @@ describe("sheet.ts plan", () => {
     writeFileSync(profile, readFileSync(profile, "utf8").replace(/^lane = .*\n/m, ""));
     const r = await t.run(["plan", "--planner", join(t.dir, "planner.json"), "--incoming", join(t.dir, "incoming.json")]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("  ! [forwarders.boxette] names no lane: add lane as the sheet's Lanes list spells it");
+    expect(r.out).toContain("  ! [forwarders.boxette] names no lane: run setup.ts set forwarders.boxette.lane \"<name>\", the name as the sheet's Lanes list spells it");
     expect(r.out).not.toContain("lane none →");
   });
 

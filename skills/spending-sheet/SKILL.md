@@ -7,7 +7,7 @@ description: Keep the user's spending sheet (a Google Sheet planned in month blo
 
 An add-on of the `amanati` skill, in the folder beside this one: that skill files a parcel and ends at its ledger; this one tells the sheet. The user plans every order as rows of a Google Sheet (the Planner tab). Nothing here edits a row's amounts: records are staged in the sheet's hidden Incoming tab and the sheet's own menu command, Import Orders, applies them.
 
-**Setup.** The profile is amanati's (`~/.config/amanati/profile.toml`); this add-on owns its `[sheet]` table (`spreadsheet_id`, `planner_gid`, `incoming_gid`, optional `placeholders`) and the `lane` key of a forwarder's table. `setup.ts` asks for the sheet; a profile without `[sheet]` turns every part here off. The sheet is read through the debugging Chromium that skill keeps, signed in to Google. `$S` below is this skill's `scripts` folder; `$P` is amanati's.
+**Setup.** The profile is amanati's (`~/.config/amanati/profile.toml`); this add-on owns its `[sheet]` table (`spreadsheet_id`, `planner_gid`, `incoming_gid`, optional `placeholders`) and the `lane` key of a forwarder's table. `setup.ts` asks for the sheet, and `setup.ts set forwarders.<id>.lane "<name>"` writes a lane (`.lane.<origin>` for one per origin); a profile without `[sheet]` turns every part here off. The sheet is read through the debugging Chromium that skill keeps, signed in to Google. `$S` below is this skill's `scripts` folder; `$P` is amanati's.
 
 ## Rules that never bend
 

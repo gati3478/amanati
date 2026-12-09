@@ -45,7 +45,7 @@ A token is kept in the machine's keyring: the macOS Keychain, or libsecret's `se
 
 ## Changing it later
 
-- `setup.ts set <key> <value>` writes one answer in place: `declare.shipping`, `declare.gift_cards`, `dashboard.url`, `dashboard.artifact`, `dashboard.look`, and a forwarder's `forwarders.<id>.login` or ruling. A forwarder's key is proven by a sign-in first. It writes nothing else: a forwarder's address, the browser's binary and the ledger's path decide where a login is sent and what is run, so those are the user's own edits of the file.
+- `setup.ts set <key> <value>` writes one answer in place: `declare.shipping`, `declare.gift_cards`, `dashboard.url`, `dashboard.artifact`, `dashboard.look`, and a forwarder's `forwarders.<id>.login` or ruling. A forwarder's key is proven by a sign-in first. An add-on's own key of a forwarder's table is written too, proven by the add-on's reader and no sign-in: the spending sheet's `forwarders.<id>.lane`, or `forwarders.<id>.lane.<origin>` for one per origin. It writes nothing else: a forwarder's address, the browser's binary and the ledger's path decide where a login is sent and what is run, so those are the user's own edits of the file.
 - `setup.ts remove forwarder <id>` and `remove mailbox <name>` take that table out and leave every other byte. A mailbox is changed by removing and adding it.
 - `setup.ts add secrets --renew y` renews a Proton Pass token near its end, the user's session unlocked. A service account's token is replaced in 1Password and put in the keyring again.
 

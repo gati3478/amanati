@@ -230,7 +230,7 @@ function laneOf(p: Planned, lanes: ReadonlyMap<string, Lane | null>, out: Out): 
   const lane = lanes.get(p.e.forwarder);
   if (lane === null && !out.noted.has(`lane ${p.e.forwarder}`)) {
     out.noted.add(`lane ${p.e.forwarder}`);
-    out.act(p.e.parcel, undefined, `[forwarders.${p.e.forwarder}] names no lane: add lane as the sheet's Lanes list spells it, then plan again; until then its rows go out with none, which the sheet reads by currency ($ as Boxette)`);
+    out.act(p.e.parcel, undefined, `[forwarders.${p.e.forwarder}] names no lane: run setup.ts set forwarders.${p.e.forwarder}.lane "<name>", the name as the sheet's Lanes list spells it, then plan again; until then its rows go out with none, which the sheet reads by currency ($ as Boxette)`);
   }
 
   if (!lane || typeof lane === "string") {
@@ -244,7 +244,7 @@ function laneOf(p: Planned, lanes: ReadonlyMap<string, Lane | null>, out: Out): 
   }
 
   if (!Object.hasOwn(lane, origin)) {
-    out.act(p.e.parcel, undefined, `parcel ${p.e.parcel} flies from "${origin}", which [forwarders.${p.e.forwarder}] lane names no lane for: add it, then plan again; its rows go out with none`);
+    out.act(p.e.parcel, undefined, `parcel ${p.e.parcel} flies from "${origin}", which [forwarders.${p.e.forwarder}] lane names no lane for: run setup.ts set forwarders.${p.e.forwarder}.lane.${origin} "<name>", then plan again; its rows go out with none`);
     return "";
   }
 

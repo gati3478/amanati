@@ -662,7 +662,7 @@ describe("lanes", () => {
     for (const origin of ["eu", "constructor"]) {
       const plan = planSync(input([block(11, [])], [e], { lanes: LANES, parcels: [from(e, origin)] }));
       expect(rec(plan, "a.de #1 /1")?.lane).toBeUndefined();
-      expect(laneNotes(plan)).toEqual([{ level: "act", forwarder: "camex", parcel: 1, text: `parcel 1 flies from "${origin}", which [forwarders.camex] lane names no lane for: add it, then plan again; its rows go out with none` }]);
+      expect(laneNotes(plan)).toEqual([{ level: "act", forwarder: "camex", parcel: 1, text: `parcel 1 flies from "${origin}", which [forwarders.camex] lane names no lane for: run setup.ts set forwarders.camex.lane.${origin} "<name>", then plan again; its rows go out with none` }]);
     }
   });
 
@@ -671,7 +671,7 @@ describe("lanes", () => {
     const b = entry(2, [["b.com #2 /1", 500]], { forwarder: "usa2georgia" });
     const plan = planSync(input([block(11, [])], [a, b], { lanes: new Map([["usa2georgia", null]]) }));
     expect(plan.records.map((r) => r.fields.lane)).toEqual([undefined, undefined]);
-    expect(laneNotes(plan)).toEqual([{ level: "act", forwarder: "usa2georgia", parcel: 1, text: "[forwarders.usa2georgia] names no lane: add lane as the sheet's Lanes list spells it, then plan again; until then its rows go out with none, which the sheet reads by currency ($ as Boxette)" }]);
+    expect(laneNotes(plan)).toEqual([{ level: "act", forwarder: "usa2georgia", parcel: 1, text: "[forwarders.usa2georgia] names no lane: run setup.ts set forwarders.usa2georgia.lane \"<name>\", the name as the sheet's Lanes list spells it, then plan again; until then its rows go out with none, which the sheet reads by currency ($ as Boxette)" }]);
   });
 
   test("with no lane known for a forwarder (a plan without a sheet) none goes out and none is noted", () => {

@@ -120,3 +120,63 @@ describe("add sheet, the named command", () => {
     expect(written(w).sheet).toBeUndefined();
   });
 });
+
+// A lane is the add-on's own key of a forwarder's table, so `set` writes it though setup asks for
+// none: one name, or one per origin as a dotted key, a line each.
+describe("set, a forwarder's lane", () => {
+  const PROFILE = (api: string, lane = ""): string =>
+    `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = true\ngift_cards = false\n\n[forwarders.boxette]\nname = "Boxette"\nlogin = "Personal/Boxette"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = [113]\ninsurance_top_up = true\ncustoms_service = true\napi = "${api}"\n${lane}`;
+  const seeded = (lane = ""): World => {
+    const w = world();
+    mkdirSync(join(w.dir, "config"));
+    writeFileSync(w.profile, PROFILE(w.boxetteUrl, lane));
+    return w;
+  };
+  const text = (w: World): string => readFileSync(w.profile, "utf8");
+  const set = (w: World, key: string, value: string) => named(w, ["set", key, value], registry(w, "none"));
+  const lane = (w: World): unknown => (written(w).forwarders as Record<string, Record<string, unknown>>).boxette.lane;
+
+  test("one name is one line of the forwarder's table, written with no sign-in", async () => {
+    const w = seeded();
+    const r = await set(w, "forwarders.boxette.lane", "Boxette 🇺🇸");
+    expect(r.err).toBe("");
+    expect(r.lines).toEqual([`forwarders.boxette.lane = "Boxette 🇺🇸" written to ${w.profile}`]);
+    expect(text(w)).toBe(PROFILE(w.boxetteUrl, 'lane = "Boxette 🇺🇸"\n'));
+  });
+
+  test("one per origin is a dotted key each, and an origin set again is replaced where it stands", async () => {
+    const w = seeded();
+    expect((await set(w, "forwarders.boxette.lane.gb", "CAMEX 🇬🇧")).err).toBe("");
+    const r = await set(w, "forwarders.boxette.lane.eu", "CAMEX 🇪🇺");
+    expect(r.lines).toEqual([`forwarders.boxette.lane.eu = "CAMEX 🇪🇺" written to ${w.profile}`]);
+    expect(lane(w)).toEqual({ gb: "CAMEX 🇬🇧", eu: "CAMEX 🇪🇺" });
+    expect((await set(w, "forwarders.boxette.lane.gb", "London")).err).toBe("");
+    expect(text(w)).toBe(PROFILE(w.boxetteUrl, 'lane.gb = "London"\nlane.eu = "CAMEX 🇪🇺"\n'));
+  });
+
+  test("a lane written another way is refused, naming where to edit it; nothing is written", async () => {
+    for (const [had, key] of [['lane = "Boxette 🇺🇸"\n', "forwarders.boxette.lane.gb"], ['lane = { gb = "CAMEX 🇬🇧" }\n', "forwarders.boxette.lane.eu"], ['lane.gb = "CAMEX 🇬🇧"\n', "forwarders.boxette.lane"]]) {
+      const w = seeded(had);
+      const before = text(w);
+      const r = await set(w, key, "X");
+      expect(r.err.trim()).toBe(`setup: forwarders.boxette.lane is written another way in ${w.profile}: edit it there`);
+      expect(r.out).toBe("");
+      expect(text(w)).toBe(before);
+    }
+  });
+
+  test("what is no lane's name is refused by the profile's reader; a deeper key and another forwarder's are no answer", async () => {
+    const w = seeded();
+    const before = text(w);
+    for (const value of ["", "true", "7"]) {
+      expect((await set(w, "forwarders.boxette.lane", value)).err).toContain("forwarders.boxette.lane must be a lane's name, or a table of one per origin");
+    }
+
+    const ANSWERS = "declare.shipping, declare.gift_cards, dashboard.url, dashboard.artifact, dashboard.look, forwarders.boxette.login, forwarders.boxette.always_on_services, forwarders.boxette.insurance_top_up, forwarders.boxette.customs_service, forwarders.boxette.lane";
+    for (const key of ["forwarders.boxette.lane.gb.x", "forwarders.boxette.lane.", "forwarders.camex.lane", "forwarders.boxette.lanes"]) {
+      expect((await set(w, key, "X")).err.trim()).toBe(`setup: set writes an answer setup asked for, or an add-on's key of a forwarder, not ${key}: ${ANSWERS}`);
+    }
+
+    expect(text(w)).toBe(before);
+  });
+});

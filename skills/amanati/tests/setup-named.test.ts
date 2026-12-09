@@ -387,7 +387,7 @@ describe("set", () => {
     const ANSWERS = "declare.shipping, declare.gift_cards, dashboard.url, dashboard.artifact, dashboard.look, forwarders.boxette.login, forwarders.boxette.always_on_services, forwarders.boxette.insurance_top_up, forwarders.boxette.customs_service";
     for (const [key, value] of [["forwarders.boxette.api", "https://elsewhere.test"], ["browser.chromium", "/tmp/run-me"], ["ledger.path", "/tmp/l"], ["secrets.manager", "1password"], ["forwarders.camex.login", "Personal/Camex"], ["declare.shipping = true\n[browser]\nchromium", "x"]]) {
       const r = await named(w, ["set", key, value], registry(w, "none"));
-      expect(r.err.trim()).toBe(`setup: set writes an answer setup asked for, not ${key}: ${ANSWERS}`);
+      expect(r.err.trim()).toStartWith(`setup: set writes an answer setup asked for, or an add-on's key of a forwarder, not ${key}: ${ANSWERS}`); // an add-on's keys follow
       expect(r.out).toBe("");
     }
 

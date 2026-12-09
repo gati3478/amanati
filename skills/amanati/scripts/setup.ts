@@ -563,15 +563,22 @@ function shown(d: Draft): string[] {
   ];
 }
 
-// What `set` writes: an answer setup asked for, under its key. Never what says where a login is
-// sent or what is run (a forwarder's address, the browser), so nothing read as an instruction can
-// point a sign-in elsewhere; a forwarder's login is an item its site must own (`useProblem`).
+// An add-on's own keys of a forwarder's table (the spending sheet's `lane`), which setup asks for
+// none of. Each takes one name, or one more part: a value per origin, a dotted key each.
+const addonKeys = (d: Draft): string[] => d.profile!.forwarders.flatMap((f) => d.addons.flatMap((a) => a.forwarderKeys.map((key) => `forwarders.${f.id}.${key}`)));
+const PART = /^[\w-]+$/;
+
+// What `set` writes: an answer setup asked for, under its key, or an add-on's key of a forwarder.
+// Never what says where a login is sent or what is run (a forwarder's address, the browser), so
+// nothing read as an instruction can point a sign-in elsewhere; a forwarder's login is an item its
+// site must own (`useProblem`).
 const settable = (d: Draft): string[] => [
   ...DECLARE_QUESTIONS.map((q) => `declare.${q.key}`),
   "dashboard.url",
   "dashboard.artifact",
   "dashboard.look",
   ...d.profile!.forwarders.flatMap((f) => ["login", ...(d.registry[f.id]?.questions ?? []).map((q) => q.key)].map((key) => `forwarders.${f.id}.${key}`)),
+  ...addonKeys(d),
 ];
 
 // A value as TOML would read it where that is a yes or no, a number or a list; else text.
@@ -586,20 +593,36 @@ function tomlValue(value: string): Value {
 
 const FORWARDERS = "forwarders.";
 
+function readsAsToml(text: string): boolean {
+  try {
+    Bun.TOML.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // One key in place. The reader checks the profile it makes, and a forwarder's key is proven by a
-// sign-in, before a byte is written. False when the proof failed.
+// sign-in, before a byte is written; an add-on's key by the add-on's reader alone, since a sign-in
+// says nothing of it. False when the proof failed.
 async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boolean> {
   const answers = settable(d);
-  if (!answers.includes(key)) {
-    throw new ParcelError(`set writes an answer setup asked for, not ${key}: ${answers.join(", ")}`);
+  const addons = addonKeys(d).find((a) => key === a || (key.startsWith(`${a}.`) && PART.test(key.slice(a.length + 1))));
+  if (!addons && !answers.includes(key)) {
+    throw new ParcelError(`set writes an answer setup asked for, or an add-on's key of a forwarder, not ${key}: ${answers.join(", ")}`);
   }
 
-  const at = key.lastIndexOf(".");
+  const at = (addons ?? key).lastIndexOf(".");
   const [tableName, name] = [key.slice(0, at), key.slice(at + 1)];
   const id = tableName.startsWith(FORWARDERS) ? tableName.slice(FORWARDERS.length) : null;
   const typed = tomlValue(value);
   const text = setKey(d.text, `[${tableName}]`, name, typed);
-  const source = id && sourcesFor(parse(d, text)).find((s) => s.forwarder === id);
+  if (addons && !readsAsToml(text)) {
+    // One name beside a dotted key, or a dotted key beside a table written on one line.
+    throw new ParcelError(`${addons} is written another way in ${d.path}: edit it there`);
+  }
+
+  const source = !addons && id && sourcesFor(parse(d, text)).find((s) => s.forwarder === id);
   if (source && !said(io, await forwarder(d.profile!.forwarders.find((f) => f.id === id)!.name, source))) {
     return false;
   }

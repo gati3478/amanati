@@ -1,7 +1,7 @@
 // The profile as setup writes it: tables as text, appended, and one key set in place.
 
 import { describe, expect, test } from "bun:test";
-import { append, setSecret, table } from "../scripts/profile-text.ts";
+import { append, setKey, setSecret, table } from "../scripts/profile-text.ts";
 
 describe("table", () => {
   test("each value in TOML's form, a key with no value left out", () => {
@@ -47,5 +47,22 @@ describe("setSecret", () => {
 
   test("a profile with no [secrets] is refused", () => {
     expect(() => setSecret("[dashboard]\n", "manager", "x")).toThrow(/the profile has no \[secrets\] table/);
+  });
+});
+
+describe("setKey, a dotted key", () => {
+  const TABLE = '[forwarders.camex]\nname = "Camex"\n\n[sheet]\nspreadsheet_id = "x"\n';
+
+  test("goes after the table's last key, a dotted one included, and is replaced where it stands", () => {
+    const one = setKey(TABLE, "[forwarders.camex]", "lane.gb", "A");
+    expect(one).toBe('[forwarders.camex]\nname = "Camex"\nlane.gb = "A"\n\n[sheet]\nspreadsheet_id = "x"\n');
+    const two = setKey(one, "[forwarders.camex]", "lane.eu", "B");
+    expect(two).toBe('[forwarders.camex]\nname = "Camex"\nlane.gb = "A"\nlane.eu = "B"\n\n[sheet]\nspreadsheet_id = "x"\n');
+    expect(setKey(two, "[forwarders.camex]", "lane.gb", "C")).toBe(two.replace('"A"', '"C"'));
+  });
+
+  test("its dot is a dot: a key that differs there is another key", () => {
+    const text = '[forwarders.camex]\nlane-gb = "A"\n';
+    expect(setKey(text, "[forwarders.camex]", "lane.gb", "B")).toBe('[forwarders.camex]\nlane-gb = "A"\nlane.gb = "B"\n');
   });
 });

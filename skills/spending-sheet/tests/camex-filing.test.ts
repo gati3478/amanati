@@ -75,7 +75,7 @@ describe("camex.ts create and update", () => {
       '  K1  row 4  "A game"  ⇐  #G-1 /1 "A game"  £37.20 ×1  then planned → 💰',
       "",
       "NOTES",
-      "  ! [forwarders.camex] names no lane: add lane as the sheet's Lanes list spells it, then plan again; until then its rows go out with none, which the sheet reads by currency ($ as Boxette)",
+      "  ! [forwarders.camex] names no lane: run setup.ts set forwarders.camex.lane \"<name>\", the name as the sheet's Lanes list spells it, then plan again; until then its rows go out with none, which the sheet reads by currency ($ as Boxette)",
       "the yes covers these records too: after filing they are saved for the append only if still the same",
       "nothing sent: on the user's yes, run it again with --yes",
     ]);

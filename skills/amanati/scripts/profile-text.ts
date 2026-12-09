@@ -22,7 +22,7 @@ export const append = (text: string, tableText: string): string => (text.trim() 
 
 const SECRETS = "[secrets]";
 const HEADER = /^\s*\[/;
-const KEY_LINE = /^\s*[\w-]+\s*=/;
+const KEY_LINE = /^\s*[\w.-]+\s*=/; // a dotted key (lane.gb) is a key line too
 
 // `key` of the table under `header`: its line replaced where it stands, else added after the
 // table's last key. A table the text lacks is added whole, under what is there.
@@ -36,7 +36,7 @@ export function setKey(text: string, header: string, key: string, value: Value):
   const next = lines.findIndex((l, i) => i > start && HEADER.test(l));
   const end = next < 0 ? lines.length : next;
   const line = keyLine(key, value);
-  const own = new RegExp(`^\\s*${key}\\s*=`);
+  const own = new RegExp(`^\\s*${key.replaceAll(".", "\\.")}\\s*=`);
   const at = lines.findIndex((l, i) => i > start && i < end && own.test(l));
   if (at >= 0) {
     lines[at] = line;
