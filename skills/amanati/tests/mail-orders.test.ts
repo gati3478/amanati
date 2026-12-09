@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import type { Dismissal, LedgerEntry } from "../scripts/ledger.ts";
 import { emailText } from "../scripts/eml.ts";
 import { markFound, ORDER_ID_MAX, orderIdsIn, orderIdsInBody, stillUnfiled } from "../scripts/mail-orders.ts";
+import { unfiledItem } from "../scripts/status-items.ts";
 
 test("order ids in a subject: Amazon's form, and an id after #", () => {
   expect(orderIdsIn("Your Amazon.com order of \"Soap\" 111-1234567-1234567 has shipped")).toEqual(["111-1234567-1234567"]);
@@ -126,6 +127,16 @@ test("a dismissal under a store's myshopify.com host silences its relayed mail",
   const relayed = mail("1", "store+9@t.shopifyemail.com", "SMALL PRESS", "Order #1001-ZINE confirmed");
   const dismissed: Dismissal[] = [{ at: "x", event: "not-filed", order: "small-press.myshopify.com #1001-ZINE", reason: "x" }];
   expect(markFound([relayed], new Map(), dismissed).unfiled).toEqual([]);
+});
+
+// The name status prints for such a shop's own mail is the name whose dismissal silences it.
+test("a platform shop's own mail is silenced by a dismissal under the name status shows", () => {
+  const own = mail("1", "orders@mail.small-press.myshopify.com", "", "Order #1001 shipped");
+  const [raised] = markFound([own], new Map(), []).unfiled;
+  const shown = unfiledItem(raised).name!;
+  expect(shown).toBe("small-press.myshopify.com #1001");
+  expect(markFound([own], new Map(), [{ at: "x", event: "not-filed", order: shown, reason: "x" }]).unfiled).toEqual([]);
+  expect(markFound([own], new Map(), [{ at: "x", event: "not-filed", order: "zine-shop.myshopify.com #1001", reason: "x" }]).unfiled).toHaveLength(1);
 });
 
 // What the reader gives for a body: plain text as given, or HTML through emailText first. Rows above

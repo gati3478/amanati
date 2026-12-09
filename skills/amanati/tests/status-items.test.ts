@@ -185,6 +185,13 @@ describe("what reaches status is current and plain", () => {
     expect(items[0].hint).toBe('"Order shipped": file it, or `dismiss "marketplace.com #77" --reason …`');
   });
 
+  test("a shop on a store platform is named by its own host there, so two such shops sharing an order number stay two", () => {
+    const stored = (order: string) => ({ order, from: `x@${order.split(" #")[0]}`, fromName: "", subject: "Order shipped", date: fresh, account: "gmail" });
+    const items = storedItems({ mail: { at: fresh, unfiled: [stored("small-press.myshopify.com #1001"), stored("mail.zine-shop.myshopify.com #1001")] } }, now).items;
+    expect(items.map((i) => i.name)).toEqual(["small-press.myshopify.com #1001", "zine-shop.myshopify.com #1001"]);
+    expect(items[0].hint).toBe('"Order shipped": file it, or `dismiss "small-press.myshopify.com #1001" --reason …`');
+  });
+
   test("a relayed order is named once, without the relay's own words in the shop's name", () => {
     const state = { mail: { at: fresh, unfiled: [{ order: "getpurpledot.com #PD1", from: "no-reply@getpurpledot.com", fromName: "Brand Name via Purple Dot", subject: "Your pre-order has shipped", date: fresh, account: "gmail" }] } };
     expect(itemLine(storedItems(state, now).items[0])).toBe("Brand Name #PD1 (via getpurpledot.com): has no parcel — \"Your pre-order has shipped\": file it under the shop's own site, which its invoice names, or `dismiss \"<that site> #PD1\" --reason …`");

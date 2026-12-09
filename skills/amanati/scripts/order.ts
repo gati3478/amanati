@@ -158,9 +158,15 @@ export function shopBrand(raw: string | null | undefined): string {
 }
 
 // A shop's own site from any of its hosts: "etsy.com" for account.etsy.com, "shop.co.uk" for
-// orders.shop.co.uk. A mail's sender host names the shop this way; a spec's `shop` is not reduced.
+// orders.shop.co.uk, "small-press.myshopify.com" for mail.small-press.myshopify.com (a store
+// platform names no shop). A mail's sender host names the shop this way; a spec's `shop` is not reduced.
 export function siteOf(host: string): string {
   const labels = host.split(".");
+  const store = STORE_PLATFORMS.find((p) => host.endsWith(`.${p}`));
+  if (store) {
+    return labels.slice(-store.split(".").length - 1).join(".");
+  }
+
   const keep = labels.length > 2 && SECOND_LEVEL.has(labels[labels.length - 2]) ? 3 : 2;
   return labels.slice(-keep).join(".");
 }
