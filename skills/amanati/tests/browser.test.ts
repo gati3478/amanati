@@ -19,6 +19,11 @@ let server: ReturnType<typeof Bun.serve>;
 let href = "about:blank";
 let driftTo: string | null = null;
 let base: string;
+// What closing the tab answers: Chromium's 200, its 404 for a tab already gone, or a fault.
+const CLOSING = 200;
+const TAB_GONE = 404;
+const SERVER_FAULT = 500;
+let closeStatus = CLOSING;
 
 beforeAll(() => {
   server = Bun.serve({
@@ -38,7 +43,7 @@ beforeAll(() => {
       }
 
       if (url.pathname === `/json/close/${TAB_ID}`) {
-        return new Response("Target is closing");
+        return closeStatus === CLOSING ? new Response("Target is closing") : new Response(`No such target id: ${TAB_ID}`, { status: closeStatus });
       }
 
       if (url.pathname === `/devtools/page/${TAB_ID}` && srv.upgrade(req, { data: undefined })) {
@@ -230,6 +235,28 @@ describe("a tab that never attaches", () => {
     }
   });
 });
+describe("closing a tab the browser no longer has", () => {
+  test("a tab already gone is closed: Chromium's 404 for its id is no error", async () => {
+    const t = await openTab(base);
+    closeStatus = TAB_GONE;
+    try {
+      await t.close();
+    } finally {
+      closeStatus = CLOSING;
+    }
+  });
+
+  test("any other answer to a close still fails", async () => {
+    const t = await openTab(base);
+    closeStatus = SERVER_FAULT;
+    try {
+      await expect(t.close()).rejects.toThrow(`/json/close/${TAB_ID}: HTTP 500`);
+    } finally {
+      closeStatus = CLOSING;
+    }
+  });
+});
+
 describe("withTab", () => {
   const tab = (closeFails: boolean) => ({ closed: 0, async close() { this.closed++; if (closeFails) { throw new Error("browser gone"); } } });
 

@@ -11,6 +11,7 @@ const BLANK_PAGE = "about:blank";
 const COMMAND_TIMEOUT_MS = 30_000;
 const LOAD_TIMEOUT_MS = 60_000;
 const MS_PER_SECOND = 1000;
+const TAB_GONE = 404;
 
 // A4 in inches, as Page.printToPDF takes them.
 const PDF_OPTIONS = {
@@ -75,7 +76,8 @@ function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-async function http(base: string, path: string, method = "GET"): Promise<Response> {
+// `alsoFine` names a status that is no failure for this request, beside the 2xx.
+async function http(base: string, path: string, method = "GET", alsoFine?: number): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(base + path, { method });
@@ -83,7 +85,7 @@ async function http(base: string, path: string, method = "GET"): Promise<Respons
     throw new NoBrowserError(`no Chromium answers at ${base}: start it from its binary with --remote-debugging-port=${new URL(base).port} (never open -a), or set browser.cdp_url in the profile to the one running`);
   }
 
-  if (!res.ok) {
+  if (!res.ok && res.status !== alsoFine) {
     throw new BrowserError(`${base}${path.split("?")[0]}: HTTP ${res.status} — is that a Chromium debugging port?`);
   }
 
@@ -192,8 +194,10 @@ export async function openTab(base: string, attachMs: number = COMMAND_TIMEOUT_M
     throw new BrowserError(`${base} opened a tab without a debugger address`);
   }
 
+  // Chromium answers 404 ("No such target id") for a tab already gone, which is the state asked for:
+  // a close in a `finally` must not replace the result of work that finished.
   const closeTab = async (): Promise<void> => {
-    await http(base, `/json/close/${target.id}`);
+    await http(base, `/json/close/${target.id}`, "GET", TAB_GONE);
   };
 
   let session: Session;
