@@ -1,0 +1,58 @@
+[secrets]
+manager = "proton-pass"
+token_command = ["security", "find-generic-password", "-s", "amanati", "-a", "proton-pass-token", "-w"]
+token_expires = "2027-12-07"
+
+[dashboard]
+url = "https://claude.ai/artifacts/00000000-0000-4000-8000-000000000000"
+look = "gruvbox-hard"
+
+[browser]
+cdp_url = "http://127.0.0.1:9333"
+chromium = "/Applications/Chromium.app/Contents/MacOS/Chromium"
+
+[amazon]
+login = "Parcels/Amazon"
+
+[declare]
+shipping = false
+gift_cards = false
+
+[forwarders.boxette]
+name = "Boxette"
+login = "Parcels/Boxette"
+from_country_id = 2
+delivery_type_id = 1
+pickup_office_id = 1
+always_on_services = [113, 209]
+insurance_top_up = true
+customs_service = true
+
+[forwarders.usa2georgia]
+name = "USA2Georgia"
+login = "Parcels/USA2Georgia"
+room_codes = ["UG0000"]
+
+[forwarders.camex]
+name = "Camex"
+login = "Parcels/Camex"
+room_codes = ["CX0000"]
+handed_over = [20000001]
+
+[[mailboxes]]
+name = "provider"
+imap = "imaps://imap.provider.test:993"
+user = "ana@provider.test"
+password = "Parcels/Mail provider"
+search = ["Everything", "Bin"]
+archive = "Parcels"
+
+[[mailboxes]]
+name = "bridge"
+imap = "imap://127.0.0.1:1143"
+starttls = true
+cert = "bridge-cert.pem"
+user = "ana@proton.test"
+password = "Parcels/Mail bridge"
+search = ["All Mail"]
+archive = "Archive"

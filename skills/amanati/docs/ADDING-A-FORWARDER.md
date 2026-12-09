@@ -49,6 +49,7 @@ The command uses what every forwarder shares and adds nothing of its own to it: 
 
 - `tests/fake-<id>.ts`: a stand-in of its site that a test starts on a local port, recording every request.
 - `tests/<id>.test.ts`: the command end to end against the stand-in. `tests/<id>-filing.test.ts`: the plan and rules, pure.
+- `tests/forwarder-conformance.test.ts`: its adapter, which is its stand-in under the suite's five faults and one filing it accepts. The suite fails until a forwarder with a script has one, then holds it to what every forwarder does.
 - `tests/layers.test.ts`: each new file's layer, and the client's only users. `tests/leaks.test.ts`: the shape of its parcel ids, so a real one cannot be committed.
 - The page it lists parcels from is saved once, with every code, name and address replaced by a made-up one, and the stand-in serves that.
 

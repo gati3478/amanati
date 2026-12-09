@@ -62,7 +62,7 @@ export const SHOPS = [
   { id: 108, name: "books.example" },
   { id: 5647, name: "books.example.ca" },
 ];
-const NEW_ID = 20000900;
+export const NEW_ID = 20000900;
 
 export const TOKEN = secret("token-0000");
 const CAP = 100;

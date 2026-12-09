@@ -1,0 +1,5 @@
+5 entries match Boxette
+2 entries match Camex; 1 entry does not
+20000005  GB000000005GB  £42.00  games.example #100000014 /1
+  MISMATCH: parcel 20000005 is declared at £45.00 on Camex
+1 entry matches USA2Georgia; 2 older entries USA2Georgia no longer lists
