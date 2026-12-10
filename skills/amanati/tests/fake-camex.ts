@@ -334,6 +334,9 @@ export function startFakeCamex(state: FakeCamex): {
           };
           if (edited) {
             Object.assign(edited, fields, { state: "paid" }, form.has("tracking") ? { track: form.get("tracking")! } : {});
+            if (d.hidden) {
+              edited.tab = 0;
+            }
           } else {
             // As seen 20-11-2026: a declaration sent before Camex has the parcel is its own row in tab 6.
             state.parcels.push({

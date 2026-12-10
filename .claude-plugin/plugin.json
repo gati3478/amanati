@@ -1,6 +1,6 @@
 {
   "name": "amanati",
-  "version": "4.4.1",
+  "version": "4.4.2",
   "description": "Files online orders with a parcel forwarder for delivery to Georgia: finds the order in the mailboxes, builds the customs declaration, files it after a dry run, and keeps a ledger and a dashboard.",
   "author": {
     "name": "Gati Petriashvili"
