@@ -1157,7 +1157,14 @@ describe("verdicts, not dumps", () => {
   test("list shows the parcels in flight by default; --status all shows every one", async () => {
     const t = await setup({ parcels: [parcel({ shipmentId: 1 }), parcel({ shipmentId: 2, commonStatusCode: DELIVERED })] });
     expect((await t.run(["list"])).out.trim().split("\n")).toHaveLength(1);
-    expect((await t.run(["list", "--status", "all"])).out.trim().split("\n")).toHaveLength(2);
+    const every = await t.run(["list", "--status", "all"]);
+    expect(every.out.trim().split("\n")).toHaveLength(2);
+    // --all is the same list, as the other forwarders' commands spell it.
+    expect(await t.run(["list", "--all"])).toEqual(every);
+    expect(await t.run(["list", "--all", "--status", "all"])).toEqual(every);
+    expect((await t.run(["list", "--all", "--json"])).out).toBe((await t.run(["list", "--status", "all", "--json"])).out);
+    const both = await t.run(["list", "--all", "--status", "expected"]);
+    expect([both.code, both.err.trim()]).toEqual([1, "boxette: list: --all and --status expected name two lists: give one"]);
   });
 
   test("limits prints the line, the rate and the services as lines; --json the object", async () => {

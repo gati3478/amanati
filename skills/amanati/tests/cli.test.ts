@@ -68,6 +68,35 @@ describe("parseArgs", () => {
   });
 });
 
+// A command renamed: its old name is still taken, as the same command, and is not advertised.
+describe("parseArgs, a command under its old name", () => {
+  const OLD = { lst: "list", make: "create", seek: "find" };
+  const parse = (argv: string[]) => parseArgs(USAGE, argv, "x.ts", OLD);
+
+  test("the old name is read by the new one's shape and answered as the new command, with what was typed beside it", () => {
+    expect(parse(["lst", "--status", "all", "--json"])).toEqual({
+      cmd: "list",
+      typed: "lst",
+      pos: [],
+      flags: new Set(["--json"]),
+      opts: new Map([["--status", "all"]]),
+    });
+    expect(parse(["list"])).toMatchObject({ cmd: "list", typed: "list" });
+  });
+
+  test("its refusals name it as it was typed", () => {
+    expect(() => parse(["make"])).toThrow("make takes <spec.json>, got []");
+    expect(() => parse(["lst", "--nope"])).toThrow("lst: unknown option --nope (known: --json, --status)");
+    expect(() => parse(["seek"])).toThrow("seek needs --since <YYYY-MM-DD>");
+  });
+
+  test("usage lists the new names alone", () => {
+    expect(() => parse(["nope"])).toThrow(
+      "usage: x.ts list [--status <stage>] [--json] | create <spec.json> [--dry-run] | find --since <YYYY-MM-DD> [--account <name>] [--all]",
+    );
+  });
+});
+
 describe("runMain", () => {
   const run = (thrown: string) =>
     runScript(

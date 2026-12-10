@@ -4,11 +4,13 @@
 // parcel's comment.
 //
 //   usa2georgia.ts list [--all]                      parcels on their way; --all adds the latest received
-//   usa2georgia.ts codes                             its product codes, for a spec's categoryId, with what was filed under each
+//   usa2georgia.ts categories                        its product codes, for a spec's categoryId, with what was filed under each
 //   usa2georgia.ts create <spec.json> [--yes]        a preview; --yes adds the parcel, declares it, uploads its invoice, writes its comment
 //   usa2georgia.ts update <id> <spec.json> [--yes]   the same for a parcel still expected, or one not declared yet
 //   usa2georgia.ts ledger-add <entry.json> [--yes]   record which order lines a parcel holds
 //   usa2georgia.ts comment [--yes]                   each parcel on its way with the comment its ledger lines give; --yes writes it where none is
+//
+// `codes` is categories under its name before 4.5.0, and keeps working through 4.x.
 //
 // The spec is the invoice transcribed as printed, as for any forwarder;
 // forwarders/usa2georgia-rulings.md says what is declared from it.
@@ -16,26 +18,11 @@
 import { extname } from "node:path";
 import { die, parseArgs, runMain, type Shape } from "./cli.ts";
 import { gel, rateOf, type Line300 } from "./customs.ts";
-import { AmbiguousWrite, NotFiled, ParcelError } from "./errors.ts";
-import {
-  backfill,
-  expectedView,
-  filedAddons,
-  ledgerForChecks,
-  NEW_PARCEL,
-  now,
-  previewAddons,
-  printLines,
-  readEntry,
-  readSpec,
-  record,
-  recordNotFiled,
-  refuseHeldLines,
-} from "./filing.ts";
+import { AmbiguousWrite, ParcelError } from "./errors.ts";
+import { backfill, type FilingPort, ledgerForChecks, printLines, readEntry, refuseHeldLines, runFiling } from "./filing.ts";
 import { parseLedgerInput, type LedgerInput } from "./ledger-entry.ts";
 import { ledgerId, type LedgerEntry } from "./ledger-format.ts";
 import { formatMinor, formatMoney, type Currency } from "./money.ts";
-import { parseSpec } from "./order.ts";
 import { u2gOpener, u2gSource } from "./parcel-sources.ts";
 import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
 import { normalizeStored, sameTrack } from "./track.ts";
@@ -47,12 +34,15 @@ const SCRIPT = "usa2georgia";
 
 const USAGE: Record<string, Shape> = {
   list: { args: [], flags: ["--all"] },
-  codes: { args: [], flags: [] },
+  categories: { args: [], flags: [] },
   create: { args: ["spec.json"], flags: ["--yes"] },
   update: { args: ["id", "spec.json"], flags: ["--yes"] },
   "ledger-add": { args: ["entry.json"], flags: ["--yes"] },
   comment: { args: [], flags: ["--yes"] },
 };
+
+// A command's name before 4.5.0, with the name it has now.
+const OLD_NAMES = { codes: "categories" };
 
 function list(parcels: U2gParcel[], flights: ReadonlyMap<string, Flight>, all: boolean): void {
   const shown = parcels.filter((p) => all || p.stage !== "delivered");
@@ -255,135 +245,142 @@ async function comments(ug: Usa2Georgia, parcels: U2gParcel[], ledger: ReadonlyM
   }
 }
 
-async function file(ug: Usa2Georgia, profile: Profile, cmd: "create" | "update", pos: string[], yes: boolean): Promise<void> {
-  const id = cmd === "update" ? Number(pos[0]) : null;
-  const specPath = pos[pos.length - 1];
-  // Read before the sign-in: a mistyped path or a spec that does not add up costs no session.
-  const spec = parseSpec(await readSpec(specPath));
-  if (spec.invoice !== null && !((await Bun.file(spec.invoice).exists()) && Bun.file(spec.invoice).size > 0)) {
-    die(`no invoice at ${spec.invoice} (or it is empty)`);
-  }
-
-  const parcels = await ug.parcels();
-  const parcel = id === null ? null : (parcels.find((p) => p.id === id) ?? die(`no parcel ${id} in this account's lists`));
-  // What the site answers for a parcel never declared has not been seen, and `update` is the
-  // repair for one: nothing of it is read.
-  const NONE: Stored = { shop: null, items: [] };
-
-  const all = await ug.codes();
-  const line = await u2gSource(ug).line();
-  const own = profile.forwarders.find((f) => f.id === U2G_ID)!;
-  const facts: U2gFacts = {
-    cmd,
-    id,
-    spec,
-    own,
-    others: profile.forwarders.filter((f) => f.id !== U2G_ID),
-    parcels,
-    codes: all,
-    shops: await ug.shops(spec.shop),
-    stored: parcel ? (parcel.priced ? await ug.stored(parcel.id) : NONE) : null,
-    line,
-    policy: declarePolicy(profile),
-  };
-  let plan: U2gPlan;
-  try {
-    plan = planU2gFiling(facts);
-  } catch (e) {
-    if (e instanceof NotFiled && cmd === "create") {
-      recordNotFiled(profile, spec, e, SCRIPT);
-    }
-
-    throw e;
-  }
-
-  refuseHeldLines(
-    ledgerForChecks(profile),
-    plan.ledger.lines.map((l) => l.key),
-    id === null ? null : ledgerId(U2G_ID, id),
-  );
-  const entry = (parcel: number): LedgerEntry => ({ ...plan.ledger, at: now(), parcel, event: cmd });
-  if (!yes) {
-    preview(plan, all, line, spec.invoice, parcel?.priced ? await ug.files(parcel.id) : 0);
-    await previewAddons(profile, specPath, cmd, entry(id ?? NEW_PARCEL), id === null ? expectedView(plan.ledger, NEW_PARCEL) : null);
-
-    console.log("nothing sent: on the user's yes, run it again with --yes");
-    return;
-  }
-
-  plan.warnings.forEach(warn);
-  // A read that fails after a write must not hide what the write may have done.
-  const orNothing = <T>(read: Promise<T>): Promise<T | undefined> =>
-    read.catch((e) => (e instanceof ParcelError ? undefined : Promise.reject(e)));
-  let filedId = id;
-  if (filedId === null) {
-    let sent = "the track code was sent";
-    try {
-      await ug.addTrack(plan.trackCode, plan.body.country);
-    } catch (e) {
-      if (!(e instanceof AmbiguousWrite)) {
-        throw e;
+// USA2Georgia's own five parts of a filing; filing.ts runs the flow around them.
+function filing(ug: Usa2Georgia, profile: Profile): FilingPort<U2gFacts, U2gPlan> {
+  // The parcel an update names, as the lists read for the facts show it.
+  const listed = ({ id, parcels }: U2gFacts): U2gParcel | null => (id === null ? null : (parcels.find((p) => p.id === id) ?? null));
+  return {
+    script: SCRIPT,
+    list: "list",
+    async facts(cmd, id, spec) {
+      if (spec.invoice !== null && !((await Bun.file(spec.invoice).exists()) && Bun.file(spec.invoice).size > 0)) {
+        die(`no invoice at ${spec.invoice} (or it is empty)`);
       }
 
-      sent = e.answer;
-    }
+      const parcels = await ug.parcels();
+      const parcel = id === null ? null : (parcels.find((p) => p.id === id) ?? die(`no parcel ${id} in this account's lists`));
+      // What the site answers for a parcel never declared has not been seen, and `update` is the
+      // repair for one: nothing of it is read.
+      const NONE: Stored = { shop: null, items: [] };
 
-    // The new parcel's id is found by its track code: the account itself says whether it was added.
-    const added = (await orNothing(ug.parcels()))?.find((p) => sameTrack(plan.trackCode, normalizeStored(p.track)));
-    filedId =
-      added?.id ??
-      die(
-        `${sent}, but the parcel was not found in the lists, and nothing is declared: run \`list\`; if it shows the parcel, \`update <id> ${specPath} --yes\` declares it, else run this again`,
+      const all = await ug.codes();
+      const line = await u2gSource(ug).line();
+      const own = profile.forwarders.find((f) => f.id === U2G_ID)!;
+      return {
+        cmd,
+        id,
+        spec,
+        own,
+        others: profile.forwarders.filter((f) => f.id !== U2G_ID),
+        parcels,
+        codes: all,
+        shops: await ug.shops(spec.shop),
+        stored: parcel ? (parcel.priced ? await ug.stored(parcel.id) : NONE) : null,
+        line,
+        policy: declarePolicy(profile),
+      };
+    },
+    plan: planU2gFiling,
+    guard(plan, { id }) {
+      refuseHeldLines(
+        ledgerForChecks(profile),
+        plan.ledger.lines.map((l) => l.key),
+        id === null ? null : ledgerId(U2G_ID, id),
       );
-  }
+    },
+    async preview(plan, facts) {
+      const parcel = listed(facts);
+      preview(plan, facts.codes, facts.line, facts.spec.invoice, parcel?.priced ? await ug.files(parcel.id) : 0);
+    },
+    async send(plan, { id, spec }, specPath) {
+      // A read that fails after a write must not hide what the write may have done.
+      const orNothing = <T>(read: Promise<T>): Promise<T | undefined> =>
+        read.catch((e) => (e instanceof ParcelError ? undefined : Promise.reject(e)));
+      let filedId = id;
+      if (filedId === null) {
+        let sent = "the track code was sent";
+        try {
+          await ug.addTrack(plan.trackCode, plan.body.country);
+        } catch (e) {
+          if (!(e instanceof AmbiguousWrite)) {
+            throw e;
+          }
 
-  const again = `\`update ${filedId} ${specPath} --yes\``;
-  try {
-    await ug.declare(filedId, plan.body);
-  } catch (e) {
-    if (!(e instanceof ParcelError)) {
-      throw e;
-    }
+          sent = e.answer;
+        }
 
-    // The site may hold it: its stored declaration decides. Sending it again is safe either way.
-    const unclear = e instanceof AmbiguousWrite ? e.answer : null;
-    const held = unclear === null ? undefined : await orNothing(ug.stored(filedId));
-    if (!held || changesAgainst(held, plan.body).length) {
-      const left = id === null ? `parcel ${filedId} is added but not declared` : `parcel ${filedId} is as it was`;
-      die(
-        unclear === null
-          ? `${e.message}: ${left}: once what it names is fixed, run ${again}`
-          : `${unclear}: parcel ${filedId}${id === null ? " is added, and" : ":"} its declaration may not be stored: run ${again}, which declares it again`,
-      );
-    }
+        // The new parcel's id is found by its track code: the account itself says whether it was added.
+        const added = (await orNothing(ug.parcels()))?.find((p) => sameTrack(plan.trackCode, normalizeStored(p.track)));
+        filedId =
+          added?.id ??
+          die(
+            `${sent}, but the parcel was not found in the lists, and nothing is declared: run \`list\`; if it shows the parcel, \`update <id> ${specPath} --yes\` declares it, else run this again`,
+          );
+      }
 
-    console.log(`${unclear}, but ${U2G_NAME} holds the declaration`);
-  }
+      const parcelId = filedId;
+      const again = `\`update ${parcelId} ${specPath} --yes\``;
+      try {
+        await ug.declare(parcelId, plan.body);
+      } catch (e) {
+        if (!(e instanceof ParcelError)) {
+          throw e;
+        }
 
-  record(profile, entry(filedId), SCRIPT, "list");
-  if (spec.invoice !== null) {
-    await upload(ug, filedId, spec.invoice, plan.declaration.declaredCents, plan.ledger.currency, `run ${again}, or upload it at its site`);
-  }
+        // The site may hold it: its stored declaration decides. Sending it again is safe either way.
+        const unclear = e instanceof AmbiguousWrite ? e.answer : null;
+        const held = unclear === null ? undefined : await orNothing(ug.stored(parcelId));
+        if (!held || changesAgainst(held, plan.body).length) {
+          const left = id === null ? `parcel ${parcelId} is added but not declared` : `parcel ${parcelId} is as it was`;
+          die(
+            unclear === null
+              ? `${e.message}: ${left}: once what it names is fixed, run ${again}`
+              : `${unclear}: parcel ${parcelId}${id === null ? " is added, and" : ":"} its declaration may not be stored: run ${again}, which declares it again`,
+          );
+        }
 
-  await writeComment(ug, filedId, plan.comment);
-  // No answer to a write has been seen, and whether the upload's reading touches the declaration
-  // is not known: what the site now holds is read back once.
-  const holds = await orNothing(ug.stored(filedId));
-  const drift = holds ? changesAgainst(holds, plan.body) : ["it could not be read back"];
-  if (drift.length) {
-    warn(
-      `the declaration ${U2G_NAME} now holds is not the one sent (${drift.join("; ")}): look at it at its site; ${again} sends it again`,
-    );
-  }
+        console.log(`${unclear}, but ${U2G_NAME} holds the declaration`);
+      }
 
-  console.log(
-    `filed: ${[filedId, plan.trackCode, plan.body.shipperName, formatMoney(plan.declaration.declaredCents, plan.ledger.currency)].join("  ")}`,
-  );
-  await filedAddons(profile, specPath, cmd, entry(filedId), null);
+      return {
+        id: parcelId,
+        async filed() {
+          if (spec.invoice !== null) {
+            await upload(
+              ug,
+              parcelId,
+              spec.invoice,
+              plan.declaration.declaredCents,
+              plan.ledger.currency,
+              `run ${again}, or upload it at its site`,
+            );
+          }
+
+          await writeComment(ug, parcelId, plan.comment);
+          // No answer to a write has been seen, and whether the upload's reading touches the declaration
+          // is not known: what the site now holds is read back once.
+          const holds = await orNothing(ug.stored(parcelId));
+          const drift = holds ? changesAgainst(holds, plan.body) : ["it could not be read back"];
+          if (drift.length) {
+            warn(
+              `the declaration ${U2G_NAME} now holds is not the one sent (${drift.join("; ")}): look at it at its site; ${again} sends it again`,
+            );
+          }
+
+          console.log(
+            `filed: ${[parcelId, plan.trackCode, plan.body.shipperName, formatMoney(plan.declaration.declaredCents, plan.ledger.currency)].join("  ")}`,
+          );
+          // The list shows it: a create stops above unless the lists have the new parcel, and an
+          // update's was found there for the facts.
+          return true;
+        },
+      };
+    },
+  };
 }
 
 async function main(): Promise<void> {
-  const { cmd, pos, flags } = parseArgs(USAGE, process.argv.slice(2), import.meta.path);
+  const { cmd, pos, flags } = parseArgs(USAGE, process.argv.slice(2), import.meta.path, OLD_NAMES);
   if (cmd === "update" && !/^\d+$/.test(pos[0])) {
     die(`update: id must be a number, got ${pos[0]}`);
   }
@@ -391,11 +388,11 @@ async function main(): Promise<void> {
   const profile = await loadProfile(process.env);
   const ug = u2gOpener.client(profile) ?? die("the profile has no [forwarders.usa2georgia] table with a login");
   if (cmd === "create" || cmd === "update") {
-    await file(ug, profile, cmd, pos, flags.has("--yes"));
+    await runFiling(profile, filing(ug, profile), cmd, pos, flags.has("--yes"));
     return;
   }
 
-  if (cmd === "codes") {
+  if (cmd === "categories") {
     codes(await ug.codes(), profile);
     return;
   }

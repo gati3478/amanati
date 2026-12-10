@@ -230,7 +230,7 @@ export function camexView(p: CamexParcel): ParcelView {
     heldAtCustoms: false,
     notDeclared: p.state === "needs-to-declared",
     declareHint: `declare it with \`camex.ts update ${p.id} <spec.json>\``,
-    arrivalCommand: "camex.ts arrived",
+    arrivalCommand: "camex.ts ledger-move",
     splitFlights: false,
     readyForPickup: p.stage === "arrived",
     since: p.day,

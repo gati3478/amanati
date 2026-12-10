@@ -305,7 +305,7 @@ describe("a create's plan", () => {
     refused(raw([{ price: 5, description: " " }]), /orders\[0\]\.lines\[0\]: needs a description/);
     refused(
       raw([{ price: 5, categoryId: 190 }]),
-      /orders\[0\]\.lines\[0\]: categoryId must be one of Camex's package types \(`camex.ts types`\), got 190/,
+      /orders\[0\]\.lines\[0\]: categoryId must be one of Camex's package types \(`camex.ts categories`\), got 190/,
     );
     refused(raw([{ price: 5, categoryId: undefined }]), /categoryId must be one of Camex's package types .* got null/);
     // A line in another box needs neither.
@@ -484,8 +484,15 @@ describe("camex.ts create and update", () => {
     ]);
   });
 
-  test("types: the form's package types, for a spec's categoryId", async () => {
-    expect((await setup().run(["types"])).out.trim().split("\n")).toEqual(["9  Other", "1  Clothing", "23  CD/ DVD", "8  Books"]);
+  test("categories: the form's package types, for a spec's categoryId; `types`, its name before 4.5.0, is the same command", async () => {
+    const s = setup();
+    const named = await s.run(["categories"]);
+    expect(named.out.trim().split("\n")).toEqual(["9  Other", "1  Clothing", "23  CD/ DVD", "8  Books"]);
+    expect(await s.run(["types"])).toEqual(named);
+    const usage = (await s.run(["nope"])).err;
+    expect(usage).toContain("| categories |");
+    expect(usage).toContain("| ledger-move <advance> <id> [--yes]");
+    expect(usage).not.toMatch(/types|arrived/);
   });
 
   test("create previews the lines, the customs line, the form and the invoice, and sends nothing", async () => {

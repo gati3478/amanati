@@ -3,11 +3,14 @@
 // through its web form, and the ledger entry for a parcel declared there by hand.
 //
 //   camex.ts list [--all]                      parcels on their way; --all adds the history
-//   camex.ts types                             the form's package types, for a spec's categoryId
+//   camex.ts categories                        the form's package types, for a spec's categoryId
 //   camex.ts create <spec.json> [--yes]        a preview; --yes declares it and uploads its invoice
 //   camex.ts update <id> <spec.json> [--yes]   the same for a parcel not flown yet, or one not declared yet
 //   camex.ts ledger-add <entry.json> [--yes]   record which order lines a parcel holds
-//   camex.ts arrived <advance> <id> [--yes]    a parcel declared in advance, listed under a new id on arrival: its lines move there
+//   camex.ts ledger-move <advance> <id> [--yes] a parcel declared in advance, listed under a new id on arrival: its lines move there
+//
+// `types` and `arrived` are categories and ledger-move under their names before 4.5.0, and keep
+// working through 4.x.
 //
 // The spec is the invoice transcribed as printed, as for any forwarder; forwarders/camex-rulings.md
 // says what is declared from it.
@@ -42,12 +45,15 @@ const SCRIPT = "camex";
 
 const USAGE: Record<string, Shape> = {
   list: { args: [], flags: ["--all"] },
-  types: { args: [], flags: [] },
+  categories: { args: [], flags: [] },
   create: { args: ["spec.json"], flags: ["--yes"] },
   update: { args: ["id", "spec.json"], flags: ["--yes"] },
   "ledger-add": { args: ["entry.json"], flags: ["--yes"] },
-  arrived: { args: ["advance", "id"], flags: ["--yes"] },
+  "ledger-move": { args: ["advance", "id"], flags: ["--yes"] },
 };
+
+// A command's name before 4.5.0, with the name it has now.
+const OLD_NAMES = { types: "categories", arrived: "ledger-move" };
 
 const FLAGS: [string, (p: CamexParcel) => boolean][] = [
   ["NOT DECLARED", (p) => p.state === "needs-to-declared"],
@@ -244,13 +250,13 @@ function ledgerAdd(parcels: CamexParcel[], profile: Profile, input: LedgerInput,
 }
 
 async function main(): Promise<void> {
-  const { cmd, pos, flags } = parseArgs(USAGE, process.argv.slice(2), import.meta.path);
+  const { cmd, typed, pos, flags } = parseArgs(USAGE, process.argv.slice(2), import.meta.path, OLD_NAMES);
   if (cmd === "update" && !/^\d+$/.test(pos[0])) {
     die(`update: id must be a number, got ${pos[0]}`);
   }
 
-  if (cmd === "arrived" && !pos.every((x) => /^\d+$/.test(x))) {
-    die(`arrived: ids are numbers, got ${pos.join(" and ")}`);
+  if (cmd === "ledger-move" && !pos.every((x) => /^\d+$/.test(x))) {
+    die(`${typed}: ids are numbers, got ${pos.join(" and ")}`);
   }
 
   const profile = await loadProfile(process.env);
@@ -260,7 +266,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (cmd === "types") {
+  if (cmd === "categories") {
     (await cx.form()).types.forEach((name, id) => console.log(`${id}  ${name}`));
     return;
   }
@@ -268,7 +274,7 @@ async function main(): Promise<void> {
   // Read before the sign-in: a mistyped path or a malformed entry costs no sign-in.
   const input = cmd === "ledger-add" ? parseLedgerInput(await readEntry(pos[0]), pos[0]) : null;
   const parcels = await cx.parcels();
-  if (cmd === "arrived") {
+  if (cmd === "ledger-move") {
     const p =
       parcels.find((x) => x.id === Number(pos[1])) ?? die(`no parcel ${pos[1]} in this account's tabs (the history shows only its latest)`);
     arrive(profile, camexView(p), Number(pos[0]), CAMEX_NAME, flags.has("--yes"));

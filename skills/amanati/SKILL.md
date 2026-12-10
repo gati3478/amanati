@@ -53,7 +53,7 @@ bun $S/dashboard.ts refresh                                # 5 the dashboard, ma
 - **0 Status first.** Relay its items before anything else, most urgent first. Orders not shipped yet are waiting, not work. A parcel or order that will never be filed here is silenced with `ledger.ts dismiss`, on the user's yes (`reference/status.md`).
 - **1 Find the order.** When the user names a shop and `find` lacks it, search by its sender (`reference/mail.md`).
 - **2 The invoice and the spec.** The ship-to address decides the forwarder, and so the script: each refuses an address that is not its own. Transcribe the invoice into the spec as printed, one `orders` entry per invoice; the script works out each declared price and refuses figures that do not add up (`reference/filing.md`; the fields are in the forwarder's own file).
-- **3 Georgian.** Reuse the user's phrase for that kind of item verbatim. USA2Georgia takes a product code instead (`usa2georgia.ts codes`).
+- **3 Georgian.** Reuse the user's phrase for that kind of item verbatim. USA2Georgia takes a product code instead (`usa2georgia.ts categories`).
 - **4 Dry run, yes, file.** Show the user the breakdown, every warning and anything guessed. On the yes, run it again with `--yes` and report the shipment id. Never file again after an unclear answer before checking the list (`reference/filing.md`).
 - **5 Dashboard.** Refresh it unasked after a filing or an add-on's write, and when `status` says it is over a day old. Without a `[dashboard] url` the local page is the dashboard: give the user its path once (`reference/dashboard.md`).
 

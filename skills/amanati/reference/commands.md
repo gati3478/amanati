@@ -8,7 +8,7 @@
 bun $S/doctor.ts                            # every program, sign-in and mailbox, a line each with its fix; files nothing
 bun $S/setup.ts show                        # the profile, a line a part; add, set and remove are in reference/setup.md
 bun $S/boxette.ts me                        # room code, user id
-bun $S/boxette.ts list                      # parcels in flight; --status expected | warehouse | transit | arrived | all; --json
+bun $S/boxette.ts list                      # parcels in flight; --all, or --status expected | warehouse | transit | arrived | all; --json
 bun $S/boxette.ts show <shipmentId>         # the edit form; once shipped, the read-only view
 bun $S/boxette.ts arrived [--all]           # in Tbilisi: freight unpaid, held at customs, not declared
 bun $S/boxette.ts check-track <code>        # exists | new
@@ -18,12 +18,12 @@ bun $S/boxette.ts delete <shipmentId>       # a preview; --yes deletes (expected
 bun $S/ledger.ts check                      # a verdict per forwarder, then entries its list contradicts and live parcels the ledger lacks
 bun $S/boxette.ts ledger-add entry.json     # a preview; --yes appends an entry by hand (reference/ledger.md)
 bun $S/camex.ts list [--all]                # Camex's parcels on their way; --all adds its history
-bun $S/camex.ts types                       # Camex's package types, a spec's categoryId there
+bun $S/camex.ts categories                  # Camex's package types, a spec's categoryId there
 bun $S/camex.ts update <id> spec.json       # a preview; --yes sends (a parcel not flown yet, or not declared yet)
 bun $S/camex.ts ledger-add entry.json       # the order lines of a parcel declared by hand; a preview until --yes
-bun $S/camex.ts arrived <advance> <id>      # a parcel declared in advance and listed under a new id on arrival: its ledger lines move there; a preview until --yes
+bun $S/camex.ts ledger-move <advance> <id>  # a parcel declared in advance and listed under a new id on arrival: its ledger lines move there; a preview until --yes
 bun $S/usa2georgia.ts list [--all]          # USA2Georgia's parcels on their way; --all adds its latest received
-bun $S/usa2georgia.ts codes                 # USA2Georgia's product codes, a spec's categoryId there, with what was filed under each
+bun $S/usa2georgia.ts categories            # USA2Georgia's product codes, a spec's categoryId there, with what was filed under each
 bun $S/usa2georgia.ts update <id> spec.json # a preview; --yes sends (a parcel still expected, or not declared yet)
 bun $S/usa2georgia.ts ledger-add entry.json # the order lines of a parcel declared there by hand; a preview until --yes
 bun $S/usa2georgia.ts comment               # each parcel on its way with the comment its ledger lines give; --yes writes it where none is

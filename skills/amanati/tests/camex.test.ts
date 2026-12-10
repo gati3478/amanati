@@ -312,7 +312,7 @@ describe("a parcel as every forwarder's view", () => {
       since: "2026-11-14",
       origin: "eu",
       declareHint: "declare it with `camex.ts update 20000001 <spec.json>`",
-      arrivalCommand: "camex.ts arrived",
+      arrivalCommand: "camex.ts ledger-move",
     });
   });
 
@@ -760,7 +760,7 @@ describe("camex.ts", () => {
   });
 
   // Camex lists a parcel declared before it arrived under one id, and the arrived parcel under another.
-  test("arrived: the advance id's lines move onto the parcel Camex renumbered, previewed until --yes, and nothing is sent", async () => {
+  test("ledger-move: the advance id's lines move onto the parcel Camex renumbered, previewed until --yes, and nothing is sent", async () => {
     const advance = {
       at: "2026-11-20T10:00:00Z",
       forwarder: "camex",
@@ -778,8 +778,11 @@ describe("camex.ts", () => {
         .split("\n")
         .map((l) => JSON.parse(l));
 
-    const preview = await s.run(["arrived", "5000000", "20000001"]);
+    const preview = await s.run(["ledger-move", "5000000", "20000001"]);
     expect(preview.out).toContain('"parcel": 20000001');
+    // `arrived`, its name before 4.5.0, is the same command: the entries differ only in their time.
+    const at = (out: string) => out.replace(/"at": "[^"]+"/g, '"at": "<when>"');
+    expect(at((await s.run(["arrived", "5000000", "20000001"])).out)).toBe(at(preview.out));
     expect(preview.out).toContain("not appended: run again with --yes");
     expect(stored()).toHaveLength(1);
 
@@ -799,6 +802,7 @@ describe("camex.ts", () => {
     );
     expect((await s.run(["arrived", "5000000", "20000009"])).err).toContain("camex: no parcel 20000009 in this account's tabs");
     expect((await s.run(["arrived", "x", "20000001"])).err).toContain("camex: arrived: ids are numbers, got x and 20000001");
+    expect((await s.run(["ledger-move", "x", "20000001"])).err).toContain("camex: ledger-move: ids are numbers, got x and 20000001");
     expect(
       s.fake.requests
         .filter((q) => q.method !== "GET")

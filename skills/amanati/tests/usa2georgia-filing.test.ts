@@ -281,7 +281,7 @@ describe("a filing's plan", () => {
     expect(plan(raw([{ price: 39 }], { services: [] })).body.items.length).toBe(1);
     refused(
       raw([{ price: 39, categoryId: 1234 }]),
-      "orders[0].lines[0]: categoryId must be one of USA2Georgia's product codes (`usa2georgia.ts codes`), got 1234",
+      "orders[0].lines[0]: categoryId must be one of USA2Georgia's product codes (`usa2georgia.ts categories`), got 1234",
     );
     refused(raw([{ price: 39, categoryId: undefined }]), /categoryId must be one of USA2Georgia's product codes .* got null/);
     refused(raw([{ price: 39, categoryId: 8519 }]), /got 8519/);
@@ -505,7 +505,7 @@ describe("the command", () => {
     };
   }
 
-  test("codes: every product code with its name, and under it what the ledger filed there under that code", async () => {
+  test("categories: every product code with its name, and under it what the ledger filed there under that code", async () => {
     const filed = {
       at: "2026-01-01T00:00:00Z",
       parcel: 20000001,
@@ -527,7 +527,8 @@ describe("the command", () => {
         lines: [{ ...filed.lines[0], key: "books.example #B-2 /1", title: "Elsewhere", categoryId: 3303 }],
       },
     ]);
-    expect((await s.run(["codes"])).out.trim().split("\n")).toEqual([
+    const named = await s.run(["categories"]);
+    expect(named.out.trim().split("\n")).toEqual([
       "0902  Tea",
       "      filed: Green tea",
       "3303  Perfumery",
@@ -536,6 +537,11 @@ describe("the command", () => {
       "8519-1  Audio equipment parts",
       "9503  Toys",
     ]);
+    // `codes`, its name before 4.5.0, is the same command, and usage no longer names it.
+    expect(await s.run(["codes"])).toEqual(named);
+    const usage = (await s.run(["nope"])).err;
+    expect(usage).toContain("| categories |");
+    expect(usage).not.toContain("codes");
   });
 
   test("create previews the declaration and sends nothing", async () => {

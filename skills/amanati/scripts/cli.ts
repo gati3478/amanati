@@ -8,7 +8,8 @@ import { ParcelError } from "./errors.ts";
 // command cannot run without.
 export type Shape = { args: string[]; flags: string[]; options?: Record<string, string>; required?: string[] };
 
-export type Parsed = { cmd: string; pos: string[]; flags: Set<string>; opts: Map<string, string> };
+// `typed`: the command as it was given, which is `cmd` unless it came under an old name.
+export type Parsed = { cmd: string; typed: string; pos: string[]; flags: Set<string>; opts: Map<string, string> };
 
 export class CliError extends ParcelError {}
 
@@ -32,8 +33,11 @@ function describe(cmd: string, s: Shape): string {
   ].join(" ");
 }
 
-export function parseArgs(usage: Record<string, Shape>, argv: string[], script: string): Parsed {
-  const [cmd, ...rest] = argv;
+// `old`: a renamed command's earlier names, each with the name it now has. One is still taken, as
+// that command; usage does not list it, and a refusal names the command as it was typed.
+export function parseArgs(usage: Record<string, Shape>, argv: string[], script: string, old: Record<string, string> = {}): Parsed {
+  const [typed, ...rest] = argv;
+  const cmd = Object.hasOwn(old, typed) ? old[typed] : typed;
   const shape = usage[cmd];
   if (!shape) {
     throw new CliError(
@@ -58,7 +62,7 @@ export function parseArgs(usage: Record<string, Shape>, argv: string[], script: 
       flags.add(a);
     } else if (a.startsWith("-")) {
       throw new CliError(
-        `${cmd}: unknown option ${a} (known: ${[...shape.flags, ...Object.keys(shape.options ?? {})].join(", ") || "none"})`,
+        `${typed}: unknown option ${a} (known: ${[...shape.flags, ...Object.keys(shape.options ?? {})].join(", ") || "none"})`,
       );
     } else {
       pos.push(a);
@@ -66,15 +70,15 @@ export function parseArgs(usage: Record<string, Shape>, argv: string[], script: 
   }
 
   if (pos.length !== shape.args.length) {
-    throw new CliError(`${cmd} takes ${shape.args.map((a) => `<${a}>`).join(" ") || "no arguments"}, got ${JSON.stringify(pos)}`);
+    throw new CliError(`${typed} takes ${shape.args.map((a) => `<${a}>`).join(" ") || "no arguments"}, got ${JSON.stringify(pos)}`);
   }
 
   const missing = (shape.required ?? []).find((o) => !opts.has(o));
   if (missing) {
-    throw new CliError(`${cmd} needs ${option(shape, missing)}`);
+    throw new CliError(`${typed} needs ${option(shape, missing)}`);
   }
 
-  return { cmd, pos, flags, opts };
+  return { cmd, typed, pos, flags, opts };
 }
 
 // Runs a script's main: a ParcelError prints "<prefix>: <message>" and exits with its code;

@@ -49,7 +49,7 @@ Every profile tab carries one declaration form, `#decl`. The site's script sends
 |---|---|---|
 | `tracking` | required, 5 characters or more; the form disables it once stored, so an edit sends none | `trackCode` |
 | `shop` | required, free text | the orders' `shop` |
-| `product_type` | required, one of the form's package types (`camex.ts types`; 9 is "Other") | the lines' `categoryId` when they share one, else 9 |
+| `product_type` | required, one of the form's package types (`camex.ts categories`; 9 is "Other") | the lines' `categoryId` when they share one, else 9 |
 | `price`, `currency` | the declared value; USD, EUR, GBP or TRY | worked out by the script, in the orders' `currency` |
 | `quantity` | optional | the units in this parcel |
 | `comment` | required with type 9 | the lines' `description`s, each once |
@@ -69,7 +69,7 @@ The spec is the one every forwarder takes (`boxette.md` § The spec), with three
 
 ```bash
 bun $S/camex.ts list [--all]                      # parcels on their way; --all adds the history
-bun $S/camex.ts types                             # the form's package types, for a spec's categoryId
+bun $S/camex.ts categories                        # the form's package types, for a spec's categoryId
 bun $S/camex.ts create spec.json [--yes]          # a preview; --yes declares and uploads the invoice
 bun $S/camex.ts update <id> spec.json [--yes]     # the same for a parcel not flown yet, or not declared yet
 bun $S/camex.ts ledger-add <entry.json> [--yes]   # which order lines a parcel declared by hand holds
@@ -100,7 +100,7 @@ The skill requests only the rows marked ✓. The rest are listed so that none is
 ## Not known
 
 - What the upload answers: the stand-in shapes it after the site's own script, and `check_invoice` is the check. The first declaration, on 20-11-2026, was taken (`1`) and gave the pre-declared row above. The first `create` to reach its upload ran on 08-12-2026: `check_invoice` answered 1 after it, and the parcel was listed once, expected, with its amount. The upload's own body is still unread: the script trusts `check_invoice`, not that body.
-- ~~Whether a pre-declared parcel keeps its id~~ Seen 21-11-2026: it does not. Received, it took an id of the received series (583322 → 2339899) with the declaration carried over, in a classed row that keeps the advance shape: the track code as plain text, the id only in the declaration link. `status` then offers the pair by its track code, and `camex.ts arrived <advance> <new id>` moves the advance id's ledger lines onto the new id and closes the advance, a preview until `--yes`; nothing is sent to Camex.
+- ~~Whether a pre-declared parcel keeps its id~~ Seen 21-11-2026: it does not. Received, it took an id of the received series (583322 → 2339899) with the declaration carried over, in a classed row that keeps the advance shape: the track code as plain text, the id only in the declaration link. `status` then offers the pair by its track code, and `camex.ts ledger-move <advance> <new id>` moves the advance id's ledger lines onto the new id and closes the advance, a preview until `--yes`; nothing is sent to Camex.
 - Whether Germany's "proof of purchase" (`upload_receipt`) is ever needed beside the invoice: the four parcels declared by hand have none.
 - A comment's longest length. An edit in the warehouse is taken (21-11-2026: type and comment changed, invoice replaced); one in transit is not sent.
 - What a refused sign-in answers; a `to-be-paid` or `needs-to-declared` row outside the history; a parcel Camex registered itself in tab 6 or 1. The stand-in (`tests/fake-camex.ts`) shapes those after the captured rows and says so.

@@ -44,7 +44,7 @@ The site states neither the 300 GEL line nor a rate. The line is the law's (`ref
 
 `usa2georgia.ts create <spec.json>` and `update <id> <spec.json>` preview a declaration; `--yes` sends it. The spec is the one every forwarder takes (`boxette.md` has the fields), with these differences:
 
-- **`categoryId` is one of the site's product codes** (`usa2georgia.ts codes` lists them, read live: 116 on 19-11-2026), written as a whole number: `3303` perfumery, `902` for the code `0902`. There is no free-text description, so no Georgian is written and a line needs no `description`. Under a code, `codes` prints the titles the ledger has filed there under it: reuse a past item's code for the same kind of item. Five codes carry a `-1` suffix (`8519-1` audio equipment parts) and cannot be named: use the code without it.
+- **`categoryId` is one of the site's product codes** (`usa2georgia.ts categories` lists them, read live: 116 on 19-11-2026), written as a whole number: `3303` perfumery, `902` for the code `0902`. There is no free-text description, so no Georgian is written and a line needs no `description`. Under a code, `codes` prints the titles the ledger has filed there under it: reuse a past item's code for the same kind of item. Five codes carry a `-1` suffix (`8519-1` audio equipment parts) and cannot be named: use the code without it.
 - **The currency says the warehouse**: USD is `DELAWARE`, EUR is `GREECE`. Another currency is refused.
 - **`shop` must be a shop the site lists**, by its exact name (`GET shippers?filter=`; amazon.com is one, 108). One it does not list is refused: declare that parcel at the site, then `ledger-add`.
 - **A track code is required**, and an invoice file on create. No `services`.
@@ -65,7 +65,7 @@ Not used: the site's chat assistant (a WebSocket at `chat.usa2georgia.com`) answ
 
 ```bash
 bun $S/usa2georgia.ts list [--all]                      # parcels on their way; --all adds the latest received
-bun $S/usa2georgia.ts codes                             # the product codes, a spec's categoryId, with what was filed under each
+bun $S/usa2georgia.ts categories                        # the product codes, a spec's categoryId, with what was filed under each
 bun $S/usa2georgia.ts create <spec.json> [--yes]        # a preview; --yes adds the parcel, declares it, uploads its invoice
 bun $S/usa2georgia.ts update <id> <spec.json> [--yes]   # the same for a parcel still expected, or one not declared yet
 bun $S/usa2georgia.ts ledger-add <entry.json> [--yes]   # which order lines a parcel declared by hand holds
@@ -74,7 +74,7 @@ bun $S/usa2georgia.ts comment [--yes]                   # each parcel on its way
 
 `comment` lists every parcel on its way: its id, the track code's last four, its comment now, the comment its latest ledger entry gives, and what `--yes` does: `write` where it has none, `already set`, `kept (yours)` where it has another, `not in ledger`. `--yes` reads each one written back and says whether it holds the text.
 
-`ledger-add` takes `{ "parcel": <id>, "lines": [{ "key": "shop #order /1", "title": "…", "qty": 1, "paid": 39.00, "categoryId": 3303 }] }` (`categoryId`, optional: the product code the line was declared under, which is what `codes` prints as precedent), previews the entry with the site's track code, currency and declared total, and appends only with `--yes`. It reads its file before signing in, and refuses a parcel the lists do not show, one not declared, one in a currency without a rate, and a line another parcel already holds. `status`, sheet sync and the dashboard then treat the parcel like any other.
+`ledger-add` takes `{ "parcel": <id>, "lines": [{ "key": "shop #order /1", "title": "…", "qty": 1, "paid": 39.00, "categoryId": 3303 }] }` (`categoryId`, optional: the product code the line was declared under, which is what `categories` prints as precedent), previews the entry with the site's track code, currency and declared total, and appends only with `--yes`. It reads its file before signing in, and refuses a parcel the lists do not show, one not declared, one in a currency without a rate, and a line another parcel already holds. `status`, sheet sync and the dashboard then treat the parcel like any other.
 
 ## Every address the web app calls
 

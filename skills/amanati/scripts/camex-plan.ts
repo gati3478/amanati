@@ -97,7 +97,9 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
     }
 
     if (l.categoryId === null || !form.types.has(l.categoryId)) {
-      refuse(`${l.at}: categoryId must be one of ${f.own.name}'s package types (\`camex.ts types\`), got ${JSON.stringify(l.categoryId)}`);
+      refuse(
+        `${l.at}: categoryId must be one of ${f.own.name}'s package types (\`camex.ts categories\`), got ${JSON.stringify(l.categoryId)}`,
+      );
     }
 
     if (l.printed === 0) {

@@ -6,7 +6,7 @@
 //
 //   boxette.ts login                          fresh login, cache the token
 //   boxette.ts me                             room number, user id
-//   boxette.ts list [--status expected|warehouse|transit|arrived|all] [--json]
+//   boxette.ts list [--status expected|warehouse|transit|arrived|all] [--all] [--json]   --all is --status all
 //   boxette.ts show <shipmentId>              the edit form's view; once shipped, the read-only view
 //   boxette.ts arrived [--all] [--json]       parcels in Tbilisi and what is left to do for each
 //   boxette.ts check-track <trackCode>        does a parcel with this code already exist
@@ -182,7 +182,7 @@ function printArrived(rows: ListedParcel[]): void {
 const USAGE: Record<string, Shape> = {
   login: { args: [], flags: [] },
   me: { args: [], flags: [] },
-  list: { args: [], flags: ["--json"], options: { "--status": "flight|expected|warehouse|transit|arrived|all" } },
+  list: { args: [], flags: ["--all", "--json"], options: { "--status": "flight|expected|warehouse|transit|arrived|all" } },
   show: { args: ["shipmentId"], flags: [] },
   arrived: { args: [], flags: ["--all", "--json"] },
   "check-track": { args: ["trackCode"], flags: [] },
@@ -508,7 +508,12 @@ async function main(): Promise<void> {
 
     case "list": {
       // In flight unless asked: delivered parcels are history.
-      const status = opts.get("--status") ?? IN_FLIGHT;
+      const named = opts.get("--status");
+      if (flags.has("--all") && named !== undefined && named !== "all") {
+        die(`list: --all and --status ${named} name two lists: give one`);
+      }
+
+      const status = flags.has("--all") ? "all" : (named ?? IN_FLIGHT);
       if (status !== "all" && status !== IN_FLIGHT && !Object.hasOwn(STATUS, status)) {
         die(`--status ${status} is not a stage: use one of ${[IN_FLIGHT, ...Object.keys(STATUS), "all"].join(", ")}`);
       }

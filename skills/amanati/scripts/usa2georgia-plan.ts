@@ -133,7 +133,7 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
     const code = codeOf(l.categoryId);
     if (code === null || !f.codes.has(code)) {
       refuse(
-        `${l.at}: categoryId must be one of ${f.own.name}'s product codes (\`usa2georgia.ts codes\`), got ${JSON.stringify(l.categoryId)}`,
+        `${l.at}: categoryId must be one of ${f.own.name}'s product codes (\`usa2georgia.ts categories\`), got ${JSON.stringify(l.categoryId)}`,
       );
     }
 
