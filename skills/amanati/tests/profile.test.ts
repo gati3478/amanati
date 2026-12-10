@@ -7,7 +7,7 @@ import { himalayaConfig, loadProfile, parseProfile, ProfileError } from "../scri
 import { existsSync, statSync } from "node:fs";
 import { chromiumAt } from "../scripts/machine.ts";
 import { cacheDir, dataDir } from "../scripts/dirs.ts";
-import { tempDir } from "./harness.ts";
+import { SCRIPTS, tempDir } from "./harness.ts";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 const fixture = async (name: string) => parseProfile(await Bun.file(join(FIXTURES, name)).text(), FIXTURES);
@@ -106,10 +106,6 @@ describe("parseProfile", () => {
       sessionDir: join(cacheDir(), "pass-session"),
     });
     expect(parseProfile(proton, FIXTURES).secrets.token).toBeNull();
-    expect(himalayaConfig(p)).toContain(
-      `password.command = ["env", ${JSON.stringify(`PROTON_PASS_SESSION_DIR=${join(cacheDir(), "pass-session")}`)}, "PROTON_PASS_AGENT_REASON=amanati: read a mailbox for order mail", "pass-cli", "item", "view"`,
-    );
-    expect(himalayaConfig(parseProfile(proton, FIXTURES))).toContain('password.command = ["pass-cli", "item", "view"');
     expect(() => parseProfile(proton.replace('manager = "proton-pass"', 'manager = "proton-pass"\ntoken_command = []'), FIXTURES)).toThrow(
       /secrets\.token_command/,
     );
@@ -258,32 +254,44 @@ describe("cache", () => {
   });
 });
 
+describe("secrets.account", () => {
+  const op = (line: string) =>
+    parseProfile(`[secrets]\nmanager = "1password"\n${line}\n\n[declare]\nshipping = false\ngift_cards = false\n`, FIXTURES);
+
+  test("1Password's account, where the user has two: kept as written; absent, the profile reads as it did", () => {
+    expect(op('account = "my.1password.eu"').secrets).toEqual({ manager: "1password", token: null, account: "my.1password.eu" });
+    expect(op("").secrets).toEqual({ manager: "1password", token: null });
+  });
+
+  test("refused where it could be read as an option of op's, and under a manager that has no accounts", () => {
+    expect(() => op('account = "--cache=false"')).toThrow(/secrets\.account/);
+    expect(() =>
+      parseProfile(`[secrets]\nmanager = "proton-pass"\naccount = "me"\n\n[declare]\nshipping = false\ngift_cards = false\n`, FIXTURES),
+    ).toThrow("secrets.account is 1Password's: Proton Pass reads one account");
+  });
+});
+
 describe("himalayaConfig", () => {
-  test("escapes references: a quoted, spaced title round-trips to the exact argv", async () => {
+  test("a mailbox's password is the guarded read by its name: no reference is quoted into the config", async () => {
     const config = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as any;
     expect(config.accounts.mail.imap.sasl.plain.password.command).toEqual([
-      "pass-cli",
-      "item",
-      "view",
-      "--vault-name",
-      "Test",
-      "--item-title",
-      'Mail "main" box',
-      "--field",
+      process.execPath,
+      join(SCRIPTS, "secret.ts"),
       "password",
+      "mail",
     ]);
     expect(config.accounts.mail.imap.server).toBe("imaps://imap.example.test:993");
     expect(config.accounts.mail.imap.sasl.plain.username).toBe("someone@example.test");
   });
 
-  test("Proton Bridge gets STARTTLS and the cert; 1Password reads with op", async () => {
+  test("Proton Bridge gets STARTTLS and the cert; 1Password's password command is the same script", async () => {
     const pass = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as any;
     expect(pass.accounts.bridge.imap.starttls).toBe(true);
     expect(pass.accounts.bridge.imap.tls.cert).toBe(join(FIXTURES, "bridge-cert.pem"));
     expect(pass.accounts.mail.imap.starttls).toBeUndefined();
 
     const op = Bun.TOML.parse(himalayaConfig(await fixture("profile-1password.toml"))) as any;
-    expect(op.accounts.mail.imap.sasl.plain.password.command).toEqual(["op", "read", "op://Private/Mail/password"]);
+    expect(op.accounts.mail.imap.sasl.plain.password.command).toEqual([process.execPath, join(SCRIPTS, "secret.ts"), "password", "mail"]);
   });
 
   test("every refusal is a ProfileError", () => {

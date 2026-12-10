@@ -9,7 +9,8 @@
 // named for a url is an http(s) address, whether its host is the site the item is used for, and
 // whether a string anywhere in a mailbox's item equals that mailbox's login.
 
-import { PASS_CLI, type Purpose, REASON, tokenEnv } from "../../scripts/credentials.ts";
+import { type Purpose, reasonFor } from "../../scripts/credentials.ts";
+import { PASS_CLI, tokenEnv } from "../../scripts/manager-proton-pass.ts";
 import { FORWARDER_TABLES } from "../../scripts/forwarders.ts";
 import { SITES } from "../../scripts/amazon-pages.ts";
 import { run } from "../../scripts/proc.ts";
@@ -25,7 +26,7 @@ const SEED_KEY = /totp/i;
 function itemsOf(profile: Profile): Item[] {
   const forwarders = Object.entries(FORWARDER_TABLES).flatMap(([id, t]): Item[] => {
     const login = (profile.settings.get(id) as { login?: string } | undefined)?.login;
-    return login ? [{ ref: login, purpose: id as Purpose, sites: [t.site], mailboxLogin: null }] : [];
+    return login ? [{ ref: login, purpose: { forwarder: id }, sites: [t.site], mailboxLogin: null }] : [];
   });
   const amazon: Item[] = profile.amazon
     ? [{ ref: profile.amazon.login, purpose: "amazon", sites: Object.keys(SITES), mailboxLogin: null }]
@@ -93,7 +94,7 @@ const items = itemsOf(profile);
 if (!process.argv.includes("--yes")) {
   console.log("would read, in the token's session, each logged with its reason; prints keys, types and verdicts, never a value:");
   for (const item of items) {
-    console.log(`  ${view(item.ref).join(" ")}    # ${REASON[item.purpose]}`);
+    console.log(`  ${view(item.ref).join(" ")}    # ${reasonFor(item.purpose)}`);
   }
   console.log("nothing was read. --yes makes these reads.");
   process.exit(0);

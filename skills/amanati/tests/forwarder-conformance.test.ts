@@ -18,7 +18,11 @@ import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./har
 const USER = "user@example.test";
 const PASSWORD = secret("sesame-conformance-0000");
 const KA = "ვიდეო თამაში";
-const BASE = '[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n';
+const MANAGER_LINE = 'manager = "proton-pass"';
+const BASE = `[secrets]\n${MANAGER_LINE}\n\n[declare]\nshipping = false\ngift_cards = false\n`;
+const TOKEN_PRINTER = "print-token";
+const TOKEN = secret("pst_conformance_invented::key");
+const REASONS = "reasons.log";
 
 // What a stand-in is made to do wrong. `short`: its list is not all of it. `renamed`: a row's id
 // goes by another name. `unclear`: a write is taken and answered with nothing that says so.
@@ -166,13 +170,21 @@ describe.each(Object.entries(ADAPTERS))("%s", (id, adapter) => {
   });
 
   // The forwarder's command against its stand-in under `fault`, in a home of its own.
-  function world(fault: Fault = "none") {
+  // With `token`, the password manager is read in an access token's session, which logs each
+  // read's reason.
+  function world(fault: Fault = "none", token = false) {
     const site = adapter.start(fault);
     stops.push(site.stop);
 
     const dir = tempDir();
-    fakeBin(dir, "pass-cli", `echo '${passItem({ email: USER, password: PASSWORD, urls: [adapter.site] })}'`);
-    writeFileSync(join(dir, "profile.toml"), adapter.profile(site.url));
+    const item = `echo '${passItem({ email: USER, password: PASSWORD, urls: [adapter.site] })}'`;
+    fakeBin(dir, "pass-cli", token ? `[ "$1 $2" = "item view" ] && echo "$PROTON_PASS_AGENT_REASON" >> "$HOME/${REASONS}"\n${item}` : item);
+    fakeBin(dir, TOKEN_PRINTER, `echo "${TOKEN}"`);
+    const profile = adapter.profile(site.url);
+    writeFileSync(
+      join(dir, "profile.toml"),
+      token ? profile.replace(MANAGER_LINE, `${MANAGER_LINE}\ntoken_command = ["${TOKEN_PRINTER}"]`) : profile,
+    );
     writeFileSync(join(dir, "invoice.pdf"), "%PDF-1.4 an invoice");
     writeFileSync(join(dir, "spec.json"), JSON.stringify({ ...adapter.spec, invoice: join(dir, "invoice.pdf") }));
     const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), AMANATI_NBG_URL: `${site.url}nbg` };
@@ -193,6 +205,7 @@ describe.each(Object.entries(ADAPTERS))("%s", (id, adapter) => {
       run,
       create: (...flags: string[]) => run("create", join(dir, "spec.json"), ...flags),
       writes: () => adapter.writes(site.requests),
+      reasons: (): string[] => readFileSync(join(dir, REASONS), "utf8").trim().split("\n"),
       ledger: (): Record<string, unknown>[] => {
         const path = ledgerFile(dir);
         const text = existsSync(path) ? readFileSync(path, "utf8") : "";
@@ -209,6 +222,14 @@ describe.each(Object.entries(ADAPTERS))("%s", (id, adapter) => {
 
     expect([ran.code, ran.err]).toEqual([0, ""]);
     expect(ran.out.trim()).not.toBe("");
+  });
+
+  test("under an access token, its sign-in is logged with a reason that names it as its table does", async () => {
+    const w = world("none", true);
+    const ran = await w.run("list");
+
+    expect([ran.code, ran.err]).toEqual([0, ""]);
+    expect([...new Set(w.reasons())]).toEqual([`amanati: sign in to ${FORWARDER_TABLES[id]!.name}`]);
   });
 
   test("a list that is not all of it is refused: nothing of it is printed", async () => {
@@ -248,6 +269,8 @@ describe.each(Object.entries(ADAPTERS))("%s", (id, adapter) => {
     expect(w.writes().length).toBeGreaterThan(0);
     expect(w.ledger()).toHaveLength(1);
     expect(w.ledger()[0]).toMatchObject({ forwarder: id, event: "create" });
+    // A filing is stamped to the second, as the ledger has held each since its first.
+    expect(w.ledger()[0]?.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
     expect(w.ledger()[0]?.lines).toHaveLength(1);
   });
 

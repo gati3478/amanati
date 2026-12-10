@@ -192,3 +192,16 @@ test("an unknown verb prints usage naming both", async () => {
   expect(r.code).not.toBe(0);
   expect(r.err).toContain("usage: ledger.ts check | dismiss <target>");
 });
+
+test("an entry edited out of shape stops the check in one line that names its line, with no stack", async () => {
+  const t = setup(camexOnly);
+  t.write([camexEntry(1000000, "LA000000001NL", 3900), { ...camexEntry(2000000, "LA000000002NL", 3900), lines: "books.example #1 /1" }]);
+
+  const r = await t.run("ledger.ts", ["check"]);
+
+  expect(r.code).not.toBe(0);
+  expect(r.out).toBe("");
+  expect(r.err.trim()).toBe(
+    `ledger: ledger ${ledgerFile(t.dir)}: line 2 is not a ledger entry (lines must be a list) — fix or remove it by hand`,
+  );
+});

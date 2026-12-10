@@ -562,6 +562,8 @@ describe("the ledger", () => {
         event: "backfill",
         trackCode: "9400111",
         declared: 4680,
+        // Boxette's backfill is stamped to the second, unlike the other two forwarders' (21-11-2026).
+        at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
         lines: [{ key: "scentshelf.com #7000000 /1", title: "Samples", qty: 8, paid: 4680, declared: null }],
       }),
     ]);

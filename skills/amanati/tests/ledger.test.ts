@@ -5,7 +5,7 @@ import { appendFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ParcelError } from "../scripts/errors.ts";
 import { dismissals, latestEntries, type Dismissal, type LedgerEntry } from "../scripts/ledger-format.ts";
-import { appendEntry, readLedger } from "../scripts/ledger-store.ts";
+import { appendEntry, readDismissals, readLedger } from "../scripts/ledger-store.ts";
 import { tempDir } from "./harness.ts";
 
 const entry = (over: Partial<LedgerEntry>): LedgerEntry => ({
@@ -60,6 +60,79 @@ describe("ledger", () => {
       expect(() => readLedger(path)).toThrow(ParcelError);
       expect(() => readLedger(path)).toThrow(/line 2 is not a JSON object/);
     }
+  });
+
+  // A line read as an entry is one: a reader past this point (a filing's check of held lines, the
+  // ledger check, the dashboard) takes its fields as typed.
+  test.each([
+    ["no lines", { lines: undefined }, "lines must be a list"],
+    ["lines that are no list", { lines: "a.com #1 /1" }, "lines must be a list"],
+    ["a line with no key", { lines: [{ title: "x", qty: 1, paid: 100, declared: 100 }] }, "lines[0].key must be text"],
+    ["a line that is no object", { lines: [null] }, "lines[0] must be an object"],
+    [
+      "a line's amount as text",
+      { lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: "100", declared: 100 }] },
+      "lines[0].paid must be a number",
+    ],
+    ["a parcel that is no whole number", { parcel: "1" }, "parcel must be a whole number"],
+    ["no forwarder", { forwarder: undefined }, "forwarder must be text"],
+    ["an event it does not know", { event: "moved" }, "event must be create, update, delete or backfill"],
+    ["no time", { at: undefined }, "at must be text"],
+    ["a total as text", { declared: "1.00" }, "declared must be a number"],
+    ["a track code that is a number", { trackCode: 5 }, "trackCode must be text or null"],
+    ["no currency", { currency: undefined }, "currency must be text"],
+  ])("an entry with %s is refused by its line number and what is wrong", (_what, over, why) => {
+    const path = join(tempDir(), "ledger.jsonl");
+    appendEntry(path, entry({}));
+    appendFileSync(path, `${JSON.stringify({ ...entry({ parcel: 2 }), ...over })}\n`);
+
+    expect(() => readLedger(path)).toThrow(ParcelError);
+    expect(() => readLedger(path)).toThrow(`ledger ${path}: line 2 is not a ledger entry (${why}) — fix or remove it by hand`);
+    expect(() => readDismissals(path)).toThrow(`line 2 is not a ledger entry (${why})`);
+  });
+
+  test("a line holding more than the reader knows is read: a field is added without a refusal", () => {
+    const path = join(tempDir(), "ledger.jsonl");
+    appendFileSync(path, `${JSON.stringify({ ...entry({}), note: "kept", lines: [{ ...entry({}).lines[0], codes: [4901] }] })}\n`);
+
+    expect(readLedger(path).get("boxette:1")).toMatchObject({ note: "kept", lines: [{ codes: [4901] }] });
+  });
+
+  test.each([
+    ["no reason", { at: "2026-11-17T10:00:00Z", event: "not-filed", order: "a.com #1" }, "reason must be text"],
+    [
+      "nothing it dismisses",
+      { at: "2026-11-17T10:00:00Z", event: "not-filed", reason: "r" },
+      "it must name an order, a shop, or a forwarder and its parcel",
+    ],
+    [
+      "a parcel and no forwarder",
+      { at: "2026-11-17T10:00:00Z", event: "not-filed", parcel: 3, reason: "r" },
+      "it must name an order, a shop, or a forwarder and its parcel",
+    ],
+  ])("a dismissal with %s is refused by its line number", (_what, line, why) => {
+    const path = join(tempDir(), "ledger.jsonl");
+    appendFileSync(path, `${JSON.stringify(line)}\n`);
+
+    expect(() => readDismissals(path)).toThrow(`ledger ${path}: line 1 is not a dismissal (${why}) — fix or remove it by hand`);
+    expect(() => readLedger(path)).toThrow("line 1 is not a dismissal");
+  });
+
+  test("a last line cut short, with no line end, is said to be a write that did not finish", () => {
+    const path = join(tempDir(), "ledger.jsonl");
+    appendEntry(path, entry({}));
+    appendFileSync(path, JSON.stringify(entry({ parcel: 2 })).slice(0, 40));
+
+    expect(() => readLedger(path)).toThrow(
+      `ledger ${path}: line 2, its last, is cut short: a write that did not finish — remove that line by hand, then record its filing again`,
+    );
+  });
+
+  test("a whole last line with no line end is read", () => {
+    const path = join(tempDir(), "ledger.jsonl");
+    appendFileSync(path, JSON.stringify(entry({})));
+
+    expect(readLedger(path).size).toBe(1);
   });
 
   test("the ledger file is the owner's alone", () => {

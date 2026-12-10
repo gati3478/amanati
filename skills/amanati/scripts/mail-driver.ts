@@ -1,7 +1,7 @@
 // mail-driver.ts — himalaya, the IMAP client the mail search runs: one run of it, on a config
 // profile.ts writes.
 
-import { PASS_LOCKED } from "./credentials.ts";
+import { LOCKED_MARK } from "./credentials.ts";
 import { ParcelError } from "./errors.ts";
 import { install } from "./machine.ts";
 
@@ -20,7 +20,7 @@ export class PassLocked extends ParcelError {
 }
 
 // One himalaya call; its raw output (a saved message is bytes). A locked password manager, which
-// himalaya meets reading a mailbox's password, is named as such.
+// himalaya meets running a mailbox's password command (secret.ts), is named as such.
 export async function himalaya(config: string, args: string[]): Promise<Uint8Array> {
   if (!Bun.which("himalaya")) {
     fail(`himalaya is not installed (${install("himalaya")})`);
@@ -32,7 +32,7 @@ export async function himalaya(config: string, args: string[]): Promise<Uint8Arr
   if (code !== 0) {
     const text = err + new TextDecoder().decode(out);
 
-    if (PASS_LOCKED.test(text)) {
+    if (text.includes(LOCKED_MARK)) {
       throw new PassLocked();
     }
 

@@ -56,7 +56,11 @@ export async function unnumberedAddons(profile: Profile, spec: string): Promise<
   }
 }
 
-export const now = (): string => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+// The time a ledger line carries, read here and nowhere else. A filing's entry and a dismissal are
+// stamped to the second; a backfill and an arrival keep their milliseconds. Both are as first
+// written: one form for all would change what the ledger holds.
+const nowMs = (): string => new Date().toISOString();
+export const now = (): string => nowMs().replace(/\.\d{3}Z$/, "Z");
 
 // A relative `invoice` is the spec's neighbour, read against the spec's folder, not the shell's.
 export async function readSpec(path: string): Promise<Record<string, unknown>> {
@@ -238,7 +242,7 @@ export function backfill(
   }
 
   const entry: LedgerEntry = {
-    at: new Date().toISOString(),
+    at: nowMs(),
     forwarder: p.forwarder,
     parcel: p.id,
     event: "backfill",
@@ -268,7 +272,7 @@ export function backfill(
 // A parcel its forwarder listed under a new id on arrival (`v`): the lines of its advance id moved
 // onto it, the advance closed. Appended only with `yes`.
 export function arrive(profile: Profile, v: ParcelView, advance: number, name: string, yes: boolean): void {
-  const entries = arrivalEntries(readLedger(profile.ledgerPath), v, advance, new Date().toISOString(), name);
+  const entries = arrivalEntries(readLedger(profile.ledgerPath), v, advance, nowMs(), name);
   entries.forEach((e) => console.log(JSON.stringify(e, null, 1)));
   if (!yes) {
     console.log("not appended: run again with --yes once the entries are right");

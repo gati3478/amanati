@@ -9,13 +9,14 @@
 // password manager (secrets.ts). The token lives in this object only, for one run: it lasts half an
 // hour, nothing is cached, and signing in here does not sign the browser out.
 
-import { credentialSource, type Secrets } from "./credentials.ts";
+import type { Secrets } from "./credentials.ts";
 import { AmbiguousWrite, ParcelError, Refusal } from "./errors.ts";
 import { CENTS } from "./money.ts";
-import { readSecret } from "./secrets.ts";
+import { credentialSource, readSecret } from "./secrets.ts";
 import { U2G_TABLE, type U2gSettings } from "./usa2georgia-profile.ts";
 import type { Declared } from "./usa2georgia-plan.ts";
 import {
+  U2G_ID,
   LISTS,
   PAGE,
   parseCodes,
@@ -90,8 +91,8 @@ export class Usa2Georgia {
 
   private async signIn(): Promise<string> {
     const source = credentialSource(this.secrets, this.settings.login, { sites: [U2G_TABLE.site] });
-    const email = await readSecret(source, "login", "usa2georgia");
-    const password = await readSecret(source, "password", "usa2georgia");
+    const email = await readSecret(source, "login", { forwarder: U2G_ID });
+    const password = await readSecret(source, "password", { forwarder: U2G_ID });
     const { status, body } = await this.reach("auth/login", {
       method: "POST",
       headers: JSON_HEADERS,

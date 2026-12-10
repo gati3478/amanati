@@ -41,10 +41,10 @@ import { die, parseArgs, runMain, type Shape } from "./cli.ts";
 import { ParcelError } from "./errors.ts";
 import { BrowserError, openTab, withTab, type Tab } from "./browser.ts";
 import { ensureBrowser } from "./browser-launch.ts";
-import { credentialSource, type Field } from "./credentials.ts";
+import type { Field } from "./credentials.ts";
 import { formatMinor } from "./money.ts";
 import { loadProfile, type Profile } from "./profile.ts";
-import { readSecret } from "./secrets.ts";
+import { credentialSource, readSecret } from "./secrets.ts";
 import { writeOwnerOnly } from "./files.ts";
 
 const EXIT_HAND_OVER = 2;

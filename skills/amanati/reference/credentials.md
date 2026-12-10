@@ -37,6 +37,16 @@ Renewing: a token expires (a year at most). Under thirty days from its end `doct
 
 The scripts need no sign-in step of their own: its CLI, `op`, asks its own app, which shows its Touch ID prompt. Before several readers start at once, one `op vault list` makes that prompt appear once; if it is refused, the script stops and says to unlock the app with its CLI integration on (Settings → Developer). Seen on a real `op` only with no account added (2.42.0, 25-11-2026): it says "No accounts configured for use with 1Password CLI", and the scripts report that as locked or not signed in. A signed-in read, a one-time code and a signed-out session are tested against a stand-in only: `tests/live/onepassword.ts` is the check to run in a 1Password account that holds nothing real.
 
+With more than one 1Password account on the machine, name the one the logins are in, by its sign-in address, id or shorthand (`op account list` shows them):
+
+```toml
+[secrets]
+manager = "1password"
+account = "my.1password.com"
+```
+
+Under a service account's token, 1Password allows so many reads an hour. An item is read once a run, and its one-time code in a second call; a run that is told it is rate-limited says so, and the wait is 1Password's.
+
 ## The debugging browser
 
 A trade-off, chosen 17-11-2026. Amazon and the spending sheet are read through a Chromium started with a remote-debugging port, signed in to both. Any process on the machine can drive that browser through the port, as the user. It was chosen over giving the scripts credentials of their own (a Sheets API key, Amazon's password typed on every run); the scripts open their own tabs and never touch another.

@@ -3,23 +3,22 @@
 // token is a viewer; a locked one stops here with how to unlock it, and nothing works around it.
 // A token goes from pass-cli's output to the keyring's standard input and is never printed.
 
+import { type AgentListing, CredentialError, type Keyring, type Own, type SecretsProvider, type Token } from "./credentials.ts";
 import {
   AGENT_LIST,
   agentIn,
   agentMake,
-  CredentialError,
-  type Keyring,
   loginCreate,
   loginTemplate,
-  type Own,
   PASS_CLI,
   PASS_LOCKED,
   TOKEN_LIFE_YEARS,
+  tokenEnv,
   tokenIn,
   VAULT_LIST,
   vaultCreate,
   vaultNames,
-} from "./credentials.ts";
+} from "./manager-proton-pass.ts";
 import { ISO_DAY_LENGTH } from "./calendar.ts";
 import { run } from "./proc.ts";
 
@@ -66,7 +65,7 @@ const lifeFrom = (now: number): string => {
 };
 
 // An agent of the own session's, as its listing shows it.
-export async function agentListed(agent: string): Promise<{ listed: boolean; expires: string | null }> {
+export async function agentListed(agent: string): Promise<AgentListing> {
   const listing = await run(AGENT_LIST);
   if (listing.code !== 0) {
     throw new CredentialError(`Proton Pass did not list its agents: ${firstLine(listing.err)}`);
@@ -114,3 +113,13 @@ export async function storeLogin(vault: string, title: string, email: string, pa
     );
   }
 }
+
+// Setup's abilities in Proton Pass, for its provider (managers.ts). A token's listing reads no item.
+export const PROTON_PASS_WRITES: Pick<SecretsProvider, "mint" | "agentOf" | "ownVaults" | "tokenReads" | "listLogins" | "storeLogin"> = {
+  mint: (agent, vault, keyring, renew) => makeToken(agent, vault, keyring, renew),
+  agentOf: agentListed,
+  ownVaults,
+  tokenReads: async (token: Token, vault: string) => vaultNames((await run(VAULT_LIST, { env: tokenEnv(token) })).out).includes(vault),
+  listLogins: (vault, token) => loginTitles(vault, tokenEnv(token)),
+  storeLogin,
+};

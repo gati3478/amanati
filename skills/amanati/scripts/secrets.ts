@@ -1,103 +1,79 @@
-// secrets.ts — the one place a secret is read: runs the password manager's command, in the access
-// token's session when the profile names one, and hands out nothing of an item that does not say
-// it is that use's own. Whatever the command printed stays out of every message; credentials.ts
-// decides what it means.
+// secrets.ts — the one place a secret is read: asks the profile's password manager (managers.ts),
+// in the access token's session when the profile names one, and hands out nothing of an item that
+// does not say it is that use's own. Whatever the manager printed stays out of every message; the
+// manager's module decides what it means.
 
-import { run } from "./proc.ts";
-import {
-  CredentialError,
-  OP_TOKEN_ENV,
-  OP_TOKEN_HELP,
-  credentialSource,
-  type Field,
-  PASS_CLI,
-  PASS_LOCKED,
-  PASS_UNLOCK,
-  type Purpose,
-  type Ran,
-  refuse,
-  secretFrom,
-  type Secrets,
-  type Source,
-  type Token,
-  TOKEN_ENV,
-  tokenEnv,
-  useProblem,
-  VAULT_LIST,
-} from "./credentials.ts";
-
-const OP_CLI = "op";
-const TOKEN_HELP = "reference/credentials.md says how a token is renewed";
+import { CredentialError, type Field, type Purpose, type Ran, type Secrets, type Source, type Use, useProblem } from "./credentials.ts";
+import { PROVIDERS } from "./managers.ts";
 
 export type { Purpose } from "./credentials.ts";
 
-const firstLine = (text: string): string => text.trim().split("\n")[0];
+const TOTP_FIELD = "totp" satisfies Field;
+const ONE_TIME_CODE = /^\d{6,8}$/;
 
-// A token's session ends two hours after its sign-in and says nothing reliable when it has (a
-// deleted token and a locked session offline print the same line), so no wording is read: a call
-// that fails signs in again, once per run however many calls failed together, and is made again.
-let signedIn: Promise<string | null> | null = null;
+const providerOf = (source: Source) => PROVIDERS[source.secrets.manager];
 
-// The token, from its command's output: it goes into a manager's environment and nowhere else.
-async function tokenOf(token: Token): Promise<string> {
-  const printed = await run(token.command);
-  const value = printed.out.trim();
-  if (printed.code !== 0 || !value) {
-    throw new CredentialError(`secrets.token_command gave no token: ${firstLine(printed.err) || `it exited ${printed.code}`}`);
-  }
-
-  return value;
-}
-
-// Why the sign-in failed, or null.
-async function signIn(token: Token): Promise<string | null> {
-  const value = await tokenOf(token);
-
-  const session = tokenEnv(token);
-  await run([PASS_CLI, "logout", "--force"], { env: session }); // a sign-in over a session, ended or not, is refused
-  const login = await run([PASS_CLI, "login"], { env: { ...session, [TOKEN_ENV]: value } });
-
-  return login.code === 0
-    ? null
-    : `Proton Pass took no sign-in with the token (expired, revoked, or no network): ${firstLine(login.err).replaceAll(value, "<token>")}; ${TOKEN_HELP}`;
-}
-
-async function inTokenSession(token: Token, argv: string[], purpose?: Purpose): Promise<Ran> {
-  const env = tokenEnv(token, purpose);
-  const ran = await run(argv, { env });
-  if (ran.code === 0) {
-    return ran;
-  }
-
-  const problem = await (signedIn ??= signIn(token));
+// The item `ref` names, for `use`, once the reference is in the manager's form.
+export function credentialSource(secrets: Secrets, ref: string, use: Use): Source {
+  const provider = PROVIDERS[secrets.manager];
+  const problem = provider.refProblem(ref, "the item reference");
   if (problem) {
     throw new CredentialError(problem);
   }
 
-  return run(argv, { env });
+  return { secrets, ref, use, name: `${provider.name} ${ref}` };
 }
 
-// A 1Password service account keeps no session: each op call runs under the token, printed once a run.
-let serviceToken: Promise<string> | null = null;
-const underToken = async (token: Token, argv: string[]): Promise<Ran> =>
-  run(argv, { env: { [OP_TOKEN_ENV]: await (serviceToken ??= tokenOf(token)) } });
+// Why a command that failed gave nothing. No message carries stdout: it holds the secret, and for
+// a one-time code the seed beside it.
+export function refuse(source: Source, field: Field, ran: Ran): never {
+  const provider = providerOf(source);
+  const failure = provider.classify(ran.err, Boolean(source.secrets.token));
+  if (failure?.state === "signed-out") {
+    throw new CredentialError(`${provider.name} is signed out: ${failure.fix}`, failure.state);
+  }
 
-const exec = (source: Source, argv: string[], purpose: Purpose): Promise<Ran> =>
-  !source.token ? run(argv) : source.manager === "1password" ? underToken(source.token, argv) : inTokenSession(source.token, argv, purpose);
-const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+  if (failure?.state === "rate-limited") {
+    throw new CredentialError(`${provider.name} is rate-limited: ${failure.fix}`, failure.state);
+  }
 
-// Each item read whole once a run, kept only when it answered: what proves whose it is and, for
-// Proton Pass, its login and password too.
+  if (failure) {
+    throw new CredentialError(`${source.name} is locked: ${failure.fix}`, failure.state);
+  }
+
+  throw new CredentialError(`could not read the ${field} from ${source.name}: ${ran.err.trim().split("\n")[0]}`);
+}
+
+// The secret out of a finished command, or why there is none.
+export function secretFrom(source: Source, field: Field, ran: Ran): string {
+  if (ran.code !== 0) {
+    refuse(source, field, ran);
+  }
+
+  const secret = providerOf(source).value(field, ran.out);
+  if (!secret) {
+    throw new CredentialError(`${source.name} has no ${field}`);
+  }
+
+  if (field === TOTP_FIELD && !ONE_TIME_CODE.test(secret)) {
+    throw new CredentialError(`${source.name} did not return a one-time code of 6 to 8 digits`);
+  }
+
+  return secret;
+}
+
+// Each item read whole once a run, kept only when it answered: what proves whose it is and, where
+// the whole read carries them, its login and password too.
 const items = new Map<string, Promise<Ran>>();
 
 function itemOf(source: Source, purpose: Purpose): Promise<Ran> {
-  const key = JSON.stringify(source.item);
+  const key = JSON.stringify([source.secrets.manager, source.ref]);
   const kept = items.get(key);
   if (kept) {
     return kept;
   }
 
-  const reading = exec(source, source.item, purpose);
+  const reading = providerOf(source).readItem(source.secrets, source.ref, purpose);
   items.set(key, reading);
   const drop = (): boolean => items.delete(key);
   reading.then((ran) => ran.code !== 0 && drop(), drop);
@@ -110,8 +86,9 @@ function itemOf(source: Source, purpose: Purpose): Promise<Ran> {
 // logins named at the wrong questions were sent to the wrong sites as sign-ins. `field` names what
 // was wanted, for a read that fails; `purpose` is the reason a token's session logs with the read.
 export async function checkItem(source: Source, field: Field, purpose: Purpose): Promise<Ran> {
-  if (!Bun.which(source.item[0])) {
-    throw new CredentialError(`${source.item[0]} is not installed (credentials from ${source.name})`);
+  const provider = providerOf(source);
+  if (!Bun.which(provider.cli)) {
+    throw new CredentialError(`${provider.cli} is not installed (credentials from ${source.name})`);
   }
 
   const ran = await itemOf(source, purpose);
@@ -119,7 +96,7 @@ export async function checkItem(source: Source, field: Field, purpose: Purpose):
     refuse(source, field, ran);
   }
 
-  const problem = useProblem(source, source.identity(ran.out));
+  const problem = useProblem(source, provider.identity(ran.out));
   if (problem) {
     throw new CredentialError(problem);
   }
@@ -129,9 +106,8 @@ export async function checkItem(source: Source, field: Field, purpose: Purpose):
 
 export async function readSecret(source: Source, field: Field, purpose: Purpose): Promise<string> {
   const item = await checkItem(source, field, purpose);
-  const argv = source.command(field);
 
-  return secretFrom(source, field, same(argv, source.item) ? item : await exec(source, argv, purpose));
+  return secretFrom(source, field, await providerOf(source).field(source.secrets, source.ref, field, purpose, item));
 }
 
 type MailboxLogin = { user: string; password: string };
@@ -152,41 +128,8 @@ export async function ensureMailboxes(secrets: Secrets, mailboxes: readonly Mail
 // that will not answer, so the user reads one reason, not one per mailbox. A token's session
 // that has ended is signed in here.
 export async function ensureSignedIn(secrets: Secrets): Promise<void> {
-  const { manager, token } = secrets;
-
-  // 1Password unlocks through its app. `vault list` asks the app (its Touch ID prompt); `whoami`
-  // may say "not signed in" to a new terminal session even with the app unlocked (unverified
-  // live: op is not installed here).
-  if (manager === "1password") {
-    if (!Bun.which(OP_CLI)) {
-      throw new CredentialError(`${OP_CLI} is not installed (the profile's manager is 1Password): install the 1Password CLI`);
-    }
-
-    const listing = [OP_CLI, "vault", "list", "--format", "json"];
-    const probe = await (token ? underToken(token, listing) : run(listing));
-    if (probe.code !== 0) {
-      throw new CredentialError(
-        token
-          ? `1Password took no sign-in with the service account's token (expired, revoked, or no network): ${OP_TOKEN_HELP}`
-          : "1Password is not signed in: unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again",
-      );
-    }
-
-    return;
+  const problem = await PROVIDERS[secrets.manager].health(secrets);
+  if (problem) {
+    throw new CredentialError(problem);
   }
-
-  if (!Bun.which(PASS_CLI)) {
-    throw new CredentialError(`${PASS_CLI} is not installed (the profile's manager is Proton Pass)`);
-  }
-
-  const listed = token ? await inTokenSession(token, VAULT_LIST) : await run(VAULT_LIST);
-  if (listed.code === 0) {
-    return;
-  }
-
-  if (!token && PASS_LOCKED.test(listed.err)) {
-    throw new CredentialError(`Proton Pass is locked: ${PASS_UNLOCK}`);
-  }
-
-  throw new CredentialError(`could not reach Proton Pass: ${firstLine(listed.err) || `pass-cli exited ${listed.code}`}`);
 }

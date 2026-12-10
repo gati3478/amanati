@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { isAbsolute, join } from "node:path";
 import { fakeBin, passItem, runScript, tempDir } from "./harness.ts";
 import { PRINTED, startFakeChromium } from "./fake-chromium.ts";
+import { LOCKED_MARK } from "../scripts/credentials.ts";
 import { READER_VERSION } from "../scripts/mail-orders.ts";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
@@ -42,7 +43,7 @@ const raw = (from: string, body: string): string => `From: ${from}\r\nSubject: U
 // Answers `envelope search` for the folder after -m, a page of PAGE_SIZE at a time by the number
 // after -p (a query naming a body gets the folder's `bodyHits` instead), and `message read --raw
 // <id>` from `reads`: a
-// listed id's message, a non-zero exit for a `failing` one, pass-cli's locked-session error for a
+// listed id's message, a non-zero exit for a `failing` one, the password command's lock mark for a
 // `locked` one, an empty message for any other. A read
 // logs "start <id>" and "end <id>" to $CALLS-reads; every call is logged to $CALLS.
 function himalaya(folders: Record<string, unknown[]>, reads: Reads = {}): string {
@@ -74,7 +75,7 @@ case "$*" in
     echo "end $last" >> ${READ_LOG}
     case "$last" in
       ${failing}) echo "read refused" >&2; exit 1;;
-      ${locked}) echo "Error: SessionLocked HIMALAYA-OWN-TEXT" >&2; exit 1;;
+      ${locked}) echo "Error: ${LOCKED_MARK} HIMALAYA-OWN-TEXT" >&2; exit 1;;
 ${messages}
     esac
     exit 0;;

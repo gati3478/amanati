@@ -112,7 +112,8 @@ describe("update", () => {
   test("past expected, a NOT DECLARED parcel keeps its locked services and track code", () => {
     const locked = { status: WAREHOUSE, form: form({ isDeclared: false, trackCode: "1Z999", shipmentServiceIds: [113, 39, 203, 209] }) };
     const p = planFiling(update(locked));
-    expect(p.services).toEqual([39, 113, 203, 209]);
+    expect(p.services).toEqual([113, 39, 203, 209]);
+    expect(p.body.shipmentServiceIds).toEqual([113, 39, 203, 209]);
     expect(p.body.trackCode).toBe("1Z999");
 
     refused(update({ ...locked, form: form({ isDeclared: false, shipmentServiceIds: [113] }) }), "its services are locked at 113");

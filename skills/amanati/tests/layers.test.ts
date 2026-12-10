@@ -8,7 +8,7 @@
 // folders, where it must find exactly the edge planted for it.
 
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { SCRIPTS, SKILL_ROOT, tempDir } from "./harness.ts";
 
@@ -62,6 +62,7 @@ const LAYER: Record<string, Layer> = {
   files: "driver",
   "ledger-store": "driver",
   "mail-driver": "driver",
+  secret: "command",
   secrets: "driver",
   "addon-files": "driver",
   proc: "driver",
@@ -76,6 +77,7 @@ const LAYER: Record<string, Layer> = {
   dashboard: "command",
   mail: "command",
   addon: "command",
+  "addon/api": "command",
   filing: "command",
   dismiss: "command",
   status: "command",
@@ -89,6 +91,9 @@ const LAYER: Record<string, Layer> = {
   "profile-text": "domain",
   "setup-io": "command",
   "vault-setup": "driver",
+  "manager-proton-pass": "driver",
+  "manager-1password": "driver",
+  managers: "driver",
 };
 
 // Who may import whom.
@@ -334,5 +339,37 @@ describe("the rules, on scripts/", () => {
 
   test("no script imports from outside the skill's folder", () => {
     expect(g.outside).toEqual([]);
+  });
+});
+
+// Each password manager is one module behind one protocol, registered in managers.ts: code
+// anywhere else asks the provider and never names a manager, and only secrets.ts reads an item.
+describe("the password managers, on scripts/", () => {
+  const OWN = new Set(["manager-proton-pass.ts", "manager-1password.ts", "managers.ts"]);
+  // The id union and the id list: the two places credentials.ts names each manager.
+  const ID_LIST = new Set([
+    'export type Manager = "proton-pass" | "1password";',
+    'export const MANAGERS: readonly Manager[] = ["proton-pass", "1password"];',
+  ]);
+  const NAMES_ONE = /(["'`])(?:proton-pass|1password)\1|\bmanager\s*[!=]==/;
+  const READS = /\.(?:readItem|field)\(/;
+  const files = readdirSync(SCRIPTS, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+  const lines = (pattern: RegExp, skip: (file: string) => boolean): string[] =>
+    files
+      .filter((f) => !skip(f))
+      .flatMap((f) =>
+        readFileSync(join(SCRIPTS, f), "utf8")
+          .split("\n")
+          .flatMap((line, i) =>
+            pattern.test(line) && !(f === "credentials.ts" && ID_LIST.has(line)) ? [`${f}:${i + 1}: ${line.trim()}`] : [],
+          ),
+      );
+
+  test("no file but a manager's own module and the registry compares or names a manager id", () => {
+    expect(lines(NAMES_ONE, (f) => OWN.has(f))).toEqual([]);
+  });
+
+  test("no file but secrets.ts reads an item through a provider", () => {
+    expect(lines(READS, (f) => f === "secrets.ts")).toEqual([]);
   });
 });

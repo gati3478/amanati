@@ -10,12 +10,20 @@
 
 import { join } from "node:path";
 import { BOXETTE_TABLE } from "./boxette-profile.ts";
-import { parseLimits, type BoxetteSettings, type Category, type EditForm, type Limits, type ListedParcel } from "./boxette-rules.ts";
-import { credentialSource, type Secrets } from "./credentials.ts";
+import {
+  BOXETTE_ID,
+  parseLimits,
+  type BoxetteSettings,
+  type Category,
+  type EditForm,
+  type Limits,
+  type ListedParcel,
+} from "./boxette-rules.ts";
+import type { Secrets } from "./credentials.ts";
 import { AmbiguousWrite, ParcelError } from "./errors.ts";
 import { cacheDir } from "./dirs.ts";
 import { writePrivate } from "./cache.ts";
-import { readSecret } from "./secrets.ts";
+import { credentialSource, readSecret } from "./secrets.ts";
 
 const TOKEN_FILE = "boxette.json";
 
@@ -87,8 +95,8 @@ export class Boxette {
 
   async login(): Promise<string> {
     const source = credentialSource(this.secrets, this.settings.login, { sites: [BOXETTE_TABLE.site] });
-    const email = await readSecret(source, "login", "boxette");
-    const password = await readSecret(source, "password", "boxette");
+    const email = await readSecret(source, "login", { forwarder: BOXETTE_ID });
+    const password = await readSecret(source, "password", { forwarder: BOXETTE_ID });
     const res = await this.reach("common/log-in", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },

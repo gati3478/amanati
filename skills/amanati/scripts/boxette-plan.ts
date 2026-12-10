@@ -133,8 +133,11 @@ export function planFiling(f: FilingFacts): FilingPlan {
       refuse(`parcel ${id} is ${stage(f.status)} and already declared: past expected the declaration stays as it is — tell the user`);
     }
 
-    const stored = ((current.shipmentServiceIds as number[] | null) ?? []).map(Number).sort((a, b) => a - b);
-    if (JSON.stringify([...services].sort((a, b) => a - b)) !== JSON.stringify(stored)) {
+    // Re-sent in Boxette's own order: its lock compares the list in order, so a sorted copy of
+    // [203, 39, 113, 209] is refused as a change of services (seen 10-12-2026).
+    const stored = ((current.shipmentServiceIds as number[] | null) ?? []).map(Number);
+    const byId = (ids: number[]): string => JSON.stringify([...ids].sort((a, b) => a - b));
+    if (byId(services) !== byId(stored)) {
       refuse(
         `parcel ${id} is ${stage(f.status)}: its services are locked at ${stored.join(", ") || "none"}, but this declaration needs ${services.join(", ")} — ask Boxette`,
       );

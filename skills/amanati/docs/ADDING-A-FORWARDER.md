@@ -1,6 +1,6 @@
 # Adding a forwarder
 
-A forwarder is an addition: five files of its own, three lines in shared ones, and no change to a neutral file (the order model, customs, the ledger, status, the dashboard). USA2Georgia is the newest and the one to copy; `<id>` below is the new forwarder's table name in the profile, lower case.
+A forwarder is an addition: five files of its own, two lines in shared ones, and no change to a neutral file (the order model, customs, the ledger, status, the dashboard). USA2Georgia is the newest and the one to copy; `<id>` below is the new forwarder's table name in the profile, lower case.
 
 Do it in this order. The read side is useful alone: Camex joined on it first, and filed only once that was live and reviewed.
 
@@ -16,7 +16,6 @@ Then, in shared files:
 
 - `scripts/forwarders.ts`: its table in `FORWARDER_TABLES`. Setup, `show`, `set` and `remove` now know it.
 - `scripts/parcel-sources.ts`: a `ParcelSource` for it, and its line in `sourcesFor`. `status`, the dashboard, the ledger check and any add-on now show its parcels.
-- `scripts/credentials.ts`: its name in `Purpose` and the reason a token's log gives for reading its login.
 
 A question in its table is a ruling of the user's (a paid service on every parcel, a customs option), never a default of the plugin's: anything that changes what is paid or declared is asked.
 

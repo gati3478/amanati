@@ -673,6 +673,8 @@ describe("the command", () => {
     const done = await s.run(["ledger-add", path, "--yes"]);
     expect(done.code).toBe(0);
     const stored = JSON.parse(readFileSync(ledgerFile(s.dir), "utf8").trim());
+    // A backfill keeps its milliseconds, as the ledger has held each since its first.
+    expect(stored.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(stored).toMatchObject({
       forwarder: "usa2georgia",
       parcel: 20000002,
@@ -694,7 +696,7 @@ describe("the command", () => {
         trackCode: "TBA000000000009",
         currency: "USD",
         declared: 1000,
-        lines: [{ key: "books.example #A-0002 /1", title: "Held", qty: 1, paid: 10 }],
+        lines: [{ key: "books.example #A-0002 /1", title: "Held", qty: 1, paid: 10, declared: null }],
       },
     ]);
     const refused = async (body: object) => (await s.run(["ledger-add", s.entry(body), "--yes"])).err.trim();

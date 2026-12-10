@@ -12,13 +12,14 @@ import { openTab, withTab } from "./browser.ts";
 import { browserState } from "./browser-launch.ts";
 import { writePrivate } from "./cache.ts";
 import { DAY_MS, fullDay, ISO_DAY_LENGTH } from "./calendar.ts";
-import { type Manager, PASS_CLI, type Secrets } from "./credentials.ts";
+import { MANAGERS, type Secrets } from "./credentials.ts";
 import { ParcelError } from "./errors.ts";
 import { CONFIG_FILE, himalaya } from "./mail-driver.ts";
 import type { ParcelSource } from "./parcel.ts";
 import { run } from "./proc.ts";
 import { himalayaConfig, type Mailbox, type Profile } from "./profile.ts";
 import { install, upgrade } from "./machine.ts";
+import { PROVIDERS } from "./managers.ts";
 import { ensureMailboxes, ensureSignedIn } from "./secrets.ts";
 
 // `fact` is what was found; `fix`, what to do about it when the fact does not already say.
@@ -52,7 +53,6 @@ const count = (n: number, one: string, many: string): string => `${n} ${n === 1 
 
 // --- programs ------------------------------------------------------------------------------------
 
-const OP_CLI = "op";
 const HIMALAYA = "himalaya";
 const PDFTOTEXT = "pdftotext";
 // pdftotext answers -v, on standard error; the others --version.
@@ -82,7 +82,8 @@ async function program(name: string): Promise<Verdict> {
 
 // Every program the profile's parts run; with no profile, every one a setup may need.
 export async function programs(profile: Profile | null): Promise<Verdict[]> {
-  const manager = profile ? [profile.secrets.manager === "1password" ? OP_CLI : PASS_CLI] : [PASS_CLI, OP_CLI].filter(installed);
+  const clis = MANAGERS.map((m) => PROVIDERS[m].cli);
+  const manager = profile ? [PROVIDERS[profile.secrets.manager].cli] : clis.filter(installed);
   const mail = !profile || profile.mailboxes.length ? [HIMALAYA, PDFTOTEXT] : [];
   const found = await Promise.all([...manager, ...mail].map(program));
   const none: Verdict[] = manager.length
@@ -91,8 +92,8 @@ export async function programs(profile: Profile | null): Promise<Verdict[]> {
         {
           state: "fix",
           name: "password manager",
-          fact: `neither ${PASS_CLI} nor ${OP_CLI} is installed`,
-          fix: `${install(PASS_CLI)}, or ${install(OP_CLI)}`,
+          fact: `neither ${clis.join(" nor ")} is installed`,
+          fix: clis.map((cli) => install(cli)).join(", or "),
         },
       ];
 
@@ -149,19 +150,14 @@ export async function browser(
 
 // --- the password manager ------------------------------------------------------------------------
 
-const MANAGER_NAME = { "proton-pass": "Proton Pass", "1password": "1Password" } as const;
 const TOKEN_WARN_DAYS = 30; // under this many days left, renewing is a fix
-// Setup renews a Proton Pass token through the user's session; a service account's is made in 1Password.
-const RENEW: Record<Manager, string> = {
-  "proton-pass": "`setup.ts add secrets --renew y`, your own Proton Pass session unlocked",
-  "1password": "make the service account a new token and put it where secrets.token_command reads it (reference/credentials.md)",
-};
 
 export async function manager(profile: Profile): Promise<Verdict> {
   const { secrets } = profile;
-  return attempt(MANAGER_NAME[secrets.manager], async () => {
+  const provider = PROVIDERS[secrets.manager];
+  return attempt(provider.name, async () => {
     await ensureSignedIn(secrets);
-    return secrets.token ? "the token signs in" : secrets.manager === "1password" ? "its app answers" : "your own session answers";
+    return secrets.token ? "the token signs in" : provider.ownAnswers;
   });
 }
 
@@ -175,8 +171,9 @@ export function tokenVerdict(secrets: Secrets, expires: string | null, now: numb
     return null;
   }
 
-  const name = `${MANAGER_NAME[secrets.manager]} token`;
-  const renew = RENEW[secrets.manager];
+  const provider = PROVIDERS[secrets.manager];
+  const name = `${provider.name} token`;
+  const renew = provider.renewHelp;
 
   if (!expires) {
     return { state: "note", name, fact: "its expiry is not recorded (`setup.ts add secrets` records it)" };

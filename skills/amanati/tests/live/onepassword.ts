@@ -13,9 +13,9 @@
 // own login, signs out and reads again.
 // It prints what it saw. Every value it handles is made up, so it prints those too.
 
-import { credentialSource as sourceOf, type Field, type Secrets, type Use } from "../../scripts/credentials.ts";
+import type { Field, Secrets, Use } from "../../scripts/credentials.ts";
 import { run } from "../../scripts/proc.ts";
-import { checkItem, ensureSignedIn, readSecret } from "../../scripts/secrets.ts";
+import { checkItem, ensureSignedIn, readSecret, credentialSource as sourceOf } from "../../scripts/secrets.ts";
 
 const OP = "op";
 const SECRETS: Secrets = { manager: "1password", token: null };

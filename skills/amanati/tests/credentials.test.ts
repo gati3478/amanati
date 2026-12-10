@@ -1,27 +1,40 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { CredentialError, type Field, type Manager, reasonFor, type Token, type Use, useProblem } from "../scripts/credentials.ts";
+import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
+import { fieldCommand as opFieldCommand, itemCommand as opItemCommand } from "../scripts/manager-1password.ts";
 import {
   agentIn,
-  CredentialError,
-  credentialSource as sourceOf,
+  fieldCommand as passFieldCommand,
+  itemCommand as passItemCommand,
   loginTemplate,
-  passwordCommand as commandOf,
-  REASON,
-  secretFrom,
   tokenEnv,
   tokenIn,
-  useProblem,
   vaultNames,
-  type Manager,
-  type Token,
-  type Use,
-} from "../scripts/credentials.ts";
-import { passItem } from "./harness.ts";
+} from "../scripts/manager-proton-pass.ts";
+import { PROVIDERS } from "../scripts/managers.ts";
+import { secretFrom, credentialSource as sourceOf } from "../scripts/secrets.ts";
+import { passItem, SCRIPTS } from "./harness.ts";
 
 const SHOP: Use = { sites: ["shop.test"] };
-// Without a token, which is every test here but the last group's.
-const credentialSource = (manager: Manager, ref: string, use: Use = SHOP) => sourceOf({ manager, token: null }, ref, use);
-const passwordCommand = (manager: Manager, ref: string) => commandOf({ manager, token: null }, ref);
-
+const COMMANDS: Record<Manager, { item: (ref: string) => string[]; command: (ref: string, field: Field) => string[] }> = {
+  "proton-pass": { item: passItemCommand, command: passFieldCommand },
+  "1password": { item: opItemCommand, command: opFieldCommand },
+};
+// Without a token, which is every test here but the last group's: the source, with the commands
+// its manager's module builds for it, what it reads of an item, and whether stderr means locked.
+const credentialSource = (manager: Manager, ref: string, use: Use = SHOP) => {
+  const provider = PROVIDERS[manager];
+  return {
+    ...sourceOf({ manager, token: null }, ref, use),
+    manager,
+    item: COMMANDS[manager].item(ref),
+    command: (field: Field) => COMMANDS[manager].command(ref, field),
+    identity: provider.identity,
+    lockedHint: { test: (err: string) => provider.classify(err, false)?.state === "locked" },
+  };
+};
 describe("credentialSource", () => {
   test("Proton Pass: the item whole, in one read, for its login and its password; both lock messages", () => {
     const s = credentialSource("proton-pass", "Personal/Boxette");
@@ -33,11 +46,11 @@ describe("credentialSource", () => {
     expect(s.lockedHint.test("Session is locked. Please unlock your session and try again.")).toBe(true);
   });
 
-  test("1Password: op read of username and password, and the item whole for whose it is", () => {
+  test("1Password: the item whole, in one read, for whose it is, its login and its password", () => {
     const s = credentialSource("1password", "op://Private/Boxette");
-    expect(s.item).toEqual(["op", "item", "get", "Boxette", "--vault", "Private", "--format", "json"]);
-    expect(s.command("login")).toEqual(["op", "read", "op://Private/Boxette/username"]);
-    expect(s.command("password")).toEqual(["op", "read", "op://Private/Boxette/password"]);
+    expect(s.item).toEqual(["op", "item", "get", "Boxette", "--vault", "Private", "--format", "json", "--reveal"]);
+    expect(s.command("login")).toEqual(s.item);
+    expect(s.command("password")).toEqual(s.item);
     expect(s.lockedHint.test("[ERROR] account is not signed in")).toBe(true);
   });
 
@@ -54,21 +67,6 @@ describe("credentialSource", () => {
     expect(() => credentialSource("1password", "Private/Boxette")).toThrow(/op:\/\/<vault>\/<item>/);
     expect(() => credentialSource("1password", "op://Private/Boxette/password")).toThrow(/without the field/);
     expect(() => credentialSource("proton-pass", "Boxette")).toThrow(/<vault>\/<item title>/);
-  });
-
-  test("a mailbox password for a client that runs the command itself", () => {
-    expect(passwordCommand("proton-pass", "Personal/Mail box")).toEqual([
-      "pass-cli",
-      "item",
-      "view",
-      "--vault-name",
-      "Personal",
-      "--item-title",
-      "Mail box",
-      "--field",
-      "password",
-    ]);
-    expect(passwordCommand("1password", "op://Private/Mail")).toEqual(["op", "read", "op://Private/Mail/password"]);
   });
 });
 
@@ -90,7 +88,7 @@ describe("one-time codes", () => {
       "--output",
       "json",
     ]);
-    expect(op.command("totp")).toEqual(["op", "read", "op://Private/Shop/one-time password?attribute=otp"]);
+    expect(op.command("totp")).toEqual(["op", "item", "get", "Shop", "--vault", "Private", "--otp"]);
   });
 
   test("Proton prints JSON: only the code is taken", () => {
@@ -126,8 +124,28 @@ describe("secretFrom", () => {
     expect(secretFrom(pass, "login", ok(passItem({ username: "me", password: "x" })))).toBe("me");
   });
 
-  test("a 1Password login or password is the trimmed output", () => {
-    expect(secretFrom(credentialSource("1password", "op://Private/Boxette"), "password", ok("invented-value\n"))).toBe("invented-value");
+  test("a 1Password login or password is the item's own field, by its id or its purpose, whatever else the item holds", () => {
+    const s = credentialSource("1password", "op://Private/Boxette");
+    const item = JSON.stringify({
+      fields: [
+        { id: "notesPlain", purpose: "NOTES", value: "a note" },
+        { id: "x2", label: "password", value: "a custom field of that label" },
+        { id: "x3", label: "username", value: "a custom field of that label" },
+        { id: "username", purpose: "USERNAME", value: "me@example.test" },
+        { id: "x1", purpose: "PASSWORD", value: "invented-value" },
+      ],
+    });
+    expect(secretFrom(s, "password", ok(item))).toBe("invented-value");
+    expect(secretFrom(s, "login", ok(item))).toBe("me@example.test");
+    for (const out of [
+      "invented-value\n",
+      "null",
+      "[]",
+      JSON.stringify({ fields: "invented-value" }),
+      JSON.stringify({ fields: [{ id: "password" }] }),
+    ]) {
+      expect(() => secretFrom(s, "password", ok(out))).toThrow("1Password op://Private/Boxette has no password");
+    }
   });
 
   test("what is not a login item has neither, and is not quoted", () => {
@@ -268,41 +286,50 @@ describe("a Proton Pass access token", () => {
 
   test("the item is read by the same command, in the token's own session, with the purpose's reason", () => {
     const s = sourceOf(secrets, "Parcels/Boxette", SHOP);
-    expect(s.command("password")).toEqual(credentialSource("proton-pass", "Parcels/Boxette").command("password"));
-    expect(s.token).toBe(token);
-    expect(tokenEnv(token, "boxette")).toEqual({
+    expect(COMMANDS[s.secrets.manager].command(s.ref, "password")).toEqual(
+      credentialSource("proton-pass", "Parcels/Boxette").command("password"),
+    );
+    expect(s.secrets.token).toBe(token);
+    expect(tokenEnv(token, { forwarder: "boxette" })).toEqual({
       PROTON_PASS_SESSION_DIR: "/cache/pass-session",
-      PROTON_PASS_AGENT_REASON: REASON.boxette,
+      PROTON_PASS_AGENT_REASON: "amanati: sign in to Boxette",
     });
     expect(tokenEnv(token)).toEqual({ PROTON_PASS_SESSION_DIR: "/cache/pass-session" });
   });
 
-  test("a mailbox's password command carries the session and the reason itself: himalaya runs it", () => {
-    expect(commandOf(secrets, "Parcels/Mail box")).toEqual([
-      "env",
-      "PROTON_PASS_SESSION_DIR=/cache/pass-session",
-      `PROTON_PASS_AGENT_REASON=${REASON.mail}`,
-      "pass-cli",
-      "item",
-      "view",
-      "--vault-name",
-      "Parcels",
-      "--item-title",
-      "Mail box",
-      "--field",
-      "password",
+  // A token's log is read by the user: a reason's wording is theirs to recognise, so each is pinned.
+  test("a reason is built from the purpose: a forwarder's from its table's name, an add-on's from its id", () => {
+    expect(Object.keys(FORWARDER_TABLES).map((id) => reasonFor({ forwarder: id }))).toEqual([
+      "amanati: sign in to Boxette",
+      "amanati: sign in to Camex",
+      "amanati: sign in to USA2Georgia",
     ]);
+    expect(reasonFor("amazon")).toBe("amanati: sign in to Amazon to read an order");
+    expect(reasonFor("mail")).toBe("amanati: read a mailbox for order mail");
+    expect(reasonFor({ addon: "invented-addon" })).toBe("amanati: the add-on invented-addon");
   });
 
   test("every reason names the skill and fits Proton's 300 characters", () => {
-    for (const reason of Object.values(REASON)) {
+    const purposes = [
+      ...Object.keys(FORWARDER_TABLES).map((id) => ({ forwarder: id })),
+      { addon: "invented-addon" },
+      "amazon",
+      "mail",
+    ] as const;
+    for (const reason of purposes.map(reasonFor)) {
       expect(reason).toMatch(/^amanati: \S/);
       expect(reason.length).toBeLessThanOrEqual(300);
     }
   });
 
+  test("credentials.ts names no forwarder and no add-on: a new one edits nothing here", () => {
+    const code = readFileSync(join(SCRIPTS, "credentials.ts"), "utf8").toLowerCase();
+    const named = [...Object.entries(FORWARDER_TABLES).flatMap(([id, t]) => [id, t.name.toLowerCase()]), "sheet"];
+    expect(named.filter((word) => code.includes(word))).toEqual([]);
+  });
+
   test("1Password has no token", () => {
-    expect(sourceOf({ manager: "1password", token: null }, "op://Private/Boxette", SHOP).token).toBeNull();
+    expect(sourceOf({ manager: "1password", token: null }, "op://Private/Boxette", SHOP).secrets.token).toBeNull();
   });
 });
 
@@ -337,11 +364,11 @@ describe("where a token is kept", () => {
 
   test("the macOS Keychain where `security` is, libsecret's secret-tool where it is not, and nowhere otherwise", async () => {
     const { keyring } = await import("../scripts/credentials.ts");
-    expect(keyring("parcels", "proton-pass", has("security", "secret-tool"))).toMatchObject({
+    expect(keyring("parcels", PROVIDERS["proton-pass"], has("security", "secret-tool"))).toMatchObject({
       name: "the Keychain",
       read: ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"],
     });
-    const linux = keyring("parcels", "1password", has("secret-tool"))!;
+    const linux = keyring("parcels", PROVIDERS["1password"], has("secret-tool"))!;
     expect(linux).toMatchObject({
       name: "the keyring",
       read: ["secret-tool", "lookup", "service", "parcels", "account", "1password-token"],
@@ -349,6 +376,6 @@ describe("where a token is kept", () => {
     });
     // secret-tool keeps every byte of its input: no newline goes in with the token.
     expect(linux.stdin("tok")).toBe("tok");
-    expect(keyring("parcels", "proton-pass", has())).toBeNull();
+    expect(keyring("parcels", PROVIDERS["proton-pass"], has())).toBeNull();
   });
 });

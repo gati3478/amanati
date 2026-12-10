@@ -276,7 +276,9 @@ describe("a profile that exists", () => {
   test("a profile the scripts refuse stops setup in the refusal's words", async () => {
     const w = seeded('[secrets]\nmanagr = "proton-pass"\n');
     const r = await interview(w, []);
-    expect(r.err.trim()).toBe('ProfileError: profile: secrets: unknown key "managr" (known: manager, token_command, token_expires)');
+    expect(r.err.trim()).toBe(
+      'ProfileError: profile: secrets: unknown key "managr" (known: manager, token_command, token_expires, account)',
+    );
   });
 });
 

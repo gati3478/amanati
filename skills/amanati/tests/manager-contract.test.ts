@@ -32,7 +32,7 @@ const SESSION_DIR = "/cache/contract-session";
 const TOKEN_MARK = "[token]";
 const TOKEN_DOC = "reference/credentials.md";
 
-const SITE_PURPOSE: Purpose = "boxette";
+const SITE_PURPOSE: Purpose = { forwarder: "boxette" };
 const MAIL_PURPOSE: Purpose = "mail";
 const SHOP: Use = { sites: [SITE] };
 const FIELDS: readonly Field[] = ["login", "password", "totp"];
@@ -114,10 +114,12 @@ function opAnswers(w: World): string {
       { id: "password", purpose: "PASSWORD", value: w.item.password },
     ],
   });
+  // The item whole carries its login and password; its code is asked for by type (--otp). A
+  // field asked for by its label (`op read`) answers nothing the item holds.
   return `case "$1" in
   vault) echo '[{"name":"Parcels"}]' ;;
-  item) echo '${item}' ;;
-  read) case "$2" in */username) echo '${w.item.login}' ;; */password) echo '${w.item.password}' ;; *attribute=otp) echo '${w.code}' ;; esac ;;
+  item) case "$*" in *--otp*) echo '${w.code}' ;; *) echo '${item}' ;; esac ;;
+  read) echo '${UNKNOWN}' ;;
 esac`;
 }
 
@@ -148,8 +150,8 @@ const ADAPTERS: Record<Manager, Adapter> = {
     ref: "op://Parcels/Store",
     token: OP_TOKEN,
     refused: secret("ops_contract_refused"),
-    wholeRead: `${OP_CLI} item get Store --vault Parcels --format json`,
-    isFieldRead: (call) => call.startsWith(`${OP_CLI} read`),
+    wholeRead: `${OP_CLI} item get Store --vault Parcels --format json --reveal`,
+    isFieldRead: (call) => call.startsWith(`${OP_CLI} read`) || call === `${OP_CLI} item get Store --vault Parcels --otp`,
     signIn: null,
     fake: opFake,
   },
@@ -189,8 +191,7 @@ for (const s of ${JSON.stringify(act.steps)}) {
         : `await step("mailbox", () => ensureMailboxes(secrets, [{ user: ${JSON.stringify(act.mailbox)}, password: ${JSON.stringify(adapter.ref)} }]));`;
 
   const script = `import { appendFileSync, writeFileSync } from "node:fs";
-import { credentialSource } from ${JSON.stringify(join(SCRIPTS, "credentials.ts"))};
-import { ensureMailboxes, ensureSignedIn, readSecret } from ${JSON.stringify(join(SCRIPTS, "secrets.ts"))};
+import { credentialSource, ensureMailboxes, ensureSignedIn, readSecret } from ${JSON.stringify(join(SCRIPTS, "secrets.ts"))};
 const secrets = ${JSON.stringify(secrets)};
 const known = ${JSON.stringify(known(w))};
 async function step(name, act) {
@@ -248,10 +249,7 @@ const CASES = MANAGERS.flatMap((m) => MODES.map((mode) => [m, mode] as const));
 
 // Contract cases today's code fails, each `test.failing` with what it does instead, so a fix turns
 // the suite red here and its entry goes.
-const KNOWN_FAILURES: Record<string, string> = {
-  "proton-pass own signed-out, the health check gives one error that says what the user does, asking once and quoting nothing of stdout":
-    "ensureSignedIn tells a lock only: a signed-out session gives `could not reach Proton Pass: <stderr's first line>`, naming no act, where a read says to run `pass-cli login`",
-};
+const KNOWN_FAILURES: Record<string, string> = {};
 const contract = (manager: Manager, mode: Mode, title: string) => test.failingIf(`${manager} ${mode} ${title}` in KNOWN_FAILURES);
 
 test("every manager the code knows has an adapter here", () => {

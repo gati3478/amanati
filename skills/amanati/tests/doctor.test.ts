@@ -285,7 +285,7 @@ describe("doctor.ts", () => {
   test("a profile the scripts refuse is a fix in the refusal's words", async () => {
     const t = await setup({ secrets: 'tokn_command = ["x"]' });
     expect(line(t.lines, "profile")).toBe(
-      '  FIX  profile: secrets: unknown key "tokn_command" (known: manager, token_command, token_expires)',
+      '  FIX  profile: secrets: unknown key "tokn_command" (known: manager, token_command, token_expires, account)',
     );
     expect(t.code).toBe(1);
   });

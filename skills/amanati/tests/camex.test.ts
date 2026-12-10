@@ -798,6 +798,8 @@ describe("camex.ts", () => {
       [20000001, "create", "LA000000001NL", [LINE.key]],
       [5000000, "delete", "LA000000001NL", []],
     ]);
+    // The advance's closing entry keeps its milliseconds, as a backfill does.
+    expect(stored().at(-1)?.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect((await s.run(["arrived", "5000000", "20000001", "--yes"])).err).toContain(
       "camex: camex:5000000 holds no lines in the ledger: nothing to move",
     );
@@ -821,6 +823,8 @@ describe("camex.ts", () => {
     const done = await s.run(["ledger-add", path, "--yes"]);
     expect(done.code).toBe(0);
     const stored = JSON.parse(readFileSync(ledgerFile(s.dir), "utf8").trim());
+    // A backfill keeps its milliseconds, as the ledger has held each since its first.
+    expect(stored.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(stored).toMatchObject({
       forwarder: "camex",
       parcel: 20000001,

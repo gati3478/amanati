@@ -9,10 +9,19 @@
 // in this object only: nothing is cached, and signing in here does not sign the browser out.
 
 import { CAMEX_TABLE, type CamexSettings } from "./camex-profile.ts";
-import { parseDeclForm, parseStored, parseTab, TABS, type CamexParcel, type DeclForm, type StoredDeclaration } from "./camex-rules.ts";
-import { credentialSource, type Secrets } from "./credentials.ts";
+import {
+  CAMEX_ID,
+  parseDeclForm,
+  parseStored,
+  parseTab,
+  TABS,
+  type CamexParcel,
+  type DeclForm,
+  type StoredDeclaration,
+} from "./camex-rules.ts";
+import type { Secrets } from "./credentials.ts";
 import { AmbiguousWrite, ParcelError, Refusal } from "./errors.ts";
-import { readSecret } from "./secrets.ts";
+import { credentialSource, readSecret } from "./secrets.ts";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const MS_PER_S = 1_000;
@@ -54,8 +63,8 @@ export class Camex {
 
   private async signIn(): Promise<string> {
     const source = credentialSource(this.secrets, this.settings.login, { sites: [CAMEX_TABLE.site] });
-    const username = await readSecret(source, "login", "camex");
-    const password = await readSecret(source, "password", "camex");
+    const username = await readSecret(source, "login", { forwarder: CAMEX_ID });
+    const password = await readSecret(source, "password", { forwarder: CAMEX_ID });
     const res = await this.reach(LOGIN, { method: "POST", body: new URLSearchParams({ username, password, submited: "1" }) });
     // Each name once, at the last value it was set to, as a browser keeps it.
     const pairs = res.headers.getSetCookie().map((c) => c.split(";")[0]);

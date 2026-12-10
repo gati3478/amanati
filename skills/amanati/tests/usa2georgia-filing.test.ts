@@ -884,7 +884,7 @@ describe("the command", () => {
         trackCode: "TBA000000000009",
         currency: "USD",
         declared: 3900,
-        lines: [{ key: "books.example #B-1 /1", title: "Held", qty: 1, paid: 3900 }],
+        lines: [{ key: "books.example #B-1 /1", title: "Held", qty: 1, paid: 3900, declared: null }],
       },
     ]);
     expect((await s.run(["create", s.spec(), "--yes"])).err.trim()).toBe(

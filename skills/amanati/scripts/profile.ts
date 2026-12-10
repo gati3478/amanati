@@ -9,10 +9,11 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { BOXETTE_ID, type BoxetteSettings } from "./boxette-rules.ts";
 import { installedAddons } from "./addon-files.ts";
 import { isIsoDay } from "./calendar.ts";
-import { MANAGERS, passwordCommand, refProblem, type Manager, type Secrets } from "./credentials.ts";
+import { MANAGERS, type Manager, type Secrets } from "./credentials.ts";
 import { cacheDir, configDir, dataDir } from "./dirs.ts";
 import type { ForwarderProfile } from "./forwarder.ts";
 import { FORWARDER_TABLES } from "./forwarders.ts";
+import { PROVIDERS } from "./managers.ts";
 import type { DeclarePolicy } from "./invoice.ts";
 import { chromiumAt } from "./machine.ts";
 import { bool, fail, list, optionalStr, str, table, type ForwarderTable, type Table } from "./toml-check.ts";
@@ -151,7 +152,7 @@ export function parseProfile(
     ["secrets"],
     ["amazon", "mailboxes", "browser", "forwarders", "ledger", "dashboard", "declare", ...addons.flatMap((a) => a.tables)],
   );
-  const secrets = table(top.secrets, "secrets", ["manager"], ["token_command", "token_expires"]);
+  const secrets = table(top.secrets, "secrets", ["manager"], ["token_command", "token_expires", "account"]);
   const manager = secrets.manager as Manager;
   if (!MANAGERS.includes(manager)) {
     fail(`secrets.manager must be ${MANAGERS.join(" or ")}, got ${JSON.stringify(secrets.manager)}`);
@@ -173,9 +174,19 @@ export function parseProfile(
       ? null
       : { command: list(secrets.token_command, "secrets.token_command", str), sessionDir: join(cache, PASS_SESSION_DIR) };
 
+  // An account as 1Password takes it: a sign-in address, an id or a shorthand, never an option.
+  const account = secrets.account === undefined ? undefined : str(secrets.account, "secrets.account");
+  if (account !== undefined && !PROVIDERS[manager].accounts) {
+    fail(`secrets.account is 1Password's: ${PROVIDERS[manager].name} reads one account`);
+  }
+
+  if (account !== undefined && !ACCOUNT.test(account)) {
+    fail(`secrets.account must be an account's sign-in address, id or shorthand, got ${JSON.stringify(account)}`);
+  }
+
   const ref = (v: unknown, at: string): string => {
     const r = str(v, at);
-    const problem = refProblem(manager, r, at);
+    const problem = PROVIDERS[manager].refProblem(r, at);
     if (problem) {
       fail(problem);
     }
@@ -261,7 +272,7 @@ export function parseProfile(
 
   return {
     dir,
-    secrets: { manager, token },
+    secrets: { manager, token, ...(account ? { account } : {}) },
     tokenExpires: secrets.token_expires === undefined ? null : str(secrets.token_expires, "secrets.token_expires"),
     ...dashboard(top.dashboard, dir),
     declare: declared && {
@@ -285,8 +296,12 @@ export function parseProfile(
 // A forwarder that files makes [declare] required, so its command always finds one.
 export const declarePolicy = (p: Profile): DeclarePolicy => p.declare ?? fail("[declare] is missing: it says what is declared");
 
+// Where the profile is: the file AMANATI_PROFILE names, else profile.toml in the config folder.
+export const profilePath = (env: Record<string, string | undefined>): string =>
+  resolve(env[PROFILE_ENV]?.trim() || join(configDir(env), PROFILE_FILE));
+
 export async function loadProfile(env: Record<string, string | undefined>): Promise<Profile> {
-  const path = resolve(env[PROFILE_ENV]?.trim() || join(configDir(env), PROFILE_FILE));
+  const path = profilePath(env);
   const file = Bun.file(path);
   if (!(await file.exists())) {
     fail(`no profile at ${path}${env[PROFILE_ENV] ? ` (${PROFILE_ENV})` : ""}`);
@@ -302,8 +317,14 @@ export async function loadProfile(env: Record<string, string | undefined>): Prom
   );
 }
 
+const ACCOUNT = /^[\w@][\w.@-]*$/;
+
+// The script himalaya runs for a mailbox's password: the guarded read, by the mailbox's name.
+const PASSWORD_SCRIPT = join(import.meta.dir, "secret.ts");
+
 // himalaya's own config for the profile's mailboxes. JSON strings are valid TOML basic strings,
-// so every value goes through JSON.stringify; the password is a command, never the secret.
+// so every value goes through JSON.stringify; the password is a command, never the secret, and
+// the command names no item: secret.ts finds the mailbox's in the profile.
 export function himalayaConfig(p: Profile): string {
   const q = JSON.stringify;
 
@@ -316,9 +337,7 @@ export function himalayaConfig(p: Profile): string {
           ...(m.starttls ? ["imap.starttls = true"] : []),
           ...(m.cert ? [`imap.tls.cert = ${q(m.cert)}`] : []),
           `imap.sasl.plain.username = ${q(m.user)}`,
-          `imap.sasl.plain.password.command = [${passwordCommand(p.secrets, m.password)
-            .map((a) => q(a))
-            .join(", ")}]`,
+          `imap.sasl.plain.password.command = [${[process.execPath, PASSWORD_SCRIPT, "password", m.name].map((a) => q(a)).join(", ")}]`,
         ].join("\n"),
       )
       .join("\n\n") + "\n"
