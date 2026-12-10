@@ -29,8 +29,9 @@ export type Filed =
   | { refused: string };
 
 // What else the filing meets: the account's other parcels (same-store neighbours, a taken track
-// code), and for an update the parcel's id and edit form.
-export type Facts = { parcels?: ListedParcel[]; trackTaken?: boolean; update?: { id: number; form: EditForm } };
+// code), and for an update the parcel's id and edit form, and its status when it is past expected
+// (there Boxette locks the track code and services).
+export type Facts = { parcels?: ListedParcel[]; trackTaken?: boolean; update?: { id: number; form: EditForm; status?: string } };
 
 export function fileOne(raw: unknown, rate: number, facts: Facts = {}): Filed {
   try {
@@ -42,7 +43,7 @@ export function fileOne(raw: unknown, rate: number, facts: Facts = {}): Filed {
       others: [{ id: "usa2georgia", name: "USA2Georgia", roomCodes: ["U00001"] }],
       limits: at(rate),
       parcels: facts.parcels ?? [],
-      status: OPEN_STATUS,
+      status: facts.update?.status ?? OPEN_STATUS,
       form: facts.update?.form ?? null,
       trackTaken: facts.trackTaken ?? false,
       invoiceFile: { ext: "pdf", base64: "JVBERi0=" },

@@ -36,12 +36,11 @@ import { parseLedgerInput, type LedgerInput } from "./ledger-entry.ts";
 import { ledgerId, type LedgerEntry } from "./ledger-format.ts";
 import { formatMinor, formatMoney, type Currency } from "./money.ts";
 import { parseSpec } from "./order.ts";
-import { u2gSource } from "./parcel-sources.ts";
+import { u2gOpener, u2gSource } from "./parcel-sources.ts";
 import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
 import { normalizeStored, sameTrack } from "./track.ts";
-import { Usa2Georgia } from "./usa2georgia-client.ts";
+import type { Usa2Georgia } from "./usa2georgia-client.ts";
 import { changesAgainst, commentAction, parcelComment, planU2gFiling, type U2gFacts, type U2gPlan } from "./usa2georgia-plan.ts";
-import type { U2gSettings } from "./usa2georgia-profile.ts";
 import { codeOf, U2G_ID, U2G_NAME, type Flight, type Read, type Stored, type U2gParcel } from "./usa2georgia-rules.ts";
 
 const SCRIPT = "usa2georgia";
@@ -390,9 +389,7 @@ async function main(): Promise<void> {
   }
 
   const profile = await loadProfile(process.env);
-  const settings =
-    (profile.settings.get(U2G_ID) as U2gSettings | undefined) ?? die("the profile has no [forwarders.usa2georgia] table with a login");
-  const ug = new Usa2Georgia(settings, profile.secrets);
+  const ug = u2gOpener.client(profile) ?? die("the profile has no [forwarders.usa2georgia] table with a login");
   if (cmd === "create" || cmd === "update") {
     await file(ug, profile, cmd, pos, flags.has("--yes"));
     return;

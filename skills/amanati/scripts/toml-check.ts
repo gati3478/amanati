@@ -97,7 +97,9 @@ export type Question = { key: string; ask: string; why?: string } & ({ yes: stri
 // manager reference. For setup: the forwarder's `name` and `site` as the user knows them, the
 // settings written as shipped (`defaults`), and where its room code comes from: asked of the user,
 // read from the signed-in account, or not kept in the profile at all. `ships`: from where.
-export type ForwarderTable = {
+// `S`: its settings as `parse` gives them, known only where the forwarder is opened
+// (parcel-sources.ts); every other reader takes the table with its settings unnamed.
+export type ForwarderTable<S = unknown> = {
   name: string;
   site: string;
   ships: string;
@@ -106,5 +108,5 @@ export type ForwarderTable = {
   roomCode: "asked" | "read" | "none";
   required: string[];
   optional: string[];
-  parse(t: Table, at: string, roomCodes: string[], ref: (v: unknown, at: string) => string): unknown;
+  parse(t: Table, at: string, roomCodes: string[], ref: (v: unknown, at: string) => string): S;
 };

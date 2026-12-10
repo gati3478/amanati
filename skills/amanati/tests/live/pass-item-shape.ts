@@ -24,10 +24,9 @@ const URL_KEY = /ur[il]/i;
 const SEED_KEY = /totp/i;
 
 function itemsOf(profile: Profile): Item[] {
-  const forwarders = Object.entries(FORWARDER_TABLES).flatMap(([id, t]): Item[] => {
-    const login = (profile.settings.get(id) as { login?: string } | undefined)?.login;
-    return login ? [{ ref: login, purpose: { forwarder: id }, sites: [t.site], mailboxLogin: null }] : [];
-  });
+  const forwarders = profile.scripted.map(
+    (s): Item => ({ ref: s.login, purpose: { forwarder: s.id }, sites: [FORWARDER_TABLES[s.id].site], mailboxLogin: null }),
+  );
   const amazon: Item[] = profile.amazon
     ? [{ ref: profile.amazon.login, purpose: "amazon", sites: Object.keys(SITES), mailboxLogin: null }]
     : [];

@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { camexView, parseTab, TABS, type CamexParcel } from "../scripts/camex-rules.ts";
 import { nbgRates, parseNbgRates } from "../scripts/nbg.ts";
-import { camexSource, sourcesFor } from "../scripts/parcel-sources.ts";
+import { camexOpener, camexSource, sourcesFor } from "../scripts/parcel-sources.ts";
 import { parseProfile } from "../scripts/profile.ts";
 import type { Camex } from "../scripts/camex-client.ts";
 import { startFakeCamex, tabPage, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
@@ -344,7 +344,7 @@ describe("the [forwarders.camex] table", () => {
 
   test("name, login and room codes; the site's address by default", () => {
     const p = profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]');
-    expect(p.settings.get("camex")).toEqual({
+    expect(camexOpener.client(p)?.settings).toEqual({
       name: "Camex",
       roomCodes: ["CX0000"],
       login: "Test/Camex",
@@ -352,11 +352,8 @@ describe("the [forwarders.camex] table", () => {
       handedOver: [],
     });
     expect(
-      (
-        profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\nhanded_over = [20000003]').settings.get("camex") as {
-          handedOver: number[];
-        }
-      ).handedOver,
+      camexOpener.client(profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\nhanded_over = [20000003]'))?.settings
+        .handedOver,
     ).toEqual([20000003]);
     expect(p.forwarders).toEqual([{ id: "camex", name: "Camex", roomCodes: ["CX0000"] }]);
   });
@@ -370,11 +367,8 @@ describe("the [forwarders.camex] table", () => {
       /forwarders\.camex\.api must be https/,
     );
     expect(
-      (
-        profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "http://127.0.0.1:9"').settings.get("camex") as {
-          api: string;
-        }
-      ).api,
+      camexOpener.client(profile('name = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "http://127.0.0.1:9"'))?.settings
+        .api,
     ).toBe("http://127.0.0.1:9/");
   });
 });

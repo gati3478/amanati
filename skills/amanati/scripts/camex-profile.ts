@@ -24,7 +24,7 @@ function camexSettings(t: Table, at: string, roomCodes: string[], ref: (v: unkno
   };
 }
 
-export const CAMEX_TABLE: ForwarderTable = {
+export const CAMEX_TABLE: ForwarderTable<CamexSettings> = {
   name: "Camex",
   site: "camex.ge",
   ships: "from the UK and Germany",

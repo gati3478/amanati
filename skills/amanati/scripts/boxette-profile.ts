@@ -64,7 +64,7 @@ const QUESTIONS: Question[] = [
   },
 ];
 
-export const BOXETTE_TABLE: ForwarderTable = {
+export const BOXETTE_TABLE: ForwarderTable<BoxetteSettings> = {
   name: "Boxette",
   site: "boxette.ge",
   ships: "from the USA",

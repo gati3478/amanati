@@ -2,7 +2,7 @@
 // fresh stand-in from this tree's tests, and fails on any difference in what a run prints, every
 // request the stand-in records, or the ledger it leaves. run.ts compares the pure Boxette plan over
 // many specs; this compares the I/O of all three forwarders' create and update, dry run and --yes.
-//   bun skills/amanati/tests/differential/io.ts v5-p1-baseline [--n 40]
+//   bun skills/amanati/tests/differential/io.ts v5-p2a-baseline [--n 40]
 // It prints how many runs of each kind ended in which exit code; IO_WHY=1 adds a refusal's last line.
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
@@ -63,7 +63,8 @@ function order(currency: string, categories: readonly number[], shop: string, ge
 }
 
 type Mode = "dry" | "yes";
-type Scenario = { forwarder: string; cmd: "create" | "update"; mode: Mode; spec: Record<string, unknown> };
+// `seeded`: a fixed case, its forwarder's world started in that state.
+type Scenario = { forwarder: string; cmd: "create" | "update"; mode: Mode; spec: Record<string, unknown>; seeded?: "locked" };
 type Outcome = { code: number; out: string; err: string; requests: unknown; ledger: string };
 
 // The forwarders: each a profile, a stand-in started from the scenario, the parcel an update names.
@@ -87,6 +88,16 @@ const BOXETTE_PARCEL = {
     departIdPreDelivery: 1,
     addressIdPreDelivery: null,
   },
+};
+// A parcel Boxette registered itself: at the warehouse, not declared, its services locked in the
+// order Boxette stored them (4.3.3 re-sends them so; a sorted copy was refused live, 10-12-2026).
+const BOXETTE_LOCKED = {
+  ...BOXETTE_PARCEL,
+  commonStatusCode: "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
+  isDeclared: false,
+  trCode: "1Z555555",
+  services: [203, 39, 113, 209],
+  editForm: { ...BOXETTE_PARCEL.editForm, trackCode: "1Z555555", isDeclared: false, shipmentServiceIds: [203, 39, 113, 209] },
 };
 const CAMEX_ROOM = "CX0000";
 const CAMEX_TRACK = "GB000000001GB";
@@ -116,7 +127,10 @@ const U2G_STATE = (): FakeU2g => ({
 // The held parcel's track code: an update's, mostly; now and then a create's, which is refused.
 const held = (update: boolean): boolean => rnd() < (update ? 0.9 : 0.05);
 
-const FORWARDERS: Record<string, { scenario: (i: number, update: boolean) => Record<string, unknown>; world: () => World }> = {
+const FORWARDERS: Record<
+  string,
+  { scenario: (i: number, update: boolean) => Record<string, unknown>; world: (seeded?: Scenario["seeded"]) => World }
+> = {
   boxette: {
     scenario: (i) => ({
       shipTo:
@@ -124,8 +138,9 @@ const FORWARDERS: Record<string, { scenario: (i: number, update: boolean) => Rec
       trackCode: rnd() < 0.5 ? null : `1Z${ri(100_000, 999_999)}`,
       orders: [order("USD", [3, 16], "shop.example", true, i)],
     }),
-    world: () => {
-      const fake = startFakeBoxette({ token: "fresh-token", roomCode: BOXETTE_ROOM, parcels: [structuredClone(BOXETTE_PARCEL)] });
+    world: (seeded) => {
+      const parcel = seeded === "locked" ? BOXETTE_LOCKED : BOXETTE_PARCEL;
+      const fake = startFakeBoxette({ token: "fresh-token", roomCode: BOXETTE_ROOM, parcels: [structuredClone(parcel)] });
       const profile = readFileSync(join(import.meta.dir, "..", "fixtures", "profile-proton.toml"), "utf8").replace(
         /^api = .*$/m,
         `api = "${fake.url}"`,
@@ -176,7 +191,7 @@ const normal = (text: string, dir: string): string =>
 
 async function run(scripts: string, s: Scenario): Promise<Outcome> {
   const forwarder = FORWARDERS[s.forwarder];
-  const world = forwarder.world();
+  const world = forwarder.world(s.seeded);
   const dir = mkdtempSync(join(tmpdir(), "parcel-io-"));
   try {
     const passCli = join(dir, "pass-cli");
@@ -220,16 +235,41 @@ try {
     }),
   );
 
+  // Seeded, after the generated ones so their sequence stands: no generated update is past expected.
+  const lockedSpec = {
+    shipTo: ["Someone", `1 Warehouse Rd ${BOXETTE_ROOM}`, "Wilmington, DE"],
+    trackCode: null,
+    orders: [
+      {
+        shop: "shop.example",
+        orderId: "O-LOCKED",
+        currency: "USD",
+        lines: [{ title: "item 1", qty: 1, price: 25, categoryId: 16, description: KA }],
+        discount: 0,
+        tax: 0,
+        shipping: 0,
+        total: 25,
+      },
+    ],
+  };
+  scenarios.push(
+    ...(["dry", "yes"] as const).map(
+      (mode): Scenario => ({ forwarder: "boxette", cmd: "update", mode, spec: lockedSpec, seeded: "locked" }),
+    ),
+  );
+
   const differences: string[] = [];
   const tally = new Map<string, number>();
   for (const [k, s] of scenarios.entries()) {
     const now = JSON.stringify(await run(here, s), null, 1);
     const then = JSON.stringify(await run(there, s), null, 1);
     const ran = JSON.parse(now) as Outcome;
-    const key = `${s.forwarder} ${s.cmd} ${s.mode} exit ${ran.code}${process.env.IO_WHY && ran.code ? `: ${ran.err.trim().split("\n").at(-1)?.slice(0, 160)}` : ""}`;
+    const key = `${s.forwarder} ${s.cmd} ${s.mode}${s.seeded ? ` (seeded ${s.seeded})` : ""} exit ${ran.code}${process.env.IO_WHY && ran.code ? `: ${ran.err.trim().split("\n").at(-1)?.slice(0, 160)}` : ""}`;
     tally.set(key, (tally.get(key) ?? 0) + 1);
     if (now !== then) {
-      differences.push(`scenario ${k} (${s.forwarder} ${s.cmd} ${s.mode}):\n  ${ref}: ${then}\n  HEAD: ${now}`);
+      differences.push(
+        `scenario ${k} (${s.forwarder} ${s.cmd} ${s.mode}${s.seeded ? `, seeded ${s.seeded}` : ""}):\n  ${ref}: ${then}\n  HEAD: ${now}`,
+      );
     }
   }
 

@@ -1,18 +1,21 @@
 // parcel-sources.ts — each forwarder the profile configures, as a ParcelSource: its live parcels as
-// views and its customs line. A forwarder with a client joins here.
+// views and its customs line. A forwarder with a client joins here, by one opener: it reads the
+// forwarder's table into its settings and keeps them, so no other file holds them untyped.
 
 import { Boxette } from "./boxette-client.ts";
+import { BOXETTE_TABLE } from "./boxette-profile.ts";
 import { BOOK_CATEGORIES, BOXETTE_ID, boxetteView } from "./boxette-rules.ts";
 import { Camex } from "./camex-client.ts";
-import type { CamexSettings } from "./camex-profile.ts";
+import { CAMEX_TABLE } from "./camex-profile.ts";
 import { BOOK_TYPES, CAMEX_ID, camexView } from "./camex-rules.ts";
+import type { Secrets } from "./credentials.ts";
 import { CUSTOMS_LINE_GEL, type Line300 } from "./customs.ts";
 import { nbgRates } from "./nbg.ts";
 import { ParcelError } from "./errors.ts";
 import type { ParcelSource } from "./parcel.ts";
-import type { Profile } from "./profile.ts";
+import type { ForwarderTable, Table } from "./toml-check.ts";
 import { Usa2Georgia } from "./usa2georgia-client.ts";
-import type { U2gSettings } from "./usa2georgia-profile.ts";
+import { U2G_TABLE } from "./usa2georgia-profile.ts";
 import { BOOK_CODES, U2G_ID, u2gView } from "./usa2georgia-rules.ts";
 
 export function boxetteSource(bx: Boxette): ParcelSource {
@@ -61,15 +64,68 @@ export function u2gSource(ug: Usa2Georgia, rates: () => Promise<Line300["rates"]
   };
 }
 
-export function sourcesFor(profile: Profile): ParcelSource[] {
-  const camex = profile.settings.get(CAMEX_ID) as CamexSettings | undefined;
-  const u2g = profile.settings.get(U2G_ID) as U2gSettings | undefined;
-  return [
-    ...(profile.boxette ? [boxetteSource(new Boxette(profile.boxette, profile.secrets))] : []),
-    ...(camex ? [camexSource(new Camex(camex, profile.secrets))] : []),
-    ...(u2g ? [u2gSource(new Usa2Georgia(u2g, profile.secrets))] : []),
-  ];
+// A scripted forwarder of one profile, opened: the reference of its login, and its source on a
+// client made anew for each asker, so two readers share no session.
+export type Scripted = { id: string; login: string; source(): ParcelSource };
+
+// A profile, as far as this file reads one (profile.ts imports this file, never the reverse).
+type Opened = { readonly scripted: readonly Scripted[] };
+
+// What opens a forwarder of `table`. `open` reads the table as the profile's loader hands it over;
+// `client` gives the forwarder's own command its client for that profile, typed, or undefined when
+// the profile has no such table.
+export type Opener<C = unknown> = {
+  id: string;
+  table: ForwarderTable;
+  open(t: Table, at: string, roomCodes: string[], ref: (v: unknown, at: string) => string, secrets: Secrets): Scripted;
+  client(profile: Opened): C | undefined;
+};
+
+// The settings `table` reads never leave this closure: a client is made from them here, and found
+// again by the opened forwarder it was made for.
+export function opener<S extends { login: string }, C>(
+  id: string,
+  table: ForwarderTable<S>,
+  connect: (settings: S, secrets: Secrets) => C,
+  source: (client: C) => ParcelSource,
+): Opener<C> {
+  const clients = new WeakMap<Scripted, () => C>();
+  return {
+    id,
+    table,
+    open(t, at, roomCodes, ref, secrets) {
+      const settings = table.parse(t, at, roomCodes, ref);
+      const client = (): C => connect(settings, secrets);
+      const scripted: Scripted = { id, login: settings.login, source: () => source(client()) };
+      clients.set(scripted, client);
+      return scripted;
+    },
+    client(profile) {
+      const scripted = profile.scripted.find((s) => s.id === id);
+      return scripted && clients.get(scripted)?.();
+    },
+  };
 }
+
+export const boxetteOpener = opener(BOXETTE_ID, BOXETTE_TABLE, (s, secrets) => new Boxette(s, secrets), boxetteSource);
+export const camexOpener = opener(
+  CAMEX_ID,
+  CAMEX_TABLE,
+  (s, secrets) => new Camex(s, secrets),
+  (cx) => camexSource(cx),
+);
+export const u2gOpener = opener(
+  U2G_ID,
+  U2G_TABLE,
+  (s, secrets) => new Usa2Georgia(s, secrets),
+  (ug) => u2gSource(ug),
+);
+
+// One opener for each forwarder of forwarders.ts, in its order, which is the order of a profile's
+// sources.
+export const OPENERS: readonly Opener[] = [boxetteOpener, camexOpener, u2gOpener];
+
+export const sourcesFor = (profile: Opened): ParcelSource[] => profile.scripted.map((s) => s.source());
 
 // The one customs line, at every source's rates; for a currency two sources rate, the first
 // source's rate (both read NBG's).

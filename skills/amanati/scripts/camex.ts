@@ -13,35 +13,28 @@
 // says what is declared from it.
 
 import { basename } from "node:path";
-import { Camex } from "./camex-client.ts";
-import type { CamexSettings } from "./camex-profile.ts";
+import type { Camex } from "./camex-client.ts";
 import { planCamexFiling, type CamexFacts, type CamexPlan } from "./camex-plan.ts";
 import { CAMEX_ID, CAMEX_NAME, camexView, type CamexParcel, type DeclForm, type StoredDeclaration } from "./camex-rules.ts";
 import { die, parseArgs, runMain, type Shape } from "./cli.ts";
 import { gel, rateOf, type Line300 } from "./customs.ts";
-import { AmbiguousWrite, NotFiled, ParcelError } from "./errors.ts";
+import { AmbiguousWrite, ParcelError } from "./errors.ts";
 import {
   arrive,
   backfill,
-  expectedView,
-  filedAddons,
+  type FilingPort,
   ledgerForChecks,
-  NEW_PARCEL,
   now,
-  previewAddons,
   printLines,
   readEntry,
-  readSpec,
   record,
-  recordNotFiled,
   refuseHeldLines,
-  unnumberedAddons,
+  runFiling,
 } from "./filing.ts";
 import { parseLedgerInput, type LedgerInput } from "./ledger-entry.ts";
-import { ledgerId, type LedgerEntry } from "./ledger-format.ts";
+import { ledgerId } from "./ledger-format.ts";
 import { formatMinor, formatMoney } from "./money.ts";
-import { parseSpec } from "./order.ts";
-import { camexSource } from "./parcel-sources.ts";
+import { camexOpener, camexSource } from "./parcel-sources.ts";
 import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
 import { normalizeStored, sameTrack } from "./track.ts";
 
@@ -123,117 +116,111 @@ async function upload(cx: Camex, id: number, track: string, path: string, again:
   }
 }
 
-async function file(cx: Camex, profile: Profile, cmd: "create" | "update", pos: string[], yes: boolean): Promise<void> {
-  const id = cmd === "update" ? Number(pos[0]) : null;
-  const specPath = pos[pos.length - 1];
-  // Read before the sign-in: a mistyped path or a spec that does not add up costs no session.
-  const spec = parseSpec(await readSpec(specPath));
-  if (spec.invoice !== null && !((await Bun.file(spec.invoice).exists()) && Bun.file(spec.invoice).size > 0)) {
-    die(`no invoice at ${spec.invoice} (or it is empty)`);
-  }
-
-  const parcels = await cx.parcels();
-  if (id !== null && !parcels.some((p) => p.id === id)) {
-    die(`no parcel ${id} in this account's tabs`);
-  }
-
-  const form = await cx.form();
-  const line = await camexSource(cx).line();
-  const own = profile.forwarders.find((f) => f.id === CAMEX_ID)!;
-  const facts: CamexFacts = {
-    cmd,
-    id,
-    spec,
-    own,
-    others: profile.forwarders.filter((f) => f.id !== CAMEX_ID),
-    parcels,
-    form,
-    stored: id === null ? null : await cx.stored(id),
-    line,
-    policy: declarePolicy(profile),
-  };
-  let plan: CamexPlan;
-  try {
-    plan = planCamexFiling(facts);
-  } catch (e) {
-    if (e instanceof NotFiled && cmd === "create") {
-      recordNotFiled(profile, spec, e, SCRIPT);
-    }
-
-    throw e;
-  }
-
-  refuseHeldLines(
-    ledgerForChecks(profile),
-    plan.ledger.lines.map((l) => l.key),
-    id === null ? null : ledgerId(CAMEX_ID, id),
-  );
-  const entry = (parcel: number): LedgerEntry => ({ ...plan.ledger, at: now(), parcel, event: cmd });
-  if (!yes) {
-    preview(plan, form, line, spec.invoice);
-    await previewAddons(profile, specPath, cmd, entry(id ?? NEW_PARCEL), id === null ? expectedView(plan.ledger, NEW_PARCEL) : null);
-
-    console.log("nothing sent: on the user's yes, run it again with --yes");
-    return;
-  }
-
-  plan.warnings.forEach(warn);
-  // A read that fails after the write must not hide what the write may have done.
-  const orNothing = <T>(read: Promise<T>): Promise<T | undefined> =>
-    read.catch((e) => (e instanceof ParcelError ? undefined : Promise.reject(e)));
-  let unclear: string | null = null;
-  try {
-    await cx.declare(plan.fields as Record<string, string>);
-  } catch (e) {
-    if (!(e instanceof AmbiguousWrite)) {
-      throw e;
-    }
-
-    unclear = e.answer;
-  }
-
-  // The parcel as Camex now lists it: a create's id is found by its track code.
-  const listed = await orNothing(
-    cx.parcels().then((all) => all.find((p) => (id === null ? sameTrack(plan.trackCode, normalizeStored(p.track)) : p.id === id))),
-  );
-  const filedId = id ?? listed?.id ?? null;
-  if (unclear !== null) {
-    // Camex may have stored it: the account itself decides, so a second run cannot file it twice.
-    const held = id === null ? listed : await orNothing(cx.stored(id));
-    if (!held || (id !== null && planCamexFiling({ ...facts, stored: held as StoredDeclaration }).changes!.length)) {
-      // An update is safe to send again; a create Camex may hold must not lose its entry.
-      if (id === null) {
-        record(profile, { ...plan.ledger, at: now(), parcel: null, event: cmd }, SCRIPT, "list");
+// Camex's own five parts of a filing; filing.ts runs the flow around them.
+function filing(cx: Camex, profile: Profile): FilingPort<CamexFacts, CamexPlan> {
+  return {
+    script: SCRIPT,
+    list: "list",
+    async facts(cmd, id, spec) {
+      if (spec.invoice !== null && !((await Bun.file(spec.invoice).exists()) && Bun.file(spec.invoice).size > 0)) {
+        die(`no invoice at ${spec.invoice} (or it is empty)`);
       }
 
-      die(`${unclear}: the declaration may have been stored: run \`list\` before filing again`);
-    }
+      const parcels = await cx.parcels();
+      if (id !== null && !parcels.some((p) => p.id === id)) {
+        die(`no parcel ${id} in this account's tabs`);
+      }
 
-    console.log(`${unclear}, but Camex holds the declaration`);
-  }
+      const form = await cx.form();
+      const line = await camexSource(cx).line();
+      const own = profile.forwarders.find((f) => f.id === CAMEX_ID)!;
 
-  record(profile, { ...plan.ledger, at: now(), parcel: filedId, event: cmd }, SCRIPT, "list");
-  if (filedId === null) {
-    warn(
-      `declared, but the list does not show the parcel yet, so its invoice is not uploaded: once \`list\` shows it, \`update <id> ${specPath} --yes\``,
-    );
-    await unnumberedAddons(profile, specPath);
+      return {
+        cmd,
+        id,
+        spec,
+        own,
+        others: profile.forwarders.filter((f) => f.id !== CAMEX_ID),
+        parcels,
+        form,
+        stored: id === null ? null : await cx.stored(id),
+        line,
+        policy: declarePolicy(profile),
+      };
+    },
+    plan: planCamexFiling,
+    guard(plan, { id }) {
+      refuseHeldLines(
+        ledgerForChecks(profile),
+        plan.ledger.lines.map((l) => l.key),
+        id === null ? null : ledgerId(CAMEX_ID, id),
+      );
+    },
+    preview(plan, { form, line, spec }) {
+      preview(plan, form, line, spec.invoice);
+    },
+    async send(plan, facts, specPath) {
+      const { cmd, id, spec } = facts;
+      // A read that fails after the write must not hide what the write may have done.
+      const orNothing = <T>(read: Promise<T>): Promise<T | undefined> =>
+        read.catch((e) => (e instanceof ParcelError ? undefined : Promise.reject(e)));
+      let unclear: string | null = null;
+      try {
+        await cx.declare(plan.fields as Record<string, string>);
+      } catch (e) {
+        if (!(e instanceof AmbiguousWrite)) {
+          throw e;
+        }
 
-    return;
-  }
+        unclear = e.answer;
+      }
 
-  if (spec.invoice !== null) {
-    await upload(
-      cx,
-      filedId,
-      plan.trackCode,
-      spec.invoice,
-      `run \`update ${filedId} ${specPath} --yes\`, or upload it in Camex's web form`,
-    );
-  }
+      // The parcel as Camex now lists it: a create's id is found by its track code.
+      const listed = await orNothing(
+        cx.parcels().then((all) => all.find((p) => (id === null ? sameTrack(plan.trackCode, normalizeStored(p.track)) : p.id === id))),
+      );
+      const filedId = id ?? listed?.id ?? null;
+      if (unclear !== null) {
+        // Camex may have stored it: the account itself decides, so a second run cannot file it twice.
+        const held = id === null ? listed : await orNothing(cx.stored(id));
+        if (!held || (id !== null && planCamexFiling({ ...facts, stored: held as StoredDeclaration }).changes!.length)) {
+          // An update is safe to send again; a create Camex may hold must not lose its entry.
+          if (id === null) {
+            record(profile, { ...plan.ledger, at: now(), parcel: null, event: cmd }, SCRIPT, "list");
+          }
 
-  console.log(listed ? `filed: ${row(listed)}` : `filed: ${filedId}`);
-  await filedAddons(profile, specPath, cmd, entry(filedId), listed ? null : expectedView(plan.ledger, filedId));
+          die(`${unclear}: the declaration may have been stored: run \`list\` before filing again`);
+        }
+
+        console.log(`${unclear}, but Camex holds the declaration`);
+      }
+
+      return {
+        id: filedId,
+        async filed() {
+          if (filedId === null) {
+            warn(
+              `declared, but the list does not show the parcel yet, so its invoice is not uploaded: once \`list\` shows it, \`update <id> ${specPath} --yes\``,
+            );
+            return false;
+          }
+
+          if (spec.invoice !== null) {
+            await upload(
+              cx,
+              filedId,
+              plan.trackCode,
+              spec.invoice,
+              `run \`update ${filedId} ${specPath} --yes\`, or upload it in Camex's web form`,
+            );
+          }
+
+          console.log(listed ? `filed: ${row(listed)}` : `filed: ${filedId}`);
+          return Boolean(listed);
+        },
+      };
+    },
+  };
 }
 
 // A parcel declared at Camex by hand: the order lines it holds, with Camex's track code and
@@ -267,11 +254,9 @@ async function main(): Promise<void> {
   }
 
   const profile = await loadProfile(process.env);
-  const settings =
-    (profile.settings.get(CAMEX_ID) as CamexSettings | undefined) ?? die("the profile has no [forwarders.camex] table with a login");
-  const cx = new Camex(settings, profile.secrets);
+  const cx = camexOpener.client(profile) ?? die("the profile has no [forwarders.camex] table with a login");
   if (cmd === "create" || cmd === "update") {
-    await file(cx, profile, cmd, pos, flags.has("--yes"));
+    await runFiling(profile, filing(cx, profile), cmd, pos, flags.has("--yes"));
     return;
   }
 

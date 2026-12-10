@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { FORWARDERS } from "../scripts/forwarders.ts";
 import { SCRIPTS, SKILL_ROOT, tempDir } from "./harness.ts";
 
 type Layer = "domain" | "config" | "driver" | "command";
@@ -109,9 +110,8 @@ const HELPERS = new Set(["cli", "addon", "filing", "dismiss", "ledger-check", "c
 
 // A forwarder's client is reached through its own command and the parcel sources, so no other
 // command can read or write a forwarder around the ParcelSource seam.
-const CLIENT_USERS: Record<string, string[]> = Object.fromEntries(
-  ["boxette", "camex", "usa2georgia"].map((id) => [`${id}-client`, [id, "parcel-sources"]]),
-);
+// Read from the registry: a forwarder named there has its client held with no line here.
+const CLIENT_USERS: Record<string, string[]> = Object.fromEntries(FORWARDERS.map(({ id }) => [`${id}-client`, [id, "parcel-sources"]]));
 
 // The edges scripts/ held on 10-12-2026. A reader that went blind (a folder it does not walk, a
 // changed line of the compiler's output) finds fewer: lower it only when imports were cut on purpose.

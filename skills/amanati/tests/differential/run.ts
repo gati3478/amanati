@@ -8,6 +8,14 @@ import { join } from "node:path";
 import { fileOne, ROOM, type Facts, type Filed } from "./entry.ts";
 
 const SHOWN = 5;
+const SEEDED_RATE = 2.7;
+const WAREHOUSE_STATUS = "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK";
+// The profile's always-on services as Boxette stored them on a live parcel (10-12-2026), and in
+// the profile's own order.
+const LOCKED_ORDERS = [
+  [203, 39, 113, 209],
+  [113, 39, 203, 209],
+];
 // The entry under <ref>: a ref from before the skill was renamed (07-12-2026) keeps it under the old name.
 const ENTRY = ["amanati", "parcel" + "-forwarding"].map((skill) => join("skills", skill, "tests", "differential", "entry.ts"));
 
@@ -68,6 +76,18 @@ try {
 
   const differences: string[] = [];
   let refused = 0;
+  let compared = 0;
+  const compare = (label: string, raw: unknown, rate: number, facts: Facts): void => {
+    const filed = fileOne(raw, rate, facts);
+    compared += 1;
+    refused += "refused" in filed ? 1 : 0;
+    const now = JSON.stringify(filed);
+    const then = JSON.stringify(base.fileOne(raw, rate, facts));
+    if (now !== then) {
+      differences.push(`${label} at ${rate}:\n  ${ref}: ${then}\n  HEAD: ${now}`);
+    }
+  };
+
   for (let k = 0; k < n; k++) {
     // Track codes: none, UPS, or a USPS label barcode with its 420 + ZIP routing prefix.
     const track = rnd() < 0.5 ? null : rnd() < 0.5 ? `1Z${ri(100_000, 999_999)}` : `420${ri(10_000, 99_999)}9400${ri(100_000, 999_999)}`;
@@ -109,22 +129,49 @@ try {
           }
         : {}),
     };
-    const filed = fileOne(raw, rate, facts);
-    refused += "refused" in filed ? 1 : 0;
-    const now = JSON.stringify(filed);
-    const then = JSON.stringify(base.fileOne(raw, rate, facts));
-    if (now !== then) {
-      differences.push(`spec ${k} at ${rate}:\n  ${ref}: ${then}\n  HEAD: ${now}`);
-    }
+    compare(`spec ${k}`, raw, rate, facts);
+  }
+
+  // Seeded, after the generated ones so their sequence stands: a parcel Boxette registered itself,
+  // at the warehouse and not declared, whose locked services are stored out of numeric order
+  // (4.3.3: re-sent as stored, where a sorted copy was refused by Boxette). No generated update
+  // is past expected.
+  const lockedRaw = {
+    shipTo: ["Someone", `1 Warehouse Rd ${ROOM}`, "Wilmington, DE"],
+    invoice: "x.pdf",
+    trackCode: null,
+    orders: [
+      {
+        shop: "shop.example",
+        orderId: "LOCKED",
+        currency: "USD",
+        lines: [{ title: "x", qty: 1, price: 25, categoryId: 16, description: "ა" }],
+        discount: 0,
+        tax: 0,
+        shipping: 0,
+        total: 25,
+      },
+    ],
+  };
+  const opened = fileOne(lockedRaw, SEEDED_RATE);
+  if (!("body" in opened)) {
+    throw new Error(`the seeded case's own create was refused: ${opened.refused}`);
+  }
+
+  for (const shipmentServiceIds of LOCKED_ORDERS) {
+    const form = { ...(opened.body as object), shipmentId: 78, isDeclared: false, trackCode: "1Z555555", shipmentServiceIds };
+    compare(`seeded locked services ${shipmentServiceIds.join(",")}`, lockedRaw, SEEDED_RATE, {
+      update: { id: 78, form, status: WAREHOUSE_STATUS },
+    });
   }
 
   if (differences.length) {
     console.log(
-      `${differences.length} of ${n} differ from ${ref}; the first ${Math.min(SHOWN, differences.length)}:\n${differences.slice(0, SHOWN).join("\n")}`,
+      `${differences.length} of ${compared} differ from ${ref}; the first ${Math.min(SHOWN, differences.length)}:\n${differences.slice(0, SHOWN).join("\n")}`,
     );
     process.exitCode = 1;
   } else {
-    console.log(`${n} compared with ${ref} (${refused} refused by both), no difference`);
+    console.log(`${compared} compared with ${ref} (${refused} refused by both), no difference`);
   }
 } finally {
   rmSync(tree, { recursive: true, force: true });

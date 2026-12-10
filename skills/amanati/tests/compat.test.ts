@@ -10,6 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
 import { dismissals, latestEntries, recentOrderIds } from "../scripts/ledger-format.ts";
+import { boxetteOpener, camexOpener, u2gOpener } from "../scripts/parcel-sources.ts";
 import { parseProfile } from "../scripts/profile.ts";
 import { ledgerShapes, profileShapes } from "./compat-shapes.ts";
 import { startFakeBoxette } from "./fake-boxette.ts";
@@ -49,7 +50,14 @@ describe("the fixtures", () => {
 
 describe("today's profile", () => {
   test("is read as it was on 10-12-2026: every table, every forwarder's settings, every mailbox", () => {
-    golden("profile.expected.json", asJson(parseProfile(PROFILE, "/profile", "/data", FORWARDER_TABLES, "/cache")));
+    // A forwarder's settings are held where its client is opened: read here off each one's client.
+    const profile = parseProfile(PROFILE, "/profile", "/data", FORWARDER_TABLES, "/cache");
+    const settings = {
+      boxette: boxetteOpener.client(profile)?.settings,
+      camex: camexOpener.client(profile)?.settings,
+      usa2georgia: u2gOpener.client(profile)?.settings,
+    };
+    golden("profile.expected.json", asJson({ ...profile, settings }));
   });
 });
 

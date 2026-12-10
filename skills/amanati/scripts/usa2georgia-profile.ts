@@ -16,7 +16,7 @@ function u2gSettings(t: Table, at: string, roomCodes: string[], ref: (v: unknown
   };
 }
 
-export const U2G_TABLE: ForwarderTable = {
+export const U2G_TABLE: ForwarderTable<U2gSettings> = {
   name: "USA2Georgia",
   site: "usa2georgia.com",
   ships: "from the USA",

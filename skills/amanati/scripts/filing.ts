@@ -2,18 +2,19 @@
 // from the invoice to the declaration, record a filed parcel in the ledger (or print the entry
 // when the ledger will not take it), and record an order the address gate refused. A command
 // helper; `script` is the command's name as its messages are prefixed. An add-on's part of a dry
-// run and of a filing (addon.ts) is asked for here, so one yes covers it.
+// run and of a filing (addon.ts) is asked for here, so one yes covers it. `runFiling` is that flow
+// whole, for a forwarder that gives its own five parts of it as a `FilingPort`.
 
 import { dirname, resolve } from "node:path";
 import { addons, type Filing } from "./addon.ts";
 import { die } from "./cli.ts";
-import type { NotFiled } from "./errors.ts";
+import { NotFiled } from "./errors.ts";
 import type { Line } from "./invoice.ts";
 import { appendDismissal, appendEntry, readDismissals, readLedger } from "./ledger-store.ts";
 import { arrivalEntries, ledgerAddRefusal, type LedgerInput } from "./ledger-entry.ts";
 import { ledgerId, type LedgerDraft, type LedgerEntry } from "./ledger-format.ts";
 import { CENTS, formatMinor, type Currency } from "./money.ts";
-import { isObject, parseKey, type Spec } from "./order.ts";
+import { isObject, parseKey, parseSpec, type Spec } from "./order.ts";
 import type { ParcelView } from "./parcel.ts";
 import type { Profile } from "./profile.ts";
 import { normalizeStored } from "./track.ts";
@@ -283,4 +284,81 @@ export function arrive(profile: Profile, v: ParcelView, advance: number, name: s
   // until one is closed, never on neither.
   entries.forEach((e) => appendEntry(profile.ledgerPath, e));
   console.log(`appended to ${profile.ledgerPath}`);
+}
+
+// What a filing's plan tells the runner, whatever else the forwarder's own plan holds.
+export type FilingPlan = { warnings: string[]; ledger: LedgerDraft };
+
+// What a send leaves. `id`: the parcel's, null when the forwarder gave none and its list shows
+// none. `filed` runs once the ledger has the entry: the forwarder's own steps after its
+// declaration (an invoice's upload, a comment) and its "filed" line; it answers whether the
+// forwarder's list shows the parcel, and when not, an add-on is given it as it will be listed.
+export type Sent = { id: number | null; filed(): Promise<boolean> };
+
+// A forwarder's own five parts of a filing; the runner owns the rest. `facts` only fetches, and
+// stops for a parcel or an invoice that is not there; `plan` is pure; `guard` refuses a line filed
+// before, by the forwarder's own rule of what that is; `preview` prints the approval view, the
+// plan's warnings in their place; `send` writes, and holds the
+// forwarder's own repair of an unclear answer: there is no shared send protocol. `script` prefixes
+// its messages, and `list` is its command that shows a new parcel's id.
+export type FilingPort<F, P extends FilingPlan> = {
+  script: string;
+  list: string;
+  facts(cmd: Filing, id: number | null, spec: Spec, specPath: string): Promise<F>;
+  plan(facts: F): P;
+  guard(plan: P, facts: F): void;
+  preview(plan: P, facts: F): void | Promise<void>;
+  send(plan: P, facts: F, specPath: string): Promise<Sent>;
+};
+
+// The add-ons' three moments of a filing, as the runner asks for them; a test gives its own.
+export type AddonMoments = { preview: typeof previewAddons; filed: typeof filedAddons; unnumbered: typeof unnumberedAddons };
+const ADDON_MOMENTS: AddonMoments = { preview: previewAddons, filed: filedAddons, unnumbered: unnumberedAddons };
+
+// A create or an update through `port`: a dry run unless `yes`. `pos`: the command's positional
+// arguments, an update's parcel id first, the spec's path last.
+export async function runFiling<F, P extends FilingPlan>(
+  profile: Profile,
+  port: FilingPort<F, P>,
+  cmd: Filing,
+  pos: string[],
+  yes: boolean,
+  addon: AddonMoments = ADDON_MOMENTS,
+): Promise<void> {
+  const id = cmd === "update" ? Number(pos[0]) : null;
+  const specPath = pos[pos.length - 1];
+  // Read before any sign-in: a mistyped path or a spec that does not add up costs no session.
+  const spec = parseSpec(await readSpec(specPath));
+  const facts = await port.facts(cmd, id, spec, specPath);
+  let plan: P;
+  try {
+    plan = port.plan(facts);
+  } catch (e) {
+    if (e instanceof NotFiled && cmd === "create") {
+      recordNotFiled(profile, spec, e, port.script);
+    }
+
+    throw e;
+  }
+
+  port.guard(plan, facts);
+  const entry = (parcel: number): LedgerEntry => ({ ...plan.ledger, at: now(), parcel, event: cmd });
+  if (!yes) {
+    await port.preview(plan, facts);
+    await addon.preview(profile, specPath, cmd, entry(id ?? NEW_PARCEL), id === null ? expectedView(plan.ledger, NEW_PARCEL) : null);
+
+    console.log("nothing sent: on the user's yes, run it again with --yes");
+    return;
+  }
+
+  plan.warnings.forEach((w) => console.error(`${port.script}: warning: ${w}`));
+  const sent = await port.send(plan, facts, specPath);
+  record(profile, { ...plan.ledger, at: now(), parcel: sent.id, event: cmd }, port.script, port.list);
+  const listed = await sent.filed();
+  if (sent.id === null) {
+    await addon.unnumbered(profile, specPath);
+    return;
+  }
+
+  await addon.filed(profile, specPath, cmd, entry(sent.id), listed ? null : expectedView(plan.ledger, sent.id));
 }

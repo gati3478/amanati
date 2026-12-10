@@ -2,15 +2,19 @@
 // so (a run of zeros, or a counting pattern), and only a code's last four digits may be real.
 
 import { expect, test } from "bun:test";
+import { FORWARDERS } from "../scripts/forwarders.ts";
 
 const ORDER_AFTER_HASH = /#[A-Z]{0,4}-?\d{6,}\b/g; // a shop's order after # ("#M0000000001", "#MPR-0000001")
+// A forwarder's parcel id, after "parcel " or as the ledger names it ("boxette:"), for each
+// forwarder of the registry.
+const PARCEL_ID = new RegExp(`\\b(?:parcel |${FORWARDERS.map((f) => `${f.id}:`).join("|")})\\d{6,8}\\b`, "g");
 const SHAPES = [
   /\b9[2-5]\d{18,24}\b/g, // USPS, bare or behind 420 + ZIP
   /\b1Z[0-9A-Z]{16}\b/g, // UPS
   /\bTBA\d{9,12}\b/g, // Amazon Logistics
   /\b\d{3}-\d{7}-\d{7}\b/g, // an Amazon order
   ORDER_AFTER_HASH,
-  /\b(?:parcel |boxette:|camex:|usa2georgia:)\d{6,8}\b/g, // a forwarder's parcel id
+  PARCEL_ID,
 ];
 const SYNTHETIC = /0{6,}|1234567|7654321|^1Z999AA1/;
 // A palette's colours are "#" and six hex digits, some of them all digits: in the
@@ -47,6 +51,16 @@ async function files(root: string): Promise<string[]> {
 
   return there.filter((f) => !leftOut.has(f));
 }
+
+test("a parcel id is seen under every forwarder of the registry", () => {
+  expect(FORWARDERS.length).toBeGreaterThan(0);
+  for (const { id } of FORWARDERS) {
+    expect(`${id}:7654321`.match(PARCEL_ID)).toEqual([`${id}:7654321`]);
+  }
+
+  expect("parcel 7654321".match(PARCEL_ID)).toEqual(["parcel 7654321"]);
+  expect("elsewhere:7654321".match(PARCEL_ID)).toBeNull();
+});
 
 test("a file a release leaves out is not read, and every other file is", async () => {
   const root = (await Bun.$`git rev-parse --show-toplevel`.cwd(import.meta.dir).text()).trim();

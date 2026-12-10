@@ -53,7 +53,7 @@ import { AmbiguousWrite, NotFiled, ParcelError } from "./errors.ts";
 import { ledgerId, type LedgerEntry } from "./ledger-format.ts";
 import { ledgerAddRefusal, parseLedgerInput } from "./ledger-entry.ts";
 import { checkLedger } from "./ledger-check.ts";
-import { boxetteSource } from "./parcel-sources.ts";
+import { boxetteOpener, boxetteSource } from "./parcel-sources.ts";
 import { appendEntry, readDismissals, readLedger } from "./ledger-store.ts";
 import { formatMinor } from "./money.ts";
 import { normalizeStored, trackSuffix } from "./track.ts";
@@ -490,11 +490,8 @@ async function remove(bx: Boxette, profile: Profile, shipmentId: string, yes: bo
 async function main(): Promise<void> {
   const { cmd, pos, flags, opts } = parse(process.argv.slice(2));
   const profile = await loadProfile(process.env);
-  if (!profile.boxette) {
-    die("the profile has no [forwarders.boxette]: add Boxette's table (forwarders/boxette.md § Account)");
-  }
-
-  const bx = new Boxette(profile.boxette, profile.secrets);
+  const bx =
+    boxetteOpener.client(profile) ?? die("the profile has no [forwarders.boxette]: add Boxette's table (forwarders/boxette.md § Account)");
 
   switch (cmd) {
     case "login": {

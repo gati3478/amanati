@@ -30,21 +30,6 @@
   "amazon": {
     "login": "Parcels/Amazon"
   },
-  "boxette": {
-    "name": "Boxette",
-    "roomCodes": [],
-    "login": "Parcels/Boxette",
-    "api": "https://api.boxette.ge/api/v1/",
-    "fromCountryId": 2,
-    "deliveryTypeId": 1,
-    "pickupOfficeId": 1,
-    "alwaysOnServices": [
-      113,
-      209
-    ],
-    "insuranceTopUp": true,
-    "customsService": true
-  },
   "forwarders": [
     {
       "id": "boxette",
@@ -66,42 +51,20 @@
       ]
     }
   ],
-  "settings": {
-    "boxette": {
-      "name": "Boxette",
-      "roomCodes": [],
-      "login": "Parcels/Boxette",
-      "api": "https://api.boxette.ge/api/v1/",
-      "fromCountryId": 2,
-      "deliveryTypeId": 1,
-      "pickupOfficeId": 1,
-      "alwaysOnServices": [
-        113,
-        209
-      ],
-      "insuranceTopUp": true,
-      "customsService": true
+  "scripted": [
+    {
+      "id": "boxette",
+      "login": "Parcels/Boxette"
     },
-    "usa2georgia": {
-      "name": "USA2Georgia",
-      "roomCodes": [
-        "UG0000"
-      ],
-      "login": "Parcels/USA2Georgia",
-      "api": "https://core.usa2georgia.com/api/client/v1/"
+    {
+      "id": "camex",
+      "login": "Parcels/Camex"
     },
-    "camex": {
-      "name": "Camex",
-      "roomCodes": [
-        "CX0000"
-      ],
-      "login": "Parcels/Camex",
-      "api": "https://camex.ge/",
-      "handedOver": [
-        20000001
-      ]
+    {
+      "id": "usa2georgia",
+      "login": "Parcels/USA2Georgia"
     }
-  },
+  ],
   "parts": {},
   "ledgerPath": "/data/ledger.jsonl",
   "mailboxes": [
@@ -132,5 +95,41 @@
       "inbox": "INBOX",
       "archive": "Archive"
     }
-  ]
+  ],
+  "settings": {
+    "boxette": {
+      "name": "Boxette",
+      "roomCodes": [],
+      "login": "Parcels/Boxette",
+      "api": "https://api.boxette.ge/api/v1/",
+      "fromCountryId": 2,
+      "deliveryTypeId": 1,
+      "pickupOfficeId": 1,
+      "alwaysOnServices": [
+        113,
+        209
+      ],
+      "insuranceTopUp": true,
+      "customsService": true
+    },
+    "camex": {
+      "name": "Camex",
+      "roomCodes": [
+        "CX0000"
+      ],
+      "login": "Parcels/Camex",
+      "api": "https://camex.ge/",
+      "handedOver": [
+        20000001
+      ]
+    },
+    "usa2georgia": {
+      "name": "USA2Georgia",
+      "roomCodes": [
+        "UG0000"
+      ],
+      "login": "Parcels/USA2Georgia",
+      "api": "https://core.usa2georgia.com/api/client/v1/"
+    }
+  }
 }

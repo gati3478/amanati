@@ -1,6 +1,6 @@
 # Adding a forwarder
 
-A forwarder is an addition: five files of its own, two lines in shared ones, and no change to a neutral file (the order model, customs, the ledger, status, the dashboard). USA2Georgia is the newest and the one to copy; `<id>` below is the new forwarder's table name in the profile, lower case.
+A forwarder is an addition: five files of its own, two lines in shared ones, and no change to a neutral file (the order model, customs, the ledger, status, the dashboard). USA2Georgia is the newest and the one to copy for its read side, Camex for its filing; `<id>` below is the new forwarder's table name in the profile, lower case.
 
 Do it in this order. The read side is useful alone: Camex joined on it first, and filed only once that was live and reviewed.
 
@@ -14,8 +14,8 @@ Do it in this order. The read side is useful alone: Camex joined on it first, an
 
 Then, in shared files:
 
-- `scripts/forwarders.ts`: its table in `FORWARDER_TABLES`. Setup, `show`, `set` and `remove` now know it.
-- `scripts/parcel-sources.ts`: a `ParcelSource` for it, and its line in `sourcesFor`. `status`, the dashboard, the ledger check and any add-on now show its parcels.
+- `scripts/forwarders.ts`: its line in `FORWARDERS`, its id and its table. Setup, `show`, `set` and `remove` now know it, its credential is asked for under its name, and the tests' client and leak rules hold it.
+- `scripts/parcel-sources.ts`: a `ParcelSource` for it, and its opener's line in `OPENERS`, in the same place as in `FORWARDERS`. `status`, the dashboard, the ledger check and any add-on now show its parcels. The opener reads its table and keeps its settings: its command asks the opener for its client, and nothing else holds them.
 
 A question in its table is a ruling of the user's (a paid service on every parcel, a customs option), never a default of the plugin's: anything that changes what is paid or declared is asked.
 
@@ -32,7 +32,7 @@ Rules all three hold to:
 | `scripts/<id>-plan.ts` | Pure: a spec and its declaration turned into what the site is sent, with its own form rules (what it requires of a description, a category, a price) | domain |
 | `scripts/<id>.ts` | The command: `list`, and `create` and `update` (`delete` where the site has one), each write a preview without `--yes` | command |
 
-The command uses what every forwarder shares and adds nothing of its own to it: `readSpec` and the ledger record (`scripts/filing.ts`), the address gate (`scripts/forwarder.ts`: the ship-to address must carry this forwarder's room code), the declaration (`scripts/invoice.ts`) and the customs warnings (`scripts/customs.ts`). There is no filing interface to implement, by decision: three forwarders file too differently for one.
+`create` and `update` are `runFiling` (`scripts/filing.ts`) over the forwarder's own five parts, a `FilingPort`: `facts` fetches what the plan needs, `plan` is the pure decision, `guard` refuses a line filed before, `preview` prints the approval view, `send` writes. The runner owns the rest: the spec, the dry run, the ledger's entry, an add-on's part. `scripts/camex.ts` is the one to copy (USA2Georgia and Boxette still carry the flow themselves, until each moves). The plan uses what every forwarder shares: the address gate (`scripts/forwarder.ts`: the ship-to address must carry this forwarder's room code), the declaration (`scripts/invoice.ts`) and the customs warnings (`scripts/customs.ts`). There is no shared way to send, by decision: three forwarders write too differently for one, and each `send` holds its own sequence.
 
 - **Nothing is sent without `--yes`**, and a dry run prints exactly what would be sent.
 - **A write whose answer is unclear is never repeated blind:** the command reads the list to learn whether it landed (`reference/filing.md`, the guard against filing twice).
@@ -49,7 +49,7 @@ The command uses what every forwarder shares and adds nothing of its own to it: 
 - `tests/fake-<id>.ts`: a stand-in of its site that a test starts on a local port, recording every request.
 - `tests/<id>.test.ts`: the command end to end against the stand-in. `tests/<id>-filing.test.ts`: the plan and rules, pure.
 - `tests/forwarder-conformance.test.ts`: its adapter, which is its stand-in under the suite's five faults and one filing it accepts. The suite fails until a forwarder with a script has one, then holds it to what every forwarder does.
-- `tests/layers.test.ts`: each new file's layer, and the client's only users. `tests/leaks.test.ts`: the shape of its parcel ids, so a real one cannot be committed.
+- `tests/layers.test.ts`: each new file's layer. Its client's only users and the shape of its parcel ids (`tests/leaks.test.ts`, so a real one cannot be committed) are read from `FORWARDERS`, with no line of its own.
 - The page it lists parcels from is saved once, with every code, name and address replaced by a made-up one, and the stand-in serves that.
 
 `bun run check` and the differential (`docs/MAINTAINING.md`) before it is used; then one live dry run and one live filing, each on the user's yes.

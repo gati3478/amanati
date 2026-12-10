@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
 import { ensureCacheDir } from "../scripts/cache.ts";
+import { boxetteOpener } from "../scripts/parcel-sources.ts";
 import { himalayaConfig, loadProfile, parseProfile, ProfileError } from "../scripts/profile.ts";
 import { existsSync, statSync } from "node:fs";
 import { chromiumAt } from "../scripts/machine.ts";
@@ -17,7 +18,7 @@ describe("parseProfile", () => {
   test("AMANATI_PROFILE points elsewhere", async () => {
     const p = await loadProfile({ AMANATI_PROFILE: join(FIXTURES, "profile-1password.toml") });
     expect(p.secrets).toEqual({ manager: "1password", token: null });
-    expect(p.boxette?.pickupOfficeId).toBe(3);
+    expect(boxetteOpener.client(p)?.settings.pickupOfficeId).toBe(3);
   });
 
   test("defaults: browser, Boxette's API, no sheet, no other forwarders, the ledger in the data directory", async () => {
@@ -66,7 +67,9 @@ describe("parseProfile", () => {
       /forwarders\.boxette\.always_on_services is missing/,
     );
     // An explicit [] is a choice (ruled 17-11-2026); a missing or misspelt key is still refused above.
-    expect(parseProfile(proton.replace("[113, 39, 203, 209]", "[]"), FIXTURES).boxette?.alwaysOnServices).toEqual([]);
+    expect(boxetteOpener.client(parseProfile(proton.replace("[113, 39, 203, 209]", "[]"), FIXTURES))?.settings.alwaysOnServices).toEqual(
+      [],
+    );
     expect(() => parseProfile(proton.replace('search = ["All Mail"]', ""), FIXTURES)).toThrow(/mailboxes\[1\]\.search is missing/);
     expect(() => parseProfile(proton.replace("from_country_id = 2", 'from_country_id = "2"'), FIXTURES)).toThrow(
       /from_country_id must be a whole number/,
@@ -89,10 +92,11 @@ describe("parseProfile", () => {
     expect(() => parseProfile(proton.replace(/^api = .*$/m, 'api = "not a url"'), FIXTURES)).toThrow(
       /forwarders\.boxette\.api must be https/,
     );
-    expect(parseProfile(proton.replace(/^api = .*$/m, 'api = "https://api.boxette.example/api/v1"'), FIXTURES).boxette?.api).toBe(
-      "https://api.boxette.example/api/v1/",
-    );
-    expect(parseProfile(proton, FIXTURES).boxette?.api).toBe("http://127.0.0.1:1/api/v1/");
+    expect(
+      boxetteOpener.client(parseProfile(proton.replace(/^api = .*$/m, 'api = "https://api.boxette.example/api/v1"'), FIXTURES))?.settings
+        .api,
+    ).toBe("https://api.boxette.example/api/v1/");
+    expect(boxetteOpener.client(parseProfile(proton, FIXTURES))?.settings.api).toBe("http://127.0.0.1:1/api/v1/");
   });
 
   test("a Proton Pass access token: the command that prints it, and a session folder of the scripts' own in the cache", () => {
@@ -226,11 +230,11 @@ describe("forwarder tables", () => {
   });
 
   test("Boxette's room codes are optional; without its table there are no Boxette settings", () => {
-    expect(parseProfile(proton, FIXTURES).boxette!.roomCodes).toEqual([]);
+    expect(boxetteOpener.client(parseProfile(proton, FIXTURES))?.settings.roomCodes).toEqual([]);
     const withCode = proton.replace('name = "Boxette"', 'name = "Boxette"\nroom_codes = ["QX4521"]');
-    expect(parseProfile(withCode, FIXTURES).boxette!.roomCodes).toEqual(["QX4521"]);
+    expect(boxetteOpener.client(parseProfile(withCode, FIXTURES))?.settings.roomCodes).toEqual(["QX4521"]);
     const none = proton.replace(/\[forwarders\.boxette\][\s\S]*?(?=\n\[)/, "");
-    expect(parseProfile(none, FIXTURES).boxette).toBeNull();
+    expect(boxetteOpener.client(parseProfile(none, FIXTURES))).toBeUndefined();
   });
 
   test("the ledger path is overridable and resolves against the profile dir", () => {
@@ -309,6 +313,7 @@ test("a lone surrogate never reaches the mailbox values: refused as TOML at load
 
 describe("forwarder tables", () => {
   test("a new forwarder's table parses through the registry it is given, with no edit to profile.ts", () => {
+    const read: unknown[] = [];
     const registry = {
       ...FORWARDER_TABLES,
       parcelo: {
@@ -320,11 +325,11 @@ describe("forwarder tables", () => {
         roomCode: "none" as const,
         required: ["login"],
         optional: [],
-        parse: (t: Record<string, unknown>) => ({ login: t.login }),
+        parse: (t: Record<string, unknown>) => read.push(t.login),
       },
     };
     const p = parseProfile(`${proton}\n[forwarders.parcelo]\nname = "Parcelo"\nlogin = "Personal/Parcelo"\n`, FIXTURES, "/data", registry);
-    expect(p.settings.get("parcelo")).toEqual({ login: "Personal/Parcelo" });
+    expect(read).toEqual(["Personal/Parcelo"]);
     expect(p.forwarders.map((f) => f.id)).toContain("parcelo");
   });
 
@@ -341,13 +346,13 @@ describe("rulings as the profile's: [declare] and Boxette's two", () => {
   test("read as the profile says", () => {
     const p = parseProfile(proton, FIXTURES);
     expect(p.declare).toEqual({ shipping: false, giftCards: false });
-    expect(p.boxette).toMatchObject({ insuranceTopUp: true, customsService: true });
+    expect(boxetteOpener.client(p)?.settings).toMatchObject({ insuranceTopUp: true, customsService: true });
     const other = parseProfile(
       proton.replace("shipping = false", "shipping = true").replace("customs_service = true", "customs_service = false"),
       FIXTURES,
     );
     expect(other.declare).toEqual({ shipping: true, giftCards: false });
-    expect(other.boxette?.customsService).toBe(false);
+    expect(boxetteOpener.client(other)?.settings.customsService).toBe(false);
   });
 
   test("no default: a filing forwarder's table without [declare] is refused, naming both keys and what the law counts", () => {

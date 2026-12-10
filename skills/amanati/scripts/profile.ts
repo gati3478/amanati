@@ -6,7 +6,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { BOXETTE_ID, type BoxetteSettings } from "./boxette-rules.ts";
 import { installedAddons } from "./addon-files.ts";
 import { isIsoDay } from "./calendar.ts";
 import { MANAGERS, type Manager, type Secrets } from "./credentials.ts";
@@ -15,6 +14,7 @@ import type { ForwarderProfile } from "./forwarder.ts";
 import { FORWARDER_TABLES } from "./forwarders.ts";
 import { PROVIDERS } from "./managers.ts";
 import type { DeclarePolicy } from "./invoice.ts";
+import { OPENERS, type Opener, type Scripted } from "./parcel-sources.ts";
 import { chromiumAt } from "./machine.ts";
 import { bool, fail, list, optionalStr, str, table, type ForwarderTable, type Table } from "./toml-check.ts";
 
@@ -54,9 +54,8 @@ export type Profile = {
   declare: DeclarePolicy | null; // [declare]: null only in a profile with no forwarder that files
   browser: { cdpUrl: string; chromium: string };
   amazon: { login: string } | null; // null without [amazon]: no Amazon orders are read
-  boxette: BoxetteSettings | null; // null without a [forwarders.boxette] table
-  forwarders: ForwarderProfile[]; // every [forwarders.<id>] table, Boxette's included
-  settings: Map<string, unknown>; // each scripted forwarder's settings, by id, as its table parser gives them
+  forwarders: ForwarderProfile[]; // every [forwarders.<id>] table, a scripted forwarder's included
+  scripted: Scripted[]; // each scripted forwarder, opened (parcel-sources.ts), in the registry's order: its settings stay there
   parts: Map<string, unknown>; // by add-on: what each read from its own keys (ProfilePart)
   ledgerPath: string;
   mailboxes: Mailbox[];
@@ -123,6 +122,7 @@ function dashboard(written: unknown, dir: string): Pick<Profile, "dashboardUrl" 
 // `data` is where the ledger goes when the profile names no path.
 // `registry`: the forwarders with a script, whose tables carry settings (forwarders.ts).
 // `addons`: the installed add-ons' parts; a key none of them owns is as unknown as any other.
+// `openers`: what opens a scripted forwarder; a table none of them reads is only read.
 export function parseProfile(
   text: string,
   dir: string,
@@ -130,6 +130,7 @@ export function parseProfile(
   registry: Readonly<Record<string, ForwarderTable>> = FORWARDER_TABLES,
   cache: string = cacheDir(),
   addons: readonly ProfilePart[] = [],
+  openers: readonly Opener[] = OPENERS,
 ): Profile {
   let raw: unknown;
   try {
@@ -198,7 +199,8 @@ export function parseProfile(
   const amazon = top.amazon === undefined ? null : { login: ref(table(top.amazon, "amazon", ["login"]).login, "amazon.login") };
   const forwarderTables = top.forwarders === undefined ? {} : table(top.forwarders, "forwarders", [], Object.keys(top.forwarders as Table));
   const forwarders: ForwarderProfile[] = [];
-  const settings = new Map<string, unknown>();
+  const opened = new Map<string, Scripted>();
+  const readSecrets: Secrets = { manager, token, ...(account ? { account } : {}) };
   const addonKeys = addons.flatMap((a) => a.forwarderKeys);
   for (const [id, v] of Object.entries(forwarderTables)) {
     const at = `forwarders.${id}`;
@@ -208,8 +210,13 @@ export function parseProfile(
       : table(v, at, ["name", "room_codes"], addonKeys);
     const roomCodes = t.room_codes === undefined ? [] : list(t.room_codes, `${at}.room_codes`, str);
     forwarders.push({ id, name: str(t.name, `${at}.name`), roomCodes });
-    if (scripted) {
-      settings.set(id, scripted.parse(t, at, roomCodes, ref));
+    // An opener speaks for its own table's reading (a copy with other defaults reads the same):
+    // under another reading of its name, that reading stands and nothing is opened.
+    const open = openers.find((o) => o.id === id && o.table.parse === scripted?.parse);
+    if (open) {
+      opened.set(id, open.open(t, at, roomCodes, ref, readSecrets));
+    } else if (scripted) {
+      scripted.parse(t, at, roomCodes, ref);
     }
   }
 
@@ -272,7 +279,7 @@ export function parseProfile(
 
   return {
     dir,
-    secrets: { manager, token, ...(account ? { account } : {}) },
+    secrets: readSecrets,
     tokenExpires: secrets.token_expires === undefined ? null : str(secrets.token_expires, "secrets.token_expires"),
     ...dashboard(top.dashboard, dir),
     declare: declared && {
@@ -284,9 +291,8 @@ export function parseProfile(
       chromium: optionalStr(browser.chromium, "browser.chromium", chromiumAt(process.platform, existsSync)),
     },
     amazon,
-    boxette: (settings.get(BOXETTE_ID) as BoxetteSettings | undefined) ?? null,
     forwarders,
-    settings,
+    scripted: openers.flatMap((o) => opened.get(o.id) ?? []),
     parts,
     ledgerPath,
     mailboxes,

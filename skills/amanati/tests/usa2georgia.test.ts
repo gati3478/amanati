@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sourcesFor, u2gSource } from "../scripts/parcel-sources.ts";
+import { sourcesFor, u2gOpener, u2gSource } from "../scripts/parcel-sources.ts";
 import { parseProfile } from "../scripts/profile.ts";
 import type { Usa2Georgia } from "../scripts/usa2georgia-client.ts";
 import { LISTS, parseFlights, parsePage, u2gView, type U2gParcel } from "../scripts/usa2georgia-rules.ts";
@@ -285,7 +285,7 @@ describe("the profile's table", () => {
 
   test("name, login and room codes; the API's address by default", () => {
     const p = profile('name = "USA2Georgia"\nlogin = "Test/U2G"\nroom_codes = ["UG0000"]');
-    expect(p.settings.get("usa2georgia")).toEqual({
+    expect(u2gOpener.client(p)?.settings).toEqual({
       name: "USA2Georgia",
       roomCodes: ["UG0000"],
       login: "Test/U2G",
@@ -299,9 +299,9 @@ describe("the profile's table", () => {
     expect(() => profile('name = "USA2Georgia"\nlogin = "Test/U2G"\napi = "http://core.usa2georgia.com"')).toThrow(
       /forwarders\.usa2georgia\.api must be https/,
     );
-    expect(
-      (profile('name = "USA2Georgia"\nlogin = "Test/U2G"\napi = "http://127.0.0.1:9"').settings.get("usa2georgia") as { api: string }).api,
-    ).toBe("http://127.0.0.1:9/");
+    expect(u2gOpener.client(profile('name = "USA2Georgia"\nlogin = "Test/U2G"\napi = "http://127.0.0.1:9"'))?.settings.api).toBe(
+      "http://127.0.0.1:9/",
+    );
     expect(() => profile('name = "USA2Georgia"\nlogin = "Test/U2G"\nhanded_over = [1]')).toThrow(/unknown key "handed_over"/);
   });
 });
