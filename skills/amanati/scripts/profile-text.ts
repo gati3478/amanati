@@ -26,23 +26,36 @@ const HEADER = /^\s*\[/;
 const KEY_LINE = /^\s*[\w.-]+\s*=/; // a dotted key (lane.gb) is a key line too
 
 // `key` of the table under `header`: its line replaced where it stands, else added after the
-// table's last key. A table the text lacks is added whole, under what is there.
-export function setKey(text: string, header: string, key: string, value: Value): string {
+// table's last key; no value takes the line out. A table the text lacks is added whole, under what
+// is there. Of several tables with one header, the one holding the line `own`: none is an error.
+export function setKey(text: string, header: string, key: string, value: Value | null, own?: string): string {
   const lines = text.split("\n");
-  const start = lines.findIndex((l) => l.trim() === header);
+  const endOf = (start: number): number => {
+    const next = lines.findIndex((l, i) => i > start && HEADER.test(l));
+    return next < 0 ? lines.length : next;
+  };
+  const start = lines.findIndex(
+    (l, i) => l.trim() === header && (own === undefined || lines.slice(i, endOf(i)).some((x) => x.trim() === own)),
+  );
   if (start < 0) {
-    return append(text, table(header, { [key]: value }));
+    if (own !== undefined) {
+      throw new Error(`no ${header} holding ${own}`);
+    }
+
+    return value === null ? text : append(text, table(header, { [key]: value }));
   }
 
-  const next = lines.findIndex((l, i) => i > start && HEADER.test(l));
-  const end = next < 0 ? lines.length : next;
-  const line = keyLine(key, value);
-  const own = new RegExp(`^\\s*${key.replaceAll(".", "\\.")}\\s*=`);
-  const at = lines.findIndex((l, i) => i > start && i < end && own.test(l));
-  if (at >= 0) {
-    lines[at] = line;
+  const end = endOf(start);
+  const mine = new RegExp(`^\\s*${key.replaceAll(".", "\\.")}\\s*=`);
+  const at = lines.findIndex((l, i) => i > start && i < end && mine.test(l));
+  if (value === null) {
+    if (at >= 0) {
+      lines.splice(at, 1);
+    }
+  } else if (at >= 0) {
+    lines[at] = keyLine(key, value);
   } else {
-    lines.splice(lines.findLastIndex((l, i) => i < end && (i === start || KEY_LINE.test(l))) + 1, 0, line);
+    lines.splice(lines.findLastIndex((l, i) => i < end && (i === start || KEY_LINE.test(l))) + 1, 0, keyLine(key, value));
   }
 
   return lines.join("\n");

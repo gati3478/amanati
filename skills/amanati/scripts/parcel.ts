@@ -3,6 +3,7 @@
 
 import type { Line300, Neighbour } from "./customs.ts";
 import type { Currency } from "./money.ts";
+import type { AccountAnswer } from "./toml-check.ts";
 
 // The stages a forwarder's statuses map to. A status a forwarder adds later keeps its own name
 // (lowercased), so the parcel still shows.
@@ -42,6 +43,8 @@ export interface ParcelSource {
   // Only for a source whose list may show less of a total than it was sent: what it keeps of one,
   // in minor units. A total listed so is the total sent.
   keeps?(sent: number): number;
+  // Only for a source whose table asks an `account` question: what the account holds of each, by key.
+  account?(): Promise<Record<string, AccountAnswer>>;
   // Only for a source that keeps its sign-in between runs: signs in again with the profile's
   // login, so a check proves that login and not the sign-in kept.
   relogin?(): Promise<void>;

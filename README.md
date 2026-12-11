@@ -18,8 +18,8 @@ Built and used on macOS. On Linux the tests pass, and nobody has filed from ther
 
 | Program | Needed | macOS | Linux |
 |---|---|---|---|
-| [Bun](https://bun.sh) (built on 1.4) | always: it runs the scripts | `brew install bun` | bun.sh's installer |
-| A password manager's CLI: Proton Pass (`pass-cli`) or 1Password (`op`) | always: every sign-in is read from it | from its maker | from its maker |
+| [Bun](https://bun.com) (built on 1.4) | always: it runs the scripts | `curl -fsSL https://bun.com/install \| bash` | the same |
+| A password manager's CLI: Proton Pass (`pass-cli`) or 1Password (`op`) | always: every sign-in is read from it | `brew install protonpass/tap/pass-cli`, or `brew install 1password-cli` | `curl -fsSL https://proton.me/download/pass-cli/install.sh \| bash`, or 1Password's package for your distribution |
 | [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox: it reads your mail over IMAP | `brew install himalaya` | `cargo install himalaya` or its release binary; distributions carry an older one or none |
 | `pdftotext` | with a mailbox: it reads an invoice PDF | `brew install poppler` | `poppler-utils` (apt, dnf), `poppler` (pacman) |
 | Chromium | with a mailbox, or for Amazon: below | chromium.org | `chromium` (apt, dnf, pacman) |
@@ -58,13 +58,9 @@ Only Claude Code has run the skill. The others' notes in `skills/amanati/harness
 
 ## Setting up
 
-Say "set up parcel forwarding" to your agent, or answer the same questions in a terminal:
+Say "set up parcel forwarding" to your agent. Have two things ready: a password manager's CLI installed and unlocked, and your forwarder login stored in it, with the forwarder's site as its address. The agent asks about six questions, proves each answer (a sign-in) and writes `~/.config/amanati/profile.toml`; after that it can file from an invoice PDF you hand it. Two of the questions are statements to customs and yours alone: whether shipping, and what a gift card paid, count towards the declared value.
 
-```sh
-bun <your clone>/skills/amanati/scripts/setup.ts
-```
-
-Each answer is proven (a sign-in, a mailbox read) before it is written to `~/.config/amanati/profile.toml`. Store two things in your password manager first: your forwarder login, with the forwarder's site as its address, and an app password for each mailbox. Two questions are statements to customs and yours alone: whether shipping, and what a gift card paid, count towards the declared value.
+A mailbox, so it finds an order's mail itself, and Amazon are added later, when you want them: an app password for the mailbox goes in your password manager first. Outlook.com and Hotmail take no app password over IMAP since September 2024, so their mail cannot be read: hand over the invoice, or forward the order's mail to a mailbox that does.
 
 [`docs/WALKTHROUGH.md`](skills/amanati/docs/WALKTHROUGH.md) is a made-up run from nothing to a first dry run; [`docs/sample-profile.toml`](skills/amanati/docs/sample-profile.toml) is the profile it leaves.
 

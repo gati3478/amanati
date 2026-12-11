@@ -43,7 +43,7 @@ test("the walk-through's commands print what it says, and leave the sample profi
   writeFileSync(spec, readFileSync(join(DOCS, "sample-spec.json"), "utf8"));
   writeFileSync(join(w.dir, "invoice.pdf"), "%PDF-1.4 stand-in");
   const walk = steps(readFileSync(join(DOCS, "WALKTHROUGH.md"), "utf8"));
-  expect(walk.length).toBeGreaterThan(7);
+  expect(walk.length).toBeGreaterThanOrEqual(7);
 
   for (const step of walk) {
     // The stand-in password manager holds one item at a time: the mailbox's while its command runs.

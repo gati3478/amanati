@@ -82,6 +82,9 @@ function safeLedgerRead(profile: Profile): { ledger: Map<string, LedgerEntry>; d
   }
 }
 
+const NO_MAILBOXES =
+  "the profile has no [[mailboxes]] to search: `setup.ts add mailbox <address>` adds one, and an invoice PDF handed over needs none";
+
 async function find(profile: Profile, since: string, only: string | null, all: boolean): Promise<void> {
   // Before the ledger is read, so a mistyped day says only that; the queries check their own for any caller.
   checkSince(since);
@@ -90,7 +93,7 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   const bodies = bodyQuery(since, recentOrderIds(ledger, since, ORDER_MAIL_WINDOW_DAYS));
   const mailboxes = only ? profile.mailboxes.filter((m) => m.name === only) : profile.mailboxes;
   if (!mailboxes.length) {
-    die(only ? `no mailbox "${only}" in the profile` : "the profile has no [[mailboxes]] to search");
+    die(only ? `no mailbox "${only}" in the profile` : NO_MAILBOXES);
   }
 
   const searches = mailboxes.flatMap((m) => m.search.map((mailbox) => ({ account: m.name, mailbox })));
@@ -282,7 +285,9 @@ function archivable(profile: Profile, account: string): Mailbox & { archive: str
   }
 
   if (mailbox.archive === null) {
-    die(`mailbox "${account}" has no archive folder in the profile: its mail is never moved`);
+    die(
+      `mailbox "${account}" has no archive folder in the profile: its mail is never moved (\`setup.ts set mailboxes.${account}.archive y\` turns that on)`,
+    );
   }
 
   return { ...mailbox, archive: mailbox.archive };

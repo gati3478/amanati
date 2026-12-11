@@ -8,7 +8,6 @@ import {
   agentIn,
   fieldCommand as passFieldCommand,
   itemCommand as passItemCommand,
-  loginTemplate,
   tokenEnv,
   tokenIn,
   vaultNames,
@@ -256,27 +255,6 @@ describe("whose login an item is", () => {
       "Proton Pass Parcels/Shop is not the login Me@Example.test: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it",
     );
     expect(useProblem(box, logins())).not.toBeNull();
-  });
-
-  test("a login setup stores says whose it is: a site's by its address, a mailbox's by the login its server takes", () => {
-    const stored = (template: string) => passItem(JSON.parse(template) as { email: string; urls: string[] });
-    expect(
-      useProblem(pass(SHOP), pass(SHOP).identity(stored(loginTemplate("Shop", "me@example.test", "x", { site: "shop.test" })))),
-    ).toBeNull();
-    expect(JSON.parse(loginTemplate("Mail", "me@example.test", "x", { user: "me@example.test" }))).toMatchObject({
-      urls: [],
-      email: "me@example.test",
-      username: null,
-    });
-    expect(JSON.parse(loginTemplate("Mail", "me@example.test", "x", { user: "me" }))).toMatchObject({
-      urls: [],
-      email: "me@example.test",
-      username: "me",
-    });
-    for (const user of ["me@example.test", "me"]) {
-      const box = pass({ mailbox: user });
-      expect(useProblem(box, box.identity(stored(loginTemplate("Mail", "me@example.test", "x", { user }))))).toBeNull();
-    }
   });
 });
 

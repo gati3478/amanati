@@ -6,7 +6,7 @@ What Claude Code alone has, for the steps `SKILL.md` leaves to the harness.
 - **Long runs.** The Bash tool stops a call after two minutes by default: run the commands of `SKILL.md` § Long runs with `timeout: 600000`, or with `run_in_background`.
 - **Questions.** `AskUserQuestion` is the question tool: a setup question's own words as the question, its y, n or choices as the options. One that takes free text (a login's item, an address) is asked as text.
 - **Not set up.** The plugin's session-start hook (`hooks/`) says one line while there is no profile; `setup.ts show` says the same on demand.
-- **A terminal of the user's own.** `setup.ts` with no command, `pass-cli session unlock` and a keyring's prompt for a token read a terminal, which neither the Bash tool nor the `!` prefix has: give the user the command to run in a terminal window.
+- **A terminal of the user's own.** `pass-cli session unlock` and a keyring's prompt for a token read a terminal, which neither the Bash tool nor the `!` prefix has: give the user the command to run in a terminal window.
 - **Georgian.** A skill named `georgian`, when the session lists one, is the user's tool for a new phrase.
 - **The dashboard refresh** (`reference/dashboard.md`), for a profile with a `[dashboard] url`. Run `dashboard.ts refresh --out <scratch>/dash`: the Artifact tool may refuse a file outside the working folder and the scratchpad. Then three calls and one read:
   1. Upload the `data:` file with the Artifact tool (`url`, `file_path`, `asset: true`); the result gives its `/_blob/…` url.

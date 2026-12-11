@@ -30,10 +30,20 @@ function server(host: string, port: string, starttls: boolean, user: string): Se
   return HOST.test(host) && PORT.test(port) ? { imap: `${starttls ? "imap" : "imaps"}://${host}:${port}`, starttls, user } : null;
 }
 
+const imapBlock = (xml: string): string | undefined => /<incomingServer type="imap">([\s\S]*?)<\/incomingServer>/.exec(xml)?.[1];
+const OAUTH = "OAuth2";
+
+// Whether the IMAP server an autoconfig answer names states OAuth2 as its only sign-in: no password,
+// an app password included, opens such a mailbox (Outlook.com since 16-09-2024).
+export function oauthOnly(xml: string): boolean {
+  const ways = [...(imapBlock(xml) ?? "").matchAll(/<authentication>([^<]*)<\/authentication>/g)].map((m) => m[1].trim());
+  return ways.length > 0 && ways.every((w) => w === OAUTH);
+}
+
 // The IMAP server an autoconfig answer names, or null: none there, or one that would take the
 // password unencrypted.
 export function imapFromAutoconfig(xml: string, address: string): Server | null {
-  const block = /<incomingServer type="imap">([\s\S]*?)<\/incomingServer>/.exec(xml)?.[1];
+  const block = imapBlock(xml);
   const parts = addressParts(address);
   if (!block || !parts) {
     return null;

@@ -62,7 +62,9 @@ test("set writes no key that holds a command line, an address or a program, on a
   expect(may.filter((key) => dangerous.includes(key) && !ADDRESS_ALLOWED.includes(key))).toEqual([]);
 });
 
-test("set names only keys of [declare], [dashboard] and a forwarder's table: none of [secrets], [browser], [ledger], a mailbox or Amazon", async () => {
-  const tables = new Set((await settable()).map((key) => key.split(".")[0]));
-  expect([...tables].sort()).toEqual(["dashboard", "declare", "forwarders"]);
+test("set names only keys of [declare], [dashboard] and a forwarder's table, and of a mailbox its archiving alone: none of [secrets], [browser], [ledger] or Amazon", async () => {
+  const may = await settable();
+  expect([...new Set(may.map((key) => key.split(".")[0]))].sort()).toEqual(["dashboard", "declare", "forwarders", "mailboxes"]);
+  // A mailbox's archiving is a yes or a no: its folder is the one the server marks, never a value given.
+  expect(may.filter((key) => key.startsWith("mailboxes.") && !key.endsWith(".archive"))).toEqual([]);
 });

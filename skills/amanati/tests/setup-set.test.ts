@@ -64,11 +64,13 @@ describe("setup.ts set", () => {
     expect(w.text()).toBe(FIXTURE);
   });
 
-  test("with no profile yet it writes none: the interview makes one", async () => {
+  test("with no profile yet it writes none: a first forwarder begins one", async () => {
     const w = world(null);
     const r = await w.set("dashboard.url", URL);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe(`setup: no profile at ${w.profile}: begin with \`setup.ts add secrets\``);
+    expect(r.err.trim()).toBe(
+      `setup: no profile at ${w.profile}: begin with \`setup.ts add forwarder <id>\`, one of boxette, camex, usa2georgia`,
+    );
     expect(existsSync(w.profile)).toBe(false);
   });
 

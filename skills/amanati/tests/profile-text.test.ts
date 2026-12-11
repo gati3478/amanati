@@ -83,3 +83,25 @@ describe("setKey, a dotted key", () => {
     expect(setKey(text, "[forwarders.camex]", "lane.gb", "B")).toBe('[forwarders.camex]\nlane-gb = "A"\nlane.gb = "B"\n');
   });
 });
+
+describe("setKey, in one of several tables under one header", () => {
+  const BOXES =
+    '[[mailboxes]]\nname = "first"\nsearch = ["INBOX"]\n\n# the second\n[[mailboxes]]\nname = "second"\nsearch = ["INBOX"]\narchive = "Old"\n\n[browser]\nport = 9222\n';
+  const SECOND = 'name = "second"';
+
+  test("the table holding its own line takes the key, after its last one; every other byte stays", () => {
+    expect(setKey(BOXES, "[[mailboxes]]", "archive", "Archive", 'name = "first"')).toBe(
+      BOXES.replace('name = "first"\nsearch = ["INBOX"]\n', 'name = "first"\nsearch = ["INBOX"]\narchive = "Archive"\n'),
+    );
+    expect(setKey(BOXES, "[[mailboxes]]", "archive", "New", SECOND)).toBe(BOXES.replace('"Old"', '"New"'));
+  });
+
+  test("no value takes the key's line out, and a table that never had it is left as it is", () => {
+    expect(setKey(BOXES, "[[mailboxes]]", "archive", null, SECOND)).toBe(BOXES.replace('archive = "Old"\n', ""));
+    expect(setKey(BOXES, "[[mailboxes]]", "archive", null, 'name = "first"')).toBe(BOXES);
+  });
+
+  test("a table none of them is, by its own line, is an error: nothing is added under a header that takes several", () => {
+    expect(() => setKey(BOXES, "[[mailboxes]]", "archive", "x", 'name = "third"')).toThrow('no [[mailboxes]] holding name = "third"');
+  });
+});

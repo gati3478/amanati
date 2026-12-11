@@ -28,12 +28,11 @@ The scripts do the work: every step needs only a shell and the user. Every per-u
 
 `bun $S/setup.ts show` prints the profile, a line a part, or says there is none. With none, set the skill up with the user before any job; `reference/setup.md` has every command and question.
 
-1. `doctor.ts` names each missing program with how to install it.
-2. `setup.ts add secrets`, then `add forwarder <id>`, `add mailbox <address>`, `add amazon`: one part a command, each answer under a flag. A command that lacks an answer stops with `needs --<flag>: <question>`. Put that question to the user in its own words, through your harness's question tool, then run the command again with every answer so far.
-3. Each part is proven before it is written (a sign-in, a mailbox read). A `FIX` line means nothing was written: relay it.
-4. `doctor.ts` again, until no line says `FIX`.
+1. `setup.ts add forwarder <id>` begins the profile. It finds the password manager installed, or says how to install one, reads through the user's own unlocked session, and asks about no token. A command that lacks answers stops and states each question under the `--<flag>` that answers it. Put each to the user in its own words, through your harness's question tool, then run the command again with every answer so far.
+2. Each part is proven before it is written (a sign-in, a mailbox read). A `FIX` line means nothing was written: relay it.
+3. `doctor.ts`, until no line says `FIX`: it names each missing program with the command that installs it.
 
-`setup.ts set <key> <value>` changes one answer later; `setup.ts remove forwarder|mailbox <name>` takes a part out. The user may instead run `setup.ts` alone in a terminal, which asks everything in one sitting: that run is theirs, never yours, and never with answers piped in.
+That is enough to file from an invoice PDF. `add mailbox <address>`, `add amazon` and `add secrets --token y` (a token of the scripts' own, which a locked session does not stop) come when the user wants them: never ask for them first. `setup.ts set <key> <value>` changes one answer later; `setup.ts remove forwarder|mailbox <name>` takes a part out. Setup takes no password: the user stores each login in the password manager's own app.
 
 ## Every job
 

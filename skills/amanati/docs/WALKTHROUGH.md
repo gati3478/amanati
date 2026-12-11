@@ -2,37 +2,20 @@
 
 Made up from end to end: Ana, her mailbox at `provider.test` and her order from `toyshop.example` do not exist. Every command below is run by a test (`tests/walkthrough.test.ts`) against stand-ins of the forwarder, the password manager and the mail server, and must print exactly what this page shows, so the page cannot drift from the scripts. The profile these commands leave is [`sample-profile.toml`](sample-profile.toml).
 
-`$S` is the skill's `scripts` folder. A model drives these commands in conversation, putting each question to the user; a person can type them too, or run `setup.ts` alone for the same questions in one sitting.
+`$S` is the skill's `scripts` folder. A model drives these commands in conversation, putting each question to the user; a person can type them too.
 
 ## 1. Nothing yet
 
 ```console
 $ bun $S/setup.ts show
-setup: no profile at ~/.config/amanati/profile.toml: begin with `setup.ts add secrets`
+setup: no profile at ~/.config/amanati/profile.toml: begin with `setup.ts add forwarder <id>`, one of boxette
 ```
 
-## 2. The password manager
+## 2. A forwarder
 
-A command that lacks an answer stops, writes nothing, and states the question under the flag that answers it, with what each answer does. The model puts it to the user in those words.
+The first forwarder begins the profile. Ana has Proton Pass's `pass-cli` installed and her session unlocked, so the command finds it, proves it answers, and asks nothing about it. She has stored her Boxette login there herself, as the item `Boxette` in the vault `Parcels`: no command takes a password.
 
-```console
-$ bun $S/setup.ts add secrets
-setup: add secrets needs an answer. Put the question to the user, then run it again with every flag.
-
---manager
-  Which password manager holds your logins: proton-pass or 1password?
-```
-
-Ana reads Proton Pass through her own session, so `--token n`. (`--token y` makes a read-only token on one vault instead, which is what an unattended run wants: `reference/credentials.md`.)
-
-```console
-$ bun $S/setup.ts add secrets --manager proton-pass --token n
-The profile is ~/.config/amanati/profile.toml.
-```
-
-## 3. A forwarder
-
-Ana has stored her Boxette login in Proton Pass herself, as the item `Boxette` in the vault `Parcels`. No command takes a password. Every answer the command can know it lacks is named in one stop. The first forwarder also asks the two rulings every declaration follows; they are statements to customs, so they are hers to answer.
+A command that lacks answers stops, writes nothing, and states each question under the flag that answers it, with what each answer does. The model puts them to the user in those words. Two are rulings every declaration follows; they are statements to customs, so they are hers to answer.
 
 ```console
 $ bun $S/setup.ts add forwarder boxette
@@ -83,55 +66,20 @@ setup: add forwarder boxette needs an answer. Put the question to the user, then
     Numbers, spaces between; empty for none.
 ```
 
-The services are answered by Boxette's numbers for them; nothing was written until now.
+The services are answered by Boxette's numbers for them. The office her parcels are collected from is not asked: it is read from her account. Nothing was written until now.
 
 ```console
 $ bun $S/setup.ts add forwarder boxette --login "Parcels/Boxette" --shipping n --gift-cards n --insurance-top-up y --customs-service y --always-on-services "113 209"
   ok   Boxette: signed in, 0 parcels read
+  ok   pick-up office: Office One, the account's own
 The profile is ~/.config/amanati/profile.toml.
 ```
 
-Had Boxette already carried parcels for her, one more question would offer to leave them out of what needs her (`--earlier`).
+Six answers, in two rounds. Had Boxette already carried parcels for her, one more question would offer to leave them out of what needs her (`--earlier`); an account with no office set would be asked for one off Boxette's list (`--pickup-office-id`).
 
-## 4. A mailbox
+## 3. The first dry run
 
-The mailbox's server comes from what the provider publishes; the folders to search, from what the server marks. One question is left.
-
-```console
-$ bun $S/setup.ts add mailbox ana@provider.test --login "Parcels/Mail"
-  ok   provider: 2 folders answer
-setup: add mailbox ana@provider.test needs an answer. Put the question to the user, then run it again with every flag.
-
---archive
-  Once an order arrives, move its mail from the inbox to "Everything"?
-    y  moved
-    n  left where it is
-```
-
-```console
-$ bun $S/setup.ts add mailbox ana@provider.test --login "Parcels/Mail" --archive n
-  ok   provider: 2 folders answer
-The profile is ~/.config/amanati/profile.toml.
-```
-
-## 5. What was set up
-
-```console
-$ bun $S/setup.ts show
-~/.config/amanati/profile.toml
-secrets: proton-pass, the user's own session
-declare: shipping no, gift cards no
-forwarder boxette: Boxette, login Parcels/Boxette
-mailbox provider: imaps://imap.provider.test:993, searches Everything, Bin, archives nothing
-amazon: none
-dashboard: the local page; a page of the user's own is not made yet
-```
-
-`doctor.ts` now checks every program, sign-in and mailbox, a line each.
-
-## 6. The first dry run
-
-An order has shipped to Ana's Boxette address. Its invoice is transcribed as printed into a spec, [`sample-spec.json`](sample-spec.json): one order of two lines, $6.50 postage, $48.50 paid. Without `--yes`, `create` sends nothing.
+An order has shipped to Ana's Boxette address, and she hands over its invoice PDF. It is transcribed as printed into a spec, [`sample-spec.json`](sample-spec.json): one order of two lines, $6.50 postage, $48.50 paid. Without `--yes`, `create` sends nothing.
 
 ```console
 $ bun $S/boxette.ts create spec.json
@@ -179,4 +127,31 @@ services 113, 209; additional insurance no
 nothing sent: on the user's yes, run it again with --yes
 ```
 
-Postage is left out of the declared value because Ana ruled so in step 3; 113.40 GEL is under the 300 GEL line, so no VAT is due. On her yes, the same command with `--yes` files the parcel, records it in the ledger, and prints the shipment's id.
+Postage is left out of the declared value because Ana ruled so in step 2; 113.40 GEL is under the 300 GEL line, so no VAT is due. On her yes, the same command with `--yes` files the parcel, records it in the ledger, and prints the shipment's id.
+
+## 4. Later: a mailbox
+
+Nothing above needed one. With a mailbox the skill finds an order's mail itself; it is added when Ana wants that, from its address and the item holding its app password. The server comes from what the provider publishes; the folders to search, from what the server marks.
+
+```console
+$ bun $S/setup.ts add mailbox ana@provider.test --login "Parcels/Mail"
+  ok   provider: 2 folders answer
+The profile is ~/.config/amanati/profile.toml.
+```
+
+A received order's mail stays where it is. `setup.ts set mailboxes.provider.archive y` would move it to the folder the server marks as its archive.
+
+## 5. What was set up
+
+```console
+$ bun $S/setup.ts show
+~/.config/amanati/profile.toml
+secrets: proton-pass, the user's own session
+declare: shipping no, gift cards no
+forwarder boxette: Boxette, login Parcels/Boxette
+mailbox provider: imaps://imap.provider.test:993, searches Everything, Bin, archives nothing
+amazon: none
+dashboard: the local page; a page of the user's own is not made yet
+```
+
+`doctor.ts` checks every program, sign-in and mailbox, a line each. Amazon (`setup.ts add amazon`) and a token of the scripts' own, for runs with Ana's session locked (`setup.ts add secrets --token y`), are added the same way, when wanted.

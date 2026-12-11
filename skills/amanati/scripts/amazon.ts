@@ -219,7 +219,7 @@ async function saveInvoice(tab: Tab, host: string, orderId: string, path: string
 
 async function order(profile: Profile, host: string, orderId: string, pdfPath: string | undefined): Promise<OrderRecord> {
   if (!profile.amazon) {
-    throw new OrderError("the profile has no [amazon] with the Amazon login (stores/amazon.md § Sign-in)");
+    throw new OrderError("the profile has no [amazon] with the Amazon login: `setup.ts add amazon` adds it (stores/amazon.md § Sign-in)");
   }
 
   const source = credentialSource(profile.secrets, profile.amazon.login, { sites: Object.keys(SITES) });

@@ -7,6 +7,7 @@ import { GEORGIAN, isObject } from "./order.ts";
 import { CENTS, formatMinor } from "./money.ts";
 import { ParcelError, SpecError } from "./errors.ts";
 import type { ParcelView } from "./parcel.ts";
+import type { AccountAnswer } from "./toml-check.ts";
 import { normalizeStored } from "./track.ts";
 
 export const SERVICE = {
@@ -172,6 +173,35 @@ const WHEN_THERE: readonly Field[] = [
   ["readyForPickupDate", orNull(isStamp), "a day or null"],
   ["dateCreated", orNull(isStamp), "a day or null"],
 ];
+
+// Boxette's name for a pick-up office among an account's delivery addresses; a courier's is "delivery".
+const OFFICE = "department";
+const OFFICE_FIELD = "departIdPreDelivery";
+
+// The pick-up office a new parcel goes to, as Boxette's own create form names it, and the offices
+// to pick from (both read 11-12-2026). An account set to courier delivery names none, and one
+// Boxette no longer lists is no answer. Read whole or the run stops: an office is never assumed.
+export function parseOffices(form: unknown, list: unknown): AccountAnswer {
+  const named = isObject(form) ? form[OFFICE_FIELD] : undefined;
+  if (named !== null && !Number.isInteger(named)) {
+    throw new ParcelError(`Boxette's create form has no ${OFFICE_FIELD}: ${JSON.stringify(form).slice(0, QUOTED)}`);
+  }
+
+  if (!Array.isArray(list)) {
+    throw new ParcelError(`Boxette's office list is not a list: ${JSON.stringify(list).slice(0, QUOTED)}`);
+  }
+
+  const choices = list.flatMap((row: unknown) =>
+    isObject(row) && row.addressBaseType === OFFICE && Number.isInteger(row.addressId) && typeof row.addressLabel === "string"
+      ? [{ id: row.addressId as number, label: row.addressLabel, ...(typeof row.streetName === "string" ? { note: row.streetName } : {}) }]
+      : [],
+  );
+  if (!choices.length) {
+    throw new ParcelError(`Boxette's office list holds no office: ${JSON.stringify(list).slice(0, QUOTED)}`);
+  }
+
+  return { own: choices.some((c) => c.id === named) ? (named as number) : null, choices };
+}
 
 // The parcel list as Boxette served it on 11-12-2026 (324 rows read: every key on every row, bar
 // readyForPickupDate). The list decides what is filed already, what customs sums and what status

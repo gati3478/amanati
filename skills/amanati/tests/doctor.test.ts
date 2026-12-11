@@ -161,7 +161,7 @@ describe("doctor.ts", () => {
       bins: { "pass-cli": `case "$*" in --version) echo "Proton Pass CLI 9.8.7";; *) echo "Error: SessionLocked" >&2; exit 1;; esac` },
     });
     expect(line(t.lines, "Proton Pass")).toBe(
-      "  FIX  Proton Pass: Proton Pass is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks (reference/credentials.md)",
+      "  FIX  Proton Pass: Proton Pass is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks (reference/credentials.md) → once it answers, `setup.ts add secrets --token y` makes the scripts a token of their own",
     );
     expect(line(t.lines, "Boxette")).toBe("  --   Boxette: not checked (the password manager did not answer)");
     expect(line(t.lines, "mail")).toBe("  --   mail: not checked (the password manager did not answer)");
@@ -233,6 +233,19 @@ describe("doctor.ts", () => {
     expect(t.code).toBe(0);
   });
 
+  test("a token that does not sign in keeps its own fix: no second token is offered", async () => {
+    const t = await setup({
+      secrets: 'token_command = ["print-token"]',
+      bins: {
+        "pass-cli": `case "$*" in --version) echo "Proton Pass CLI 9.8.7";; *) echo "Error: Error in personal access token login flow" >&2; exit 1;; esac`,
+        "print-token": "echo tok-9",
+      },
+    });
+    expect(line(t.lines, "Proton Pass:")).toBe(
+      "  FIX  Proton Pass: Proton Pass took no sign-in with the token (expired, revoked, or no network): Error: Error in personal access token login flow; reference/credentials.md says how a token is renewed",
+    );
+  });
+
   test("a token's days come from the profile: plenty is ok, under thirty a fix naming setup", async () => {
     const day = (ahead: number): string => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
     const token = (expires: string): string => `token_command = ["print-token"]\ntoken_expires = "${expires}"`;
@@ -248,17 +261,39 @@ describe("doctor.ts", () => {
     expect(few.code).toBe(1);
   });
 
-  test("no profile: the programs are still checked and the fix is setup", async () => {
+  test("no profile: the fix is the one command that begins one, and only what that command needs is asked of the machine", async () => {
     const dir = tempDir();
     fakeBin(dir, "pass-cli", PASS_CLI);
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, CALLS: join(dir, "calls") });
     const lines = r.out.trim().split("\n");
     expect(line(lines, "profile")).toMatch(
-      /^  FIX  profile: no profile at .*profile\.toml → set it up: `setup\.ts add secrets` first \(reference\/setup\.md\), or setup\.ts alone in a terminal$/,
+      /^  FIX  profile: no profile at .*profile\.toml → `setup\.ts add forwarder <id>`, one of boxette, camex, usa2georgia \(reference\/setup\.md\)$/,
     );
     expect(line(lines, "pass-cli")).toBe("  ok   pass-cli: 9.8.7");
-    expect(line(lines, "himalaya")).toBe(`  FIX  himalaya: not installed → ${install("himalaya")}`);
+    // A mailbox's programs are asked for once there is a mailbox: a first filing from an invoice PDF runs neither.
+    expect(lines.filter((l) => /himalaya|pdftotext/.test(l))).toEqual([]);
+    expect(lines.at(-1)).toBe("1 to fix.");
     expect(r.code).toBe(1);
+  });
+
+  test("no profile and no password manager's program: one fix, with the command that installs each", async () => {
+    const dir = tempDir();
+    const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir });
+    expect(line(r.out.trim().split("\n"), "password manager")).toBe(
+      `  FIX  password manager: neither pass-cli nor op is installed → ${install("pass-cli")}, or ${install("op")}`,
+    );
+  });
+
+  test("a part the profile leaves out is a note saying what adds it, never a fix", async () => {
+    const dir = tempDir();
+    fakeBin(dir, "op", `case "$*" in --version) echo "9.8.7";; "vault list"*) echo "[]";; *) exit 1;; esac`);
+    writeFileSync(join(dir, "profile.toml"), '[secrets]\nmanager = "1password"\n');
+    const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
+    const lines = r.out.trim().split("\n");
+    expect(line(lines, "mailboxes")).toBe(
+      "  --   mailboxes: none set up: an invoice PDF handed over needs none (`setup.ts add mailbox <address>` adds one)",
+    );
+    expect(line(lines, "Amazon")).toBe("  --   Amazon: not set up: its orders come from mail or a PDF (`setup.ts add amazon` adds it)");
   });
 
   test("the manager's program is the profile's: with 1Password, op is asked and pass-cli never", async () => {
@@ -279,10 +314,11 @@ describe("doctor.ts", () => {
     fakeBin(dir, "op", `case "$*" in --version) echo "9.8.7";; "vault list"*) echo "[]";; *) exit 1;; esac`);
     writeFileSync(join(dir, "profile.toml"), '[secrets]\nmanager = "1password"\n');
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
-    expect(r.out.trim().split("\n").slice(4)).toEqual([
+    const lines = r.out.trim().split("\n");
+    expect(line(lines, "forwarders")).toBe(
       "  FIX  forwarders: the profile has none to file through → `setup.ts add forwarder <id>`, one of boxette, camex, usa2georgia (reference/setup.md)",
-      "1 to fix.",
-    ]);
+    );
+    expect(lines.at(-1)).toBe("1 to fix.");
     expect(r.code).toBe(1);
   });
 

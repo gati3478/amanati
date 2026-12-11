@@ -45,6 +45,18 @@ describe("a profile's forwarders", () => {
     expect(a).not.toBe(b);
   });
 
+  // Setup reads such an answer off the account and asks it only where the account holds none.
+  test("an answer a table says the account holds is one its source gives, under a key the table requires; a table that says none has a source that gives none", () => {
+    for (const source of sourcesFor(three)) {
+      const table = FORWARDER_TABLES[source.forwarder];
+      const held = table.questions.filter((q) => "account" in q).map((q) => q.key);
+      expect([source.forwarder, typeof source.account]).toEqual([source.forwarder, held.length ? "function" : "undefined"]);
+      expect(held.filter((key) => !table.required.includes(key))).toEqual([]);
+    }
+
+    expect(FORWARDER_TABLES.boxette.questions.filter((q) => "account" in q).map((q) => q.key)).toEqual(["pickup_office_id"]);
+  });
+
   test("the profile hands out no forwarder's settings", () => {
     expect(Object.keys(three)).not.toContain("boxette");
     expect(Object.keys(three)).not.toContain("settings");

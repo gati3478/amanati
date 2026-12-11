@@ -3,7 +3,7 @@
 // forwarder's table into its settings and keeps them, so no other file holds them untyped.
 
 import { Boxette } from "./boxette-client.ts";
-import { BOXETTE_TABLE } from "./boxette-profile.ts";
+import { BOXETTE_TABLE, OFFICE_KEY } from "./boxette-profile.ts";
 import { BOOK_CATEGORIES, BOXETTE_ID, boxetteView, keptCents } from "./boxette-rules.ts";
 import { Camex } from "./camex-client.ts";
 import { CAMEX_TABLE } from "./camex-profile.ts";
@@ -27,6 +27,7 @@ export function boxetteSource(bx: Boxette): ParcelSource {
     parcels: async () => (await bx.parcels()).map(boxetteView),
     line: () => bx.limits(),
     secrets: async () => [await bx.roomCode()],
+    account: async () => ({ [OFFICE_KEY]: await bx.offices() }),
     relogin: async () => void (await bx.login()),
   };
 }

@@ -36,8 +36,16 @@ const INSTALL: Record<string, string | Record<Os, string>> = {
   },
   // Linux's keyring tool; macOS has its Keychain.
   "secret-tool": "install libsecret's tools (apt install libsecret-tools, dnf install libsecret, pacman -S libsecret)",
-  "pass-cli": "install Proton Pass's CLI, pass-cli",
-  op: "install the 1Password CLI, op",
+  // Each as its maker's install page gives it (read 11-12-2026).
+  bun: "curl -fsSL https://bun.com/install | bash",
+  "pass-cli": {
+    darwin: "brew install protonpass/tap/pass-cli",
+    linux: "curl -fsSL https://proton.me/download/pass-cli/install.sh | bash",
+  },
+  op: {
+    darwin: "brew install 1password-cli",
+    linux: "1Password's package for your distribution (developer.1password.com/docs/cli/get-started)",
+  },
 };
 
 export function install(program: string, platform: string = process.platform): string {

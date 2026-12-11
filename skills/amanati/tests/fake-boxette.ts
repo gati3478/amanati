@@ -29,6 +29,9 @@ export type FakeState = {
   listAnswer?: unknown; // what the parcel list answers with, in place of the parcels
   trackAnswer?: unknown; // what the track-code check answers with, in place of {exists}
   editAnswer?: { status: number; body: string }; // what every edit form answers with
+  office?: number | null; // the pick-up office the create form names; 1 when unset, null for an account set to courier
+  offices?: unknown; // what the office list answers with, in place of OFFICES
+  createForm?: unknown; // what the create form answers with, in place of one naming `office`
 };
 
 const HANG_MS = 10_000;
@@ -51,6 +54,23 @@ export const LIMITS = {
   parcelDutyPercent: 18,
   shipmentServices: SERVICES,
 };
+
+// A row's keys and their types as the live list served them on 11-12-2026 (5 rows, each a
+// "department"); every value here is invented.
+const office = (addressId: number, addressLabel: string, streetName: string) => ({
+  addressId,
+  addressLabel,
+  cityName: "Tbilisi",
+  cityId: null,
+  streetName,
+  lastName: null,
+  firstName: null,
+  addressBaseType: "department",
+  longitude: 44.8,
+  latitude: 41.7,
+});
+
+export const OFFICES = [office(1, "Office One", "1 Example St"), office(2, "Office Two", "2 Example Ave")];
 
 const ok = (data: unknown) => Response.json({ data });
 
@@ -182,6 +202,20 @@ export function startFakeBoxette(state: FakeState) {
           }
           return state.writeAnswer ? new Response(state.writeAnswer.body, { status: state.writeAnswer.status }) : ok(null);
         }
+        // The form's other keys as the live one carried them on 11-12-2026, each null or empty there.
+        case "shipment/get-data-about-shipment-for-create-shipment":
+          return ok(
+            "createForm" in state
+              ? state.createForm
+              : {
+                  trackCode: null,
+                  onlineShop: null,
+                  departIdPreDelivery: "office" in state ? state.office : 1,
+                  addressIdPreDelivery: null,
+                },
+          );
+        case "shipment/get-available-delivery-addresses-for-shipment":
+          return ok("offices" in state ? state.offices : OFFICES);
         case "dictionary/get-shipments-types":
           return ok([
             { shipmentTypeId: 3, shipmentTypeName: "სხვა" },

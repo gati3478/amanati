@@ -91,7 +91,16 @@ export function apiUrl(raw: string, at: string): string {
 // what keeps a parcel insured and declared; or several of a list the forwarder itself gives once
 // signed in (`choices`, from its customs line as read), Enter for none.
 export type Choice = { id: number; label: string; note?: string };
-export type Question = { key: string; ask: string; why?: string } & ({ yes: string; no: string } | { choices(line: Line300): Choice[] });
+// What an account holds of an `account` question: its own answer (null when it holds none) and
+// what it offers to pick one from.
+export type AccountAnswer = { own: number | null; choices: Choice[] };
+// A yes or a no; several picked off the forwarder's own list; or `account`, an answer the user's
+// account there may hold already (named so when said): read, and asked only where it holds none.
+export type Question = { key: string; ask: string; why?: string } & (
+  | { yes: string; no: string }
+  | { choices(line: Line300): Choice[] }
+  | { account: string }
+);
 
 // A table's keys beyond name and room_codes, and its settings from them; `ref` checks a password
 // manager reference. For setup: the forwarder's `name` and `site` as the user knows them, the

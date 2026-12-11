@@ -87,6 +87,44 @@ describe("Boxette client", () => {
     expect((await withClient({ trackAnswer: { exists: true } }, `return await bx.trackExists("1Z999AA10000000009");`)).out).toBe(true);
   });
 
+  test("the pick-up offices: the account's own off its create form, and the offices Boxette lists, a courier address left out", async () => {
+    const office = (addressId: number, addressBaseType = "department") => ({
+      addressId,
+      addressLabel: `office ${addressId}`,
+      cityName: "Tbilisi",
+      streetName: `${addressId} Example St`,
+      addressBaseType,
+    });
+    const listed = [office(4), office(7), office(9, "delivery")];
+    const read = `return await bx.offices();`;
+    const offices = [
+      { id: 4, label: "office 4", note: "4 Example St" },
+      { id: 7, label: "office 7", note: "7 Example St" },
+    ];
+
+    expect((await withClient({ office: 7, offices: listed }, read)).out).toEqual({ own: 7, choices: offices });
+    stop?.();
+    // An account set to courier delivery has no office; one Boxette no longer lists is no answer either.
+    expect((await withClient({ office: null, offices: listed }, read)).out).toEqual({ own: null, choices: offices });
+    stop?.();
+    expect((await withClient({ office: 9, offices: listed }, read)).out).toEqual({ own: null, choices: offices });
+  });
+
+  test("a create form without its office field, and an office list that is no list or holds no office, are failures: no office is assumed", async () => {
+    const read = `return await bx.offices();`;
+    const form = await withClient({ createForm: { trackCode: null } }, read);
+    expect(form.out).toMatchObject({
+      parcelError: true,
+      error: expect.stringContaining("Boxette's create form has no departIdPreDelivery"),
+    });
+    stop?.();
+    const list = await withClient({ offices: { rows: [] } }, read);
+    expect(list.out).toMatchObject({ parcelError: true, error: expect.stringContaining("Boxette's office list is not a list") });
+    stop?.();
+    const none = await withClient({ offices: [{ addressId: 9, addressLabel: "home", streetName: "", addressBaseType: "delivery" }] }, read);
+    expect(none.out).toMatchObject({ parcelError: true, error: expect.stringContaining("Boxette's office list holds no office") });
+  });
+
   test("create returns the id when the answer has one, null when not", async () => {
     expect((await withClient({}, `return (await bx.create({})).id;`)).out).toBe(999);
     stop?.();

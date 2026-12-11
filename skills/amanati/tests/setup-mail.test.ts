@@ -9,6 +9,7 @@ import {
   foldersFrom,
   imapFromAutoconfig,
   isProton,
+  oauthOnly,
   mailboxName,
   serverFrom,
   type Listed,
@@ -40,6 +41,28 @@ const imap = (port: number, socket: string, username: string): string => `<incom
       <username>${username}</username>
       <authentication>password-cleartext</authentication>
     </incomingServer>`;
+
+// How each provider's IMAP block stated its sign-in on 11-12-2026: outlook.com and hotmail.com
+// OAuth2 alone (Microsoft ended passwords there on 16-09-2024), gmail.com both.
+describe("oauthOnly", () => {
+  const signsIn = (...ways: string[]): string =>
+    config(
+      imap(993, "SSL", "%EMAILADDRESS%").replace(
+        /<authentication>.*<\/authentication>/,
+        ways.map((w) => `<authentication>${w}</authentication>`).join(""),
+      ),
+    );
+
+  test("a server that states OAuth2 and nothing else takes no password", () => {
+    expect(oauthOnly(signsIn("OAuth2"))).toBe(true);
+  });
+
+  test("one that also takes a password, states no way at all, or is no IMAP server, is not ruled out", () => {
+    expect(oauthOnly(signsIn("OAuth2", "password-cleartext"))).toBe(false);
+    expect(oauthOnly(signsIn())).toBe(false);
+    expect(oauthOnly(config(""))).toBe(false);
+  });
+});
 
 describe("imapFromAutoconfig", () => {
   test("the IMAP server, never the POP or SMTP one, with the login as the provider writes it", () => {

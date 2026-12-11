@@ -31,7 +31,7 @@ import { sourcesFor } from "./parcel-sources.ts";
 import { loadProfile, ProfileError, type Profile } from "./profile.ts";
 
 const USAGE: Record<string, Shape> = { doctor: { args: [], flags: [] } };
-const SETUP = "set it up: `setup.ts add secrets` first (reference/setup.md), or setup.ts alone in a terminal";
+const ADD_FORWARDER = `\`setup.ts add forwarder <id>\`, one of ${Object.keys(FORWARDER_TABLES).join(", ")} (reference/setup.md)`;
 const NO_PROFILE = /^no profile at /;
 
 const NO_MANAGER = "the password manager did not answer";
@@ -40,7 +40,18 @@ const NO_FORWARDER: Verdict = {
   state: "fix",
   name: "forwarders",
   fact: "the profile has none to file through",
-  fix: `\`setup.ts add forwarder <id>\`, one of ${Object.keys(FORWARDER_TABLES).join(", ")} (reference/setup.md)`,
+  fix: ADD_FORWARDER,
+};
+// A part the profile leaves out is the user's choice: said once, with what adds it.
+const NO_MAILBOX: Verdict = {
+  state: "note",
+  name: "mailboxes",
+  fact: "none set up: an invoice PDF handed over needs none (`setup.ts add mailbox <address>` adds one)",
+};
+const NO_AMAZON: Verdict = {
+  state: "note",
+  name: "Amazon",
+  fact: "not set up: its orders come from mail or a PDF (`setup.ts add amazon` adds it)",
 };
 
 // The profile, or why there is none as a verdict.
@@ -53,7 +64,7 @@ async function profileOr(): Promise<Profile | Verdict> {
     }
 
     const fact = e.message.replace(/^profile: /, "");
-    return { state: "fix", name: "profile", fact, ...(NO_PROFILE.test(fact) ? { fix: SETUP } : {}) };
+    return { state: "fix", name: "profile", fact, ...(NO_PROFILE.test(fact) ? { fix: ADD_FORWARDER } : {}) };
   }
 }
 
@@ -93,10 +104,10 @@ async function main(): Promise<void> {
 
     const answers = web?.state === "ok";
     const added = Promise.all(on.map((a) => a.checks(profile, answers)));
-    const shops = answers || !profile.amazon ? amazon(profile) : [notChecked("Amazon", NO_BROWSER)];
+    const shops = !profile.amazon ? [NO_AMAZON] : answers ? amazon(profile) : [notChecked("Amazon", NO_BROWSER)];
 
     say(sources.length ? await forwarders : [NO_FORWARDER]);
-    say(await mailboxes);
+    say(profile.mailboxes.length ? await mailboxes : [NO_MAILBOX]);
     say((await added).flat());
     say(await shops);
     say(plugin(process.env));

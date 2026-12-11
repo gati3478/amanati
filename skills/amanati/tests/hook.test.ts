@@ -4,6 +4,7 @@
 // setup.ts writes it.
 
 import { describe, expect, test } from "bun:test";
+import { install } from "../scripts/machine.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fakeBin, runScript, tempDir } from "./harness.ts";
@@ -87,8 +88,7 @@ describe("the session-start hook", () => {
 
   test("without bun it says so first, whatever the profile: no script of the skill runs without it", () => {
     const home = tempDir();
-    const noBun =
-      "The amanati skill's scripts run on bun, which is not installed: install it before anything else (`brew install bun` on macOS; bun.sh has the installer for Linux).\n";
+    const noBun = `The amanati skill's scripts run on bun, which is not installed: install it before anything else (\`${install("bun")}\`).\n`;
     const none = hook({ HOME: home, PATH: NO_PROGRAMS });
     expect(none.out.split("\n").length).toBe(3);
     expect(none.out.startsWith(noBun)).toBe(true);

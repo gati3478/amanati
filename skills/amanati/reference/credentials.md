@@ -21,7 +21,7 @@ token_command = ["security", "find-generic-password", "-s", "amanati", "-a", "pr
 token_expires = "2027-11-25"
 ```
 
-`scripts/setup.ts`, run by the user in a terminal with their own session unlocked, does all of it on macOS: the vault when absent, the agent, the token into the login Keychain (on standard input, never on a command line), a sign-in as proof, and both keys in the profile. `token_expires` is the day the token ends, which `doctor.ts` counts down to: a token's own session cannot ask Proton for it. By hand, or with another keyring, from the user's own session:
+`setup.ts add secrets --token y`, with the user's own session unlocked, does all of it on macOS: the vault when absent, the agent, the token into the login Keychain (on standard input, never on a command line), a sign-in as proof, and both keys in the profile. `token_expires` is the day the token ends, which `doctor.ts` counts down to: a token's own session cannot ask Proton for it. By hand, or with another keyring, from the user's own session:
 
 1. Put the items the profile names in a vault of their own (`pass-cli vault create --name "Amanati"`, then move them in the app or with `pass-cli item move`), and name them `Amanati/<item title>` in the profile. A token granted single items cannot find them by vault and title, which is how the scripts ask (seen 25-11-2026).
 2. `pass-cli agent create amanati --expiration 1y --vault "Amanati"` prints the token once, as `PROTON_PASS_PERSONAL_ACCESS_TOKEN=pst_…`. The role is viewer: creating and trashing an item were both refused.

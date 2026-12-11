@@ -34,14 +34,18 @@ function boxetteSettings(t: Table, at: string, roomCodes: string[], ref: (v: unk
   };
 }
 
-// What setup writes for a new account: from the USA (2), by air (1), the one lane the skill files
-// through, to pick-up office 1, a line to change in the profile (no office list is mapped).
-const SETUP_DEFAULTS = { from_country_id: 2, delivery_type_id: 1, pickup_office_id: 1 };
+// What setup writes for a new account: from the USA (2), by air (1), the one lane the skill files through.
+const SETUP_DEFAULTS = { from_country_id: 2, delivery_type_id: 1 };
 
-// The user's own rulings, asked; yes keeps a parcel insured and declared through customs. The
-// services are Boxette's own list as the signed-in account gets it, its customs service left out:
-// the 300 GEL line and `customs_service` decide that one per parcel.
+// The key of the office a parcel is collected from, as the source answers for it (parcel-sources.ts).
+export const OFFICE_KEY = "pickup_office_id";
+
+// The office is the account's own, as Boxette's create form names it, and asked only of an account
+// that names none. Then the user's own rulings, asked; yes keeps a parcel insured and declared
+// through customs. The services are Boxette's own list as the signed-in account gets it, its
+// customs service left out: the 300 GEL line and `customs_service` decide that one per parcel.
 const QUESTIONS: Question[] = [
+  { key: OFFICE_KEY, ask: "Which Boxette office do you collect your parcels from?", account: "pick-up office" },
   {
     key: "always_on_services",
     ask: "Which Boxette services go on every parcel? Its own list and prices.",

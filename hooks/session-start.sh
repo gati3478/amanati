@@ -23,7 +23,7 @@ has_forwarder() {
   return 1
 }
 
-command -v bun > /dev/null 2>&1 || echo "The amanati skill's scripts run on bun, which is not installed: install it before anything else (\`brew install bun\` on macOS; bun.sh has the installer for Linux)."
+command -v bun > /dev/null 2>&1 || echo "The amanati skill's scripts run on bun, which is not installed: install it before anything else (\`curl -fsSL https://bun.com/install | bash\`)."
 
 if [ ! -e "$profile" ]; then
   echo "The amanati skill is installed and not set up (no profile at $profile): when the user first brings it a parcel or an order, set it up with them before anything else (its SKILL.md, § Setting up)."

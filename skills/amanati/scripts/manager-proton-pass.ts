@@ -12,7 +12,6 @@ import {
   type Field,
   firstLine,
   hostOf,
-  type Own,
   type Purpose,
   type Ran,
   reasonFor,
@@ -165,28 +164,6 @@ export function agentIn(listing: string, agent: string): AgentListing {
   const line = listing.split("\n").find((l) => l.split(/[\s:()]+/).includes(agent));
   return { listed: line !== undefined, expires: /\(expires: (\d{4}-\d{2}-\d{2})/.exec(line ?? "")?.[1] ?? null };
 }
-
-// A login made from a template on standard input, so its password is on no command line.
-export const loginCreate = (vault: string): string[] => [
-  PASS_CLI,
-  "item",
-  "create",
-  "login",
-  "--vault-name",
-  vault,
-  "--from-template",
-  "-",
-];
-export const loginTemplate = (title: string, email: string, password: string, own: Own): string =>
-  JSON.stringify({
-    title,
-    username: "user" in own && own.user !== email ? own.user : null,
-    email,
-    password,
-    totp_uri: null,
-    urls: "site" in own ? [`https://${own.site}`] : [],
-    extra_fields: [],
-  });
 
 // A failed call's stderr as the session's own state: ended, which only a new sign-in mends, or
 // locked. One reading for a read and for the health probe.

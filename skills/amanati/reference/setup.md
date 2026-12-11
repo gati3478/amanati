@@ -1,19 +1,25 @@
 # Setting up
 
-The profile is made by `scripts/setup.ts`, in one of two ways: a part at a time by named commands, which a model drives in conversation with the user, or in one sitting by its interview, which the user runs in a terminal. Both ask the same questions and prove each answer the same way, and both add to a profile that exists without rewriting it.
+The profile is made by `scripts/setup.ts`, a part at a time by named commands, which a model drives in conversation with the user. Each answer is proven before it is written, and a profile that exists is added to, never rewritten.
 
-## A part at a time
+## The first command
+
+`setup.ts add forwarder <id>` begins the profile, and with a login stored is all a first filing from an invoice PDF needs. It finds the password manager whose program is installed (`pass-cli` or `op`), proves the user's own session answers, and writes `[secrets]`, `[declare]` and the forwarder's table at once. It asks nothing about a token. With both programs installed it asks `--manager` first; with neither it stops with the command that installs each; with the session locked it stops with how to unlock it.
+
+A mailbox, Amazon and a token of the scripts' own come later, when the user wants them: never ask for them first. Without a mailbox an order comes from the invoice PDF the user hands over.
+
+## Every command
 
 | Command | Its flags, each an answer of the user's |
 |---|---|
 | `setup.ts show` | none: the profile, a line a part, or that there is none |
-| `setup.ts add secrets` | `--manager` proton-pass or 1password · `--token` y or n: read through a token of the scripts' own · `--renew` y or n, asked only when an agent of that name exists already or its token nears its end · `--expires` a day, asked only when the manager cannot say it |
-| `setup.ts add forwarder boxette\|camex\|usa2georgia` | `--login` its item · `--shipping` and `--gift-cards` y or n, with the first forwarder only: what every declaration counts · Boxette: `--insurance-top-up`, `--customs-service`, and once it has signed in `--always-on-services`, Boxette's own numbers off the list the command prints, spaces between (empty for none) · Camex: `--room-code` · `--earlier` y or n, asked only when the forwarder already carries parcels: leave them out of what needs the user |
-| `setup.ts add mailbox <address>` | `--login` the item of its app password · `--imap host:port` (with ` starttls` after it for a plain port), asked only when the provider publishes no settings · `--archive` y or n, asked only when the server marks an archive folder |
+| `setup.ts add forwarder boxette\|camex\|usa2georgia` | `--login` its item · `--shipping` and `--gift-cards` y or n, with the first forwarder only: what every declaration counts · Boxette: `--insurance-top-up`, `--customs-service`, and once it has signed in `--always-on-services`, Boxette's own numbers off the list the command prints, spaces between (empty for none); `--pickup-office-id`, one number off Boxette's list, asked only of an account that names no office · Camex: `--room-code` · `--earlier` y or n, asked only when the forwarder already carries parcels: leave them out of what needs the user · `--manager` proton-pass or 1password, asked only on the first, with both programs installed |
+| `setup.ts add mailbox <address>` | `--login` the item of its app password · `--imap host:port` (with ` starttls` after it for a plain port), asked only when the provider publishes no settings · `--archive y`, never asked: a received order's mail moves to the folder the server marks as its archive |
+| `setup.ts add secrets` | `--token` y or n: read through a token of the scripts' own · `--renew` y or n, asked only when an agent of that name exists already or its token nears its end · `--expires` a day, asked only when the manager cannot say it · `--manager`, as above, on no profile |
 | `setup.ts add amazon` | `--login` its item |
 | `setup.ts add <an add-on's id>` | the add-on's own (the spending sheet, `sheet`: `--planner`, `--incoming`) |
 
-**Before the first command, tell the user what this is and what to have ready**, in a sentence or two: setup asks which password manager, forwarders and mailboxes they use, checks each answer by signing in, and files or sends nothing; each login has to be stored in their password manager first (the forwarder's, and an app password for each mailbox).
+**Before the first command, tell the user what this is and what to have ready**, in a sentence or two: setup asks which forwarder they use and a few rulings, checks each answer by signing in, and files or sends nothing; the forwarder's login has to be stored in their password manager first, and that manager unlocked.
 
 Run a command with the answers the user has given. One that lacks answers stops, writes nothing and states each question under the flag that answers it:
 
@@ -27,17 +33,21 @@ setup: add forwarder boxette needs 5 answers. Put each question to the user, the
     n  items only
 ```
 
-Put each to the user as it stands, with what each answer does, as options where the harness has a question tool. A list to pick from shows a number before each choice; show the user the names (and prices) and pass the numbers. Never answer one for them: two are statements to customs. Then run the command again with every flag. A question that depends on a sign-in (Boxette's services, parcels it already carries, a mailbox's archive folder) comes in a second stop. `--<flag> "<value>" is no answer to:` means the value was not one the question takes. A flag the command does not ask for is refused with the list of those it takes, so an answer cannot land on another question.
+Put each to the user as it stands, with what each answer does, as options where the harness has a question tool. A list to pick from shows a number before each choice; show the user the names (and prices) and pass the numbers. Never answer one for them: two are statements to customs. Then run the command again with every flag. A question that depends on a sign-in (Boxette's services, an office where the account names none, parcels it already carries) comes in a second stop. `--<flag> "<value>" is no answer to:` means the value was not one the question takes. A flag the command does not ask for is refused with the list of those it takes, so an answer cannot land on another question.
 
 **A login is picked, not recalled.** With a token, the `--login` question lists the logins in the token's vault: pass the title the user picks. Without one it takes a whole reference.
 
 `--vault <name>` goes with any command (default `Amanati`): the Proton Pass vault a token reads, after which its agent and keyring item are named.
 
-**Proof before a write.** A forwarder's login signs in and its parcel list is read; a mailbox answers with one envelope from each folder searched; a token signs in. A line starting `FIX` and exit 1 mean nothing was written: relay the line.
+**Read, not asked.** Boxette's pick-up office is the one the account itself collects from, said in a line (`ok   pick-up office: …, the account's own`).
+
+**A mailbox that takes no password.** A provider that publishes OAuth alone for IMAP (Outlook.com and Hotmail since 16-09-2024, app passwords included) is refused in one line before a login is asked for: its orders come from the invoice PDF, or from mail forwarded to a mailbox that takes an app password.
+
+**Proof before a write.** The password manager's session answers; a forwarder's login signs in and its parcel list is read; a mailbox answers with one envelope from each folder searched; a token signs in. A line starting `FIX` and exit 1 mean nothing was written: relay the line.
 
 **What only the user does.**
 
-- **Stores each login** in the password manager's own app. A forwarder's or Amazon's item carries the site's address; a mailbox's carries the mailbox's login (`reference/credentials.md` § Whose login an item is). No named command takes a password. In the terminal interview alone, under Proton Pass, `new` at a login question stores one typed there with the echo off.
+- **Stores each login** in the password manager's own app. A forwarder's or Amazon's item carries the site's address; a mailbox's carries the mailbox's login (`reference/credentials.md` § Whose login an item is). No command takes a password.
 - **Unlocks Proton Pass for a token.** `add secrets --token y` makes the vault when absent, the agent and its token, puts the token in the keyring and signs in with it as proof. It needs the user's own `pass-cli` session signed in and unlocked; locked, it stops with the command the user runs in a terminal of their own. Run it again after.
 - **Makes a 1Password service account** in 1Password, with read access to the vault holding the logins, and puts its token in the keyring with the one command `add secrets --token y` prints. That command asks for the token at its own prompt, so the token passes through no model.
 
@@ -45,13 +55,9 @@ A token is kept in the machine's keyring: the macOS Keychain, or libsecret's `se
 
 ## Changing it later
 
-- `setup.ts set <key> <value>` writes one answer in place: `declare.shipping`, `declare.gift_cards`, `dashboard.url`, `dashboard.artifact`, `dashboard.look`, and a forwarder's `forwarders.<id>.login` or ruling. A forwarder's key is proven by a sign-in first. An add-on's own key of a forwarder's table is written too, proven by the add-on's reader and no sign-in: the spending sheet's `forwarders.<id>.lane`, or `forwarders.<id>.lane.<origin>` for one per origin. It writes nothing else: a forwarder's address, the browser's binary and the ledger's path decide where a login is sent and what is run, so those are the user's own edits of the file.
+- `setup.ts set <key> <value>` writes one answer in place: `declare.shipping`, `declare.gift_cards`, `dashboard.url`, `dashboard.artifact`, `dashboard.look`, and a forwarder's `forwarders.<id>.login` or ruling. A forwarder's key is proven by a sign-in first, and Boxette's `pickup_office_id` is one of Boxette's own list. `mailboxes.<name>.archive y` signs in and writes the folder the server marks as its archive; `n` takes it out. An add-on's own key of a forwarder's table is written too, proven by the add-on's reader and no sign-in: the spending sheet's `forwarders.<id>.lane`, or `forwarders.<id>.lane.<origin>` for one per origin. It writes nothing else: a forwarder's address, the browser's binary and the ledger's path decide where a login is sent and what is run, so those are the user's own edits of the file.
 - `setup.ts remove forwarder <id>` and `remove mailbox <name>` take that table out and leave every other byte. A mailbox is changed by removing and adding it.
-- `setup.ts add secrets --renew y` renews a Proton Pass token near its end, the user's session unlocked. A service account's token is replaced in 1Password and put in the keyring again.
-
-## In one sitting
-
-`bun <this skill's folder>/scripts/setup.ts` in a terminal says what it is and what to have ready, asks everything in order under a heading a step, runs `doctor.ts`, and ends with what to say next. It is the user's to run: give them the command. It refuses input that is not a terminal, because answers piped in can fall out of step with the questions.
+- `setup.ts add secrets --token y` gives a profile read through the user's own session a token of the scripts' own, which a locked session does not stop; `--renew y` renews a Proton Pass token near its end. Both need the user's session unlocked. A service account's token is replaced in 1Password and put in the keyring again.
 
 ## What a profile may leave out
 
@@ -59,7 +65,7 @@ Only `[secrets]`, `[declare]` and a forwarder are needed. Without `[dashboard]`,
 
 ## Checking
 
-`scripts/doctor.ts` says, a line each, whether every program, the password manager and its token, each forwarder's sign-in, each mailbox, the browser and the installed copy answer, with what to do beside each `FIX`. With no profile it checks the programs and the installed copy. Run it after setting up, and when a job fails in a way a sign-in, a missing program or an old install would explain.
+`scripts/doctor.ts` says, a line each, whether every program, the password manager and its token, each forwarder's sign-in, each mailbox, the browser and the installed copy answer, with what to do beside each `FIX`: for a missing program, the command that installs it. It asks only for what the profile uses: with no profile, bun and a password manager's program; himalaya and `pdftotext` once the profile has a mailbox; Chromium with a mailbox or Amazon. A mailbox or Amazon not set up is a `--` line naming the command that adds it, never a `FIX`. Run it after setting up, and when a job fails in a way a sign-in, a missing program or an old install would explain.
 
 ## Not on macOS
 

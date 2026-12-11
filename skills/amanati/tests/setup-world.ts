@@ -1,14 +1,12 @@
 // The machine setup.ts's tests run on: a stand-in Proton Pass that keeps an own session and a
-// token's session apart, a stand-in Keychain, himalaya, openssl, Boxette and an autoconfig server;
-// and the interview with its answers scripted in place of a terminal.
+// token's session apart, a stand-in Keychain, himalaya, openssl, Boxette and an autoconfig server.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startFakeBoxette } from "./fake-boxette.ts";
+import { type FakeState, startFakeBoxette } from "./fake-boxette.ts";
 import { fakeBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 
 export const PASSWORD = secret("invented-password");
-export const TYPED = secret("typed-app-password");
 export const TOKEN = secret("pst_invented::first");
 export const RENEWED = secret("pst_invented::second");
 export const EXPIRES = "2027-11-25";
@@ -20,12 +18,11 @@ export const mailItem = (...logins: string[]): string => passItem({ email: login
 // Proton Pass. With PROTON_PASS_SESSION_DIR it is the token's session: signed in only by `login`
 // with the token the last `agent create` or `renew` gave, reading only the vault it was made on.
 // Without, the user's own: locked while $STATE/locked exists. Every call is logged with its session.
-// An item read whole is the login setup stored last, else the one a test put there, else ITEM.
+// An item read whole is the one a test put there, else ITEM.
 export const PASS_CLI = `echo "pass-cli $* [\${PROTON_PASS_SESSION_DIR:+token}]" >> "$CALLS"
 S="$STATE"
 item() {
-  if [ -f "$S/stored-login" ]; then printf '{"item":{"content":{"content":{"Login":%s}}}}\\n' "$(/bin/cat "$S/stored-login")"
-  elif [ -f "$S/item" ]; then /bin/cat "$S/item"
+  if [ -f "$S/item" ]; then /bin/cat "$S/item"
   else echo '${ITEM}'; fi
 }
 if [ -n "$PROTON_PASS_SESSION_DIR" ]; then
@@ -52,7 +49,6 @@ case "$1 $2" in
   "agent list") [ -f "$S/agents" ] && /bin/cat "$S/agents"; exit 0;;
   "agent create") echo "${TOKEN}" > "$S/token"; echo "$7" > "$S/token-vault"; echo "- [id1]: $3 (expires: ${EXPIRES})" > "$S/agents"; echo '{"token":"PROTON_PASS_PERSONAL_ACCESS_TOKEN=${TOKEN}"}';;
   "agent renew") echo "${RENEWED}" > "$S/token"; echo "PROTON_PASS_PERSONAL_ACCESS_TOKEN=${RENEWED}";;
-  "item create") /bin/cat > "$S/stored-login";;
   *) exit 1;;
 esac`;
 // The Keychain: \`security -i\` takes its command on standard input and keeps what follows -w.
@@ -83,6 +79,11 @@ export const OPENSSL = `case "$1" in s_client) [ -f "$STATE/no-bridge" ] && exit
 export const AUTOCONFIG = `<clientConfig version="1.1"><emailProvider id="provider.test">
 <incomingServer type="imap"><hostname>imap.provider.test</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILLOCALPART%</username></incomingServer>
 </emailProvider></clientConfig>`;
+// A provider whose IMAP takes OAuth alone, as Outlook.com publishes it.
+const OAUTH_ONLY = `<clientConfig version="1.1"><emailProvider id="oauth.test">
+<incomingServer type="imap"><hostname>imap.oauth.test</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILADDRESS%</username><authentication>OAuth2</authentication></incomingServer>
+</emailProvider></clientConfig>`;
+const PUBLISHED: Record<string, string> = { "/provider.test": AUTOCONFIG, "/oauth.test": OAUTH_ONLY };
 export const folders = (...listed: [string, ...string[]][]): string =>
   JSON.stringify({ mailboxes: listed.map(([name, ...attributes]) => ({ name, delimiter: "/", attributes })) });
 export const ALL_MAIL = folders(["INBOX"], ["Everything", "\\All"], ["Bin", "\\Trash"]);
@@ -91,7 +92,8 @@ const stops: (() => void)[] = [];
 // For a test file's afterEach: every stand-in server a world started is stopped.
 export const stopWorlds = (): void => stops.splice(0).forEach((stop) => stop());
 
-// `parcels`: what the stand-in Boxette lists, a test's to fill.
+// `parcels`: what the stand-in Boxette lists, a test's to fill. `account`: the stand-in's whole
+// state, for what else a test changes of it (its pick-up office).
 export type World = {
   dir: string;
   state: string;
@@ -100,16 +102,21 @@ export type World = {
   boxetteUrl: string;
   boxette: ReturnType<typeof startFakeBoxette>;
   parcels: Record<string, unknown>[];
+  account: FakeState;
 };
 
 // A machine with every stand-in installed and nothing made yet.
 export function world(bins: Record<string, string | null> = {}): World {
   const parcels: Record<string, unknown>[] = [];
-  const boxette = startFakeBoxette({ token: "t", roomCode: "BX5555", parcels });
+  const account: FakeState = { token: "t", roomCode: "BX5555", parcels };
+  const boxette = startFakeBoxette(account);
   const autoconfig = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: (req) => (new URL(req.url).pathname === "/provider.test" ? new Response(AUTOCONFIG) : new Response(AUTOCONFIG, { status: 404 })),
+    fetch: (req) => {
+      const published = PUBLISHED[new URL(req.url).pathname];
+      return published ? new Response(published) : new Response("", { status: 404 });
+    },
   });
   stops.push(boxette.stop, () => autoconfig.stop(true));
   const dir = tempDir();
@@ -130,7 +137,7 @@ export function world(bins: Record<string, string | null> = {}): World {
     CALLS: join(dir, "calls"),
     AMANATI_AUTOCONFIG_URL: `http://127.0.0.1:${autoconfig.port}`,
   };
-  return { dir, state, profile, env, boxetteUrl: boxette.url, boxette, parcels };
+  return { dir, state, profile, env, boxetteUrl: boxette.url, boxette, parcels, account };
 }
 
 export const put = (w: World, name: string, text: string): void => writeFileSync(join(w.state, name), text);
@@ -143,42 +150,6 @@ export const registry = (w: World, roomCode?: "asked" | "read" | "none"): string
   roomCode
     ? `{ boxette: { ...BOXETTE_TABLE, roomCode: ${JSON.stringify(roomCode)}, defaults: { ...BOXETTE_TABLE.defaults, api: ${JSON.stringify(w.boxetteUrl)} } } }`
     : "{}";
-
-// The interview with `answers` given in order (an empty one is Enter) and `typed` as the passwords.
-// The output is what was said, each question as the terminal puts it after "? " (its last line
-// the prompt, with what Enter gives in brackets), each password prompt after "?* ", then how many
-// answers were left.
-export async function interview(
-  w: World,
-  answers: string[],
-  o: { typed?: string[]; forwarders?: string; vault?: string; argv?: string[] } = {},
-) {
-  // With `argv`, the whole run as the command makes it; else the interview alone.
-  const call = o.argv
-    ? `console.log("doctor exited " + (await setup(io, ${JSON.stringify(o.argv)}, process.env, {})));`
-    : `await interview(io, process.env, ${JSON.stringify(o.vault ?? "Parcels")}, ${o.forwarders ?? "{}"}); console.log("left: " + answers.length);`;
-  const script = `import { interview, setup } from ${JSON.stringify(join(SCRIPTS, "setup.ts"))};
-import { BOXETTE_TABLE } from ${JSON.stringify(join(SCRIPTS, "boxette-profile.ts"))};
-import { asking } from ${JSON.stringify(join(SCRIPTS, "setup-io.ts"))};
-const answers = ${JSON.stringify(answers)};
-const typed = ${JSON.stringify(o.typed ?? [])};
-const io = {
-  ...asking(async (prompt) => { console.log("? " + prompt.trim()); if (!answers.length) { throw new Error("no answer left for: " + prompt.trim()); } return answers.shift(); }, (line) => console.log(line)),
-  secret: async (q) => { console.log("?* " + q); return typed.shift(); },
-  passwords: true,
-};
-try { ${call} }
-catch (e) { console.error(e.constructor.name + ": " + e.message); process.exit(1); }`;
-  const r = await runScript("-e", [script], w.env);
-  // `asked`: each question's first line; `prompts`: each whole, down to its prompt.
-  const prompts = [...r.out.matchAll(/^\? ([\s\S]*?^(?:\[[^\]\n]*\] )?>)$/gm)].map((m) => m[1]);
-  return {
-    ...r,
-    lines: r.out.trim().split("\n"),
-    asked: r.out.split("\n").filter((l) => l.startsWith("? ") || l.startsWith("?* ")),
-    prompts,
-  };
-}
 
 // A named command as the command line makes it (`argv` after "setup.ts"), with no terminal.
 export async function named(w: World, argv: string[], forwarders = "{}") {

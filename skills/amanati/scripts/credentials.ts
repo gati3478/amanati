@@ -69,10 +69,6 @@ export class CredentialError extends ParcelError {
 // it in the mail client's failure, whichever manager it was.
 export const LOCKED_MARK = "amanati: the password manager is locked";
 
-// What makes a stored login its use's own (`useProblem`): a site's address, or the login a mailbox's
-// server takes where that is not the address itself.
-export type Own = { site: string } | { user: string };
-
 // --- the protocol each manager's module meets --------------------------------------------------
 
 // A failed call that is the manager's own state, with what the user does about it.
@@ -126,8 +122,6 @@ export interface SecretsProvider {
   tokenReads?(token: Token, vault: string): Promise<boolean>;
   // The titles of the logins in `vault`, as the token's session lists them.
   listLogins?(vault: string, token: Token): Promise<string[]>;
-  // A login item of the user's own, saying whose it is.
-  storeLogin?(vault: string, title: string, email: string, password: string, own: Own): Promise<void>;
 }
 
 // --- reading what a manager printed --------------------------------------------------------------

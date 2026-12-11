@@ -1,15 +1,13 @@
 // vault-setup.ts — the only writes to a password manager or a keyring, for setup: a vault, an
-// agent and its token, a stored login. Each runs in the user's own Proton Pass session, since a
+// agent and its token. Each runs in the user's own Proton Pass session, since a
 // token is a viewer; a locked one stops here with how to unlock it, and nothing works around it.
 // A token goes from pass-cli's output to the keyring's standard input and is never printed.
 
-import { type AgentListing, CredentialError, type Keyring, type Own, type SecretsProvider, type Token } from "./credentials.ts";
+import { type AgentListing, CredentialError, type Keyring, type SecretsProvider, type Token } from "./credentials.ts";
 import {
   AGENT_LIST,
   agentIn,
   agentMake,
-  loginCreate,
-  loginTemplate,
   PASS_CLI,
   PASS_LOCKED,
   TOKEN_LIFE_YEARS,
@@ -104,22 +102,11 @@ export async function makeToken(agent: string, vault: string, keyring: Keyring, 
   return (await agentListed(agent)).expires ?? lifeFrom(now);
 }
 
-// A login item of the user's own, saying whose it is: the password goes in on standard input.
-export async function storeLogin(vault: string, title: string, email: string, password: string, own: Own): Promise<void> {
-  const made = await run(loginCreate(vault), { stdin: loginTemplate(title, email, password, own) });
-  if (made.code !== 0) {
-    throw new CredentialError(
-      `Proton Pass stored no login "${title}" in ${vault}: ${firstLine(made.err).replaceAll(password, "<password>")}`,
-    );
-  }
-}
-
 // Setup's abilities in Proton Pass, for its provider (managers.ts). A token's listing reads no item.
-export const PROTON_PASS_WRITES: Pick<SecretsProvider, "mint" | "agentOf" | "ownVaults" | "tokenReads" | "listLogins" | "storeLogin"> = {
+export const PROTON_PASS_WRITES: Pick<SecretsProvider, "mint" | "agentOf" | "ownVaults" | "tokenReads" | "listLogins"> = {
   mint: (agent, vault, keyring, renew) => makeToken(agent, vault, keyring, renew),
   agentOf: agentListed,
   ownVaults,
   tokenReads: async (token: Token, vault: string) => vaultNames((await run(VAULT_LIST, { env: tokenEnv(token) })).out).includes(vault),
   listLogins: (vault, token) => loginTitles(vault, tokenEnv(token)),
-  storeLogin,
 };

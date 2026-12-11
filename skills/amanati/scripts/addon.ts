@@ -61,7 +61,7 @@ export type Addon = ProfilePart & {
     ): Promise<Extras | null>;
   };
 
-  // Its step of setup's interview: `ask` gives a table to add to the profile, or null to skip;
+  // Its part of setup (`setup.ts add <id>`): `ask` gives a table to add to the profile, or null to skip;
   // `check` proves it on the profile as it would then be.
   setup: {
     done(profile: Profile): boolean;

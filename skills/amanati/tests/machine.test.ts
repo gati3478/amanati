@@ -37,8 +37,16 @@ describe("how a program is installed", () => {
     expect(install("secret-tool", "linux")).toBe(
       "install libsecret's tools (apt install libsecret-tools, dnf install libsecret, pacman -S libsecret)",
     );
-    expect(install("pass-cli", "linux")).toBe(install("pass-cli", "darwin"));
-    expect(install("op", "linux")).toBe("install the 1Password CLI, op");
+  });
+
+  // Each command as its maker's own install page gave it on 11-12-2026.
+  test("bun and the password managers' programs: the command itself, never a description of one", () => {
+    expect(install("bun", "linux")).toBe("curl -fsSL https://bun.com/install | bash");
+    expect(install("bun", "darwin")).toBe(install("bun", "linux"));
+    expect(install("pass-cli", "darwin")).toBe("brew install protonpass/tap/pass-cli");
+    expect(install("pass-cli", "linux")).toBe("curl -fsSL https://proton.me/download/pass-cli/install.sh | bash");
+    expect(install("op", "darwin")).toBe("brew install 1password-cli");
+    expect(install("op", "linux")).toBe("1Password's package for your distribution (developer.1password.com/docs/cli/get-started)");
   });
 
   test("Chromium: Homebrew's cask is disabled, so macOS names the download; Linux its package", () => {

@@ -13,6 +13,7 @@ import { BOXETTE_TABLE } from "./boxette-profile.ts";
 import {
   BOXETTE_ID,
   parseLimits,
+  parseOffices,
   parseParcels,
   parseTrackExists,
   type BoxetteSettings,
@@ -26,6 +27,7 @@ import { AmbiguousWrite, ParcelError } from "./errors.ts";
 import { cacheDir } from "./dirs.ts";
 import { writePrivate } from "./cache.ts";
 import { credentialSource, readSecret } from "./secrets.ts";
+import type { AccountAnswer } from "./toml-check.ts";
 
 const TOKEN_FILE = "boxette.json";
 
@@ -218,6 +220,13 @@ export class Boxette {
 
   async roomCode(): Promise<string> {
     return (await this.me()).roomNumberToShow;
+  }
+
+  async offices(): Promise<AccountAnswer> {
+    return parseOffices(
+      await this.api<unknown>("shipment/get-data-about-shipment-for-create-shipment"),
+      await this.api<unknown>("shipment/get-available-delivery-addresses-for-shipment"),
+    );
   }
 
   async trackExists(code: string): Promise<boolean> {

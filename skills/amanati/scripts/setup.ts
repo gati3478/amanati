@@ -1,32 +1,30 @@
 #!/usr/bin/env bun
-// setup.ts — the profile, made by asking: the password manager, an access token of the scripts'
-// own (Proton Pass), each forwarder's login, each mailbox by its address, then Amazon and each
-// add-on's part. Run in a terminal, by the user. Each step asks, proves its answer with the check
-// doctor runs, and only then writes its table; a profile that exists is added to, never
-// rewritten. A password is read only from a terminal, with no echo. Every question is written for
-// someone who has never seen the skill, in as few words as say it: what is asked, a line on what
-// it is for only where the question does not say, and what each answer does.
+// setup.ts — the profile, made a part at a time by named commands. Each answer comes under a flag
+// named after its question, so a harness puts the questions to the user itself (setup-io.ts). A
+// command lacking answers stops and states every question it can already know; one with them
+// proves each with the check doctor runs, then writes its part once, whole. A profile that exists
+// is added to, never rewritten. A password is never an answer: each login is stored in the
+// password manager's own app and named here.
 //
-//   setup.ts [--vault <name>]     the vault the token reads (default "Amanati"); its
-//                                 agent and keyring item take the name in lower case with hyphens
-// The named commands ask nothing: each answer comes under a flag named after its question, so a
-// harness can put the questions to the user itself (setup-io.ts); one lacking answers stops and
-// states every question it can already know. A password is never among them.
 //   setup.ts show                              the profile, a line a part
-//   setup.ts add secrets|forwarder <id>|mailbox <address>|amazon|<add-on> --<answer> <value> …
-//                                              one part, proven as the interview proves it
+//   setup.ts add forwarder <id> --<answer> <value> …
+//                                              a forwarder. The first begins the profile, read
+//                                              through the password manager found installed
+//   setup.ts add secrets|mailbox <address>|amazon|<add-on> --<answer> <value> …
 //   setup.ts set <key> <value>                 one answer in place: declare.shipping, dashboard.url,
-//                                              a forwarder's login or ruling (proven by a sign-in)
+//                                              a forwarder's login or ruling (proven by a sign-in),
+//                                              mailboxes.<name>.archive
 //   setup.ts remove forwarder|mailbox <name>   its table taken out
+//   --vault <name>, with any of them: the vault a token reads (default "Amanati"); its agent and
+//                                              keyring item take the name in lower case with hyphens
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DEFAULT_HOST } from "./amazon-pages.ts";
 import { isIsoDay } from "./calendar.ts";
 import { addons, type Addon } from "./addon.ts";
 import { forwarder, mailbox, mailConfig, render, tokenVerdict, type Verdict } from "./checks.ts";
-import { parseArgs, runMain, type Shape } from "./cli.ts";
-import { CredentialError, keyring, type Keyring, type Manager, MANAGERS, type Own, type SecretsProvider } from "./credentials.ts";
+import { runMain } from "./cli.ts";
+import { CredentialError, keyring, type Keyring, type Manager, MANAGERS, type SecretsProvider } from "./credentials.ts";
 import type { Line300 } from "./customs.ts";
 import { cacheDir, dataDir } from "./dirs.ts";
 import { ParcelError } from "./errors.ts";
@@ -41,10 +39,10 @@ import { sourcesFor } from "./parcel-sources.ts";
 import { run } from "./proc.ts";
 import { parseProfile, profilePath, type Profile } from "./profile.ts";
 import { append, keyLine, removeTable, setKey, setSecret, table, type Value } from "./profile-text.ts";
-import type { ForwarderTable, Question } from "./toml-check.ts";
+import type { AccountAnswer, ForwarderTable, Question } from "./toml-check.ts";
 import { install } from "./machine.ts";
 import { ensureMailboxes, ensureSignedIn } from "./secrets.ts";
-import { flagIo, flagsOf, type Io, pickText, terminal, Unanswered } from "./setup-io.ts";
+import { flagIo, flagsOf, type Io, oneText, pickText, Unanswered } from "./setup-io.ts";
 import {
   addressParts,
   autoconfigUrl,
@@ -54,6 +52,7 @@ import {
   isProton,
   type Listed,
   mailboxName,
+  oauthOnly,
   type Server,
   serverFrom,
 } from "./setup-mail.ts";
@@ -63,10 +62,8 @@ type Env = Record<string, string | undefined>;
 type Registry = Readonly<Record<string, ForwarderTable>>;
 type Draft = { path: string; text: string; profile: Profile | null; env: Env; vault: string; registry: Registry; addons: Addon[] };
 
-const USAGE: Record<string, Shape> = { setup: { args: [], flags: [], options: { "--vault": "name" } } };
 const DEFAULT_VAULT = "Amanati";
 const BRIDGE_CERT = "bridge-cert.pem";
-const NEW = "new";
 const LIST_NUMBER_WIDTH = 3;
 const YES = /^y(es)?$/i;
 const YES_OR_NO = /^(y(es)?|no?)$/i;
@@ -93,10 +90,10 @@ function said(io: Io, v: Verdict): boolean {
 const yn = (ask: string, why: string | undefined, yes: string, no: string): string =>
   [ask, ...(why ? [`  ${why}`] : []), `  y  ${yes}`, `  n  ${no}`].join("\n");
 
-// Its answer, `enter` being Enter's; anything but y or n is asked again.
-async function yes(io: Io, key: string, question: string, enter: "y" | "n"): Promise<boolean> {
+// Its answer; anything but y or n is no answer.
+async function yes(io: Io, key: string, question: string): Promise<boolean> {
   for (;;) {
-    const typed = await io.ask(key, question, enter);
+    const typed = await io.ask(key, question);
     if (YES_OR_NO.test(typed)) {
       return YES.test(typed);
     }
@@ -166,10 +163,10 @@ async function dayAsked(io: Io): Promise<string | null> {
 
 const MANAGER_ASK = `Which password manager holds your logins: ${MANAGERS.join(" or ")}?`;
 
-// A token of the scripts' own, asked for per manager, with what Enter answers.
-const tokenAsk = (provider: SecretsProvider, vault: string): [string, "y" | "n"] => {
+// A token of the scripts' own, asked for per manager.
+const tokenAsk = (provider: SecretsProvider, vault: string): string => {
   const q = provider.tokenQuestion(vault);
-  return [yn(q.ask, undefined, q.yes, q.no), q.enter];
+  return yn(q.ask, undefined, q.yes, q.no);
 };
 
 function keyringFor(service: string, provider: SecretsProvider): Keyring {
@@ -181,72 +178,109 @@ function keyringFor(service: string, provider: SecretsProvider): Keyring {
   return kept;
 }
 
-async function secretsStep(io: Io, d: Draft): Promise<void> {
-  const agent = slug(d.vault);
-  if (!d.profile) {
-    const installed = MANAGERS.filter((m) => Bun.which(PROVIDERS[m].cli));
-    let manager = "";
-    while (!MANAGERS.includes(manager as Manager)) {
-      manager = await io.ask("manager", MANAGER_ASK, installed[0] ?? MANAGERS[0]);
-    }
-
-    const provider = PROVIDERS[manager as Manager];
-    if (!(await yes(io, "token", ...tokenAsk(provider, d.vault)))) {
-      save(d, table("[secrets]", { manager }));
-      return;
-    }
-
-    const kept = keyringFor(agent, provider);
-    // A token setup cannot make (a service account's, made in 1Password) is the user's to put in
-    // the keyring, at that command's own prompt: setup takes no token, in a terminal or under a harness.
-    if (!provider.mint) {
-      if ((await run(kept.read)).code !== 0) {
-        throw new ParcelError(
-          `${kept.name} holds no token: in a terminal run \`${kept.type.join(" ")}\`, paste the service account's token at its prompt, then run this again`,
-        );
-      }
-
-      await ensureSignedIn(parse(d, table("[secrets]", { manager, token_command: kept.read })).secrets);
-      io.say(`  ok   the service account's token in ${kept.name} signs in`);
-      save(d, table("[secrets]", { manager, token_command: kept.read, token_expires: await dayAsked(io) }));
-      return;
-    }
-
-    let expires: string | null;
-    if (await keptToken(io, d, provider, kept)) {
-      io.say(`  ok   the token in ${kept.name} signs in and reads "${d.vault}": kept`);
-      expires = await expiryOf(io, provider, agent);
-    } else {
-      await provider.ownVaults!(); // a locked session stops here, saying how to unlock it
-      const renew = (await provider.agentOf!(agent)).listed;
-      const renewAsk = yn(
-        `The agent "${agent}" exists and ${kept.name} holds no token of its. Renew it?`,
-        undefined,
-        "a token of its kept anywhere else stops working",
-        "nothing is made",
-      );
-      if (renew && !(await yes(io, "renew", renewAsk, "n"))) {
-        throw new ParcelError(
-          `nothing made: delete the agent (\`pass-cli agent delete ${agent}\`) or name another vault with --vault, then run setup again`,
-        );
-      }
-
-      expires = await provider.mint(agent, d.vault, kept, renew);
-      await ensureSignedIn(parse(d, table("[secrets]", { manager, token_command: kept.read })).secrets);
-      io.say(`  ok   vault "${d.vault}", agent "${agent}" and its token in ${kept.name}: the token signs in`);
-    }
-
-    save(d, table("[secrets]", { manager, token_command: kept.read, token_expires: expires }));
-    return;
+// The password manager a first profile reads through: the one given, else the one whose program
+// is installed. Only with both installed is it a question; with neither, how to install one.
+async function managerFor(io: Io): Promise<Manager> {
+  const installed = MANAGERS.filter((m) => Bun.which(PROVIDERS[m].cli));
+  const given = io.given("manager");
+  if (!installed.length && given === undefined) {
+    throw new ParcelError(`no password manager's program is installed: ${MANAGERS.map((m) => install(PROVIDERS[m].cli)).join(", or ")}`);
   }
 
-  // A profile that has a token: its day recorded once, and a token near its end renewed on a yes.
-  const token = d.profile.secrets.token;
-  if (!token) {
+  let manager = installed.length === 1 && given === undefined ? installed[0] : "";
+  while (!MANAGERS.includes(manager as Manager)) {
+    manager = await io.ask("manager", MANAGER_ASK);
+  }
+
+  return manager as Manager;
+}
+
+// [secrets] for a first profile, read through the user's own session: proven here, and held in
+// the draft for the part that follows to write with its own.
+async function ownSession(io: Io, d: Draft): Promise<void> {
+  const text = table("[secrets]", { manager: await managerFor(io) });
+  const profile = parse(d, text);
+  await ensureSignedIn(profile.secrets);
+  d.text = text;
+  d.profile = profile;
+}
+
+// A token of the scripts' own and the day it ends: one the keyring already holds, kept; else made,
+// or renewed on a yes. One setup cannot make (a service account's, made in 1Password) is the
+// user's to put in the keyring, at that command's own prompt: no token is ever an answer here.
+async function tokenFor(io: Io, d: Draft, provider: SecretsProvider): Promise<{ token_command: string[]; token_expires: string | null }> {
+  const agent = slug(d.vault);
+  const manager = provider.id;
+  const kept = keyringFor(agent, provider);
+  if (!provider.mint) {
+    if ((await run(kept.read)).code !== 0) {
+      throw new ParcelError(
+        `${kept.name} holds no token: in a terminal run \`${kept.type.join(" ")}\`, paste the service account's token at its prompt, then run this again`,
+      );
+    }
+
+    await ensureSignedIn(parse(d, table("[secrets]", { manager, token_command: kept.read })).secrets);
+    io.say(`  ok   the service account's token in ${kept.name} signs in`);
+    return { token_command: kept.read, token_expires: await dayAsked(io) };
+  }
+
+  if (await keptToken(io, d, provider, kept)) {
+    io.say(`  ok   the token in ${kept.name} signs in and reads "${d.vault}": kept`);
+    return { token_command: kept.read, token_expires: await expiryOf(io, provider, agent) };
+  }
+
+  await provider.ownVaults!(); // a locked session stops here, saying how to unlock it
+  const renew = (await provider.agentOf!(agent)).listed;
+  const renewAsk = yn(
+    `The agent "${agent}" exists and ${kept.name} holds no token of its. Renew it?`,
+    undefined,
+    "a token of its kept anywhere else stops working",
+    "nothing is made",
+  );
+  if (renew && !(await yes(io, "renew", renewAsk))) {
+    throw new ParcelError(
+      `nothing made: delete the agent (\`pass-cli agent delete ${agent}\`) or name another vault with --vault, then run setup again`,
+    );
+  }
+
+  const expires = await provider.mint(agent, d.vault, kept, renew);
+  await ensureSignedIn(parse(d, table("[secrets]", { manager, token_command: kept.read })).secrets);
+  io.say(`  ok   vault "${d.vault}", agent "${agent}" and its token in ${kept.name}: the token signs in`);
+  return { token_command: kept.read, token_expires: expires };
+}
+
+// [secrets], asked for by name: the manager and whether the scripts get a token of their own. With
+// no token the user's own session is proven before a byte is written. On a profile that has a
+// token: its day recorded once, and a token near its end renewed on a yes.
+async function secretsStep(io: Io, d: Draft): Promise<void> {
+  if (!d.profile) {
+    const manager = await managerFor(io);
+    const provider = PROVIDERS[manager];
+    if (await yes(io, "token", tokenAsk(provider, d.vault))) {
+      save(d, table("[secrets]", { manager, ...(await tokenFor(io, d, provider)) }));
+      return;
+    }
+
+    const text = table("[secrets]", { manager });
+    await ensureSignedIn(parse(d, text).secrets);
+    save(d, text);
     return;
   }
 
   const provider = PROVIDERS[d.profile.secrets.manager];
+  const agent = slug(d.vault);
+  if (!d.profile.secrets.token) {
+    if (!(await yes(io, "token", tokenAsk(provider, d.vault)))) {
+      io.say("  --   no token made: the profile reads through your own session");
+      return;
+    }
+
+    const made = await tokenFor(io, d, provider);
+    const text = setSecret(d.text, "token_command", made.token_command);
+    save(d, made.token_expires ? setSecret(text, "token_expires", made.token_expires) : text);
+    return;
+  }
+
   const { mint } = provider;
   if (!d.profile.tokenExpires) {
     const expires = await (mint ? expiryOf(io, provider, agent) : dayAsked(io));
@@ -260,7 +294,7 @@ async function secretsStep(io: Io, d: Draft): Promise<void> {
   if (
     mint &&
     days?.state === "fix" &&
-    (await yes(io, "renew", yn(`The token: ${days.fact}. Renew it now?`, undefined, "a new one is made", "it stays as it is"), "y"))
+    (await yes(io, "renew", yn(`The token: ${days.fact}. Renew it now?`, undefined, "a new one is made", "it stays as it is")))
   ) {
     save(d, setSecret(d.text, "token_expires", await mint(agent, d.vault, keyringFor(agent, provider), true)));
     io.say("  ok   the token is renewed");
@@ -277,7 +311,7 @@ const reference = (d: Draft, typed: string): string =>
 
 // The question for the item `what` signs in with: `holds` what the item is, `why` a line on it.
 // A token's vault is listed, so the user picks a login instead of recalling its title.
-async function loginAsk(io: Io, d: Draft, what: string, holds: string, why?: string): Promise<{ text: string; titles: string[] | null }> {
+async function loginAsk(d: Draft, what: string, holds: string, why?: string): Promise<{ text: string; titles: string[] | null }> {
   const { manager, token } = d.profile!.secrets;
   const provider = PROVIDERS[manager];
   let titles: string[] | null = null;
@@ -286,12 +320,11 @@ async function loginAsk(io: Io, d: Draft, what: string, holds: string, why?: str
     titles = await provider.listLogins(d.vault, token);
   }
 
-  const typing = provider.storeLogin && io.passwords ? `; "${NEW}" to type one in` : "";
   const how = !titles
-    ? `  As ${provider.refForm}${typing}; Enter to skip.`
+    ? `  As ${provider.refForm}; Enter to skip.`
     : titles.length
-      ? `  Number or title${typing}; Enter to skip.`
-      : `  That vault holds no login yet: store it there in ${provider.name}, then give its title${typing}; Enter to skip.`;
+      ? "  Number or title; Enter to skip."
+      : `  That vault holds no login yet: store it there in ${provider.name}, then give its title; Enter to skip.`;
   const lines = [
     `${what}: which item in ${titles ? `"${d.vault}"` : provider.name} holds ${holds}?`,
     ...(why ? [`  ${why}`] : []),
@@ -301,54 +334,18 @@ async function loginAsk(io: Io, d: Draft, what: string, holds: string, why?: str
   return { text: lines.join("\n"), titles };
 }
 
-// The reference of the login `what` signs in with: one that exists, by its number or title, or one
-// stored now from an email and a password typed here. Empty: skipped. A stored one says whose it
-// is (`own`), as the read path asks of every item; a mailbox's email is its address, never asked.
-async function loginFor(
-  io: Io,
-  d: Draft,
-  about: [what: string, holds: string, why?: string],
-  title: string,
-  own: Own,
-  email?: string,
-): Promise<string> {
-  const { manager, token } = d.profile!.secrets;
-  const provider = PROVIDERS[manager];
-  const storing = provider.storeLogin !== undefined;
+// The reference of the login `what` signs in with: one that exists, by its number or title. Empty:
+// skipped. A login is stored in the manager's own app, never here.
+async function loginFor(io: Io, d: Draft, about: [what: string, holds: string, why?: string]): Promise<string> {
   for (;;) {
-    const { text, titles } = await loginAsk(io, d, ...about);
+    const { text, titles } = await loginAsk(d, ...about);
     const typed = await io.ask("login", text);
-    if (typed === NEW && storing && !io.passwords) {
-      throw new ParcelError(
-        `a password is typed only in a terminal: store the login in ${provider.name}'s own app, then name it with --login`,
-      );
+    const item = titles?.[Number(typed) - 1] ?? typed;
+    if (!item || !titles || item.includes("/") || titles.includes(item)) {
+      return item && reference(d, item);
     }
 
-    if (typed !== NEW || !storing) {
-      const item = titles?.[Number(typed) - 1] ?? typed;
-      if (!item || !titles || item.includes("/") || titles.includes(item)) {
-        return item && reference(d, item);
-      }
-
-      io.say(`  no login titled "${item}" in "${d.vault}"`);
-      continue;
-    }
-
-    const stored = await tried(io, async () => {
-      const vault = token ? d.vault : await io.ask("vault", "The vault to store it in", d.vault);
-      await provider.ownVaults!(); // a locked session is said before a password is asked for
-      await provider.storeLogin!(
-        vault,
-        title,
-        email ?? (await io.ask("email", "Its email or user name")),
-        await io.secret("Its password"),
-        own,
-      );
-      return `${vault}/${title}`;
-    });
-    if (stored) {
-      return stored;
-    }
+    io.say(`  no login titled "${item}" in "${d.vault}"`);
   }
 }
 
@@ -377,15 +374,32 @@ const flagOf = (key: string): string => key.replaceAll("_", "-");
 // A question as it is put, under its flag; a pick's choices are the forwarder's own, from `line`.
 const put = (q: Question, line: Line300 | null): [string, string] => [
   flagOf(q.key),
-  "choices" in q ? pickText(q.ask, q.choices(line!)) : yn(q.ask, q.why, q.yes, q.no),
+  "choices" in q ? pickText(q.ask, q.choices(line!)) : "yes" in q ? yn(q.ask, q.why, q.yes, q.no) : q.ask,
 ];
-const fixed = (questions: readonly Question[]): Question[] => questions.filter((q) => !("choices" in q));
+// The questions known before a sign-in: each a yes or a no.
+const fixed = (questions: readonly Question[]): Question[] => questions.filter((q) => "yes" in q);
 
-// Each question's answer: yes or no, Enter for yes; or the picks off the forwarder's list.
-async function answers(io: Io, questions: readonly Question[], line: Line300 | null = null): Promise<Record<string, Value>> {
+// Each question's answer: yes or no; the picks off the forwarder's list; or what the account
+// itself holds (`held`), said and not asked, one off its list being the answer only where it holds none.
+async function answers(
+  io: Io,
+  questions: readonly Question[],
+  line: Line300 | null = null,
+  held: Record<string, AccountAnswer> = {},
+): Promise<Record<string, Value>> {
   const out: Record<string, Value> = {};
   for (const q of questions) {
-    out[q.key] = "choices" in q ? await io.pick(flagOf(q.key), q.ask, q.choices(line!)) : await yes(io, ...put(q, line), "y");
+    if ("choices" in q) {
+      out[q.key] = await io.pick(flagOf(q.key), q.ask, q.choices(line!));
+    } else if ("yes" in q) {
+      out[q.key] = await yes(io, ...put(q, line));
+    } else {
+      const { own, choices } = held[q.key];
+      out[q.key] = own ?? (await io.one(flagOf(q.key), q.ask, choices));
+      if (own !== null) {
+        io.say(`  ok   ${q.account}: ${choices.find((c) => c.id === own)!.label}, the account's own`);
+      }
+    }
   }
 
   return out;
@@ -407,38 +421,23 @@ const earlierAsk = (t: ForwarderTable, n: number): [string, string] => [
   ),
 ];
 
-// The forwarders of the registry the profile lacks that the user says they use.
-async function chosen(io: Io, d: Draft): Promise<Registry> {
-  const absent = Object.entries(d.registry).filter(([id]) => !d.profile!.forwarders.some((f) => f.id === id));
-  if (!absent.length) {
-    return {};
-  }
-
-  const picked = await io.pick(
-    "forwarders",
-    "Which forwarders do you use?",
-    absent.map(([, t], i) => ({ id: i, label: `${t.name} (${t.site})`, note: t.ships })),
-  );
-  return Object.fromEntries(absent.filter((_, i) => picked.includes(i)));
-}
-
 // Each forwarder of `registry` the profile lacks: its login, a sign-in as proof, then what is
 // declared (with the first forwarder) and its own questions. Signed in before those, so a wrong
 // login is said at once and a list to pick from is the forwarder's own; written once, whole.
 async function forwardersStep(io: Io, d: Draft, registry: Registry): Promise<void> {
   // Before a question is answered: no for each, nothing picked, for the sign-in alone.
   const unruled = (questions: readonly Question[]): Record<string, Value> =>
-    Object.fromEntries(questions.map((q) => [q.key, "choices" in q ? [] : false]));
+    Object.fromEntries(questions.map((q) => [q.key, "choices" in q ? [] : "yes" in q ? false : 0]));
   for (const [id, t] of Object.entries(registry)) {
     const about: [string, string] = [`${t.name} (${t.site})`, "your login"];
     while (!d.profile!.forwarders.some((f) => f.id === id)) {
       const declare = d.profile!.declare ? [] : DECLARE_QUESTIONS;
       io.needs([
-        ["login", (await loginAsk(io, d, ...about)).text],
+        ["login", (await loginAsk(d, ...about)).text],
         ...(t.roomCode === "asked" ? [roomAsk(t)] : []),
         ...[...declare, ...fixed(t.questions)].map((q) => put(q, null)),
       ]);
-      const login = await loginFor(io, d, about, t.name, { site: t.site });
+      const login = await loginFor(io, d, about);
       if (!login) {
         break;
       }
@@ -458,18 +457,21 @@ async function forwardersStep(io: Io, d: Draft, registry: Registry): Promise<voi
           return;
         }
 
-        const line = t.questions.length > fixed(t.questions).length ? await source.line() : null;
+        const line = t.questions.some((q) => "choices" in q) ? await source.line() : null;
+        const held = t.questions.some((q) => "account" in q) ? await source.account!() : {};
+        const open = t.questions.filter((q) => "account" in q && held[q.key].own === null);
         const ledger = d.profile!.ledgerPath;
         const earlier = ledgerGaps(views, readLedger(ledger), readDismissals(ledger))
           .filter((i) => i.text === NOT_IN_LEDGER)
           .map((i) => i.of!.parcel);
         io.needs([
           ...t.questions.filter((q) => "choices" in q).map((q) => put(q, line)),
+          ...open.map((q): [string, string] => [flagOf(q.key), oneText(q.ask, held[q.key].choices)]),
           ...(earlier.length ? [earlierAsk(t, earlier.length)] : []),
         ]);
         const counted = declare.length ? await answers(io, declare) : null;
-        const own = await answers(io, t.questions, line);
-        const quiet = earlier.length > 0 && (await yes(io, ...earlierAsk(t, earlier.length), "y"));
+        const own = await answers(io, t.questions, line, held);
+        const quiet = earlier.length > 0 && (await yes(io, ...earlierAsk(t, earlier.length)));
         save(d, text(t.roomCode === "read" ? await source.secrets() : [typed].filter(Boolean), own, counted));
         for (const parcel of quiet ? earlier : []) {
           appendDismissal(ledger, { at: now(), event: "not-filed", forwarder: id, parcel, reason: EARLIER_REASON });
@@ -498,6 +500,9 @@ async function bridgeCert(d: Draft): Promise<string> {
   return BRIDGE_CERT;
 }
 
+// What a mailbox's login question is about.
+const mailLogin = (address: string): [string, string, string] => [address, "its password", MAIL_PASSWORD];
+
 async function serverFor(io: Io, d: Draft, address: string, domain: string): Promise<(Server & { cert?: string }) | null> {
   if (isProton(domain)) {
     return { ...BRIDGE, user: address, cert: await bridgeCert(d) };
@@ -508,13 +513,50 @@ async function serverFor(io: Io, d: Draft, address: string, domain: string): Pro
     (r) => (r.ok ? r.text() : ""),
     () => "",
   );
-  return (
-    imapFromAutoconfig(xml, address) ??
-    serverFrom(
-      await io.ask("imap", `No published settings for ${domain}. Its IMAP server, as host:port (add " starttls" after a plain port)?`),
-      address,
-    )
-  );
+  if (oauthOnly(xml)) {
+    throw new ParcelError(
+      `${domain} opens to no password over IMAP, an app password included (OAuth only; Outlook.com since 16-09-2024), and these scripts sign in no other way: hand over each order's invoice PDF, or forward its mail to a mailbox that takes an app password`,
+    );
+  }
+
+  const published = imapFromAutoconfig(xml, address);
+  if (published) {
+    return published;
+  }
+
+  // Its login is asked next whatever the server: both are named in one stop.
+  const ask = `No published settings for ${domain}. Its IMAP server, as host:port (add " starttls" after a plain port)?`;
+  io.needs([
+    ["imap", ask],
+    ["login", (await loginAsk(d, ...mailLogin(address))).text],
+  ]);
+  return serverFrom(await io.ask("imap", ask), address);
+}
+
+// A yes or a no given for a mailbox's archiving.
+function wanted(given: string): boolean {
+  if (!YES_OR_NO.test(given)) {
+    throw new ParcelError(`a mailbox's archiving takes y or n, not ${given}`);
+  }
+
+  return YES.test(given);
+}
+
+// The folder a received order's mail moves to: the one the server itself marks.
+function archiveOf(folders: ReturnType<typeof foldersFrom>, name: string): string {
+  if (!folders.archive) {
+    throw new ParcelError(`mailbox ${name}'s server marks no archive folder: there is nowhere to move its mail to`);
+  }
+
+  return folders.archive;
+}
+
+// What a mailbox's server lists, signed in as the profile `p` says.
+async function foldersOf(p: Profile, name: string): Promise<ReturnType<typeof foldersFrom>> {
+  const listing = JSON.parse(new TextDecoder().decode(await himalaya(mailConfig(p), ["-a", name, "--json", "imap", "list", "--all"]))) as {
+    mailboxes: Listed[];
+  };
+  return foldersFrom(listing.mailboxes);
 }
 
 const MAIL_PASSWORD = "An app password for Gmail or iCloud; the Bridge's for Proton.";
@@ -530,14 +572,7 @@ async function addMailbox(io: Io, d: Draft, address: string, domain: string): Pr
 
   const have = d.profile!.mailboxes.map((m) => m.name);
   const name = mailboxName(domain, have);
-  const password = await loginFor(
-    io,
-    d,
-    [address, "its password", MAIL_PASSWORD],
-    `${address} (app password)`,
-    { user: server.user },
-    address,
-  );
+  const password = await loginFor(io, d, mailLogin(address));
   if (!password) {
     return false;
   }
@@ -557,49 +592,16 @@ async function addMailbox(io: Io, d: Draft, address: string, domain: string): Pr
       archive,
     });
   // Signed in once to list its folders, then the proof: one envelope from each folder searched.
-  const listing = JSON.parse(
-    new TextDecoder().decode(
-      await himalaya(mailConfig(parse(d, append(d.text, box(["INBOX"], null)))), ["-a", name, "--json", "imap", "list", "--all"]),
-    ),
-  ) as { mailboxes: Listed[] };
-  const folders = foldersFrom(listing.mailboxes);
+  const folders = await foldersOf(parse(d, append(d.text, box(["INBOX"], null))), name);
   const candidate = parse(d, append(d.text, box(folders.search, null)));
   if (!said(io, await mailbox(mailConfig(candidate), candidate.mailboxes.at(-1)!, candidate.secrets))) {
     return false;
   }
 
-  const tidy =
-    folders.archive &&
-    yn(`Once an order arrives, move its mail from the inbox to "${folders.archive}"?`, undefined, "moved", "left where it is");
-  const archive = tidy && (await yes(io, "archive", tidy, "n")) ? folders.archive : null;
+  // Archiving is off unless asked for: `--archive y` here, or `set mailboxes.<name>.archive y` later.
+  const archive = wanted(io.given("archive") ?? "n") ? archiveOf(folders, name) : null;
   save(d, append(d.text, box(folders.search, archive)));
   return true;
-}
-
-async function mailboxesStep(io: Io, d: Draft): Promise<void> {
-  if (!Bun.which("himalaya")) {
-    io.say(`  --   mailboxes: left out (${NO_HIMALAYA})`);
-    return;
-  }
-
-  for (;;) {
-    const have = d.profile!.mailboxes.map((m) => m.name);
-    const address = await io.ask(
-      "address",
-      `${have.length ? "Another mailbox" : "A mailbox"} that gets your order mail: its address? Enter when done${have.length ? ` (set up: ${have.join(", ")})` : ""}.`,
-    );
-    const parts = addressParts(address);
-    if (!address) {
-      return;
-    }
-
-    if (!parts) {
-      io.say(`  ${address} is not an email address`);
-      continue;
-    }
-
-    await tried(io, () => addMailbox(io, d, address, parts.domain));
-  }
 }
 
 // --- Amazon, each add-on's part -----------------------------------------------------------------
@@ -608,7 +610,7 @@ const AMAZON_WHY = "Optional: lets an order be read from Amazon's own page.";
 
 async function amazonStep(io: Io, d: Draft): Promise<void> {
   while (!d.profile!.amazon) {
-    const login = await loginFor(io, d, ["Amazon", "your Amazon login", AMAZON_WHY], "Amazon", { site: DEFAULT_HOST });
+    const login = await loginFor(io, d, ["Amazon", "your Amazon login", AMAZON_WHY]);
     if (!login) {
       break;
     }
@@ -676,6 +678,19 @@ const addonKeys = (d: Draft): string[] =>
   d.profile!.forwarders.flatMap((f) => d.addons.flatMap((a) => a.forwarderKeys.map((key) => `forwarders.${f.id}.${key}`)));
 const PART = /^[\w-]+$/;
 
+const MAILBOXES = "[[mailboxes]]";
+const archiveKey = (name: string): string => `mailboxes.${name}.archive`;
+
+// A mailbox's archiving, turned on or off: on, its folder is the one the server itself marks, read
+// by signing in, which is the proof. False when it stays as it was.
+async function setArchive(io: Io, d: Draft, name: string, value: string): Promise<void> {
+  const folder = wanted(value) ? archiveOf(await foldersOf(d.profile!, name), name) : null;
+  save(d, setKey(d.text, MAILBOXES, "archive", folder, keyLine("name", name)));
+  io.say(
+    `${archiveKey(name)}: ${folder ? `a received order's mail moves to "${folder}"` : "its mail is never moved"}, written to ${d.path}`,
+  );
+}
+
 // What `set` writes: an answer setup asked for, under its key, or an add-on's key of a forwarder.
 // Never what says where a login is sent or what is run (a forwarder's address, the browser), so
 // nothing read as an instruction can point a sign-in elsewhere; a forwarder's login is an item its
@@ -688,6 +703,7 @@ const settable = (d: Draft): string[] => [
   ...d.profile!.forwarders.flatMap((f) =>
     ["login", ...(d.registry[f.id]?.questions ?? []).map((q) => q.key)].map((key) => `forwarders.${f.id}.${key}`),
   ),
+  ...d.profile!.mailboxes.map((m) => archiveKey(m.name)),
   ...addonKeys(d),
 ];
 
@@ -717,6 +733,12 @@ function readsAsToml(text: string): boolean {
 // says nothing of it. False when the proof failed.
 async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boolean> {
   const answers = settable(d);
+  const box = d.profile!.mailboxes.find((m) => key === archiveKey(m.name));
+  if (box) {
+    await setArchive(io, d, box.name, value);
+    return true;
+  }
+
   const addons = addonKeys(d).find((a) => key === a || (key.startsWith(`${a}.`) && PART.test(key.slice(a.length + 1))));
   if (!addons && !answers.includes(key)) {
     throw new ParcelError(`set writes an answer setup asked for, or an add-on's key of a forwarder, not ${key}: ${answers.join(", ")}`);
@@ -737,6 +759,14 @@ async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boo
     return false;
   }
 
+  // An answer the account holds is one of the forwarder's own list, as when it was first asked.
+  if (source && id && d.registry[id]?.questions.some((q) => q.key === name && "account" in q)) {
+    const { choices } = (await source.account!())[name];
+    if (!choices.some((c) => c.id === typed)) {
+      throw new ParcelError(`${key} takes one of: ${choices.map((c) => `${c.id} ${c.label}`).join(", ")}; not ${value}`);
+    }
+  }
+
   save(d, text);
   io.say(`${key.slice(0, -name.length)}${keyLine(name, typed)} written to ${d.path}`);
   return true;
@@ -754,9 +784,13 @@ function removeOne(io: Io, d: Draft, kind: string, name: string): void {
     throw new ParcelError(`no ${kind} ${name} in the profile: ${have.join(", ") || "none"}`);
   }
 
-  save(d, kind === "forwarder" ? removeTable(d.text, `[forwarders.${name}]`) : removeTable(d.text, "[[mailboxes]]", keyLine("name", name)));
+  save(d, kind === "forwarder" ? removeTable(d.text, `[forwarders.${name}]`) : removeTable(d.text, MAILBOXES, keyLine("name", name)));
   io.say(`${kind} ${name} removed from ${d.path}`);
 }
+
+// A profile is begun by its first forwarder, which finds the password manager itself.
+const noProfile = (d: Draft): ParcelError =>
+  new ParcelError(`no profile at ${d.path}: begin with \`setup.ts add forwarder <id>\`, one of ${Object.keys(d.registry).join(", ")}`);
 
 // What `add <kind>` asks: the flags it takes, in the order asked, and the step that asks them.
 // False from a step: nothing was added.
@@ -766,30 +800,40 @@ async function adding(d: Draft, kind: string, name: string | undefined): Promise
     return { takes: ["manager", "token", "renew", "expires"], step: async (io) => (await secretsStep(io, d), true) };
   }
 
-  if (!p) {
-    throw new ParcelError(`no profile at ${d.path}: begin with \`setup.ts add secrets\``);
-  }
-
   if (kind === "forwarder") {
     const t = name === undefined ? undefined : d.registry[name];
     if (!t || !name) {
       throw new ParcelError(`no forwarder ${name ?? "named"}: ${Object.keys(d.registry).join(", ")}`);
     }
 
-    if (p.forwarders.some((f) => f.id === name)) {
+    if (p?.forwarders.some((f) => f.id === name)) {
       throw new ParcelError(
         `${name} is in the profile: \`setup.ts set forwarders.${name}.<key> <value>\` changes it, \`setup.ts remove forwarder ${name}\` takes it out`,
       );
     }
 
     const takes = [
+      ...(p ? [] : ["manager"]),
       "login",
       ...(t.roomCode === "asked" ? ["room-code"] : []),
-      ...(p.declare ? [] : DECLARE_QUESTIONS),
+      ...(p?.declare ? [] : DECLARE_QUESTIONS),
       ...t.questions,
       "earlier",
     ].map((q) => (typeof q === "string" ? q : flagOf(q.key)));
-    return { takes, step: async (io) => (await forwardersStep(io, d, { [name]: t }), d.profile!.forwarders.some((f) => f.id === name)) };
+    // The first forwarder begins the profile: [secrets] is held until this step writes the whole.
+    const step = async (io: Io): Promise<boolean> => {
+      if (!d.profile) {
+        await ownSession(io, d);
+      }
+
+      await forwardersStep(io, d, { [name]: t });
+      return d.profile!.forwarders.some((f) => f.id === name);
+    };
+    return { takes, step };
+  }
+
+  if (!p) {
+    throw noProfile(d);
   }
 
   if (kind === "mailbox") {
@@ -819,7 +863,8 @@ async function adding(d: Draft, kind: string, name: string | undefined): Promise
   return { takes: addon.setup.flags, step: async (io) => (await addonStep(io, d, addon), addon.setup.done(d.profile!)) };
 }
 
-const VERBS = ["show", "add", "set", "remove"];
+const USAGE =
+  "usage: setup.ts show | add forwarder <id>|secrets|mailbox <address>|amazon --<answer> <value> … | set <key> <value> | remove forwarder|mailbox <name>";
 const VAULT_FLAG = "vault";
 
 // A named command: `argv` after "setup.ts". Returns its exit code; what stops it is said in a line.
@@ -831,6 +876,11 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
     const d = await draft(env, flags.get(VAULT_FLAG) ?? DEFAULT_VAULT, registry);
     flags.delete(VAULT_FLAG);
     const io = flagIo(flags);
+    const takesThree = verb === "set" || verb === "remove";
+    if (!(verb === "add" && kind) && !(verb === "show" && words.length === 1) && !(takesThree && words.length === 3)) {
+      throw new ParcelError(USAGE);
+    }
+
     if (verb === "add" && kind) {
       const { takes, step } = await adding(d, kind, name);
       const off = [...flags.keys()].filter((f) => !takes.includes(f));
@@ -851,19 +901,15 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
     }
 
     if (!d.profile) {
-      throw new ParcelError(`no profile at ${d.path}: begin with \`setup.ts add secrets\``);
+      throw noProfile(d);
     }
 
-    if (verb === "show" && words.length === 1) {
+    if (verb === "show") {
       shown(d).forEach(io.say);
-    } else if (verb === "set" && words.length === 3) {
+    } else if (verb === "set") {
       return (await setOne(io, d, kind, name)) ? 0 : 1;
-    } else if (verb === "remove" && words.length === 3) {
-      removeOne(io, d, kind, name);
     } else {
-      throw new ParcelError(
-        "usage: setup.ts show | add secrets|forwarder <id>|mailbox <address>|amazon --<answer> <value> … | set <key> <value> | remove forwarder|mailbox <name>",
-      );
+      removeOne(io, d, kind, name);
     }
 
     return 0;
@@ -896,81 +942,8 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
   }
 }
 
-// --- the interview ------------------------------------------------------------------------------
-
-const opening = (path: string): string[] => [
-  "Amanati: setup",
-  "",
-  "Each answer is checked by signing in, then written to",
-  `${path}. Nothing is filed or sent.`,
-  "Have your forwarder's login and each mailbox's app password stored in your password manager.",
-  "Enter takes the answer in [brackets].",
-];
-const DONE = ["", 'Set up. Next, say to your agent: "what needs me", or "my order from <a shop> shipped".'];
-const NOT_DONE = ["", "A line above says FIX: do what it says, then run doctor.ts again."];
-
-// `io` with `heading` said before the first thing a step says or asks: a step with nothing to
-// ask shows nothing.
-function under(io: Io, heading: string): Io {
-  let headed = false;
-  const head =
-    <A extends unknown[], R>(f: (...a: A) => R) =>
-    (...a: A): R => {
-      if (!headed) {
-        headed = true;
-        io.say(heading);
-      }
-
-      return f(...a);
-    };
-  return { ...io, say: head(io.say), ask: head(io.ask), pick: head(io.pick), secret: head(io.secret) };
-}
-
-// `registry`: the forwarders asked about; a test's own answer at a stand-in's address.
-export async function interview(io: Io, env: Env, vault: string = DEFAULT_VAULT, registry: Registry = FORWARDER_TABLES): Promise<string> {
-  const d = await draft(env, vault, registry);
-  const path = d.path;
-  opening(path).forEach(io.say);
-  if (d.profile) {
-    io.say(`\n${path} exists: setup adds to it and rewrites nothing in it.`);
-  }
-
-  const steps: [string, (io: Io) => Promise<void>][] = [
-    ["Password manager", (io) => secretsStep(io, d)],
-    ["Forwarders", async (io) => forwardersStep(io, d, await chosen(io, d))],
-    ["Mailboxes", (io) => mailboxesStep(io, d)],
-    ["Amazon", (io) => amazonStep(io, d)],
-    ...d.addons.map((a): [string, (io: Io) => Promise<void>] => [`Add-on: ${a.id}`, (io) => addonStep(io, d, a)]),
-  ];
-  for (const [i, [title, step]] of steps.entries()) {
-    await step(under(io, `\n── ${i + 1} of ${steps.length} · ${title} ──`));
-  }
-
-  io.say(`\nThe profile is ${path}.`);
-  return path;
-}
-
-// The whole run: the interview, then doctor on what it wrote, then what to do next. Returns
-// doctor's exit code.
-export async function setup(io: Io, argv: string[], env: Env, registry: Registry = FORWARDER_TABLES): Promise<number> {
-  const { opts } = parseArgs(USAGE, ["setup", ...argv], import.meta.path);
-  await interview(io, env, opts.get("--vault") ?? DEFAULT_VAULT, registry);
-  const code = await Bun.spawn([process.execPath, join(import.meta.dir, "doctor.ts")], { env, stdout: "inherit", stderr: "inherit" })
-    .exited;
-  (code === 0 ? DONE : NOT_DONE).forEach(io.say);
-  return code;
-}
-
 if (import.meta.main) {
   await runMain("setup", async () => {
-    const argv = process.argv.slice(2);
-    if (VERBS.includes(argv[0])) {
-      process.exitCode = await named(argv, process.env);
-      return;
-    }
-
-    // The terminal's stream stays open once read from, and would keep the command alive after
-    // its last line, holding the terminal: the interview ends the process itself.
-    process.exit(await setup(terminal(), argv, process.env));
+    process.exitCode = await named(process.argv.slice(2), process.env);
   });
 }

@@ -240,6 +240,8 @@ test("doctor.ts with Proton Pass and a forwarder, no sheet: no Google line, all 
     "  ok   pass-cli: 9.8.7",
     "  ok   Proton Pass: your own session answers",
     "  ok   Boxette: signed in, 0 parcels read",
+    "  --   mailboxes: none set up: an invoice PDF handed over needs none (`setup.ts add mailbox <address>` adds one)",
+    "  --   Amazon: not set up: its orders come from mail or a PDF (`setup.ts add amazon` adds it)",
     "All good.",
   ]);
   expect(r.code).toBe(0);
@@ -247,24 +249,28 @@ test("doctor.ts with Proton Pass and a forwarder, no sheet: no Google line, all 
 
 // Nothing missing from the profile may cost a server or a browser: the refusal comes first.
 describe("a part the profile lacks", () => {
-  test("mail.ts find with no [[mailboxes]]: one line naming them, nothing asked of a password manager or himalaya", async () => {
+  test("mail.ts find with no [[mailboxes]]: one line with the command that adds one and the way that needs none, nothing asked of a password manager or himalaya", async () => {
     const t = minimal((toml) => toml.replace(/\n\[\[mailboxes\]\][\s\S]*?(?=\n\[browser\])/, "\n"));
     const himalaya = join(t.dir, "himalaya-calls");
     fakeBin(t.dir, "himalaya", `echo "$*" >> "${himalaya}"`);
     expect(readFileSync(t.env.AMANATI_PROFILE, "utf8")).not.toContain("[[mailboxes]]");
     const r = await t.run("mail.ts", ["find", "--since", "2026-11-01"]);
     expect(r.code).not.toBe(0);
-    expect(r.err.trim().split("\n")).toEqual(["mail: the profile has no [[mailboxes]] to search"]);
+    expect(r.err.trim().split("\n")).toEqual([
+      "mail: the profile has no [[mailboxes]] to search: `setup.ts add mailbox <address>` adds one, and an invoice PDF handed over needs none",
+    ]);
     expect(r.out).toBe("");
     expect([t.called(), existsSync(himalaya)]).toEqual([[], false]);
   });
 
-  test("amazon.ts order with no [amazon]: one line naming it, no browser and no password manager", async () => {
+  test("amazon.ts order with no [amazon]: one line with the command that adds it, no browser and no password manager", async () => {
     const t = minimal((toml) => toml.replace(/\n\[amazon\]\n[^\n]*\n/, "\n"));
     expect(readFileSync(t.env.AMANATI_PROFILE, "utf8")).not.toContain("[amazon]");
     const r = await t.run("amazon.ts", ["order", "111-0000000-0000000"]);
     expect(r.code).not.toBe(0);
-    expect(r.err.trim().split("\n")).toEqual([expect.stringMatching(/^amazon: the profile has no \[amazon\]/)]);
+    expect(r.err.trim().split("\n")).toEqual([
+      "amazon: the profile has no [amazon] with the Amazon login: `setup.ts add amazon` adds it (stores/amazon.md § Sign-in)",
+    ]);
     expect(r.out).toBe("");
     expect([t.called(), t.chromium.http]).toEqual([[], []]);
   });

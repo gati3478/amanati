@@ -80,11 +80,12 @@ async function program(name: string): Promise<Verdict> {
   return { state: "ok", name, fact: version || "installed" };
 }
 
-// Every program the profile's parts run; with no profile, every one a setup may need.
+// Every program the profile's parts run; with no profile, what its first part needs: a password
+// manager's. A mailbox's programs are asked for once there is a mailbox.
 export async function programs(profile: Profile | null): Promise<Verdict[]> {
   const clis = MANAGERS.map((m) => PROVIDERS[m].cli);
   const manager = profile ? [PROVIDERS[profile.secrets.manager].cli] : clis.filter(installed);
-  const mail = !profile || profile.mailboxes.length ? [HIMALAYA, PDFTOTEXT] : [];
+  const mail = profile?.mailboxes.length ? [HIMALAYA, PDFTOTEXT] : [];
   const found = await Promise.all([...manager, ...mail].map(program));
   const none: Verdict[] = manager.length
     ? []
@@ -152,13 +153,18 @@ export async function browser(
 
 const TOKEN_WARN_DAYS = 30; // under this many days left, renewing is a fix
 
+// What a profile read through the user's own session is offered when that session does not answer
+// (locked, or signed out): only a token of the scripts' own never does either.
+const TOKEN_OFFER = "once it answers, `setup.ts add secrets --token y` makes the scripts a token of their own";
+
 export async function manager(profile: Profile): Promise<Verdict> {
   const { secrets } = profile;
   const provider = PROVIDERS[secrets.manager];
-  return attempt(provider.name, async () => {
+  const verdict = await attempt(provider.name, async () => {
     await ensureSignedIn(secrets);
     return secrets.token ? "the token signs in" : provider.ownAnswers;
   });
+  return verdict.state === "fix" && !secrets.token && installed(provider.cli) ? { ...verdict, fix: TOKEN_OFFER } : verdict;
 }
 
 // A token's days, from the day setup recorded: nothing but the user's own session can ask its manager.
