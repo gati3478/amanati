@@ -13,6 +13,10 @@ const listed = (over: Partial<ListedParcel>): ListedParcel => ({
   trCode: " 1z999aa1 ",
   description: "",
   shipmentTypeId: 3,
+  isPaid: null,
+  isDetainedAtCustoms: false,
+  commonStatusDate: null,
+  receiveTcountryExpectedDate: null,
   ...over,
 });
 

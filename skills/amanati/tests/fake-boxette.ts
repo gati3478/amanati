@@ -5,8 +5,9 @@
 // shipped parcel's edit form (17-11-2026). Every other answer is shaped after the client's types,
 // not a capture: a create's {shipmentId} (the field seen in the first live filing, 17-11-2026,
 // its envelope not kept), a delete's empty answer, the 401's plain text,
-// check-track's {exists}, the view, and LIMITS' figures. A test that leans on one proves the
-// script's logic, not Boxette's behaviour.
+// the view, and LIMITS' figures. A test that leans on one proves the script's logic, not Boxette's
+// behaviour. check-track's {exists} is as the live API answered on 11-12-2026, for a code it holds
+// and for one it does not; a list row as it served one that day is tests/specs.ts's listedParcel.
 
 export type Request = { method: string; path: string; body: unknown };
 
@@ -26,6 +27,7 @@ export type FakeState = {
   hangs?: string[]; // paths that never answer (the client's timeout ends the wait)
   meAnswer?: unknown; // what the account endpoint answers with, in place of the room code and id
   listAnswer?: unknown; // what the parcel list answers with, in place of the parcels
+  trackAnswer?: unknown; // what the track-code check answers with, in place of {exists}
   editAnswer?: { status: number; body: string }; // what every edit form answers with
 };
 
@@ -113,7 +115,11 @@ export function startFakeBoxette(state: FakeState) {
             ? new Response("upstream down", { status: 500 })
             : ok("listAnswer" in state ? state.listAnswer : state.parcels);
         case "shipment/get-check-exists-track-code":
-          return ok({ exists: state.parcels.some((p) => p.trCode === url.searchParams.get("trackCode")) });
+          return ok(
+            "trackAnswer" in state
+              ? state.trackAnswer
+              : { exists: state.parcels.some((p) => p.trCode === url.searchParams.get("trackCode")) },
+          );
         case "shipment/get-data-about-shipment-for-edit-shipment":
           if (state.editAnswer) {
             return new Response(state.editAnswer.body, { status: state.editAnswer.status });

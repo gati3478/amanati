@@ -99,3 +99,37 @@ export const decl = (raw: unknown, policy: DeclarePolicy = FIRST_USER) =>
   checkDeclaration(declare(parseSpec(raw), "USD", policy), boxetteRules(CATEGORIES));
 export const declared = (raw: unknown) => decl(raw).lines.map((l) => (l.otherParcel ? null : l.declared));
 export const refuses = (fn: () => unknown, msg: RegExp) => expect(fn).toThrow(msg);
+
+// A row of Boxette's parcel list as served on 11-12-2026: the 24 keys every delivered parcel's row
+// carried that day, the values made up. `readyForPickupDate` comes with a parcel in Tbilisi: a row
+// not there yet has no such key. An override given as undefined leaves its key out.
+const stamp = (day: string) => ({ date: `${day} 12:00:00.000000`, timezone_type: 3, timezone: "Asia/Tbilisi" });
+export const listedParcel = (over: Record<string, unknown> = {}): Record<string, unknown> =>
+  lacking({
+    shipmentId: 20000001,
+    countryId: 2,
+    mainAddressId: 1,
+    deliveryFromFromcountryTypeId: 1,
+    commonStatusCode: "COMMON_STATUS_DELIVERED",
+    commonStatusDate: stamp("2026-11-20"),
+    dateCreated: stamp("2026-11-01"),
+    receiveTcountryExpectedDate: stamp("2026-11-18"),
+    readyForPickupDate: stamp("2026-11-17"),
+    onlineShop: "shop.example",
+    trCode: "1Z999AA10000000009",
+    description: KA,
+    shipmentTypeId: 16,
+    services: [113, 39, 203, 209],
+    isDeclared: true,
+    declaredUsd: 36.9,
+    declaredPriceUsd: 36.9,
+    isPaid: true,
+    isDetainedAtCustoms: false,
+    isDutyCharged: false,
+    priceUsd: 9.5,
+    priceNational: 25.65,
+    weight: 0.5,
+    boardNumber: 1,
+    outstockDepartment: 1,
+    ...over,
+  });

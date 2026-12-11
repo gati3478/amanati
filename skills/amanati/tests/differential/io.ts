@@ -81,6 +81,10 @@ const BOXETTE_PARCEL = {
   trCode: null,
   description: "",
   shipmentTypeId: 3,
+  isPaid: null,
+  isDetainedAtCustoms: false,
+  commonStatusDate: null,
+  receiveTcountryExpectedDate: null,
   editForm: {
     trackCode: null,
     isDeclared: true,

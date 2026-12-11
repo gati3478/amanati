@@ -75,6 +75,8 @@ describe("parseLedgerInput", () => {
   });
 });
 
+const dropsOddCent = (sent: number): number => sent - (sent % 2);
+
 describe("ledgerAddRefusal", () => {
   const input = (declared: number | null) => ({
     parcel: 7,
@@ -93,6 +95,20 @@ describe("ledgerAddRefusal", () => {
     expect(ledgerAddRefusal(input(1900), undefined, 2000, "Boxette", "USD")).toContain("$19.00 in all, but Boxette has parcel 7 at $20.00");
     expect(ledgerAddRefusal(input(2000), undefined, 2000, "Boxette", "USD")).toBeNull();
   });
+
+  // A forwarder that keeps less of a total than it was sent (Boxette, of some, by a cent): its
+  // rule, here "the last cent of an odd total is dropped", says what its list may show instead.
+  test("a filing's lines add up to the forwarder's total as sent, or as that forwarder keeps it", () => {
+    expect(ledgerAddRefusal(input(3691), undefined, 3690, "Boxette", "USD", dropsOddCent)).toBeNull();
+    expect(ledgerAddRefusal(input(3691), undefined, 3691, "Boxette", "USD", dropsOddCent)).toBeNull();
+    expect(ledgerAddRefusal(input(3691), undefined, 3689, "Boxette", "USD", dropsOddCent)).toContain(
+      "$36.91 in all, but Boxette has parcel 7 at $36.89",
+    );
+    expect(ledgerAddRefusal(input(3690), undefined, 3691, "Boxette", "USD", dropsOddCent)).toContain(
+      "$36.90 in all, but Boxette has parcel 7 at $36.91",
+    );
+    expect(ledgerAddRefusal(input(3691), undefined, 3690, "Camex", "EUR")).toContain("€36.91 in all, but Camex has parcel 7 at €36.90");
+  });
 });
 
 describe("ledgerMismatches", () => {
@@ -101,6 +117,24 @@ describe("ledgerMismatches", () => {
     expect(ledgerMismatches(entry(), view({ track: "1Z8" }), "Boxette")).toEqual(["parcel 7's track code is 1Z8 on Boxette"]);
     expect(ledgerMismatches(entry(), view({ declared: 2100 }), "Boxette")).toEqual(["parcel 7 is declared at $21.00 on Boxette"]);
     expect(ledgerMismatches(entry(), view(), "Boxette")).toEqual([]);
+  });
+
+  test("a total the forwarder keeps a cent short of what it was sent is no mismatch; any other difference is", () => {
+    const sent = entry({ declared: 3691 });
+    expect(ledgerMismatches(sent, view({ declared: 3690 }), "Boxette", dropsOddCent)).toEqual([]);
+    expect(ledgerMismatches(sent, view({ declared: 3691 }), "Boxette", dropsOddCent)).toEqual([]);
+    expect(ledgerMismatches(sent, view({ declared: 3689 }), "Boxette", dropsOddCent)).toEqual([
+      "parcel 7 is declared at $36.89 on Boxette",
+    ]);
+    expect(ledgerMismatches(sent, view({ declared: 3692 }), "Boxette", dropsOddCent)).toEqual([
+      "parcel 7 is declared at $36.92 on Boxette",
+    ]);
+    // The rule is the forwarder's: where none is given, a cent is a mismatch.
+    expect(ledgerMismatches(sent, view({ declared: 3690 }), "Camex")).toEqual(["parcel 7 is declared at $36.90 on Camex"]);
+    // Asked of the entry's figure alone: the list at $36.90 does not excuse an entry of $36.89.
+    expect(ledgerMismatches(entry({ declared: 3689 }), view({ declared: 3690 }), "Boxette", dropsOddCent)).toEqual([
+      "parcel 7 is declared at $36.90 on Boxette",
+    ]);
   });
 });
 

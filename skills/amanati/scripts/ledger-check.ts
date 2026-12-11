@@ -24,7 +24,9 @@ export async function checkLedger(profile: Profile, sources: { name: string; sou
     // A list that drops old parcels says nothing of an entry it no longer shows: counted, not a mismatch.
     const older = source.keepsDelivered ? [] : entries.filter((e) => !live.has(e.parcel));
     const checked = entries.filter((e) => !older.includes(e));
-    const off = checked.map((e) => ({ e, mismatches: ledgerMismatches(e, live.get(e.parcel), name) })).filter((x) => x.mismatches.length);
+    const off = checked
+      .map((e) => ({ e, mismatches: ledgerMismatches(e, live.get(e.parcel), name, source.keeps) }))
+      .filter((x) => x.mismatches.length);
     const gaps = ledgerGaps(views, ledger, dismissals);
 
     console.log(

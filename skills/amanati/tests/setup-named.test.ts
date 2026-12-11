@@ -224,6 +224,10 @@ describe("add forwarder", () => {
       trCode: null,
       description: "",
       shipmentTypeId: 3,
+      isPaid: null,
+      isDetainedAtCustoms: false,
+      commonStatusDate: null,
+      receiveTcountryExpectedDate: null,
     });
     const flags = ["add", "forwarder", "boxette", "--login", "Personal/Boxette", ...RULINGS];
     const ledger = (w: World): string => join(w.dir, ".local", "share", "amanati", "ledger.jsonl");

@@ -64,6 +64,10 @@ async function setup(o: Options = {}) {
         trCode: null,
         description: "",
         shipmentTypeId: 3,
+        isPaid: null,
+        isDetainedAtCustoms: false,
+        commonStatusDate: null,
+        receiveTcountryExpectedDate: null,
       },
     ],
   };

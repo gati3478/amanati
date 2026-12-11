@@ -13,6 +13,7 @@ import {
   diffBodies,
   neighbours,
   OPEN_STATUS,
+  keptCents,
   parcelCents,
   resolveServices,
   SERVICE,
@@ -256,17 +257,19 @@ export function refuseUnledgeredTwin(
   const ledgered = new Set([...ledger.values()].filter((e) => e.forwarder === BOXETTE_ID).map((e) => e.parcel));
   const dismissed = new Set(dismissals.flatMap((d) => ("parcel" in d && d.forwarder === BOXETTE_ID ? [d.parcel] : [])));
   const brands = new Set(entry.lines.map((l) => shopBrand(parseKey(l.key)?.host)));
+  // The total as this filing sends it, or as Boxette keeps it.
+  const totals = new Set<number | null>([entry.declared, keptCents(entry.declared)]);
   const twin = parcels.find(
     (p) =>
       p.commonStatusCode === OPEN_STATUS &&
       !ledgered.has(p.shipmentId) &&
       !dismissed.has(p.shipmentId) &&
       brands.has(shopBrand(p.onlineShop)) &&
-      parcelCents(p) === entry.declared,
+      totals.has(parcelCents(p)),
   );
   if (twin) {
     throw new ParcelError(
-      `parcel ${twin.shipmentId} (${twin.onlineShop}, $${formatMinor(entry.declared)}) is not in the ledger and may be this filing: \`ledger-add\` it, or \`ledger.ts dismiss ${ledgerId(BOXETTE_ID, twin.shipmentId)} --reason …\`, then file again`,
+      `parcel ${twin.shipmentId} (${twin.onlineShop}, $${formatMinor(parcelCents(twin) ?? entry.declared)}) is not in the ledger and may be this filing: \`ledger-add\` it, or \`ledger.ts dismiss ${ledgerId(BOXETTE_ID, twin.shipmentId)} --reason …\`, then file again`,
     );
   }
 }

@@ -4,7 +4,7 @@
 
 import { Boxette } from "./boxette-client.ts";
 import { BOXETTE_TABLE } from "./boxette-profile.ts";
-import { BOOK_CATEGORIES, BOXETTE_ID, boxetteView } from "./boxette-rules.ts";
+import { BOOK_CATEGORIES, BOXETTE_ID, boxetteView, keptCents } from "./boxette-rules.ts";
 import { Camex } from "./camex-client.ts";
 import { CAMEX_TABLE } from "./camex-profile.ts";
 import { BOOK_TYPES, CAMEX_ID, camexView } from "./camex-rules.ts";
@@ -23,6 +23,7 @@ export function boxetteSource(bx: Boxette): ParcelSource {
     forwarder: BOXETTE_ID,
     bookCategories: BOOK_CATEGORIES,
     keepsDelivered: true,
+    keeps: keptCents,
     parcels: async () => (await bx.parcels()).map(boxetteView),
     line: () => bx.limits(),
     secrets: async () => [await bx.roomCode()],

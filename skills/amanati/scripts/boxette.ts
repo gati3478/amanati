@@ -34,6 +34,7 @@ import {
   BOXETTE_ID,
   boxetteView,
   DELIVERED,
+  keptCents,
   parcelCents,
   pastPhrases,
   type CheckedDeclaration,
@@ -47,31 +48,17 @@ import {
   type ListedParcel,
 } from "./boxette-rules.ts";
 import { gel, rateOf } from "./customs.ts";
-import { parseSpec } from "./order.ts";
-import { addedParcel, planFiling, refuseFiledLines, refuseUnledgeredTwin, type FilingPlan } from "./boxette-plan.ts";
-import { AmbiguousWrite, NotFiled, ParcelError } from "./errors.ts";
-import { ledgerId, type LedgerEntry } from "./ledger-format.ts";
-import { ledgerAddRefusal, parseLedgerInput } from "./ledger-entry.ts";
+import { addedParcel, planFiling, refuseFiledLines, refuseUnledgeredTwin, type FilingFacts, type FilingPlan } from "./boxette-plan.ts";
+import { AmbiguousWrite, ParcelError } from "./errors.ts";
+import { parseLedgerInput } from "./ledger-entry.ts";
 import { checkLedger } from "./ledger-check.ts";
 import { boxetteOpener, boxetteSource } from "./parcel-sources.ts";
-import { appendEntry, readDismissals, readLedger } from "./ledger-store.ts";
+import { readDismissals } from "./ledger-store.ts";
 import { formatMinor } from "./money.ts";
 import { normalizeStored, trackSuffix } from "./track.ts";
 import { cacheDir } from "./dirs.ts";
 import { writePrivate } from "./cache.ts";
-import {
-  expectedView,
-  filedAddons,
-  ledgerForChecks,
-  NEW_PARCEL,
-  now,
-  previewAddons,
-  printLines,
-  readSpec,
-  record as recordEntry,
-  recordNotFiled,
-  unnumberedAddons,
-} from "./filing.ts";
+import { backfill, type FilingPort, ledgerForChecks, now, printLines, readSpec, record as recordEntry, runFiling } from "./filing.ts";
 import { dismiss } from "./dismiss.ts";
 import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
 
@@ -79,7 +66,9 @@ import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
 const CATEGORIES_FILE = "boxette-categories.json";
 const BOXETTE_NAME = "Boxette";
 const SCRIPT = "boxette";
-const record = (profile: Profile, e: Parameters<typeof recordEntry>[1]): void => recordEntry(profile, e, SCRIPT, "list --status expected");
+// The command that shows a new parcel's id.
+const LIST_EXPECTED = "list --status expected";
+const record = (profile: Profile, e: Parameters<typeof recordEntry>[1]): void => recordEntry(profile, e, SCRIPT, LIST_EXPECTED);
 // `list`'s default: every parcel not yet delivered.
 const IN_FLIGHT = "flight";
 const SHIPPED_CATEGORIES = join(dirname(import.meta.dir), CATEGORIES_FILE);
@@ -206,144 +195,121 @@ function parse(argv: string[]): Parsed {
   return parsed;
 }
 
-async function file(bx: Boxette, profile: Profile, cmd: "create" | "update", pos: string[], dryRun: boolean): Promise<void> {
-  const id = cmd === "update" ? Number(pos[0]) : null;
-  const specPath = pos[pos.length - 1];
-  const spec = parseSpec(await readSpec(specPath));
-  const parcels = await bx.parcels();
-  const status = id === null ? OPEN_STATUS : (parcels.find((p) => p.shipmentId === id)?.commonStatusCode ?? "");
-  // Before the edit form: Boxette answers a foreign id's form with an error, not "no parcel".
-  if (!status) {
-    die(`no parcel ${id} in this account`);
-  }
-
-  const limits = await bx.limits();
-  let plan: FilingPlan;
-  try {
-    plan = planFiling({
-      cmd,
-      id,
-      spec,
-      roomCode: await bx.roomCode(),
-      others: profile.forwarders.filter((f) => f.id !== BOXETTE_ID),
-      limits,
-      parcels,
-      status,
-      form: id === null ? null : await bx.editForm(id),
-      trackTaken: spec.trackCode ? await bx.trackExists(spec.trackCode) : false,
-      invoiceFile: await readInvoice(spec.invoice),
-      settings: bx.settings,
-      policy: declarePolicy(profile),
-      categoryIds: new Set((await categories()).map((c) => c.id)),
-    });
-  } catch (e) {
-    if (e instanceof NotFiled && cmd === "create") {
-      recordNotFiled(profile, spec, e, SCRIPT);
-    }
-
-    throw e;
-  }
-
-  refuseFiledLines(
-    ledgerForChecks(profile),
-    plan.declaration.lines.filter((l) => !l.otherParcel).map((l) => l.key),
-    parcels,
-    cmd === "update" ? id! : null,
-    (n) => `use \`update ${n}\``,
-  );
-  if (cmd === "create" && plan.ledger.trackCode === null) {
-    refuseUnledgeredTwin(ledgerForChecks(profile), readDismissals(profile.ledgerPath), plan.ledger, parcels);
-  }
-
-  if (dryRun) {
-    printBreakdown(plan.declaration, plan.services, limits, plan.body);
-    plan.warnings.forEach(warn);
-    console.log(JSON.stringify(elide(plan.body), null, 1));
-    if (plan.changes) {
-      console.log("--- changes against the parcel as Boxette has it:");
-      plan.changes.forEach((x) => console.log(`  ${x}`));
-      if (plan.invoiceNote) {
-        console.log(`  ${plan.invoiceNote}`);
-      }
-    }
-    const parcel = id ?? NEW_PARCEL;
-    await previewAddons(
-      profile,
-      specPath,
-      cmd,
-      { ...plan.ledger, at: now(), parcel, event: cmd },
-      id === null ? expectedView(plan.ledger, parcel) : null,
-    );
-
-    console.log("nothing sent: on the user's yes, run it again with --yes");
-    return;
-  }
-
-  plan.warnings.forEach(warn);
-  if (cmd === "update") {
-    let answer: unknown;
-    try {
-      answer = await bx.update(plan.body);
-    } catch (e) {
-      if (!(e instanceof AmbiguousWrite)) {
-        throw e;
+// Boxette's own five parts of a filing; filing.ts runs the flow around them.
+function filing(bx: Boxette, profile: Profile): FilingPort<FilingFacts, FilingPlan> {
+  return {
+    script: SCRIPT,
+    list: LIST_EXPECTED,
+    async facts(cmd, id, spec) {
+      const parcels = await bx.parcels();
+      const status = id === null ? OPEN_STATUS : (parcels.find((p) => p.shipmentId === id)?.commonStatusCode ?? "");
+      // Before the edit form: Boxette answers a foreign id's form with an error, not "no parcel".
+      if (!status) {
+        die(`no parcel ${id} in this account`);
       }
 
-      // Boxette may have applied it: the parcel's edit form decides.
-      const now = await bx.editForm(id!);
-      if (!now || diffBodies(now, plan.body).length) {
-        die(`${e.answer}: the parcel may have been updated: \`show ${id}\` before filing again`);
+      const limits = await bx.limits();
+
+      return {
+        cmd,
+        id,
+        spec,
+        roomCode: await bx.roomCode(),
+        others: profile.forwarders.filter((f) => f.id !== BOXETTE_ID),
+        limits,
+        parcels,
+        status,
+        form: id === null ? null : await bx.editForm(id),
+        trackTaken: spec.trackCode ? await bx.trackExists(spec.trackCode) : false,
+        invoiceFile: await readInvoice(spec.invoice),
+        settings: bx.settings,
+        policy: declarePolicy(profile),
+        categoryIds: new Set((await categories()).map((c) => c.id)),
+      };
+    },
+    plan: planFiling,
+    // Boxette's own rule of a line filed before: its live list decides, not the ledger alone.
+    guard(plan, { cmd, id, parcels }) {
+      refuseFiledLines(
+        ledgerForChecks(profile),
+        plan.declaration.lines.filter((l) => !l.otherParcel).map((l) => l.key),
+        parcels,
+        cmd === "update" ? id! : null,
+        (n) => `use \`update ${n}\``,
+      );
+      if (cmd === "create" && plan.ledger.trackCode === null) {
+        refuseUnledgeredTwin(ledgerForChecks(profile), readDismissals(profile.ledgerPath), plan.ledger, parcels);
+      }
+    },
+    preview(plan, { limits }) {
+      printBreakdown(plan.declaration, plan.services, limits, plan.body);
+      plan.warnings.forEach(warn);
+      console.log(JSON.stringify(elide(plan.body), null, 1));
+      if (plan.changes) {
+        console.log("--- changes against the parcel as Boxette has it:");
+        plan.changes.forEach((x) => console.log(`  ${x}`));
+        if (plan.invoiceNote) {
+          console.log(`  ${plan.invoiceNote}`);
+        }
+      }
+    },
+    async send(plan, { cmd, id, parcels }) {
+      // An update's parcel is on the list, where it was found.
+      const listed = async (): Promise<boolean> => true;
+      if (cmd === "update") {
+        let answer: unknown;
+        try {
+          answer = await bx.update(plan.body);
+        } catch (e) {
+          if (!(e instanceof AmbiguousWrite)) {
+            throw e;
+          }
+
+          // Boxette may have applied it: the parcel's edit form decides.
+          const now = await bx.editForm(id!);
+          if (!now || diffBodies(now, plan.body).length) {
+            die(`${e.answer}: the parcel may have been updated: \`show ${id}\` before filing again`);
+          }
+
+          answer = `Boxette answered ${e.answer}, but parcel ${id} now holds this update`;
+        }
+
+        console.log(typeof answer === "string" ? answer : JSON.stringify(answer ?? { ok: true }));
+        return { id: id!, filed: listed };
       }
 
-      answer = `Boxette answered ${e.answer}, but parcel ${id} now holds this update`;
-    }
+      let created: { id: number | null; raw: unknown };
+      try {
+        created = await bx.create(plan.body);
+      } catch (e) {
+        if (!(e instanceof AmbiguousWrite)) {
+          throw e;
+        }
 
-    console.log(typeof answer === "string" ? answer : JSON.stringify(answer ?? { ok: true }));
-    const entry: LedgerEntry = { ...plan.ledger, at: now(), parcel: id!, event: "update" };
-    record(profile, entry);
-    await filedAddons(profile, specPath, "update", entry, null);
-    return;
-  }
+        // Boxette may have stored it: the list decides, so a re-run cannot file it twice.
+        const found = await newParcel(bx, parcels, plan.ledger.trackCode, false);
+        if (found === null) {
+          die(`${e.answer}: the parcel may have been written: run \`${LIST_EXPECTED}\` before filing again`);
+        }
 
-  let created: { id: number | null; raw: unknown };
-  try {
-    created = await bx.create(plan.body);
-  } catch (e) {
-    if (!(e instanceof AmbiguousWrite)) {
-      throw e;
-    }
+        console.log(`Boxette answered ${e.answer}, but the parcel was created: ${found}`);
+        return { id: found, filed: listed };
+      }
 
-    // Boxette may have stored it: the list decides, so a re-run cannot file it twice.
-    const found = await newParcel(bx, parcels, plan.ledger.trackCode, false);
-    if (found === null) {
-      die(`${e.answer}: the parcel may have been written: run \`list --status expected\` before filing again`);
-    }
+      // null when the answer carried no id and the list gained no one parcel that is this filing's.
+      const newId = created.id ?? (await newParcel(bx, parcels, plan.ledger.trackCode));
 
-    console.log(`Boxette answered ${e.answer}, but the parcel was created: ${found}`);
-    const entry: LedgerEntry = { ...plan.ledger, at: now(), parcel: found, event: "create" };
-    record(profile, entry);
-    await filedAddons(profile, specPath, "create", entry, null);
-    return;
-  }
-
-  const newId = created.id ?? (await newParcel(bx, parcels, plan.ledger.trackCode));
-  record(profile, { ...plan.ledger, at: now(), parcel: newId, event: "create" });
-  // The parcel as Boxette now lists it: the confirmation, with no list to run after.
-  const listed = newId === null ? undefined : (await bx.parcels().catch(() => [])).find((p) => p.shipmentId === newId);
-  console.log(listed ? `filed: ${listRow(listed)}` : `filed${newId === null ? "" : `: ${newId}`}; Boxette's list does not show it yet`);
-  if (newId === null) {
-    await unnumberedAddons(profile, specPath);
-    return;
-  }
-
-  // A parcel Boxette's list does not show yet is planned as it will be listed.
-  await filedAddons(
-    profile,
-    specPath,
-    "create",
-    { ...plan.ledger, at: now(), parcel: newId, event: "create" },
-    listed ? null : expectedView(plan.ledger, newId),
-  );
+      return {
+        id: newId,
+        // The parcel as Boxette now lists it: the confirmation, with no list to run after.
+        async filed() {
+          const row = newId === null ? undefined : (await bx.parcels().catch(() => [])).find((p) => p.shipmentId === newId);
+          console.log(row ? `filed: ${listRow(row)}` : `filed${newId === null ? "" : `: ${newId}`}; Boxette's list does not show it yet`);
+          return Boolean(row);
+        },
+      };
+    },
+  };
 }
 
 // A parcel as `list` prints it.
@@ -390,14 +356,6 @@ async function ledgerAdd(bx: Boxette, profile: Profile, path: string, yes: boole
     die(`no parcel ${input.parcel} in this account`);
   }
 
-  refuseFiledLines(
-    ledgerForChecks(profile),
-    input.lines.map((l) => l.key),
-    parcels,
-    p.shipmentId,
-    (n) => `parcels ${n} and ${p.shipmentId} may be one package filed twice (\`show\` both)`,
-  );
-
   // A NOT DECLARED parcel has no declared total to record; the update that declares it records
   // the entry itself.
   const boxetteCents = parcelCents(p);
@@ -407,35 +365,30 @@ async function ledgerAdd(bx: Boxette, profile: Profile, path: string, yes: boole
     );
   }
 
-  const prior = readLedger(profile.ledgerPath).get(ledgerId(BOXETTE_ID, p.shipmentId));
-  const refusal = ledgerAddRefusal(input, prior, boxetteCents, BOXETTE_NAME, BOXETTE_CURRENCY);
-  if (refusal) {
-    die(refusal);
-  }
-
-  const entry: LedgerEntry = {
-    at: now(),
-    forwarder: BOXETTE_ID,
-    parcel: p.shipmentId,
-    event: "backfill",
-    trackCode: normalizeStored(p.trCode),
-    currency: BOXETTE_CURRENCY,
-    declared: boxetteCents,
-    lines: input.lines,
-  };
-
-  console.log(JSON.stringify(entry, null, 1));
-  if (prior) {
-    console.log(`replaces the ${prior.event} of ${prior.at}`);
-  }
-
-  if (!yes) {
-    console.log("not appended: run again with --yes once the entry is right");
-    return;
-  }
-
-  appendEntry(profile.ledgerPath, entry);
-  console.log(`appended to ${profile.ledgerPath}`);
+  backfill(
+    profile,
+    {
+      forwarder: BOXETTE_ID,
+      name: BOXETTE_NAME,
+      id: p.shipmentId,
+      track: p.trCode,
+      declared: boxetteCents,
+      currency: BOXETTE_CURRENCY,
+      keeps: keptCents,
+    },
+    input,
+    yes,
+    null,
+    // Boxette's own rule of a line filed before: its live list decides, not the ledger alone.
+    (keys) =>
+      refuseFiledLines(
+        ledgerForChecks(profile),
+        keys,
+        parcels,
+        p.shipmentId,
+        (n) => `parcels ${n} and ${p.shipmentId} may be one package filed twice (\`show\` both)`,
+      ),
+  );
 }
 
 // Deletes an expected parcel: a preview until --yes, and only a parcel the list read here shows as expected.
@@ -593,7 +546,7 @@ async function main(): Promise<void> {
 
     case "create":
     case "update": {
-      await file(bx, profile, cmd, pos, !flags.has("--yes"));
+      await runFiling(profile, filing(bx, profile), cmd, pos, flags.has("--yes"));
       break;
     }
 

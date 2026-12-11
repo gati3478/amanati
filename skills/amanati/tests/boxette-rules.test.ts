@@ -4,17 +4,20 @@
 import { describe, expect, test } from "bun:test";
 import { normalizeStored } from "../scripts/track.ts";
 import {
+  keptCents,
   boxetteRules,
   buildBody,
   checkDeclaration,
   diffBodies,
   insuranceAdd,
   parseLimits,
+  parseParcels,
+  parseTrackExists,
   resolveServices,
 } from "../scripts/boxette-rules.ts";
 import { declare } from "../scripts/invoice.ts";
 import { parseSpec } from "../scripts/order.ts";
-import { FIRST_USER, SERVICES, SETTINGS, rawLimits, L270, balanced, decl, refuses } from "./specs.ts";
+import { FIRST_USER, SERVICES, SETTINGS, rawLimits, L270, balanced, decl, listedParcel, refuses } from "./specs.ts";
 
 describe("services (C13, I4)", () => {
   test("the default follows the line", () => {
@@ -64,6 +67,135 @@ describe("limits", () => {
   test("a limits error names the client's call, not an endpoint path", () => {
     expect(() => parseLimits(rawLimits({ currentRateNationalBank: undefined }), SETTINGS)).toThrow(/limits\(\)/);
     expect(() => parseLimits(rawLimits({ currentRateNationalBank: undefined }), SETTINGS)).not.toThrow(/common\//);
+  });
+});
+
+describe("the parcel list (the v5 plan's TEST-3)", () => {
+  // Every key the code reads off a row and cannot do without.
+  const NEEDED = [
+    "shipmentId",
+    "commonStatusCode",
+    "isDeclared",
+    "declaredUsd",
+    "onlineShop",
+    "trCode",
+    "description",
+    "services",
+    "shipmentTypeId",
+    "isPaid",
+    "isDetainedAtCustoms",
+    "commonStatusDate",
+    "receiveTcountryExpectedDate",
+  ];
+
+  test("a row as Boxette serves it is read, and handed on as served, its other keys with it", () => {
+    const row = listedParcel();
+    expect(parseParcels([row])[0] as unknown).toBe(row);
+    expect(parseParcels([])).toEqual([]);
+  });
+
+  test("a parcel not in Tbilisi yet has no readyForPickupDate, and one there may hold none", () => {
+    expect(() => parseParcels([listedParcel({ readyForPickupDate: undefined })])).not.toThrow();
+    expect(() => parseParcels([listedParcel({ readyForPickupDate: null })])).not.toThrow();
+  });
+
+  test("null is read where a filing leaves a field empty, and on a parcel not billed or not flown yet", () => {
+    const empty = { onlineShop: null, trCode: null, description: null, services: null, shipmentTypeId: null };
+    const early = { isPaid: null, commonStatusDate: null, receiveTcountryExpectedDate: null };
+    expect(() => parseParcels([listedParcel({ ...empty, ...early })])).not.toThrow();
+  });
+
+  test("a total is a number or a number as text; a parcel Boxette has not declared may have none", () => {
+    expect(() => parseParcels([listedParcel({ declaredUsd: "36.90" }), listedParcel({ declaredUsd: 37 })])).not.toThrow();
+    expect(() => parseParcels([listedParcel({ isDeclared: false, declaredUsd: null })])).not.toThrow();
+    refuses(() => parseParcels([listedParcel({ declaredUsd: null })]), /parcel 20000001 is declared, but its declaredUsd is null/);
+  });
+
+  test("what is not a list, and a row that is not an object, are refused", () => {
+    refuses(() => parseParcels({}), /Boxette's parcel list is not a list: \{\}/);
+    refuses(() => parseParcels([listedParcel(), "a row"]), /Boxette's parcel list: row 2 is "a row"/);
+    refuses(() => parseParcels([null]), /row 1 is null/);
+  });
+
+  test.each(NEEDED)("a row without %s is refused, naming the key and the parcel", (key) => {
+    const at = key === "shipmentId" ? "row 1" : "parcel 20000001";
+    refuses(
+      () => parseParcels([listedParcel({ [key]: undefined })]),
+      new RegExp(`Boxette's parcel list: ${at} has no ${key} — the API changed`),
+    );
+  });
+
+  test("a key that goes by another name is a key that is not there", () => {
+    refuses(() => parseParcels([listedParcel({ shipmentId: undefined, shipmentID: 20000001 })]), /row 1 has no shipmentId/);
+    refuses(() => parseParcels([listedParcel({ trCode: undefined, trackCode: "1Z1" })]), /parcel 20000001 has no trCode/);
+  });
+
+  test.each([
+    ["shipmentId", "20000001"],
+    ["shipmentId", 7.5],
+    ["commonStatusCode", 3],
+    ["commonStatusCode", ""],
+    ["isDeclared", "true"],
+    ["isDeclared", 1],
+    ["declaredUsd", "abc"],
+    ["declaredUsd", ""],
+    ["declaredUsd", true],
+    ["onlineShop", 5],
+    ["trCode", 94000000000000],
+    ["description", 0],
+    ["services", "113"],
+    ["services", [113, "39"]],
+    ["shipmentTypeId", "16"],
+    ["isPaid", "yes"],
+    ["isDetainedAtCustoms", null],
+    ["commonStatusDate", "2026-11-20"],
+    ["commonStatusDate", { date: 20261120 }],
+    ["receiveTcountryExpectedDate", {}],
+    ["readyForPickupDate", { date: null }],
+    ["dateCreated", "2026-11-01"],
+  ])("a row whose %s is %j is refused", (key, value) => {
+    const at = key === "shipmentId" ? "row 1" : "parcel 20000001";
+    refuses(
+      () => parseParcels([listedParcel({ [key]: value })]),
+      new RegExp(`Boxette's parcel list: ${at}'s ${key} is .+, not .+ — the API changed`),
+    );
+  });
+
+  test("a refusal names the client's call, not an endpoint path", () => {
+    expect(() => parseParcels([listedParcel({ isPaid: undefined })])).toThrow(/parcels\(\)/);
+    expect(() => parseParcels([listedParcel({ isPaid: undefined })])).not.toThrow(/shipment\//);
+  });
+});
+
+describe("Boxette's own check of a track code", () => {
+  test("answers yes or no", () => {
+    expect([parseTrackExists({ exists: true }), parseTrackExists({ exists: false })]).toEqual([true, false]);
+  });
+
+  // A check that read "no" off an answer it could not read would let a second parcel take the code.
+  test("an answer that does not say is refused, never read as no", () => {
+    for (const answer of [{}, { exist: true }, { exists: "true" }, { exists: 1 }, { exists: null }, null, [], "true"]) {
+      refuses(() => parseTrackExists(answer), /Boxette's track code check answered .+, not \{exists: true \| false\} — the API changed/);
+    }
+  });
+});
+
+// Seen on 10-12-2026: three totals the ledger had as sent, each a cent above Boxette's list.
+describe("what Boxette keeps of a total", () => {
+  test("the three totals seen live each lose their last cent", () => {
+    expect([3691, 1799, 3773].map(keptCents)).toEqual([3690, 1798, 3772]);
+  });
+
+  test("most totals are kept whole, and none loses more than a cent or gains one", () => {
+    expect([0, 1, 1000, 1001, 2000, 29999].map(keptCents)).toEqual([0, 1, 1000, 1001, 2000, 29999]);
+    const all = Array.from({ length: 100_000 }, (_, sent) => sent - keptCents(sent));
+    expect([Math.min(...all), Math.max(...all)]).toEqual([0, 1]);
+    expect(all.filter((lost) => lost === 1).length).toBe(4586);
+  });
+
+  // Why the rule is asked of a total as sent, never of one read back off the list.
+  test("a kept total may itself be one that loses a cent", () => {
+    expect([58, 57].map(keptCents)).toEqual([57, 56]);
   });
 });
 

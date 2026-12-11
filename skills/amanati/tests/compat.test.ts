@@ -97,6 +97,9 @@ describe("the commands on that profile and ledger", () => {
     description: "",
     shipmentTypeId: 3,
     isPaid: null,
+    isDetainedAtCustoms: false,
+    commonStatusDate: null,
+    receiveTcountryExpectedDate: null,
   });
 
   let stops: (() => void)[] = [];

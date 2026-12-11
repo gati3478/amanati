@@ -39,6 +39,9 @@ export interface ParcelSource {
   parcels(): Promise<ParcelView[]>;
   line(): Promise<Line300>;
   secrets(): Promise<string[]>; // what identifies the user's account there (its room code): never exported
+  // Only for a source whose list may show less of a total than it was sent: what it keeps of one,
+  // in minor units. A total listed so is the total sent.
+  keeps?(sent: number): number;
   // Only for a source that keeps its sign-in between runs: signs in again with the profile's
   // login, so a check proves that login and not the sign-in kept.
   relogin?(): Promise<void>;

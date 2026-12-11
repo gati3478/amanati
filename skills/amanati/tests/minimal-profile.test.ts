@@ -38,6 +38,9 @@ function minimal(over: (toml: string) => string = (t) => t) {
         description: "",
         shipmentTypeId: 3,
         isPaid: null,
+        isDetainedAtCustoms: false,
+        commonStatusDate: null,
+        receiveTcountryExpectedDate: null,
       },
     ],
   });

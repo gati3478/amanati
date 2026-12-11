@@ -63,6 +63,10 @@ const BOXETTE_ROW = {
   trCode: null,
   description: "",
   shipmentTypeId: 3,
+  isPaid: null,
+  isDetainedAtCustoms: false,
+  commonStatusDate: null,
+  receiveTcountryExpectedDate: null,
 };
 const { shipmentId: boxetteId, ...BOXETTE_ROW_UNNAMED } = BOXETTE_ROW;
 const BOXETTE_FAULTS: Record<Fault, Partial<FakeState>> = {
@@ -128,7 +132,6 @@ const ADAPTERS: Record<string, Adapter> = {
       orders: [order("shop.example", "USD", 3, KA)],
     },
     writes: (requests) => boxetteWrites(requests as Parameters<typeof boxetteWrites>[0]),
-    renamedWaitsFor: "v5 Phase 2A: Boxette's list rows are cast, not parsed (TEST-3)",
   },
   camex: {
     script: "camex.ts",

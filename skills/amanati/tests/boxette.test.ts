@@ -123,6 +123,10 @@ const parcel = (over: Record<string, unknown>) => ({
   trCode: null,
   description: "",
   shipmentTypeId: 3,
+  isPaid: null,
+  isDetainedAtCustoms: false,
+  commonStatusDate: null,
+  receiveTcountryExpectedDate: null,
   editForm: {
     trackCode: null,
     isDeclared: true,
@@ -562,8 +566,8 @@ describe("the ledger", () => {
         event: "backfill",
         trackCode: "9400111",
         declared: 4680,
-        // Boxette's backfill is stamped to the second, unlike the other two forwarders' (21-11-2026).
-        at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
+        // To the millisecond, as every forwarder's backfill is (11-12-2026; to the second before).
+        at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
         lines: [{ key: "scentshelf.com #7000000 /1", title: "Samples", qty: 8, paid: 4680, declared: null }],
       }),
     ]);
@@ -625,6 +629,20 @@ describe("the ledger", () => {
     expect(t.ledger()).toEqual([]);
   });
 
+  // Both faults at once: the parcel's own state is said before what the ledger holds elsewhere
+  // (11-12-2026, with the shared backfill; the line's other parcel was named first before).
+  test("ledger-add of a parcel not declared, holding a line filed on another, says it is not declared", async () => {
+    const t = await setup({
+      parcels: [parcel({ shipmentId: 8, declaredUsd: null, isDeclared: false }), parcel({ shipmentId: 7, declaredUsd: "20.00" })],
+    });
+    inLedger(t, "create");
+    const r = await t.run(["ledger-add", addInput(t, 8), "--yes"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("parcel 8 is not declared on Boxette");
+    expect(r.err).not.toContain("already filed");
+    expect(t.ledger()).toHaveLength(1);
+  });
+
   test("ledger-add refuses a parcel the ledger has from a filing", async () => {
     const t = await setup({ parcels: [parcel({ shipmentId: 7, declaredUsd: "20.00" })] });
     inLedger(t, "create");
@@ -667,6 +685,22 @@ describe("the ledger", () => {
     expect(r.err).toContain("$19.00");
     expect(r.err).toContain("$20.00");
     expect(t.ledger()).toEqual([]);
+  });
+
+  // A filing's printed entry holds the total as sent; Boxette may list it a cent short.
+  test("ledger-add takes a filing's entry whose total Boxette kept a cent short, and records Boxette's figure", async () => {
+    const t = await setup({ parcels: [parcel({ shipmentId: 7, declaredUsd: 36.9 })] });
+    const path = join(t.dir, "entry.json");
+    writeFileSync(path, JSON.stringify({ parcel: 7, lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 36.91, declared: 36.91 }] }));
+    const r = await t.run(["ledger-add", path, "--yes"]);
+    expect([r.code, r.err]).toEqual([0, ""]);
+    expect(t.ledger()).toMatchObject([{ parcel: 7, declared: 3690, lines: [{ declared: 3691 }] }]);
+    expect((await t.run(["ledger"])).out.trim()).toBe("1 entry matches Boxette");
+
+    writeFileSync(path, JSON.stringify({ parcel: 7, lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 36.92, declared: 36.92 }] }));
+    expect((await t.run(["ledger-add", path, "--yes"])).err).toContain(
+      "the lines declare $36.92 in all, but Boxette has parcel 7 at $36.90",
+    );
   });
 
   test("ledger-add over a backfill appends and says it replaces it", async () => {
@@ -843,6 +877,48 @@ describe("odd answers are one line, never a stack", () => {
     expect(r.code).toBe(1);
     oneLine(r.err);
     expect(r.err).toContain("Boxette's parcel list is not a list");
+  });
+
+  // The dry run is where a warning is read before the yes; the filing says it again as it sends.
+  test("a plan's warning is printed by the dry run and by the filing, once each", async () => {
+    const near = "boxette: warning: 297.00 GEL today is within 5% of 300; customs uses the NBG rate of the arrival day\n";
+    const t = await setup();
+    const spec = t.spec({ orders: [order(110)] });
+    const dry = await t.run(["create", spec]);
+    expect([dry.code, dry.err]).toEqual([0, near]);
+    expect(writes(t.fake.requests)).toEqual([]);
+    const sent = await t.run(["create", spec, "--yes"]);
+    expect([sent.code, sent.err]).toEqual([0, near]);
+  });
+
+  test("a list row that lost a key stops every command that reads the list, naming the key and the parcel", async () => {
+    const { trCode: _, ...renamed } = parcel({ shipmentId: 4 });
+    const t = await setup({ parcels: [{ ...renamed, trackCode: null }] });
+    for (const args of [["list"], ["arrived"], ["create", t.spec(), "--yes"]]) {
+      const r = await t.run(args);
+      expect(r.code).toBe(1);
+      expect(r.out).toBe("");
+      oneLine(r.err);
+      expect(r.err).toContain("Boxette's parcel list: parcel 4 has no trCode — the API changed");
+    }
+
+    expect(writes(t.fake.requests)).toEqual([]);
+  });
+
+  // A check read as "no" off an answer that does not say would let a second parcel take the code.
+  test("a track-code check that does not say yes or no stops a filing before anything is sent", async () => {
+    const t = await setup({ fake: { trackAnswer: { found: false } } });
+    for (const args of [
+      ["create", t.spec({ trackCode: "1Z999AA10000000009" }), "--yes"],
+      ["check-track", "1Z999AA10000000009"],
+    ]) {
+      const r = await t.run(args);
+      expect(r.code).toBe(1);
+      oneLine(r.err);
+      expect(r.err).toContain('Boxette\'s track code check answered {"found":false}, not {exists: true | false}');
+    }
+
+    expect(writes(t.fake.requests)).toEqual([]);
   });
 
   test("an edit form refused for another reason than shipping is that failure, not the shipped view", async () => {
@@ -1306,6 +1382,23 @@ describe("a line is filed once", () => {
       "parcel 77 (shop.example, $20.00) is not in the ledger and may be this filing: `ledger-add` it, or `ledger.ts dismiss boxette:77 --reason …`, then file again",
     );
     expect(writes(t.fake.requests)).toEqual([]);
+  });
+
+  // Boxette lists $36.91 as $36.90: the parcel a lost create left behind shows the kept total.
+  test("the same, where Boxette kept the total a cent short of the one this filing sends", async () => {
+    const kept = await setup({ parcels: [parcel({ shipmentId: 77, onlineShop: "shop.example", declaredUsd: 36.9, trCode: null })] });
+    const r = await kept.run(["create", kept.spec({ orders: [order(36.91)] }), "--yes"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("parcel 77 (shop.example, $36.90) is not in the ledger and may be this filing");
+    expect(writes(kept.fake.requests)).toEqual([]);
+    stop?.();
+
+    // A cent the other way, or two short, is another parcel.
+    for (const declaredUsd of [36.92, 36.89]) {
+      const other = await setup({ parcels: [parcel({ shipmentId: 77, onlineShop: "shop.example", declaredUsd, trCode: null })] });
+      expect((await other.run(["create", other.spec({ orders: [order(36.91)] }), "--yes"])).code).toBe(0);
+      stop?.();
+    }
   });
 });
 

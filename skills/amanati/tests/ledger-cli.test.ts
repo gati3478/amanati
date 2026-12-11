@@ -158,6 +158,9 @@ describe("ledger.ts check", () => {
           description: "",
           shipmentTypeId: 3,
           isPaid: null,
+          isDetainedAtCustoms: false,
+          commonStatusDate: null,
+          receiveTcountryExpectedDate: null,
         },
       ],
     );
@@ -177,6 +180,56 @@ describe("ledger.ts check", () => {
     expect([r.code, r.err]).toEqual([0, ""]);
     expect(r.out.trim().split("\n")).toEqual(["1 entry matches Boxette", "1 entry matches Camex"]);
     expect((await t.run("boxette.ts", ["ledger"])).out.trim()).toBe("1 entry matches Boxette");
+  });
+
+  // Boxette keeps some totals a cent short of what it was sent (seen on three parcels,
+  // 10-12-2026). That, and only that, is no mismatch, and only at Boxette.
+  test("a Boxette total kept a cent short of the one sent matches; any other difference, and a cent at Camex, do not", async () => {
+    const listed = (shipmentId: number, declaredUsd: number) => ({
+      shipmentId,
+      commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE",
+      onlineShop: "a.com",
+      declaredUsd,
+      isDeclared: true,
+      services: [113, 209],
+      trCode: null,
+      description: "",
+      shipmentTypeId: 3,
+      isPaid: null,
+      isDetainedAtCustoms: false,
+      commonStatusDate: null,
+      receiveTcountryExpectedDate: null,
+    });
+    const sent = (parcel: number, declared: number) => ({
+      at: "2026-11-17T10:00:00Z",
+      forwarder: "boxette",
+      parcel,
+      event: "create",
+      trackCode: null,
+      currency: "USD",
+      declared,
+      lines: [{ key: `a.com #${parcel} /1`, title: "x", qty: 1, paid: declared, declared }],
+    });
+    const t = setup(
+      both,
+      [{ id: 1000000, tab: 2, track: "LA000000001NL", shop: "books.example", amount: "39", flight: "DE 14.11.2026" }],
+      [listed(7, 36.9), listed(8, 36.89), listed(9, 36.91), listed(10, 17.98)],
+    );
+    t.write([sent(7, 3691), sent(8, 3691), sent(9, 3690), sent(10, 1799), camexEntry(1000000, "LA000000001NL", 3901)]);
+
+    const r = await t.run("ledger.ts", ["check"]);
+    expect([r.code, r.err]).toEqual([0, ""]);
+    expect(r.out.trim().split("\n")).toEqual([
+      "2 entries match Boxette; 2 entries do not",
+      "8  -  $36.91  a.com #8 /1",
+      "  MISMATCH: parcel 8 is declared at $36.89 on Boxette",
+      "9  -  $36.90  a.com #9 /1",
+      "  MISMATCH: parcel 9 is declared at $36.91 on Boxette",
+      "0 entries match Camex; 1 entry does not",
+      "1000000  LA000000001NL  €39.01  books.example #1000000 /1",
+      "  MISMATCH: parcel 1000000 is declared at €39.00 on Camex",
+    ]);
+    expect((await t.run("boxette.ts", ["ledger"])).out.trim().split("\n")[0]).toBe("2 entries match Boxette; 2 entries do not");
   });
 
   test("with no forwarder: one line, exit 0", async () => {

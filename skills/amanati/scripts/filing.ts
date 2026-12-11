@@ -11,7 +11,7 @@ import { die } from "./cli.ts";
 import { NotFiled } from "./errors.ts";
 import type { Line } from "./invoice.ts";
 import { appendDismissal, appendEntry, readDismissals, readLedger } from "./ledger-store.ts";
-import { arrivalEntries, ledgerAddRefusal, type LedgerInput } from "./ledger-entry.ts";
+import { arrivalEntries, ledgerAddRefusal, type Keeps, type LedgerInput } from "./ledger-entry.ts";
 import { ledgerId, type LedgerDraft, type LedgerEntry } from "./ledger-format.ts";
 import { CENTS, formatMinor, type Currency } from "./money.ts";
 import { isObject, parseKey, parseSpec, type Spec } from "./order.ts";
@@ -222,22 +222,27 @@ export function refuseHeldLines(ledger: ReturnType<typeof readLedger>, keys: str
 
 // A parcel declared at a forwarder by hand: the order lines it holds, with the forwarder's own
 // track code and declared total. Appended only with `yes`. `note` is said under the entry.
+// `keeps` is the forwarder's rule of a total it keeps less of than it was sent. `held` is its own
+// rule of a line filed already, for one whose live list decides that (Boxette); the ledger alone
+// decides where none is given.
 export function backfill(
   profile: Profile,
-  p: { forwarder: string; name: string; id: number; track: string | null; declared: number; currency: Currency },
+  p: { forwarder: string; name: string; id: number; track: string | null; declared: number; currency: Currency; keeps?: Keeps },
   input: LedgerInput,
   yes: boolean,
   note: string | null = null,
+  held: ((keys: string[]) => void) | null = null,
 ): void {
+  const keys = input.lines.map((l) => l.key);
+  held?.(keys);
   const ledger = readLedger(profile.ledgerPath);
   const own = ledgerId(p.forwarder, p.id);
-  refuseHeldLines(
-    ledger,
-    input.lines.map((l) => l.key),
-    own,
-  );
+  if (!held) {
+    refuseHeldLines(ledger, keys, own);
+  }
+
   const prior = ledger.get(own);
-  const refusal = ledgerAddRefusal(input, prior, p.declared, p.name, p.currency);
+  const refusal = ledgerAddRefusal(input, prior, p.declared, p.name, p.currency, p.keeps);
   if (refusal) {
     die(refusal);
   }

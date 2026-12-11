@@ -13,6 +13,8 @@ import { BOXETTE_TABLE } from "./boxette-profile.ts";
 import {
   BOXETTE_ID,
   parseLimits,
+  parseParcels,
+  parseTrackExists,
   type BoxetteSettings,
   type Category,
   type EditForm,
@@ -202,12 +204,7 @@ export class Boxette {
   }
 
   async parcels(): Promise<ListedParcel[]> {
-    const list = await this.api<unknown>("shipment/get-shipment-list");
-    if (!Array.isArray(list)) {
-      fail(`Boxette's parcel list is not a list: ${JSON.stringify(list).slice(0, EXCERPT)}`);
-    }
-
-    return list as ListedParcel[];
+    return parseParcels(await this.api<unknown>("shipment/get-shipment-list"));
   }
 
   async me(): Promise<Me> {
@@ -224,10 +221,11 @@ export class Boxette {
   }
 
   async trackExists(code: string): Promise<boolean> {
-    const r = await this.api<{ exists: boolean }>(
-      `shipment/get-check-exists-track-code?fromCountryId=${this.settings.fromCountryId}&trackCode=${encodeURIComponent(code)}`,
+    return parseTrackExists(
+      await this.api<unknown>(
+        `shipment/get-check-exists-track-code?fromCountryId=${this.settings.fromCountryId}&trackCode=${encodeURIComponent(code)}`,
+      ),
     );
-    return r.exists;
   }
 
   // The edit form, or null once the parcel has shipped: Boxette answers 400 with {error: {code:

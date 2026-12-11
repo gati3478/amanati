@@ -115,6 +115,10 @@ try {
       trCode: null,
       description: "",
       shipmentTypeId: 16,
+      isPaid: null,
+      isDetainedAtCustoms: false,
+      commonStatusDate: null,
+      receiveTcountryExpectedDate: null,
     };
     const prior = rnd() < 0.3 ? fileOne({ ...raw, invoice: "x.pdf", orders: [order(9)] }, rate) : null;
     const facts: Facts = {

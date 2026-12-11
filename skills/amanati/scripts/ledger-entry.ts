@@ -64,15 +64,24 @@ export function parseLedgerInput(raw: Record<string, unknown>, path: string): Le
   return { parcel: parcel as number, lines, fromFiling };
 }
 
+// What a forwarder keeps of a total it is sent, in minor units, where that may not be the total.
+export type Keeps = (sent: number) => number;
+const WHOLE: Keeps = (sent) => sent;
+
+// A forwarder's list shows a total as it was sent, or as that forwarder keeps it. `keeps` is
+// asked of the total sent alone, never of the listed one.
+const listsAs = (listed: number, sent: number, keeps: Keeps): boolean => listed === sent || listed === keeps(sent);
+
 // Why ledger-add must not append `input` over `prior`, given the forwarder's declared total in minor
 // units of `currency`; null when it may. A backfill would blank a filing's declared values;
-// a filing's entry must add up to what the forwarder declares.
+// a filing's entry must add up to what the forwarder declares, as sent or as it `keeps` a total.
 export function ledgerAddRefusal(
   input: LedgerInput,
   prior: LedgerEntry | undefined,
   declared: number,
   name: string,
   currency: Currency,
+  keeps: Keeps = WHOLE,
 ): string | null {
   if (prior && !input.fromFiling && prior.lines.some((l) => l.declared !== null)) {
     return prior.event === "backfill"
@@ -81,15 +90,16 @@ export function ledgerAddRefusal(
   }
 
   const sum = input.lines.reduce((t, l) => t + (l.declared ?? 0), 0);
-  if (input.fromFiling && sum !== declared) {
+  if (input.fromFiling && !listsAs(declared, sum, keeps)) {
     return `the lines declare ${formatMoney(sum, currency)} in all, but ${name} has parcel ${input.parcel} at ${formatMoney(declared, currency)}: check the entry against \`show ${input.parcel}\``;
   }
 
   return null;
 }
 
-// What no longer matches between an entry and its parcel as the forwarder lists it.
-export function ledgerMismatches(e: LedgerEntry, v: ParcelView | undefined, name: string): string[] {
+// What no longer matches between an entry and its parcel as the forwarder lists it. A total
+// listed as the forwarder `keeps` the entry's is the same total.
+export function ledgerMismatches(e: LedgerEntry, v: ParcelView | undefined, name: string, keeps: Keeps = WHOLE): string[] {
   if (!v) {
     return [`parcel ${e.parcel} is no longer in the account (deleted in the web app?)`];
   }
@@ -99,7 +109,7 @@ export function ledgerMismatches(e: LedgerEntry, v: ParcelView | undefined, name
     out.push(`parcel ${e.parcel}'s track code is ${v.track ?? "none"} on ${name}`);
   }
 
-  if (v.declared !== null && v.declared !== e.declared) {
+  if (v.declared !== null && !listsAs(v.declared, e.declared, keeps)) {
     out.push(`parcel ${e.parcel} is declared at ${formatMoney(v.declared, v.currency)} on ${name}`);
   }
 

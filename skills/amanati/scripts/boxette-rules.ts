@@ -3,9 +3,9 @@
 
 import { gel, RATE_SCALE, rateOf, reachesLimit, type Line300, type Neighbour } from "./customs.ts";
 import type { Declaration, Line } from "./invoice.ts";
-import { GEORGIAN } from "./order.ts";
+import { GEORGIAN, isObject } from "./order.ts";
 import { CENTS, formatMinor } from "./money.ts";
-import { SpecError } from "./errors.ts";
+import { ParcelError, SpecError } from "./errors.ts";
 import type { ParcelView } from "./parcel.ts";
 import { normalizeStored } from "./track.ts";
 
@@ -75,23 +75,26 @@ export type BoxetteSettings = {
   customsService: boolean; // 208 is required at and above the line; false: the user clears customs
 };
 
-// A parcel as Boxette's list serves it.
+// A day as Boxette's list writes one: `date` opens with YYYY-MM-DD.
+type Stamp = { date: string };
+
+// A parcel as Boxette's list serves it, each row through parseParcels.
 export type ListedParcel = Parcel & {
-  dateCreated?: { date: string };
   trCode: string | null;
   description: string | null;
-  shipmentTypeId: number;
-  // read by `arrived`
-  isPaid?: boolean | null; // null until the parcel is weighed and billed (every expected parcel, 17-11-2026)
-  isDetainedAtCustoms?: boolean;
-  priceUsd?: string | number;
-  priceNational?: string | number;
-  weight?: string | number;
-  boardNumber?: string | null;
-  outstockDepartment?: number | string;
-  readyForPickupDate?: { date: string } | null;
-  commonStatusDate?: { date: string } | null;
-  receiveTcountryExpectedDate?: { date: string } | null; // the day Boxette expects it in Tbilisi: its flight's day + 11 (seen 29-11-2026)
+  shipmentTypeId: number | null;
+  isPaid: boolean | null; // null until the parcel is weighed and billed (every expected parcel, 17-11-2026)
+  isDetainedAtCustoms: boolean;
+  commonStatusDate: Stamp | null;
+  receiveTcountryExpectedDate: Stamp | null; // the day Boxette expects it in Tbilisi: its flight's day + 11 (seen 29-11-2026)
+  readyForPickupDate?: Stamp | null; // a row has the key once its parcel is in Tbilisi
+  dateCreated?: Stamp | null;
+  // Only printed, by `arrived`: whatever Boxette writes there is shown as written.
+  priceUsd?: string | number | null;
+  priceNational?: string | number | null;
+  weight?: string | number | null;
+  boardNumber?: string | number | null;
+  outstockDepartment?: number | string | null;
 };
 
 export type Category = { id: number; name: string };
@@ -132,6 +135,101 @@ export function parseLimits(d: Record<string, unknown>, s: BoxetteSettings): Lim
     insuranceAboveUsd: num("shipmentDeclaredCostForMinInsuranceInUsd"),
     services: services!,
   };
+}
+
+// How much of a value a refusal quotes.
+const QUOTED = 80;
+const LIST_CHANGED = "the API changed; check the client's parcels() against the web app";
+
+const orNull =
+  (ok: (v: unknown) => boolean) =>
+  (v: unknown): boolean =>
+    v === null || ok(v);
+const isText = (v: unknown): boolean => typeof v === "string";
+const isFlag = (v: unknown): boolean => typeof v === "boolean";
+const isAmount = (v: unknown): boolean =>
+  (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)));
+const isStamp = (v: unknown): boolean => isObject(v) && typeof v.date === "string";
+
+// What a row must carry, and what a key that comes only with some rows must be when it is there.
+type Field = readonly [key: string, ok: (v: unknown) => boolean, what: string];
+const NEEDED: readonly Field[] = [
+  ["shipmentId", Number.isInteger, "a whole number"],
+  ["commonStatusCode", (v) => typeof v === "string" && v !== "", "a status code"],
+  ["isDeclared", isFlag, "true or false"],
+  ["declaredUsd", orNull(isAmount), "an amount or null"],
+  ["onlineShop", orNull(isText), "text or null"],
+  ["trCode", orNull(isText), "text or null"],
+  ["description", orNull(isText), "text or null"],
+  ["services", orNull((v) => Array.isArray(v) && v.every(Number.isInteger)), "a list of service ids or null"],
+  ["shipmentTypeId", orNull(Number.isInteger), "a whole number or null"],
+  ["isPaid", orNull(isFlag), "true, false or null"],
+  ["isDetainedAtCustoms", isFlag, "true or false"],
+  ["commonStatusDate", orNull(isStamp), "a day or null"],
+  ["receiveTcountryExpectedDate", orNull(isStamp), "a day or null"],
+];
+const WHEN_THERE: readonly Field[] = [
+  ["readyForPickupDate", orNull(isStamp), "a day or null"],
+  ["dateCreated", orNull(isStamp), "a day or null"],
+];
+
+// The parcel list as Boxette served it on 11-12-2026 (324 rows read: every key on every row, bar
+// readyForPickupDate). The list decides what is filed already, what customs sums and what status
+// raises, so a row is read whole or the run stops: a key read here that is missing, renamed or of
+// another type must not turn into undefined, which reads as "no track code" or "not billed" and
+// switches a check off. Let through, because the code reads each and no such row has been seen:
+// null on a shop, a track code, a description, the services and the category, and no total on a
+// parcel Boxette registered itself (NOT DECLARED). A row goes on as served, its other keys with it.
+export function parseParcels(list: unknown): ListedParcel[] {
+  if (!Array.isArray(list)) {
+    throw new ParcelError(`Boxette's parcel list is not a list: ${JSON.stringify(list).slice(0, QUOTED)}`);
+  }
+
+  const stop = (what: string): never => {
+    throw new ParcelError(`Boxette's parcel list: ${what} — ${LIST_CHANGED}`);
+  };
+
+  return list.map((row: unknown, i): ListedParcel => {
+    if (!isObject(row)) {
+      return stop(`row ${i + 1} is ${JSON.stringify(row).slice(0, QUOTED)}`);
+    }
+
+    const at = Number.isInteger(row.shipmentId) ? `parcel ${row.shipmentId}` : `row ${i + 1}`;
+    const check = ([key, ok, what]: Field): void => {
+      if (!ok(row[key])) {
+        stop(`${at}'s ${key} is ${JSON.stringify(row[key]).slice(0, QUOTED)}, not ${what}`);
+      }
+    };
+
+    for (const field of NEEDED) {
+      if (!(field[0] in row)) {
+        stop(`${at} has no ${field[0]}`);
+      }
+
+      check(field);
+    }
+
+    WHEN_THERE.filter(([key]) => key in row).forEach(check);
+    if (row.isDeclared && row.declaredUsd === null) {
+      stop(`${at} is declared, but its declaredUsd is null`);
+    }
+
+    return row as ListedParcel;
+  });
+}
+
+// Boxette's own check of a track code, {exists}, as it answered on 11-12-2026 for a code it holds
+// and for one it does not. An answer that does not say is never read as "no": the check guards
+// against a second parcel taking a code.
+export function parseTrackExists(answer: unknown): boolean {
+  const exists = isObject(answer) ? answer.exists : undefined;
+  if (typeof exists !== "boolean") {
+    throw new ParcelError(
+      `Boxette's track code check answered ${JSON.stringify(answer).slice(0, QUOTED)}, not {exists: true | false} — the API changed; check the client's trackExists() against the web app`,
+    );
+  }
+
+  return exists;
 }
 
 // 208 never below the line (the web app rejects it there), and required at and above it when the
@@ -287,6 +385,13 @@ export function diffBodies(current: Record<string, unknown>, next: Record<string
   return out;
 }
 
+// What Boxette keeps of a total it is sent, in cents: the floor of the dollars times 100, in
+// floating point, so some totals lose their last cent ($36.91 is listed as $36.90; 4,586 of the
+// totals under $1,000 do, none by more). Seen on three parcels on 10-12-2026, each matching this.
+// Ask it of a total as sent, never of one read back: a kept total may lose a cent again ($0.58
+// is kept as $0.57, and $0.57 as $0.56).
+export const keptCents = (sent: number): number => Math.floor((sent / CENTS) * CENTS);
+
 // A parcel's declared value in cents; null while Boxette has not declared it, whatever amount it keeps.
 export const parcelCents = (p: Parcel): number | null => {
   const n = Number(p.declaredUsd);
@@ -393,6 +498,11 @@ export function pastPhrases(
   const byCategory = new Map<number, Map<string, number>>();
 
   for (const p of all) {
+    // A row with no category has none to list its phrases under.
+    if (p.shipmentTypeId === null) {
+      continue;
+    }
+
     for (const raw of (p.description ?? "").split(/,|\n/)) {
       const phrase = raw
         .split(/\s+[-\/]\s+/)[0]

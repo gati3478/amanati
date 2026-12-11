@@ -52,10 +52,39 @@ async function withClient(
 describe("Boxette client", () => {
   test("typed reads: room code, parcels, limits", async () => {
     const r = await withClient(
-      { parcels: [{ shipmentId: 4, commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE" }] },
+      {
+        parcels: [
+          {
+            shipmentId: 4,
+            commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE",
+            isDeclared: true,
+            declaredUsd: "10.00",
+            onlineShop: "shop.example",
+            trCode: null,
+            description: "",
+            services: [],
+            shipmentTypeId: 3,
+            isPaid: null,
+            isDetainedAtCustoms: false,
+            commonStatusDate: null,
+            receiveTcountryExpectedDate: null,
+          },
+        ],
+      },
       `return [(await bx.me()).roomNumberToShow, (await bx.parcels()).map((p) => p.shipmentId), (await bx.limits()).limitGel];`,
     );
     expect(r.out).toEqual(["GE0000", [4], 300]);
+  });
+
+  test("a list row without its id, and a track check that does not say, are failures: neither is handed on as read", async () => {
+    const row = { shipmentID: 4, commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE" };
+    const list = await withClient({ parcels: [row] }, `return await bx.parcels();`);
+    expect(list.out).toMatchObject({ parcelError: true, error: expect.stringContaining("row 1 has no shipmentId") });
+    stop?.();
+    const check = await withClient({ trackAnswer: {} }, `return await bx.trackExists("1Z999AA10000000009");`);
+    expect(check.out).toMatchObject({ parcelError: true, error: expect.stringContaining("Boxette's track code check answered {}") });
+    stop?.();
+    expect((await withClient({ trackAnswer: { exists: true } }, `return await bx.trackExists("1Z999AA10000000009");`)).out).toBe(true);
   });
 
   test("create returns the id when the answer has one, null when not", async () => {
