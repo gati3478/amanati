@@ -50,7 +50,7 @@ describe("ledgerGaps", () => {
       { at: "x", event: "not-filed", forwarder: "boxette", parcel: 4, reason: "r" },
     ]);
     expect(items.map(itemLine)).toEqual([
-      "parcel 2 (moma.org): not in the ledger — `boxette.ts ledger-add` its lines, or `ledger.ts dismiss boxette:2 --reason …`",
+      "parcel 2 (moma.org): no order on record — `boxette.ts ledger-add` its lines, or `ledger.ts dismiss boxette:2 --reason …`",
     ]);
     // The hint names the parcel's own forwarder: its command records the lines, its key dismisses it.
     expect(itemLine(ledgerGaps([view(7, { forwarder: "usa2georgia" })], new Map(), [])[0])).toContain(
@@ -59,7 +59,7 @@ describe("ledgerGaps", () => {
     expect(items[0]).toMatchObject({
       kind: "ledger-gap",
       name: "parcel 2 (moma.org)",
-      text: "not in the ledger",
+      text: "no order on record",
       since: "2026-11-10",
       of: { forwarder: "boxette", parcel: 2 },
     });
@@ -87,7 +87,7 @@ describe("ledgerGaps", () => {
     ]);
     expect(items[0]).toMatchObject({ kind: "ledger-gap", of: { forwarder: "camex", parcel: 20000001 } });
     // Not a pair: another track code, a closed advance, another forwarder's entry, or a forwarder that never renumbers.
-    const gap = "parcel 20000001 (s.co.uk): not in the ledger";
+    const gap = "parcel 20000001 (s.co.uk): no order on record";
     expect(ledgerGaps([{ ...arrived, track: "GN000000002GB" }], new Map([["camex:500", advance]]), []).map(itemLine)[0]).toStartWith(gap);
     expect(ledgerGaps([arrived], new Map([["camex:500", { ...advance, event: "delete", lines: [] }]]), []).map(itemLine)[0]).toStartWith(
       gap,
@@ -101,7 +101,7 @@ describe("ledgerGaps", () => {
   test("a sender dismissal names no parcel: it neither crashes nor quiets one", () => {
     const items = ledgerGaps([view(2)], new Map(), [{ at: "x", event: "not-filed", shop: "a.com", reason: "digital" }]);
     expect(items.map(itemLine)).toEqual([
-      "parcel 2 (a.com): not in the ledger — `boxette.ts ledger-add` its lines, or `ledger.ts dismiss boxette:2 --reason …`",
+      "parcel 2 (a.com): no order on record — `boxette.ts ledger-add` its lines, or `ledger.ts dismiss boxette:2 --reason …`",
     ]);
   });
 });
@@ -274,7 +274,7 @@ test("another shop's parcel at the same origin neither joins a group nor hides o
 test("a parcel declared in a way the skill cannot read is said, once, and never as NOT DECLARED", () => {
   const now = Date.parse("2026-11-17T12:00:00Z");
   const lines = (over: Partial<ParcelView>) => parcelItems([view(1, over)], now, STAGE_AGE_DAYS).map(itemLine);
-  expect(lines({ declared: null })).toEqual(["a.com: its declared value cannot be read: check it against the 300 GEL line by hand"]);
+  expect(lines({ declared: null })).toEqual(["a.com: its declared value cannot be read: check it against the 300 GEL limit by hand"]);
   expect(lines({ declared: null, notDeclared: true })).toEqual(["a.com: NOT DECLARED"]);
   expect(lines({ declared: 1_000 })).toEqual([]);
 });
@@ -295,7 +295,7 @@ describe("what reaches status is current and plain", () => {
     };
     const { items } = storedItems(state, now, (u) => u.order !== "a.com #9");
     expect(items.map(itemLine)).toEqual([
-      'b.com #8: has no parcel — "Order shipped": file it, or `ledger.ts dismiss "b.com #8" --reason …`',
+      'b.com #8: shipped, not filed — "Order shipped": file it, or `ledger.ts dismiss "b.com #8" --reason …`',
     ]);
   });
 
@@ -316,7 +316,7 @@ describe("what reaches status is current and plain", () => {
       },
     };
     expect(itemLine(storedItems(state, now).items[0])).toBe(
-      'Brand Name #1234 (via squarespace.info): has no parcel — "Order shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #1234" --reason …`',
+      'Brand Name #1234 (via squarespace.info): shipped, not filed — "Order shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #1234" --reason …`',
     );
   });
 
@@ -373,7 +373,7 @@ describe("what reaches status is current and plain", () => {
       },
     };
     expect(itemLine(storedItems(state, now).items[0])).toBe(
-      'Brand Name #PD1 (via getpurpledot.com): has no parcel — "Your pre-order has shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #PD1" --reason …`',
+      'Brand Name #PD1 (via getpurpledot.com): shipped, not filed — "Your pre-order has shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #PD1" --reason …`',
     );
   });
 
@@ -388,7 +388,7 @@ describe("what reaches status is current and plain", () => {
   });
 
   test("a line is the name, the fact, then the hint; a part an item lacks is left out", () => {
-    const item = (over: Partial<Item>): Item => ({ kind: "sheet", name: "n", text: "t", hint: "h", since: null, ...over });
+    const item = (over: Partial<Item>): Item => ({ kind: "notes", name: "n", text: "t", hint: "h", since: null, ...over });
     expect(itemLine(item({}))).toBe("n: t — h");
     expect(itemLine(item({ name: null }))).toBe("t — h");
     expect(itemLine(item({ hint: null }))).toBe("n: t");

@@ -111,7 +111,7 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
   // A declaration is corrected only until the parcel flies (camex-rulings.md); one Camex registered
   // itself is declared at any stage.
   if (parcel && parcel.stage !== "expected" && parcel.stage !== "warehouse" && parcel.state !== "needs-to-declared") {
-    refuse(`parcel ${id} is ${parcel.stage} and already declared: once it flies the declaration stays as it is — tell the user`);
+    refuse(`parcel ${id} is ${parcel.stage} and already declared: ${f.own.name} takes no change to a declaration once the parcel flies`);
   }
 
   const stored = parcel ? (f.stored ?? refuse(`parcel ${id}'s declaration was not read`)) : null;
@@ -162,7 +162,7 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
   const warnings: string[] = [];
   if (reachesLimit(d.declaredCents, currency, f.line)) {
     warnings.push(
-      `${gel(d.declaredCents, currency, f.line).toFixed(2)} GEL at NBG ${rateOf(f.line, currency)} reaches the ${f.line.limitGel} GEL line: customs will charge this parcel`,
+      `${gel(d.declaredCents, currency, f.line).toFixed(2)} GEL at NBG ${rateOf(f.line, currency)} reaches the ${f.line.limitGel} GEL limit: customs will charge this parcel`,
     );
   }
 

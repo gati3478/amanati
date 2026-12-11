@@ -1,4 +1,4 @@
-// Every command on a profile with no [sheet] and no [dashboard]: what each says there, and what it
+// Every command on a profile with no add-on's table and no [dashboard]: what each says there, and what it
 // leaves alone. status.ts is in tests/status.test.ts.
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -9,6 +9,7 @@ import { startFakeCamex } from "./fake-camex.ts";
 import { startFakeChromium } from "./fake-chromium.ts";
 import { startFakeU2g } from "./fake-usa2georgia.ts";
 import { fakeBin, passItem, runScript, secret, tempDir } from "./harness.ts";
+import { ADDON_PREVIEW, ADDON_RECORDS, ADDON_SAYS, ADDON_TABLE } from "./addon-words.ts";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "profile-proton.toml");
 const PASSWORD = secret("invented-password");
@@ -20,8 +21,8 @@ afterEach(() => {
   stops.splice(0).forEach((s) => s());
 });
 
-// The fixture as it is, bar the stand-ins' addresses: no [sheet], no [dashboard]. A [browser] on a
-// stand-in Chromium records any sheet read a command would make.
+// The fixture as it is, bar the stand-ins' addresses: no add-on's table, no [dashboard]. A [browser] on a
+// stand-in Chromium records any read an add-on would make.
 function minimal(over: (toml: string) => string = (t) => t) {
   const boxette = startFakeBoxette({
     token: "t",
@@ -57,7 +58,8 @@ function minimal(over: (toml: string) => string = (t) => t) {
   const toml =
     readFileSync(FIXTURE, "utf8").replace(/^api = .*$/m, `api = "${boxette.url}"`) +
     `\n[browser]\ncdp_url = "${chromium.url}"\nchromium = "/nonexistent/chromium"\n`;
-  expect(toml).not.toMatch(/^\[(sheet|dashboard)\]/m);
+  expect(toml).not.toMatch(ADDON_TABLE);
+  expect(toml).not.toMatch(/^\[dashboard\]/m);
   writeFileSync(join(dir, "profile.toml"), over(toml));
 
   // NBG's address on a closed port: a rate read none of these commands should make fails loudly.
@@ -66,12 +68,12 @@ function minimal(over: (toml: string) => string = (t) => t) {
   return { boxette, chromium, dir, env, called, run: (script: string, args: string[]) => runScript(script, args, env) };
 }
 
-const noSheetPart = (out: string): void => {
-  expect(out.split("\n").filter((l) => l.startsWith("--- the sheet") || l.startsWith("sheet:"))).toEqual([]);
+const noAddonPart = (out: string): void => {
+  expect(out).not.toMatch(ADDON_SAYS);
 };
 
 describe("dashboard.ts refresh", () => {
-  test("writes the local page and its data, prints the page's path and the summary alone, and reads no sheet", async () => {
+  test("writes the local page and its data, prints the page's path and the summary alone, and reads nothing of an add-on's", async () => {
     const t = minimal();
     const out = join(t.dir, "out");
     const r = await t.run("dashboard.ts", ["refresh", "--out", out]);
@@ -115,19 +117,19 @@ describe("boxette.ts create", () => {
     return path;
   };
 
-  test("the preview has no sheet part and keeps no sheet preview", async () => {
+  test("the preview has no add-on's part and keeps none's preview", async () => {
     const t = minimal();
     const path = spec(t.dir);
     const r = await t.run("boxette.ts", ["create", path]);
     expect(r.err).toBe("");
     expect(r.code).toBe(0);
-    noSheetPart(r.out);
+    noAddonPart(r.out);
     expect(r.out.trim().endsWith("nothing sent: on the user's yes, run it again with --yes")).toBe(true);
-    expect(existsSync(path.replace(/\.json$/, ".sheet-preview.json"))).toBe(false);
+    expect(existsSync(path.replace(/\.json$/, ADDON_PREVIEW))).toBe(false);
     expect([writes(t.boxette.requests), t.chromium.http]).toEqual([[], []]);
   });
 
-  test("--yes files the parcel and says nothing of the sheet after", async () => {
+  test("--yes files the parcel and says nothing of an add-on after", async () => {
     const t = minimal();
     const path = spec(t.dir);
     const r = await t.run("boxette.ts", ["create", path, "--yes"]);
@@ -136,12 +138,12 @@ describe("boxette.ts create", () => {
     expect(writes(t.boxette.requests).map((w) => w.path)).toEqual(["shipment/create-shipment"]);
     // The stand-in answers id 999 and lists nothing new; the confirmation is the whole output.
     expect(r.out).toBe("filed: 999; Boxette's list does not show it yet\n");
-    expect(existsSync(path.replace(/\.json$/, ".sheet.json"))).toBe(false);
+    expect(existsSync(path.replace(/\.json$/, ADDON_RECORDS))).toBe(false);
     expect(t.chromium.http).toEqual([]);
   });
 });
 
-// Each forwarder's own profile, as its filing tests write it: no [sheet], no [dashboard].
+// Each forwarder's own profile, as its filing tests write it: no add-on's table, no [dashboard].
 describe("camex.ts and usa2georgia.ts create previews", () => {
   const profile = (id: string, name: string, room: string, api: string): string =>
     `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.${id}]\nname = "${name}"\nlogin = "Test/${name}"\nroom_codes = ["${room}"]\napi = "${api}"\n`;
@@ -167,7 +169,7 @@ describe("camex.ts and usa2georgia.ts create previews", () => {
     return { path, run: (script: string) => runScript(script, ["create", path], env) };
   }
 
-  test("camex.ts: no sheet part, and no sheet preview kept", async () => {
+  test("camex.ts: no add-on's part, and none's preview kept", async () => {
     const fake = startFakeCamex({ username: USER, password: PASSWORD, parcels: [] });
     const order = {
       shop: "games.example",
@@ -187,12 +189,12 @@ describe("camex.ts and usa2georgia.ts create previews", () => {
     const r = await f.run("camex.ts");
     expect(r.err).toBe("");
     expect(r.code).toBe(0);
-    noSheetPart(r.out);
+    noAddonPart(r.out);
     expect(r.out.trim().endsWith("nothing sent: on the user's yes, run it again with --yes")).toBe(true);
-    expect(existsSync(f.path.replace(/\.json$/, ".sheet-preview.json"))).toBe(false);
+    expect(existsSync(f.path.replace(/\.json$/, ADDON_PREVIEW))).toBe(false);
   });
 
-  test("usa2georgia.ts: no sheet part, and no sheet preview kept", async () => {
+  test("usa2georgia.ts: no add-on's part, and none's preview kept", async () => {
     const fake = startFakeU2g({ email: USER, password: PASSWORD });
     const order = {
       shop: "books.example",
@@ -213,13 +215,13 @@ describe("camex.ts and usa2georgia.ts create previews", () => {
     const r = await f.run("usa2georgia.ts");
     expect(r.err).toBe("");
     expect(r.code).toBe(0);
-    noSheetPart(r.out);
+    noAddonPart(r.out);
     expect(r.out.trim().endsWith("nothing sent: on the user's yes, run it again with --yes")).toBe(true);
-    expect(existsSync(f.path.replace(/\.json$/, ".sheet-preview.json"))).toBe(false);
+    expect(existsSync(f.path.replace(/\.json$/, ADDON_PREVIEW))).toBe(false);
   });
 });
 
-test("doctor.ts with Proton Pass and a forwarder, no sheet: no Google line, all good", async () => {
+test("doctor.ts with Proton Pass and a forwarder, no add-on: no Google line, all good", async () => {
   const boxette = startFakeBoxette({ token: "t", roomCode: "BX5555", parcels: [] });
   stops.push(boxette.stop);
   const dir = tempDir();
@@ -257,7 +259,7 @@ describe("a part the profile lacks", () => {
     const r = await t.run("mail.ts", ["find", "--since", "2026-11-01"]);
     expect(r.code).not.toBe(0);
     expect(r.err.trim().split("\n")).toEqual([
-      "mail: the profile has no [[mailboxes]] to search: `setup.ts add mailbox <address>` adds one, and an invoice PDF handed over needs none",
+      "mail: no mailbox is set up to search: `setup.ts add mailbox <address>` adds one, and an invoice PDF handed over needs none",
     ]);
     expect(r.out).toBe("");
     expect([t.called(), existsSync(himalaya)]).toEqual([[], false]);
@@ -268,9 +270,7 @@ describe("a part the profile lacks", () => {
     expect(readFileSync(t.env.AMANATI_PROFILE, "utf8")).not.toContain("[amazon]");
     const r = await t.run("amazon.ts", ["order", "111-0000000-0000000"]);
     expect(r.code).not.toBe(0);
-    expect(r.err.trim().split("\n")).toEqual([
-      "amazon: the profile has no [amazon] with the Amazon login: `setup.ts add amazon` adds it (stores/amazon.md § Sign-in)",
-    ]);
+    expect(r.err.trim().split("\n")).toEqual(["amazon: Amazon is not set up: `setup.ts add amazon`"]);
     expect(r.out).toBe("");
     expect([t.called(), t.chromium.http]).toEqual([[], []]);
   });

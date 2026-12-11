@@ -1,4 +1,4 @@
-// parcel.ts — a parcel as every forwarder's list can give it: what sheet sync, the dashboard and
+// parcel.ts — a parcel as every forwarder's list can give it: what status, the dashboard, an add-on and
 // the ledger check read, so none of them knows any forwarder's own fields or status codes. Pure.
 
 import type { Line300, Neighbour } from "./customs.ts";
@@ -35,7 +35,7 @@ export type ParcelView = {
 // One forwarder's side of the seam: its parcels, and the customs line at its rates.
 export interface ParcelSource {
   readonly forwarder: string;
-  readonly bookCategories: ReadonlySet<number>; // its categories sheet sync types 📖
+  readonly bookCategories: ReadonlySet<number>; // its book categories, for an add-on that tells a book from another item
   readonly keepsDelivered: boolean; // its list holds every parcel it ever had; false when old ones drop out of it
   parcels(): Promise<ParcelView[]>;
   line(): Promise<Line300>;

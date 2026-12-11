@@ -39,7 +39,7 @@ export const ITEM_KINDS = [
   "addon",
   "unshipped",
 ] as const;
-// An add-on's items carry its source's name as their kind ("sheet"), and rank where "addon" stands.
+// An add-on's items carry its source's name as their kind, and rank where "addon" stands.
 export type ItemKind = (typeof ITEM_KINDS)[number] | (string & {});
 const rankOf = (kind: string): number =>
   ITEM_KINDS.indexOf((ITEM_KINDS as readonly string[]).includes(kind) ? (kind as (typeof ITEM_KINDS)[number]) : "addon");
@@ -61,7 +61,7 @@ export const itemLine = (i: Item): string => `${i.name ? `${i.name}: ` : ""}${i.
 type Namer = (v: ParcelView) => string;
 
 // What status says of a live parcel with no ledger entry and no earlier id.
-export const NOT_IN_LEDGER = "not in the ledger";
+export const NOT_IN_LEDGER = "no order on record";
 
 const dismissedParcel = (d: Dismissal): string | null => ("parcel" in d ? ledgerId(d.forwarder, d.parcel) : null);
 
@@ -98,7 +98,7 @@ function advanceOf(v: ParcelView, ledger: Map<string, LedgerEntry>): number | nu
   return e?.parcel ?? null;
 }
 
-// Outside text in an item: a sheet note, a forwarder's shop name.
+// Outside text in an item: an add-on's note, a forwarder's shop name.
 const NOTE_MAX = 300;
 const SHOP_MAX = 60;
 
@@ -110,12 +110,14 @@ export const STAGE_AGE_DAYS: Readonly<Record<string, number>> = { expected: 21, 
 
 // A stored result older than this is said to be stale beside its items.
 export const FRESH_MS = DAY_MS;
+// What a stored source's note says once it is older than that: how old before it, the command that refreshes it after.
+export const OLD = " old — ";
 
 // A parcel the ledger lacks has no order to name it by: its number, and the shop as the forwarder has it.
 const numbered = (v: ParcelView): string => `parcel ${v.id}${v.shop ? ` (${plain(v.shop, SHOP_MAX)})` : ""}`;
 
 // "a.com …2075": the shop and the track code's last four digits. `named` gives a shop's host a
-// better name where one is known (the dashboard's: the sheet's tag); never a guessed one.
+// better name where one is known (the dashboard's: an add-on's label); never a guessed one.
 export const parcelLabel = (v: ParcelView, named: (host: string) => string | undefined = () => undefined): string => {
   const host = shopHost(v.shop);
   const suffix = v.track ? trackSuffix(v.track) : null;
@@ -144,7 +146,7 @@ export function parcelItems(views: ParcelView[], now: number, ages: Readonly<Rec
       push("declare", "NOT DECLARED", v.declareHint ?? null);
     } else if (v.declared === null) {
       // Declared, in a way this skill cannot read (a currency it holds no rate for): no customs check runs on it.
-      push("declare", "its declared value cannot be read: check it against the 300 GEL line by hand");
+      push("declare", "its declared value cannot be read: check it against the 300 GEL limit by hand");
     }
 
     if (v.stage === "arrived" && v.freightPaid !== true) {
@@ -206,7 +208,7 @@ export function unfiledItem(u: UnfiledOrder): Item {
   const item = (name: string, how: string): Item => ({
     kind: shipped ? "unfiled-mail" : "unshipped",
     name,
-    text: shipped ? "has no parcel" : "not shipped yet",
+    text: shipped ? "shipped, not filed" : "not shipped yet",
     hint: `"${subject}": ${how}`,
     since: u.date.slice(0, ISO_DAY_LENGTH),
   });
@@ -272,7 +274,7 @@ export function storedItems(
 
     const age = now - Date.parse(at);
     const days = Math.floor(age / DAY_MS);
-    return `${part.name} as of ${tbilisiTime(new Date(at))}${age > FRESH_MS ? ` — ${days} day${days === 1 ? "" : "s"} old: ${part.refresh} to refresh` : ""}`;
+    return `${part.name} as of ${tbilisiTime(new Date(at))}${age > FRESH_MS ? `, ${days} day${days === 1 ? "" : "s"}${OLD}${part.refresh} refreshes it` : ""}`;
   });
 
   return { items, sources };

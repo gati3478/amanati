@@ -15,6 +15,7 @@ import {
 import { PROVIDERS } from "../scripts/managers.ts";
 import { secretFrom, credentialSource as sourceOf } from "../scripts/secrets.ts";
 import { passItem, SCRIPTS } from "./harness.ts";
+import { ADDON_ID } from "./addon-words.ts";
 
 const SHOP: Use = { sites: ["shop.test"] };
 const COMMANDS: Record<Manager, { item: (ref: string) => string[]; command: (ref: string, field: Field) => string[] }> = {
@@ -159,7 +160,7 @@ describe("secretFrom", () => {
 
   test("a locked session maps to the unlock instruction", () => {
     expect(() => secretFrom(pass, "password", { code: 1, out: "", err: "Error: SessionLocked" })).toThrow(
-      /Proton Pass Personal\/Boxette is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks/,
+      /Proton Pass Personal\/Boxette is locked: run `pass-cli session unlock` in a terminal of your own, then run this again/,
     );
   });
 
@@ -252,7 +253,7 @@ describe("whose login an item is", () => {
     const box = pass({ mailbox: "Me@Example.test" });
     expect(useProblem(box, logins("other@example.test", "me@example.TEST"))).toBeNull();
     expect(useProblem(box, { hosts: ["example.test"], logins: ["me"] })).toBe(
-      "Proton Pass Parcels/Shop is not the login Me@Example.test: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it",
+      "Proton Pass Parcels/Shop is not the login of Me@Example.test: neither its email nor its user name says so. Name the right item for that mailbox; only if this is its item, set the item's user name to the address",
     );
     expect(useProblem(box, logins())).not.toBeNull();
   });
@@ -302,7 +303,7 @@ describe("a Proton Pass access token", () => {
 
   test("credentials.ts names no forwarder and no add-on: a new one edits nothing here", () => {
     const code = readFileSync(join(SCRIPTS, "credentials.ts"), "utf8").toLowerCase();
-    const named = [...Object.entries(FORWARDER_TABLES).flatMap(([id, t]) => [id, t.name.toLowerCase()]), "sheet"];
+    const named = [...Object.entries(FORWARDER_TABLES).flatMap(([id, t]) => [id, t.name.toLowerCase()]), ADDON_ID];
     expect(named.filter((word) => code.includes(word))).toEqual([]);
   });
 

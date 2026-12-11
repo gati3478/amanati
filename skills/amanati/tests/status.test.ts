@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startFakeBoxette, writes, type FakeState } from "./fake-boxette.ts";
 import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./harness.ts";
+import { ADDON_ID } from "./addon-words.ts";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "profile-proton.toml");
 const PASSWORD = secret("invented-password");
@@ -58,7 +59,7 @@ test("what needs the user, most urgent first, then how old each stored source is
   expect(r.code).toBe(0);
   const lines = r.out.trim().split("\n");
   expect(lines[1]).toContain("shop.example: in Tbilisi with freight unpaid");
-  expect(lines[2]).toContain("parcel 6 (shop.example): not in the ledger");
+  expect(lines[2]).toContain("parcel 6 (shop.example): no order on record");
   expect(r.out).toContain("mail never searched");
   expect(r.out).not.toContain("Nothing needs you");
   expect(writes(t.fake.requests)).toEqual([]);
@@ -80,20 +81,20 @@ test("--json gives the items and the sources", async () => {
   expect(JSON.parse(r.out)).toMatchObject({ items: [{ kind: "ledger-gap" }], sources: expect.any(Array) });
 });
 
-test("--all runs the mail search, and what it says reaches the user as it says it; with no [sheet], no sheet plan", async () => {
+test("--all runs the mail search, and what it says reaches the user as it says it; with no add-on, none's plan", async () => {
   const t = await setup([]);
   const r = await t.run(["--all"]);
   expect(r.code).toBe(0);
   const lines = r.err.split("\n");
   expect(lines).toContain("mail: could not reach Proton Pass: pass-cli exited 1");
   expect(r.err).toContain("status: mail.ts find failed; its items are as last stored");
-  expect(r.err).not.toContain("sheet");
+  expect(r.err).not.toContain(ADDON_ID);
   expect(r.out).toContain("What needs you");
-  expect(r.out).not.toContain("sheet never planned");
+  expect(r.out).not.toContain(`${ADDON_ID} never planned`);
 });
 
-// A profile with no [sheet], no [dashboard] url and no mailbox: only the local page is a source.
-test('a profile without a sheet or mailboxes hears "Nothing needs you." once its dashboard is fresh', async () => {
+// A profile with no add-on, no [dashboard] url and no mailbox: only the local page is a source.
+test('a profile without an add-on or mailboxes hears "Nothing needs you." once its dashboard is fresh', async () => {
   const t = await setup([]);
   writeFileSync(
     join(t.dir, "profile.toml"),

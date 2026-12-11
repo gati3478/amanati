@@ -29,7 +29,7 @@ token_expires = "2027-11-25"
 
 How it then runs: the session lives in the cache folder (`pass-session`), and Proton ends it two hours after its sign-in. A call that fails signs in again with the token and is made once more, so nothing prompts and nothing is typed. The log is read with `pass-cli agent monitor amanati` from the user's own session, or with no name from the token's (`PROTON_PASS_SESSION_DIR=~/.cache/amanati/pass-session pass-cli agent monitor`); a mail search adds a line each time himalaya asks for a mailbox's password, about thirty for a month's search.
 
-Renewing: a token expires (a year at most). Under thirty days from its end `doctor.ts` says so, and `setup.ts` then renews it and records the new day. By hand: `pass-cli agent renew amanati --expiration 1y` prints a new one and ends the old at once; store it as in step 3 and set `token_expires` to the day `pass-cli agent list` shows. `pass-cli agent delete amanati` revokes it. When Proton Pass takes no sign-in with the token, the script says so and names this file.
+Renewing: a token expires (a year at most). Under thirty days from its end `doctor.ts` says so, and `setup.ts` then renews it and records the new day. By hand: `pass-cli agent renew amanati --expiration 1y` prints a new one and ends the old at once; store it as in step 3 and set `token_expires` to the day `pass-cli agent list` shows. `pass-cli agent delete amanati` revokes it. When Proton Pass takes no sign-in with the token, the script says so, with the command that renews it.
 
 **The ceiling.** Whoever can run `token_command` can read that vault at any time; the log is the oversight, not a gate. Reading a one-time code prints the item's seed beside it (pass-cli's own output, in either session), so a token whose vault holds a login with a one-time code holds that login's second factor. To put a gate in front of the token, make `token_command` a command that asks first.
 
@@ -49,4 +49,4 @@ Under a service account's token, 1Password allows so many reads an hour. An item
 
 ## The debugging browser
 
-A trade-off, chosen 17-11-2026. Amazon and the spending sheet are read through a Chromium started with a remote-debugging port, signed in to both. Any process on the machine can drive that browser through the port, as the user. It was chosen over giving the scripts credentials of their own (a Sheets API key, Amazon's password typed on every run); the scripts open their own tabs and never touch another.
+A trade-off, chosen 17-11-2026. Amazon, and what an add-on reads in the user's own accounts, are read through a Chromium started with a remote-debugging port, signed in to each. Any process on the machine can drive that browser through the port, as the user. It was chosen over giving the scripts credentials of their own (an API key, Amazon's password typed on every run); the scripts open their own tabs and never touch another.

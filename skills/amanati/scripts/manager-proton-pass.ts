@@ -31,7 +31,7 @@ const REF_FORM = "<vault>/<item title>";
 export const TOKEN_ENV = "PROTON_PASS_PERSONAL_ACCESS_TOKEN";
 const SESSION_ENV = "PROTON_PASS_SESSION_DIR";
 const REASON_ENV = "PROTON_PASS_AGENT_REASON";
-const TOKEN_HELP = "reference/credentials.md says how a token is renewed";
+const TOKEN_HELP = "`setup.ts add secrets --renew y` renews it, with your own Proton Pass session unlocked";
 
 // What a pass-cli call in the token's session runs under. An item read there fails without a
 // reason: `item view`, and `item totp` too, which Proton's list of such commands leaves out
@@ -82,8 +82,7 @@ function passTotp(stdout: string): string {
 // only the user unlocks it: pass-cli takes the lock code from a terminal alone, which a command
 // run through a harness does not have.
 export const PASS_LOCKED = /SessionLocked|session is locked/i;
-export const PASS_UNLOCK =
-  "run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks (reference/credentials.md)";
+export const PASS_UNLOCK = "run `pass-cli session unlock` in a terminal of your own, then run this again";
 // pass-cli 2.7.1 once its session has ended (seen 20-11-2026): no unlock helps, only a new sign-in.
 const PASS_SIGNED_OUT = /there is no session/i;
 const PASS_LOGIN = "run `pass-cli login` in a terminal, then run this again";
@@ -235,9 +234,9 @@ export const PROTON_PASS: SecretsProvider = {
   // Setup renews a token through the user's own session.
   renewHelp: "`setup.ts add secrets --renew y`, your own Proton Pass session unlocked",
   tokenQuestion: (vault) => ({
-    ask: `Give the scripts a read-only token for the vault "${vault}" alone?`,
-    yes: "it works while Proton Pass is locked",
-    no: "they use your own session, while it is unlocked",
-    enter: "y",
+    ask: "Give the scripts a read-only token of their own?",
+    why: `It reads the vault "${vault}" alone: every login must sit there.`,
+    yes: "they work while Proton Pass is locked",
+    no: "they read through your own session, while it is unlocked",
   }),
 };

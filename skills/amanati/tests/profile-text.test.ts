@@ -68,13 +68,13 @@ describe("setSecret", () => {
 });
 
 describe("setKey, a dotted key", () => {
-  const TABLE = '[forwarders.camex]\nname = "Camex"\n\n[sheet]\nspreadsheet_id = "x"\n';
+  const TABLE = '[forwarders.camex]\nname = "Camex"\n\n[dashboard]\nurl = "x"\n';
 
   test("goes after the table's last key, a dotted one included, and is replaced where it stands", () => {
     const one = setKey(TABLE, "[forwarders.camex]", "lane.gb", "A");
-    expect(one).toBe('[forwarders.camex]\nname = "Camex"\nlane.gb = "A"\n\n[sheet]\nspreadsheet_id = "x"\n');
+    expect(one).toBe('[forwarders.camex]\nname = "Camex"\nlane.gb = "A"\n\n[dashboard]\nurl = "x"\n');
     const two = setKey(one, "[forwarders.camex]", "lane.eu", "B");
-    expect(two).toBe('[forwarders.camex]\nname = "Camex"\nlane.gb = "A"\nlane.eu = "B"\n\n[sheet]\nspreadsheet_id = "x"\n');
+    expect(two).toBe('[forwarders.camex]\nname = "Camex"\nlane.gb = "A"\nlane.eu = "B"\n\n[dashboard]\nurl = "x"\n');
     expect(setKey(two, "[forwarders.camex]", "lane.gb", "C")).toBe(two.replace('"A"', '"C"'));
   });
 

@@ -116,7 +116,7 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
   // A refund or a price change is corrected only while the parcel is still expected; one added
   // without a declaration is declared at any stage.
   if (parcel && parcel.stage !== "expected" && parcel.priced) {
-    refuse(`parcel ${id} is ${parcel.stage} and already declared: past expected the declaration stays as it is — tell the user`);
+    refuse(`parcel ${id} is ${parcel.stage} and already declared: ${f.own.name} takes no change to a declaration once it has the parcel`);
   }
 
   // Declared in the invoice's own money, which says the warehouse: a parcel's is fixed.
@@ -181,7 +181,7 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
   const warnings: string[] = [];
   if (reachesLimit(d.declaredCents, currency, f.line)) {
     warnings.push(
-      `${gel(d.declaredCents, currency, f.line).toFixed(2)} GEL at NBG ${rateOf(f.line, currency)} reaches the ${f.line.limitGel} GEL line: customs will charge this parcel`,
+      `${gel(d.declaredCents, currency, f.line).toFixed(2)} GEL at NBG ${rateOf(f.line, currency)} reaches the ${f.line.limitGel} GEL limit: customs will charge this parcel`,
     );
   }
 

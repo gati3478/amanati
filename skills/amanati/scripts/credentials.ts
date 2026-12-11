@@ -78,8 +78,8 @@ export type Failure = { state: "locked" | "signed-out" | "rate-limited"; fix: st
 // it, `expires` its day when the line carries one.
 export type AgentListing = { listed: boolean; expires: string | null };
 
-// The question setup puts for a token of the scripts' own, and what Enter answers.
-export type TokenQuestion = { ask: string; yes: string; no: string; enter: "y" | "n" };
+// The question setup puts for a token of the scripts' own: `why` what a yes costs, then what each answer does.
+export type TokenQuestion = { ask: string; why?: string; yes: string; no: string };
 
 export interface SecretsProvider {
   readonly id: Manager;
@@ -156,7 +156,7 @@ export function useProblem(source: Source, said: Identity): string | null {
   if ("mailbox" in use) {
     return said.logins.some((l) => l.toLowerCase() === use.mailbox.toLowerCase())
       ? null
-      : `${name} is not the login ${use.mailbox}: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it`;
+      : `${name} is not the login of ${use.mailbox}: neither its email nor its user name says so. Name the right item for that mailbox; only if this is its item, set the item's user name to the address`;
   }
 
   const sites = use.sites.join(", ");

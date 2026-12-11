@@ -108,7 +108,7 @@ function preview(plan: U2gPlan, all: ReadonlyMap<string, string>, line: Line300,
   const { declaration: d, body, ledger } = plan;
   printLines(d.lines);
   console.log(
-    `declared ${formatMinor(d.declaredCents)} ${ledger.currency} = ${gel(d.declaredCents, ledger.currency, line).toFixed(2)} GEL at NBG ${rateOf(line, ledger.currency)} (line ${line.limitGel})`,
+    `declared ${formatMinor(d.declaredCents)} ${ledger.currency} = ${gel(d.declaredCents, ledger.currency, line).toFixed(2)} GEL at NBG ${rateOf(line, ledger.currency)} (limit ${line.limitGel} GEL)`,
   );
   plan.warnings.forEach(warn);
   console.log(`track code ${plan.trackCode}, warehouse ${body.country}, shop ${body.shipperName} (${body.shipper})`);
@@ -386,7 +386,7 @@ async function main(): Promise<void> {
   }
 
   const profile = await loadProfile(process.env);
-  const ug = u2gOpener.client(profile) ?? die("the profile has no [forwarders.usa2georgia] table with a login");
+  const ug = u2gOpener.client(profile) ?? die("USA2Georgia is not set up: `setup.ts add forwarder usa2georgia`");
   if (cmd === "create" || cmd === "update") {
     await runFiling(profile, filing(ug, profile), cmd, pos, flags.has("--yes"));
     return;

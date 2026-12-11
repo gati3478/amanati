@@ -12,7 +12,7 @@ bun $S/boxette.ts list                      # parcels in flight; --all, or --sta
 bun $S/boxette.ts show <shipmentId>         # the edit form; once shipped, the read-only view
 bun $S/boxette.ts arrived [--all]           # in Tbilisi: freight unpaid, held at customs, not declared
 bun $S/boxette.ts check-track <code>        # exists | new
-bun $S/boxette.ts limits                    # 300 GEL line, NBG rate, service prices; --json
+bun $S/boxette.ts limits                    # 300 GEL limit, NBG rate, service prices; --json
 bun $S/boxette.ts update <shipmentId> spec.json                 # a preview; --yes sends
 bun $S/boxette.ts delete <shipmentId>       # a preview; --yes deletes (expected parcels only, on the user's yes)
 bun $S/ledger.ts check                      # a verdict per forwarder, then entries its list contradicts and live parcels the ledger lacks

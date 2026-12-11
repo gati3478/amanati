@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync
 import { dirname, join } from "node:path";
 import { startFakeBoxette, writes, type FakeState } from "./fake-boxette.ts";
 import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./harness.ts";
+import { ADDON_SAYS } from "./addon-words.ts";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "profile-proton.toml");
 const ROOM = "BX5555";
@@ -137,6 +138,8 @@ const parcel = (over: Record<string, unknown>) => ({
   ...over,
 });
 
+const DRY_RUN_LINES_MAX = 10; // docs/VOICE.md: a one-line order's dry run fits a glance
+
 describe("create", () => {
   test("without --yes a create is a dry run: nothing sent", async () => {
     const t = await setup();
@@ -144,6 +147,46 @@ describe("create", () => {
     expect(r.err).toBe("");
     expect(r.out).toContain("declared 20.00 USD");
     expect(writes(t.fake.requests)).toEqual([]);
+  });
+
+  // docs/VOICE.md: a dry run is what a yes approves, not the request. 42 lines became 7 on 12-12-2026.
+  test("a dry run says the parcel, its lines, the total against the limit and the services by Boxette's names; the request only under --body", async () => {
+    const t = await setup();
+    const r = await t.run(["create", t.spec()]);
+    expect(r.err).toBe("");
+    const said = r.out.trimEnd().split("\n");
+    expect(said[0]).toBe("shop.example, no track code yet, invoice attached (pdf)");
+    const tracked = await t.run(["create", t.spec({ trackCode: "1Z123" })]);
+    expect(tracked.out.split("\n")[0]).toBe("shop.example, track 1Z123, invoice attached (pdf)");
+    expect(said.slice(-3)).toEqual([
+      "declared 20.00 USD = 54.00 GEL at NBG 2.7 (limit 300 GEL)",
+      "services: service 113, service 39, service 203, service 209; extra insurance: no",
+      "nothing sent: on the user's yes, run it again with --yes",
+    ]);
+    expect(r.out).not.toContain("{");
+    expect(said.length).toBeLessThanOrEqual(DRY_RUN_LINES_MAX);
+
+    // The request as it would be sent, for whoever asks: the same lines, then the body.
+    const whole = await t.run(["create", t.spec(), "--body"]);
+    const lines = whole.out.trimEnd().split("\n");
+    expect(lines.slice(0, said.length - 1)).toEqual(said.slice(0, -1));
+    expect(JSON.parse(lines.slice(said.length - 1, -1).join("\n"))).toMatchObject({
+      onlineShop: "shop.example",
+      shipmentServiceIds: [113, 39, 203, 209],
+      invoiceFile: { fileExtension: "pdf", fileContentInBase64: expect.stringMatching(/^<\d+ base64 chars>$/) },
+    });
+    expect(lines.at(-1)).toBe(said.at(-1));
+    expect(writes(t.fake.requests)).toEqual([]);
+  });
+
+  test("an update's dry run opens with its parcel, and still lists what changes against the parcel as Boxette has it", async () => {
+    const t = await setup({ parcels: [parcel({ shipmentId: 4 })] });
+    const r = await t.run(["update", "4", t.spec({ invoice: null })]);
+    const said = r.out.trimEnd().split("\n");
+    expect(said[0]).toMatch(/^parcel 4: shop\.example, /);
+    expect(said).toContain("--- changes against the parcel as Boxette has it:");
+    expect(said).not.toContain("{"); // the request's first line: a change may quote a value as JSON
+    expect((await t.run(["update", "4", t.spec({ invoice: null }), "--body"])).out).toContain('"shipmentId": 4');
   });
 
   test("files with the profile's settings", async () => {
@@ -216,7 +259,7 @@ describe("create", () => {
     const t = await setup({ profile: (toml) => toml.replace(/\[forwarders\.boxette\][\s\S]*?(?=\n\[)/, "") });
     const r = await t.run(["list"]);
     expect(r.code).toBe(1);
-    expect(r.err).toContain("the profile has no [forwarders.boxette]");
+    expect(r.err).toContain("Boxette is not set up: `setup.ts add forwarder boxette`");
   });
 
   test("a USPS twin of a stored code is a duplicate", async () => {
@@ -228,12 +271,12 @@ describe("create", () => {
 });
 
 describe("update and delete", () => {
-  test("update on an expected parcel sends one write, and with no [sheet] says nothing of one", async () => {
+  test("update on an expected parcel sends one write, and with no add-on says nothing of one", async () => {
     const t = await setup({ parcels: [parcel({ shipmentId: 4 })] });
     const r = await t.run(["update", "4", t.spec({ invoice: null }), "--yes"]);
     expect(r.code).toBe(0);
     expect(writes(t.fake.requests)).toHaveLength(1);
-    expect(r.out).not.toMatch(/^sheet:/m);
+    expect(r.out).not.toMatch(ADDON_SAYS);
   });
 
   test("an update without --yes on an expected parcel sends no write and lists the change", async () => {
@@ -1246,7 +1289,7 @@ describe("verdicts, not dumps", () => {
   test("limits prints the line, the rate and the services as lines; --json the object", async () => {
     const t = await setup();
     const r = await t.run(["limits"]);
-    expect(r.out).toContain("customs line: 300 GEL at NBG 2.7 GEL per $");
+    expect(r.out).toContain("customs limit: 300 GEL at NBG 2.7 GEL per $");
     expect(r.out).toMatch(/^ {2}113 /m);
     expect(JSON.parse((await t.run(["limits", "--json"])).out).limitGel).toBe(300);
   });
@@ -1258,8 +1301,8 @@ describe("verdicts, not dumps", () => {
       `${JSON.stringify({ at: "2026-11-17T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: null, currency: "USD", declared: 2000, lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 2000, declared: 2000 }] })}\n`,
     );
     const r = await t.run(["ledger"]);
-    expect(r.out.split("\n")[0]).toBe("1 entry matches Boxette; 1 live parcel is not in the ledger");
-    expect(r.out).toContain("parcel 8 (other.example): not in the ledger");
+    expect(r.out.split("\n")[0]).toBe("1 entry matches Boxette; 1 live parcel has no order on record");
+    expect(r.out).toContain("parcel 8 (other.example): no order on record");
   });
 });
 
@@ -1379,7 +1422,7 @@ describe("a line is filed once", () => {
     const r = await t.run(["create", t.spec(), "--yes"]);
     expect(r.code).toBe(1);
     expect(r.err).toContain(
-      "parcel 77 (shop.example, $20.00) is not in the ledger and may be this filing: `ledger-add` it, or `ledger.ts dismiss boxette:77 --reason …`, then file again",
+      "parcel 77 (shop.example, $20.00) has no order on record and may be this filing: `ledger-add` it, or `ledger.ts dismiss boxette:77 --reason …`, then file again",
     );
     expect(writes(t.fake.requests)).toEqual([]);
   });
@@ -1389,7 +1432,7 @@ describe("a line is filed once", () => {
     const kept = await setup({ parcels: [parcel({ shipmentId: 77, onlineShop: "shop.example", declaredUsd: 36.9, trCode: null })] });
     const r = await kept.run(["create", kept.spec({ orders: [order(36.91)] }), "--yes"]);
     expect(r.code).toBe(1);
-    expect(r.err).toContain("parcel 77 (shop.example, $36.90) is not in the ledger and may be this filing");
+    expect(r.err).toContain("parcel 77 (shop.example, $36.90) has no order on record and may be this filing");
     expect(writes(kept.fake.requests)).toEqual([]);
     stop?.();
 

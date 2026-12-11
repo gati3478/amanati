@@ -145,7 +145,7 @@ export class Usa2Georgia {
 
       if (pages > MAX_PAGES) {
         throw new ParcelError(
-          `${U2G_NAME}'s ${path} list did not end within ${MAX_PAGES} pages: check usa2georgia-client.ts against the API`,
+          `${U2G_NAME}'s ${path} list did not end within ${MAX_PAGES} pages: its API changed, and this version of Amanati cannot read it`,
         );
       }
 
@@ -159,7 +159,7 @@ export class Usa2Georgia {
       if (offset >= page.unitCount || page.units === 0) {
         if (parcels.length !== page.parcelCount) {
           throw new ParcelError(
-            `${U2G_NAME}'s ${path} list says ${page.parcelCount} parcels, ${parcels.length} were read: run it again, and if it repeats check usa2georgia-rules.ts against the API`,
+            `${U2G_NAME}'s ${path} list says ${page.parcelCount} parcels, ${parcels.length} were read: run it again; if it repeats, its API changed and this version of Amanati cannot read it`,
           );
         }
 

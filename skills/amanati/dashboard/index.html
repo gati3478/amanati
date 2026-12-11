@@ -159,7 +159,7 @@
   <span data-word="verb-import">Import</span>
   <span data-word="verb-answer">Answer</span>
   <span data-word="verb-check">Check</span>
-  <span data-word="verb-sync">Sync the sheet</span>
+  <span data-word="verb-sync">Write changes</span>
   <span data-word="verb-stale">Search the mail</span>
   <span data-word="strip-tbilisi">Tbilisi</span>
   <span data-word="strip-transit">In transit</span>
@@ -176,9 +176,9 @@
   <span data-word="not-declared">not declared</span>
   <span data-word="freight-unpaid">freight unpaid</span>
   <span data-word="pays">pays about {vat} ₾</span>
-  <span data-word="near-line">near the line</span>
+  <span data-word="near-line">near the limit</span>
   <span data-word="why-pays">about {vat} ₾ VAT and fee</span>
-  <span data-word="why-near">within {pct} % under the line: the arrival day's rate decides</span>
+  <span data-word="why-near">within {pct} % under the limit: the arrival day's rate decides</span>
   <span data-word="why-group">with {others}: {sum} ₾ if they share a flight</span>
   <span data-word="per">{rate} ₾ per {currency}</span>
   <span data-word="before-ledger">Filed before the ledger: no order lines on record.</span>
@@ -269,8 +269,8 @@
         <p class="pd-sum" data-read lang="en">
           <span class="pd-r" data-variant="pay-one" hidden>1 parcel pays about <b data-draw="vat-sum" data-source="summary" data-field="vatGel" data-row="0">—</b>&nbsp;₾ in VAT and fee.</span>
           <span class="pd-r" data-variant="pay-many" hidden><b data-draw="n-vat" data-source="summary" data-field="vatParcels" data-row="0">—</b> parcels pay about <b data-draw="vat-sum" data-source="summary" data-field="vatGel" data-row="0">—</b>&nbsp;₾ in VAT and fees.</span>
-          <span class="pd-r" data-variant="rest-one" hidden>1 parcel is under the line, at <b data-draw="rest-max" data-source="summary" data-field="restMax" data-row="0">—</b>&nbsp;₾.</span>
-          <span class="pd-r" data-variant="rest-many" hidden><b data-draw="n-rest" data-source="summary" data-field="rest" data-row="0">—</b> parcels are under the line; the closest is at <b data-draw="rest-max" data-source="summary" data-field="restMax" data-row="0">—</b>&nbsp;₾.</span>
+          <span class="pd-r" data-variant="rest-one" hidden>1 parcel is under the limit, at <b data-draw="rest-max" data-source="summary" data-field="restMax" data-row="0">—</b>&nbsp;₾.</span>
+          <span class="pd-r" data-variant="rest-many" hidden><b data-draw="n-rest" data-source="summary" data-field="rest" data-row="0">—</b> parcels are under the limit; the closest is at <b data-draw="rest-max" data-source="summary" data-field="restMax" data-row="0">—</b>&nbsp;₾.</span>
           <span class="pd-r" data-variant="none-declared" hidden>No parcel on its way has a declared value.</span>
         </p>
         <ul class="pd-customs dash-skeleton" id="customs-rows" data-draw="customs" data-source="parcels limits"></ul>

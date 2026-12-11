@@ -133,12 +133,12 @@ export const sourcesFor = (profile: Opened): ParcelSource[] => profile.scripted.
 // source's rate (both read NBG's).
 export function mergeLines(lines: Line300[]): Line300 {
   if (!lines.length) {
-    throw new ParcelError("no forwarder gave a customs line");
+    throw new ParcelError("no forwarder gave a customs limit");
   }
 
   const limits = [...new Set(lines.map((l) => l.limitGel))];
   if (limits.length > 1) {
-    throw new ParcelError(`the forwarders disagree on the customs line: ${limits.join(", ")} GEL`);
+    throw new ParcelError(`the forwarders disagree on the customs limit: ${limits.join(", ")} GEL`);
   }
 
   return { limitGel: limits[0], rates: Object.assign({}, ...[...lines].reverse().map((l) => l.rates)) };

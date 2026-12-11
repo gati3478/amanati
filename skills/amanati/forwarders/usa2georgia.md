@@ -6,7 +6,7 @@ Read on 19-11-2026: the API signed in, reads only, and the web app's public scri
 
 ## Account
 
-- Profile: the `[forwarders.usa2georgia]` table — `name`, `login`, `room_codes`, optional `api` (https, or loopback for a stand-in), and with a `[sheet]` its `lane` (`reference/sheet-contract.md`).
+- Profile: the `[forwarders.usa2georgia]` table — `name`, `login`, `room_codes`, optional `api` (https, or loopback for a stand-in), and any key an add-on keeps there, which the add-on's own docs name.
 - Login: the table's `login`, read by the script from the profile's password manager (Proton Pass fields `email`, `password`). Sign-in is `POST auth/login` with JSON `{email, password}`, no captcha and no one-time code. It answers `data.tokens.accessToken`, good for half an hour, which every later request sends as `Authorization: Bearer`; the web app sends the same token as a cookie. A refused sign-in is HTTP 401 `{"success": false, "error": "Invalid email or password"}`; any other answer without a token is the site failing and is said with its status, never as a wrong password. No redirect is followed. The token lives for one run and is stored nowhere.
 - Every answer is `{success, data}` or `{success: false, error}`, the error a sentence or `{code, message}`. A request without a session answers 401.
 - Room code: `data.customer.suite` of `GET auth/me`, one for every origin. The script reads it live for the dashboard's leak check; the profile's `room_codes` serves the address gate. That answer also carries the account holder's name, phone and personal number, and none of it is printed.
@@ -36,9 +36,9 @@ What its lists cannot say stays false or empty: held at customs, split flights, 
 
 More is known about one parcel than its row says. `GET packages/<id>/declaration` gives the stored declaration as `{declaration: {shipper, online, currencyCode, products: [{code, unitPrice, unitCount}]}}`, `shipper` being the shop's name; `GET packages/<id>/orders` lists the files uploaded to it, `{files: [name]}`. A filing reads both. `GET packages/<id>` gives `data.package`: `status`, `weight`, `dimensions`, `invoice` (freight invoice ids), whether its declaration is closed (`declarationClosed`, `declarationClosedState`: `CLOSED` on a received parcel), and `comment`, the parcel's note (null or absent when none). The web app shows the comment on the parcel's card as one truncated line, whole when tapped. Of that answer only `comment` is read, before a comment is written.
 
-## The customs line
+## The customs limit
 
-The site states neither the 300 GEL line nor a rate. The line is the law's (`reference/customs.md`), the rates the National Bank's (`scripts/nbg.ts`), as for Camex. Same-store parcels are summed only within one warehouse.
+The site states neither the 300 GEL limit nor a rate. The limit is the law's (`reference/customs.md`), the rates the National Bank's (`scripts/nbg.ts`), as for Camex. Same-store parcels are summed only within one warehouse.
 
 ## Filing
 
@@ -74,7 +74,7 @@ bun $S/usa2georgia.ts comment [--yes]                   # each parcel on its way
 
 `comment` lists every parcel on its way: its id, the track code's last four, its comment now, the comment its latest ledger entry gives, and what `--yes` does: `write` where it has none, `already set`, `kept (yours)` where it has another, `not in ledger`. `--yes` reads each one written back and says whether it holds the text.
 
-`ledger-add` takes `{ "parcel": <id>, "lines": [{ "key": "shop #order /1", "title": "…", "qty": 1, "paid": 39.00, "categoryId": 3303 }] }` (`categoryId`, optional: the product code the line was declared under, which is what `categories` prints as precedent), previews the entry with the site's track code, currency and declared total, and appends only with `--yes`. It reads its file before signing in, and refuses a parcel the lists do not show, one not declared, one in a currency without a rate, and a line another parcel already holds. `status`, sheet sync and the dashboard then treat the parcel like any other.
+`ledger-add` takes `{ "parcel": <id>, "lines": [{ "key": "shop #order /1", "title": "…", "qty": 1, "paid": 39.00, "categoryId": 3303 }] }` (`categoryId`, optional: the product code the line was declared under, which is what `categories` prints as precedent), previews the entry with the site's track code, currency and declared total, and appends only with `--yes`. It reads its file before signing in, and refuses a parcel the lists do not show, one not declared, one in a currency without a rate, and a line another parcel already holds. `status`, the dashboard and any add-on then treat the parcel like any other.
 
 ## Every address the web app calls
 
@@ -120,4 +120,4 @@ The skill requests only the rows marked ✓. The rest are listed so that none is
 - A row in the warehouse or arrived list: both were empty on 19-11-2026. An awaiting row was read through the script on 21-11-2026 and fit the stand-in's shape. The stand-in (`tests/fake-usa2georgia.ts`) shapes them after the in-transit rows, whose fields the web app reads in every list.
 - A parcel that is not declared, held at customs, or owing freight, and whether any list says so beyond an empty `price`; `payable` above zero, and whether it is freight alone. `noticeStatus` (`NONE`, `DONE`) and `declarationClosedState` `REQUEST` on a parcel's detail are unexplained.
 - Whether signing in here ends a session of the web app or the phone app. The web app's own sign-in clears and resets its cookies; the script sends none.
-- Whether the server holds a declaration to the 300 GEL line or to its own limits.
+- Whether the server holds a declaration to the 300 GEL limit or to its own limits.

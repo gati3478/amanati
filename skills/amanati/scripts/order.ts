@@ -15,7 +15,7 @@ export const GEORGIAN = /[ა-ჿ]/;
 
 export type OrderLine = {
   line: number; // the line's position on the shop's order page or confirmation, from 1
-  title: string; // as the shop prints it; the sheet's item name
+  title: string; // the item's name, short (reference/filing.md): the dashboard and the ledger show it
   qty: number;
   price: number; // the line total as printed, after a discount printed on that line
   categoryId?: unknown;
@@ -174,17 +174,17 @@ export function siteOf(host: string): string {
   return labels.slice(-keep).join(".");
 }
 
-// The sheet's order key for a line: "scentshelf.com #7000000 /3".
+// The order key for a line: "scentshelf.com #7000000 /3".
 export const lineKey = (o: Order, l: OrderLine): string => `${o.shop} #${o.orderId} /${l.line}`;
 
-// The sheet's key: three parts, one space between, no * or ? (spending-planner CLAUDE.md § Order
-// Import). A shop or orderId part may hold none of the separators either.
+// The order key: three parts, one space between, no * or ? (a lookup by key reads them as
+// wildcards). A shop or orderId part may hold none of the separators either.
 const KEY_PART = /^[^\s#/*?]+$/;
 export const KEY = /^[^\s#/*?]+ #([^\s#/*?]+) \/[1-9]\d*$/; // group 1: the orderId
 
 export type KeyParts = { host: string; orderId: string; order: string; line: number };
 
-// A sheet key's parts: "amazon.com #111-1 /3" → amazon.com, 111-1, "amazon.com #111-1", 3.
+// An order key's parts: "amazon.com #111-1 /3" → amazon.com, 111-1, "amazon.com #111-1", 3.
 export function parseKey(key: string): KeyParts | null {
   const m = KEY.exec(key);
   if (!m) {
@@ -274,7 +274,7 @@ function parseOrder(raw: unknown, at: string): Order {
 
   if (!KEY_PART.test(raw.orderId.trim())) {
     fail(
-      `${at}.orderId ${JSON.stringify(raw.orderId)} must be written without spaces, #, /, * or ?: it is part of the sheet key "shop #orderId /line"`,
+      `${at}.orderId ${JSON.stringify(raw.orderId)} must be written without spaces, #, /, * or ?: it is part of the order key "shop #orderId /line"`,
     );
   }
 

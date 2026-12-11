@@ -58,7 +58,7 @@ describe("readSecret", () => {
     const r = await sealed(READ, { "pass-cli": LOCKED });
     expect(r.code).toBe(1);
     expect(r.err).toMatch(
-      /CredentialError: Proton Pass Test\/Item is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks \(reference\/credentials\.md\)/,
+      /CredentialError: Proton Pass Test\/Item is locked: run `pass-cli session unlock` in a terminal of your own, then run this again/,
     );
     expect(r.err).not.toContain("invented-secret");
     expect(r.calls).toHaveLength(1);
@@ -138,7 +138,7 @@ describe("whose login an item is", () => {
     const wrong = await sealed(boxes("third@example.test"), { "pass-cli": pass });
     expect(wrong.code).toBe(1);
     expect(wrong.err.trim()).toBe(
-      "CredentialError: Proton Pass Test/Other is not the login third@example.test: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it",
+      "CredentialError: Proton Pass Test/Other is not the login of third@example.test: neither its email nor its user name says so. Name the right item for that mailbox; only if this is its item, set the item's user name to the address",
     );
   });
 });
@@ -292,7 +292,7 @@ esac`;
     expect(r.err).toMatch(
       /CredentialError: Proton Pass took no sign-in with the token \(expired, revoked, or no network\): Error: Error in personal access token login flow <token>/,
     );
-    expect(r.err).toContain("reference/credentials.md");
+    expect(r.err).toContain("`setup.ts add secrets --renew y` renews it");
   });
 
   test("before several readers start: an ended session is signed in once, with no reason asked of a listing", async () => {
@@ -389,7 +389,7 @@ case "$1" in item) case "$*" in *--otp*) echo 123456;; *) echo '{"urls":[{"href"
     const r = await sealed(`await ensureSignedIn(${SECRETS});`, { op: OP_BIN, "print-token": `echo "ops_another"` });
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
-      "CredentialError: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints (reference/credentials.md)",
+      "CredentialError: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints",
     );
   });
 
@@ -402,7 +402,7 @@ case "$1" in item) case "$*" in *--otp*) echo 123456;; *) echo '{"urls":[{"href"
       },
     );
     expect(r.code).toBe(1);
-    expect(r.err).toContain("replace the token secrets.token_command prints (reference/credentials.md)");
+    expect(r.err).toContain("replace the token secrets.token_command prints");
     expect(r.err).not.toContain("unlock the 1Password app");
   });
 

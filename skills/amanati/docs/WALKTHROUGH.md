@@ -8,7 +8,7 @@ Made up from end to end: Ana, her mailbox at `provider.test` and her order from 
 
 ```console
 $ bun $S/setup.ts show
-setup: no profile at ~/.config/amanati/profile.toml: begin with `setup.ts add forwarder <id>`, one of boxette
+setup: no profile at ~/.config/amanati/profile.toml: begin with `setup.ts add forwarder <id>` (<id>: boxette)
 ```
 
 ## 2. A forwarder
@@ -19,11 +19,11 @@ A command that lacks answers stops, writes nothing, and states each question und
 
 ```console
 $ bun $S/setup.ts add forwarder boxette
-setup: add forwarder boxette needs 5 answers. Put each question to the user, then run it again with every flag.
+setup: add forwarder boxette needs 5 answers: 1 typed, 4 yes or no. Put each to the user, then run it again with every flag.
 
 --login
   Boxette (boxette.ge): which item in Proton Pass holds your login?
-    As <vault>/<item title>; Enter to skip.
+    As <vault>/<item title>.
 
 --shipping
   Declare the shop's shipping charge as part of a parcel's value?
@@ -43,7 +43,7 @@ setup: add forwarder boxette needs 5 answers. Put each question to the user, the
     n  the rest stays uninsured
 
 --customs-service
-  At 300 GEL or more, have Boxette file the customs declaration?
+  At 300 GEL or more, have Boxette clear the parcel through customs?
     y  its customs service is added to that parcel
     n  you clear customs yourself
 ```
@@ -56,14 +56,14 @@ $ bun $S/setup.ts add forwarder boxette --login "Parcels/Boxette" --shipping n -
 setup: add forwarder boxette needs an answer. Put the question to the user, then run it again with every flag.
 
 --always-on-services
-  Which Boxette services go on every parcel? Its own list and prices.
+  Which Boxette services go on every parcel?
       2  service 2    $0.00
      39  service 39   $0.00
     113  service 113  $0.00
     201  service 201  $0.00
     203  service 203  $0.00
     209  service 209  $0.00
-    Numbers, spaces between; empty for none.
+    Their numbers, spaces between; empty for none.
 ```
 
 The services are answered by Boxette's numbers for them. The office her parcels are collected from is not asked: it is read from her account. Nothing was written until now.
@@ -83,51 +83,16 @@ An order has shipped to Ana's Boxette address, and she hands over its invoice PD
 
 ```console
 $ bun $S/boxette.ts create spec.json
+toyshop.example, track 1Z999AA10000000001, invoice attached (pdf)
  # description                    printed     −disc      +tax   −credit  declared
  1 სათამაშო                         36.00      0.00      0.00      0.00     36.00
  2 სათამაშო                          6.00      0.00      0.00      0.00      6.00
-declared 42.00 USD = 113.40 GEL at NBG 2.7 (line 300)
-services 113, 209; additional insurance no
-{
- "fromCountryId": 2,
- "deliveryFromFcountryTypeId": 1,
- "trackCode": "1Z999AA10000000001",
- "onlineShop": "toyshop.example",
- "shipmentServiceIds": [
-  113,
-  209
- ],
- "departIdPreDelivery": 1,
- "addressIdPreDelivery": null,
- "shipmentProducts": [
-  {
-   "productOrderNum": 1,
-   "productCategoryId": 3,
-   "productAmount": 1,
-   "productPriceUsd": 36,
-   "productDescription": "სათამაშო"
-  },
-  {
-   "productOrderNum": 2,
-   "productCategoryId": 3,
-   "productAmount": 2,
-   "productPriceUsd": 6,
-   "productDescription": "სათამაშო"
-  }
- ],
- "servicePhotoOfContentsComment": "",
- "serviceFunctionalityCheckComment": "",
- "serviceDivideInformation": null,
- "isInsuranceAddPayment": false,
- "invoiceFile": {
-  "fileExtension": "pdf",
-  "fileContentInBase64": "<24 base64 chars>"
- }
-}
+declared 42.00 USD = 113.40 GEL at NBG 2.7 (limit 300 GEL)
+services: service 113, service 209; extra insurance: no
 nothing sent: on the user's yes, run it again with --yes
 ```
 
-Postage is left out of the declared value because Ana ruled so in step 2; 113.40 GEL is under the 300 GEL line, so no VAT is due. On her yes, the same command with `--yes` files the parcel, records it in the ledger, and prints the shipment's id.
+Postage is left out of the declared value because Ana ruled so in step 2; 113.40 GEL is under the 300 GEL limit, so no VAT is due. On her yes, the same command with `--yes` files the parcel, records it in the ledger, and prints the shipment's id.
 
 ## 4. Later: a mailbox
 

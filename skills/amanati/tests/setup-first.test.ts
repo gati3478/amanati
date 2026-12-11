@@ -159,7 +159,7 @@ describe("any other part, with no profile", () => {
       expect([argv.join(" "), r.code, r.err.trim()]).toEqual([
         argv.join(" "),
         1,
-        `setup: no profile at ${w.profile}: begin with \`setup.ts add forwarder <id>\`, one of boxette`,
+        `setup: no profile at ${w.profile}: begin with \`setup.ts add forwarder <id>\` (<id>: boxette)`,
       ]);
     }
 

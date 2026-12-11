@@ -30,7 +30,6 @@ const FAIL_SECOND = "Error: invented second line";
 const TOKEN_PRINTER = "print-token";
 const SESSION_DIR = "/cache/contract-session";
 const TOKEN_MARK = "[token]";
-const TOKEN_DOC = "reference/credentials.md";
 
 const SITE_PURPOSE: Purpose = { forwarder: "boxette" };
 const MAIL_PURPOSE: Purpose = "mail";
@@ -56,6 +55,7 @@ type Adapter = {
   ref: string; // the item, in the manager's own form
   token: string; // what the token command prints
   refused: string; // a token the manager refuses
+  tokenFix: string; // what its refusal says to do: the manager's own remedy, never a doc to read
   wholeRead: string; // the logged call that reads the item whole
   isFieldRead: (call: string) => boolean; // a call that reads one field
   signIn: string | null; // the logged call that signs a token's session in; null where there is no session
@@ -140,6 +140,7 @@ const ADAPTERS: Record<Manager, Adapter> = {
     ref: "Parcels/Store",
     token: PASS_TOKEN,
     refused: secret("pst_contract_refused::key"),
+    tokenFix: "`setup.ts add secrets --renew y` renews it",
     wholeRead: `${PASS_CLI} item view --vault-name Parcels --item-title Store --output json`,
     isFieldRead: (call) => call.startsWith(`${PASS_CLI} item totp`),
     signIn: `${PASS_CLI} login`,
@@ -150,6 +151,7 @@ const ADAPTERS: Record<Manager, Adapter> = {
     ref: "op://Parcels/Store",
     token: OP_TOKEN,
     refused: secret("ops_contract_refused"),
+    tokenFix: "replace the token secrets.token_command prints",
     wholeRead: `${OP_CLI} item get Store --vault Parcels --format json --reveal`,
     isFieldRead: (call) => call.startsWith(`${OP_CLI} read`) || call === `${OP_CLI} item get Store --vault Parcels --otp`,
     signIn: null,
@@ -398,7 +400,7 @@ describe.each(CASES.filter(([, mode]) => mode === "token"))("%s, %s session", (m
       await health(manager, mode, ended({ state: "locked" })),
     ]) {
       const message = refusal(r.outcomes[0]);
-      expect(message).toContain(TOKEN_DOC);
+      expect(message).toContain(a.tokenFix);
       expect(message).not.toContain(a.refused);
       expect(message).not.toContain(DECOY);
     }

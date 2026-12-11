@@ -131,7 +131,7 @@ export function planFiling(f: FilingFacts): FilingPlan {
   // Boxette registered itself is declared through this path.
   if (current && f.status !== OPEN_STATUS) {
     if (current.isDeclared) {
-      refuse(`parcel ${id} is ${stage(f.status)} and already declared: past expected the declaration stays as it is — tell the user`);
+      refuse(`parcel ${id} is ${stage(f.status)} and already declared: Boxette takes no change to a declaration once it has the parcel`);
     }
 
     // Re-sent in Boxette's own order: its lock compares the list in order, so a sorted copy of
@@ -184,7 +184,7 @@ export function planFiling(f: FilingFacts): FilingPlan {
   // Without the profile's customs service nothing else says that this parcel will be taxed.
   if (!s.customsService && reachesLimit(d.declaredCents, CURRENCY, f.limits)) {
     warnings.push(
-      `${gel(d.declaredCents, CURRENCY, f.limits).toFixed(2)} GEL at NBG ${rateOf(f.limits, CURRENCY)} reaches the ${f.limits.limitGel} GEL line: customs will charge this parcel, and your profile files it without Boxette's customs declaration (${SERVICE.customs}): clear it with the Revenue Service yourself`,
+      `${gel(d.declaredCents, CURRENCY, f.limits).toFixed(2)} GEL at NBG ${rateOf(f.limits, CURRENCY)} reaches the ${f.limits.limitGel} GEL limit: customs will charge this parcel, and your profile files it without Boxette's customs service (${SERVICE.customs}): clear it with the Revenue Service yourself`,
     );
   }
 
@@ -269,7 +269,7 @@ export function refuseUnledgeredTwin(
   );
   if (twin) {
     throw new ParcelError(
-      `parcel ${twin.shipmentId} (${twin.onlineShop}, $${formatMinor(parcelCents(twin) ?? entry.declared)}) is not in the ledger and may be this filing: \`ledger-add\` it, or \`ledger.ts dismiss ${ledgerId(BOXETTE_ID, twin.shipmentId)} --reason …\`, then file again`,
+      `parcel ${twin.shipmentId} (${twin.onlineShop}, $${formatMinor(parcelCents(twin) ?? entry.declared)}) has no order on record and may be this filing: \`ledger-add\` it, or \`ledger.ts dismiss ${ledgerId(BOXETTE_ID, twin.shipmentId)} --reason …\`, then file again`,
     );
   }
 }

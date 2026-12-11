@@ -1,4 +1,4 @@
-// fake-chromium.ts — a stand-in for Chromium's debugging port that answers a Google Sheets export
+// fake-chromium.ts — a stand-in for Chromium's debugging port that answers a Google export
 // the way Google does: a 307 to its content host, then the body `exports` holds for the export's
 // gid (a CSV, or a sign-in page). Records every HTTP request and CDP command.
 

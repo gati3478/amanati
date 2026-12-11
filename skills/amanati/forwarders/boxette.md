@@ -4,7 +4,7 @@ A forwarder for US shopping: a US warehouse address, then air freight to Tbilisi
 
 ## Account
 
-- Profile: the `[forwarders.boxette]` table — `name`, `login`, the settings below, optional `api` and `room_codes` (when given, the account's live room code must be among them), and with a `[sheet]` its `lane` (`reference/sheet-contract.md`).
+- Profile: the `[forwarders.boxette]` table — `name`, `login`, the settings below, optional `api` and `room_codes` (when given, the account's live room code must be among them), and any key an add-on keeps there, which the add-on's own docs name.
 - Login: the table's `login`, read by the script itself from the profile's password manager — Proton Pass fields `email`, `password`; 1Password fields `username`, `password`.
 - US address for a shop: Pass item `Boxette Address`, or the Boxette profile. Line 2 carries the room number (`me` prints it); Boxette matches an unannounced parcel by it, so such a parcel still lands in the profile, `NOT DECLARED`.
 - Origin, mode and pick-up office: the profile's `from_country_id`, `delivery_type_id` and `pickup_office_id`: USA is origin 2, **air** is mode 1; the pick-up office is the user's own. An update keeps the parcel's own pick-up office.
@@ -23,8 +23,8 @@ Transcribe; don't compute. The script derives every declared price, so the spec 
 | Field | What goes in |
 |---|---|
 | `orders[]` | One per invoice. Several orders in one box: one entry each; each is checked against its own total and its amounts spread over its own lines only. All must share one `shop`. |
-| `shop`, `orderId`, `currency` | The store's hostname (reduced, without `www.`), the order number as printed (without spaces, `#`, `/`, `*` or `?`, which the sheet key cannot carry: refused), and `USD`: Boxette declares in dollars, and the script refuses another currency. |
-| `lines[]` | `title` (the sheet's item name, short: `reference/sheet-contract.md` § The fields), `qty`, `price` = the **line total as printed**, after any discount printed on that line, `categoryId`, `description`; `otherParcel: true` for a line of this order that ships in another box. `line` = its position on the order page or confirmation, from 1 — leave it out when the spec lists every line in the shop's order; give it when a free gift was left out. The sheet key is `shop #orderId /line`. |
+| `shop`, `orderId`, `currency` | The store's hostname (reduced, without `www.`), the order number as printed (without spaces, `#`, `/`, `*` or `?`, which the order key cannot carry: refused), and `USD`: Boxette declares in dollars, and the script refuses another currency. |
+| `lines[]` | `title` (the item's name, short: `reference/filing.md` § The invoice and the spec), `qty`, `price` = the **line total as printed**, after any discount printed on that line, `categoryId`, `description`; `otherParcel: true` for a line of this order that ships in another box. `line` = its position on the order page or confirmation, from 1 — leave it out when the spec lists every line in the shop's order; give it when a free gift was left out. The order key is `shop #orderId /line`. |
 | `discount` | Order-level discounts and coupons not already inside a line price. |
 | `tax` | US sales tax as printed. |
 | `shipping` | Shipping as printed, after shipping promotions. Declared only where the profile's `[declare] shipping` says so. |
@@ -59,7 +59,7 @@ One line per product, or per unit where the user's past filings list each one (p
 | 39 | Repack into poly bag, $0.5 | On where the profile's `always_on_services` lists it. |
 | 203 | Parcel registration, $0 | On where the profile's `always_on_services` lists it. |
 | 209 | Ship on different flights, $0 | On where the profile's `always_on_services` lists it, even when 208 is on. |
-| 208 | Customs declaration, $7.5 | Never below 300 GEL at the NBG rate: the web app rejects it there. At and above, required when the profile's `customs_service` is true, else the spec's choice. The script refuses 208 below the line, and its absence above it while `customs_service` is true. |
+| 208 | Customs declaration, $7.5 | Never below 300 GEL at the NBG rate: the web app rejects it there. At and above, required when the profile's `customs_service` is true, else the spec's choice. The script refuses 208 below the limit, and its absence above it while `customs_service` is true. |
 | 2 | Decrease box | Off unless the user asks. |
 | 201 | Content photo, $4 | Off unless the user asks. |
 
@@ -67,7 +67,7 @@ One line per product, or per unit where the user's past filings list each one (p
 
 ## Warnings the script prints
 
-- **Near the line** — 95 % to 100 % of 300 GEL: the arrival-day rate decides. Tell the user.
+- **Near the limit** — 95 % to 100 % of 300 GEL: the arrival-day rate decides. Tell the user.
 - **Same-store neighbours** — expected or warehouse parcels from the same shop that, with this one, reach 300 GEL, with whether each has 209; a neighbour with no declared value yet is named separately. Name them in the declaration.
 
 ## Categories
@@ -94,7 +94,7 @@ One line per product, or per unit where the user's past filings list each one (p
 `update <shipmentId> spec.json --yes` sends the whole parcel again (PUT `shipment/update-shipment`, the create body plus `shipmentId`); it replaces. Without `--yes` it only previews: every field that changes against the edit form, nothing sent; a no-change round trip lists nothing. The edit form exists only until the parcel ships; after that `show` falls back to the read-only view the web app opens on a click (`shipment/get-data-about-shipment-for-view`), taken from the upstream skill at `f4232cd`.
 
 - **Expected:** everything can change, the track code included (a new code is checked for duplicates).
-- **At the warehouse or later:** a declared parcel is refused (the refund ruling). A `NOT DECLARED` one is declared with the stored services and track code re-sent, since the web app locks both there; a declaration needing different services (208 crossing the line) is refused — ask Boxette then. The services go back **in the order the edit form returns them**: Boxette compares the list in order, and refused a sorted copy with HTTP 400 "მიმდინარე სტატუსში სერვისების შეცვლა შეუძლებელია". The web app's own submit sends that order (read from its bundle, 10-12-2026). Verified live the same day: a `NOT DECLARED` parcel at the warehouse declared this way.
+- **At the warehouse or later:** a declared parcel is refused (the refund ruling). A `NOT DECLARED` one is declared with the stored services and track code re-sent, since the web app locks both there; a declaration needing different services (208 crossing the limit) is refused — ask Boxette then. The services go back **in the order the edit form returns them**: Boxette compares the list in order, and refused a sorted copy with HTTP 400 "მიმდინარე სტატუსში სერვისების შეცვლა შეუძლებელია". The web app's own submit sends that order (read from its bundle, 10-12-2026). Verified live the same day: a `NOT DECLARED` parcel at the warehouse declared this way.
 
 Verified live 16-11-2026 on a throwaway parcel: a $350 filing stored 208, then an update added a track code, lowered it to $46.80 (208 dropped) and kept the stored invoice. `isInsuranceAddPayment` is sent but never readable back: the edit form returns `null` whatever was sent, and the view endpoint shows no cost until the parcel is weighed.
 

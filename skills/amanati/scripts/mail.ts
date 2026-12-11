@@ -82,8 +82,7 @@ function safeLedgerRead(profile: Profile): { ledger: Map<string, LedgerEntry>; d
   }
 }
 
-const NO_MAILBOXES =
-  "the profile has no [[mailboxes]] to search: `setup.ts add mailbox <address>` adds one, and an invoice PDF handed over needs none";
+const NO_MAILBOXES = "no mailbox is set up to search: `setup.ts add mailbox <address>` adds one, and an invoice PDF handed over needs none";
 
 async function find(profile: Profile, since: string, only: string | null, all: boolean): Promise<void> {
   // Before the ledger is read, so a mistyped day says only that; the queries check their own for any caller.

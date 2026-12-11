@@ -23,7 +23,7 @@ import { dirname, join } from "node:path";
 import { isIsoDay } from "./calendar.ts";
 import { addons, type Addon } from "./addon.ts";
 import { forwarder, mailbox, mailConfig, render, tokenVerdict, type Verdict } from "./checks.ts";
-import { runMain } from "./cli.ts";
+import { orList, runMain } from "./cli.ts";
 import { CredentialError, keyring, type Keyring, type Manager, MANAGERS, type SecretsProvider } from "./credentials.ts";
 import type { Line300 } from "./customs.ts";
 import { cacheDir, dataDir } from "./dirs.ts";
@@ -89,6 +89,8 @@ function said(io: Io, v: Verdict): boolean {
 // what each answer does.
 const yn = (ask: string, why: string | undefined, yes: string, no: string): string =>
   [ask, ...(why ? [`  ${why}`] : []), `  y  ${yes}`, `  n  ${no}`].join("\n");
+// A question laid out by `yn`: the kind a question tool takes as options, four to a call.
+const YES_NO_FORM = /\n {2}y {2}.*\n {2}n {2}/;
 
 // Its answer; anything but y or n is no answer.
 async function yes(io: Io, key: string, question: string): Promise<boolean> {
@@ -152,7 +154,7 @@ async function expiryOf(io: Io, provider: SecretsProvider, agent: string): Promi
 
 async function dayAsked(io: Io): Promise<string | null> {
   for (;;) {
-    const day = await io.ask("expires", "The day that token ends, as YYYY-MM-DD? Enter to leave it unrecorded.");
+    const day = await io.ask("expires", "The day that token ends, as YYYY-MM-DD? Empty leaves it unrecorded.");
     if (!day || isIsoDay(day)) {
       return day || null;
     }
@@ -166,7 +168,7 @@ const MANAGER_ASK = `Which password manager holds your logins: ${MANAGERS.join("
 // A token of the scripts' own, asked for per manager.
 const tokenAsk = (provider: SecretsProvider, vault: string): string => {
   const q = provider.tokenQuestion(vault);
-  return yn(q.ask, undefined, q.yes, q.no);
+  return yn(q.ask, q.why, q.yes, q.no);
 };
 
 function keyringFor(service: string, provider: SecretsProvider): Keyring {
@@ -239,7 +241,7 @@ async function tokenFor(io: Io, d: Draft, provider: SecretsProvider): Promise<{ 
   );
   if (renew && !(await yes(io, "renew", renewAsk))) {
     throw new ParcelError(
-      `nothing made: delete the agent (\`pass-cli agent delete ${agent}\`) or name another vault with --vault, then run setup again`,
+      `nothing made: name another vault with --vault, or delete the agent (\`pass-cli agent delete ${agent}\`) and run this again`,
     );
   }
 
@@ -298,7 +300,11 @@ async function secretsStep(io: Io, d: Draft): Promise<void> {
   ) {
     save(d, setSecret(d.text, "token_expires", await mint(agent, d.vault, keyringFor(agent, provider), true)));
     io.say("  ok   the token is renewed");
+    return;
   }
+
+  // Nothing renewed: what the token has left is said, so the command never ends on a path alone.
+  render(days ? [days] : []).forEach(io.say);
 }
 
 // --- a login in the manager ---------------------------------------------------------------------
@@ -321,10 +327,10 @@ async function loginAsk(d: Draft, what: string, holds: string, why?: string): Pr
   }
 
   const how = !titles
-    ? `  As ${provider.refForm}; Enter to skip.`
+    ? `  As ${provider.refForm}.`
     : titles.length
-      ? "  Number or title; Enter to skip."
-      : `  That vault holds no login yet: store it there in ${provider.name}, then give its title; Enter to skip.`;
+      ? "  Number or title."
+      : `  That vault holds no login yet: store it there in ${provider.name}, then give its title.`;
   const lines = [
     `${what}: which item in ${titles ? `"${d.vault}"` : provider.name} holds ${holds}?`,
     ...(why ? [`  ${why}`] : []),
@@ -414,10 +420,10 @@ const roomAsk = (t: ForwarderTable): [string, string] => [
 const earlierAsk = (t: ForwarderTable, n: number): [string, string] => [
   "earlier",
   yn(
-    `${t.name} already carries ${n === 1 ? "a parcel" : `${n} parcels`}, filed before this setup. Leave ${n === 1 ? "it" : "them"} out of "what needs you"?`,
+    `${t.name} already has ${n === 1 ? "a parcel" : `${n} parcels`} from before this setup. Leave ${n === 1 ? "it" : "them"} out of your to-dos?`,
     undefined,
-    "noted as filed before; still on the dashboard",
-    "status lists each until you add or dismiss it",
+    `${n === 1 ? "it stays" : "they stay"} on the dashboard and ${n === 1 ? "is" : "are"} never raised`,
+    `${n === 1 ? "it" : "each"} is raised until you record or dismiss it`,
   ),
 ];
 
@@ -491,7 +497,7 @@ async function bridgeCert(d: Draft): Promise<string> {
     const shown = await run(["openssl", "s_client", "-starttls", "imap", "-connect", at]);
     const pem = await run(["openssl", "x509", "-outform", "PEM"], { stdin: shown.out });
     if (pem.code !== 0 || !pem.out.includes("BEGIN CERTIFICATE")) {
-      throw new ParcelError(`Proton's Bridge did not answer on ${at}: start it, then give the address again`);
+      throw new ParcelError(`Proton's Bridge did not answer on ${at}: start it, then run this again`);
     }
 
     writeOwnerOnly(path, pem.out);
@@ -560,7 +566,7 @@ async function foldersOf(p: Profile, name: string): Promise<ReturnType<typeof fo
 }
 
 const MAIL_PASSWORD = "An app password for Gmail or iCloud; the Bridge's for Proton.";
-const NO_HIMALAYA = `himalaya is not installed: ${install("himalaya")}, then run setup again`;
+const NO_HIMALAYA = `himalaya is not installed: ${install("himalaya")}, then run this again`;
 
 // One mailbox, from its address: its server, its login, its folders, an envelope from each as
 // proof, then its table. False when it was left out.
@@ -672,7 +678,7 @@ function shown(d: Draft): string[] {
   ];
 }
 
-// An add-on's own keys of a forwarder's table (the spending sheet's `lane`), which setup asks for
+// An add-on's own keys of a forwarder's table, which setup asks for
 // none of. Each takes one name, or one more part: a value per origin, a dotted key each.
 const addonKeys = (d: Draft): string[] =>
   d.profile!.forwarders.flatMap((f) => d.addons.flatMap((a) => a.forwarderKeys.map((key) => `forwarders.${f.id}.${key}`)));
@@ -790,7 +796,7 @@ function removeOne(io: Io, d: Draft, kind: string, name: string): void {
 
 // A profile is begun by its first forwarder, which finds the password manager itself.
 const noProfile = (d: Draft): ParcelError =>
-  new ParcelError(`no profile at ${d.path}: begin with \`setup.ts add forwarder <id>\`, one of ${Object.keys(d.registry).join(", ")}`);
+  new ParcelError(`no profile at ${d.path}: begin with \`setup.ts add forwarder <id>\` (<id>: ${orList(Object.keys(d.registry))})`);
 
 // What `add <kind>` asks: the flags it takes, in the order asked, and the step that asks them.
 // False from a step: nothing was added.
@@ -891,12 +897,13 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
       }
 
       // Each step writes once, whole, so one that stops leaves the profile as it was.
+      const before = d.text;
       if (!(await step(io))) {
         console.error(`setup: ${words.join(" ")} added nothing`);
         return 1;
       }
 
-      io.say(`The profile is ${d.path}.`);
+      io.say(d.text === before ? "Nothing to change." : `The profile is ${d.path}.`);
       return 0;
     }
 
@@ -925,9 +932,12 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
         )
         .join("\n\n");
       const n = e.lacking.length;
+      // A harness asks the typed ones as text and the rest as options, so the stop says how many of each.
+      const asked = e.lacking.filter(([, question]) => YES_NO_FORM.test(question)).length;
+      const split = [n - asked && `${n - asked} typed`, asked && `${asked} yes or no`].filter(Boolean).join(", ");
       console.error(
         e.given === null
-          ? `setup: ${words.join(" ")} needs ${n === 1 ? "an answer" : `${n} answers`}. Put ${n === 1 ? "the question" : "each question"} to the user, then run it again with every flag.\n\n${stated}`
+          ? `setup: ${words.join(" ")} needs ${n === 1 ? "an answer. Put the question" : `${n} answers: ${split}. Put each`} to the user, then run it again with every flag.\n\n${stated}`
           : `setup: --${e.lacking[0][0]} ${JSON.stringify(e.given)} is no answer to:\n\n${stated}`,
       );
       return 1;

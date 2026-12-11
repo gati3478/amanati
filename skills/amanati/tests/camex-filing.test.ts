@@ -108,7 +108,8 @@ describe("the declaration form", () => {
   });
 
   test("a form that is not the one known is refused: gone, a field added, a field gone, no package types", () => {
-    const changed = /Camex's declaration form did not read as expected \(.*\): the site changed/;
+    const changed =
+      /Camex's declaration form did not read as expected \(.*\): its site changed, and this version of Amanati cannot read it/;
     expect(() => parseDeclForm("<html></html>")).toThrow(/\(no form\)/);
     expect(() =>
       parseDeclForm(DECL_FORM.replace('<input type="hidden" name="id"', '<select name="country"></select><input type="hidden" name="id"')),
@@ -343,7 +344,7 @@ describe("a create's plan", () => {
 describe("the customs line", () => {
   test("a parcel at the line is said, with its GEL and the rate; just under it, how near", () => {
     expect(plan(raw([{ price: 85.72 }])).warnings).toEqual([
-      "300.02 GEL at NBG 3.5 reaches the 300 GEL line: customs will charge this parcel",
+      "300.02 GEL at NBG 3.5 reaches the 300 GEL limit: customs will charge this parcel",
     ]);
     expect(plan(raw([{ price: 85.71 }])).warnings).toEqual([
       "299.99 GEL today is within 5% of 300; customs uses the NBG rate of the arrival day",
@@ -406,7 +407,7 @@ describe("an update's plan", () => {
     for (const tab of [2, 3]) {
       refused(
         raw(),
-        /parcel 20000001 is (transit|arrived) and already declared: once it flies the declaration stays as it is — tell the user/,
+        /parcel 20000001 is (transit|arrived) and already declared: Camex takes no change to a declaration once the parcel flies/,
         updating({ ...WAITING, tab }),
       );
     }
@@ -480,7 +481,7 @@ describe("camex.ts create and update", () => {
     expect(r.out.split("\n").slice(0, 3)).toEqual([
       " # description                    printed     −disc      +tax     +ship   −credit  declared",
       ` 1 ${KA.padEnd(28)}     37.20      0.00      0.00      3.00      0.00     40.20`,
-      "declared 40.20 GBP = 140.70 GEL at NBG 3.5 (line 300)",
+      "declared 40.20 GBP = 140.70 GEL at NBG 3.5 (limit 300 GEL)",
     ]);
   });
 
@@ -501,7 +502,7 @@ describe("camex.ts create and update", () => {
     expect(r.out.trimEnd().split("\n")).toEqual([
       " # description                    printed     −disc      +tax   −credit  declared",
       ` 1 ${KA.padEnd(28)}     37.20      0.00      0.00      0.00     37.20`,
-      "declared 37.20 GBP = 130.20 GEL at NBG 3.5 (line 300)",
+      "declared 37.20 GBP = 130.20 GEL at NBG 3.5 (limit 300 GEL)",
       "{",
       ` "tracking": "${TRACK}",`,
       ' "shop": "games.example",',

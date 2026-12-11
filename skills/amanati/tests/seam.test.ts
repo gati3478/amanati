@@ -1,6 +1,6 @@
 // The seam an add-on attaches at (scripts/addon.ts), with a made-up add-on: how one is found, the
 // profile keys it owns, its source of status items, its stored part, and its rows on the dashboard.
-// The spending sheet's own tests, beside its skill, run every command through the real one.
+// The add-on's own tests, beside its skill, run every command through the real one.
 
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -90,7 +90,7 @@ describe("an add-on's source of status items", () => {
     };
     const { items } = storedItems(state, now, undefined, [MAIL, NOTES, DASHBOARD]);
     expect(rank(items).map((i) => [i.kind, i.text])).toEqual([
-      ["unfiled-mail", "has no parcel"],
+      ["unfiled-mail", "shipped, not filed"],
       ["notes", "which month?"],
       ["unshipped", "not shipped yet"],
     ]);
@@ -104,7 +104,7 @@ describe("an add-on's source of status items", () => {
       "dashboard never refreshed",
     ]);
     const old = storedItems({ notes: { at: "2026-11-15T08:00:00Z", lines: [] } }, now, undefined, parts).sources[1];
-    expect(old).toBe("notes as of 15 Nov 2026, 12:00 PM — 2 days old: `notes.ts read` to refresh");
+    expect(old).toBe("notes as of 15 Nov 2026, 12:00 PM, 2 days old — `notes.ts read` refreshes it");
   });
 
   test("a profile without it: its stored part is neither said nor raised", () => {
@@ -174,7 +174,7 @@ describe("an add-on's part of the dashboard", () => {
     expect(d.months.rows).toEqual(notes.months);
     expect(d.todo.rows.map((r) => [r.kind, r.tier, r.label, r.text])).toEqual([
       ["answer", "you", "Example …4321", "which month?"],
-      ["ledger-gap", "yes", "Example …4321", "not in the ledger"],
+      ["ledger-gap", "yes", "Example …4321", "no order on record"],
       ["stale", "yes", null, "Order mail has never been searched"],
     ]);
     expect(d.todo.meta[1].value).toBe("the forwarders' parcel lists, the ledger, the last mail search, Notes");

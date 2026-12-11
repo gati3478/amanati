@@ -10,7 +10,7 @@
 //
 //   dashboard.ts refresh [--out <dir>]
 //   --out: where the two files go; the cache's `dashboard` folder when left out
-//   an add-on's own options follow (the spending sheet's: --planner and --incoming, saved reads)
+//   an add-on's own options follow, as its usage names them
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   const profile = await loadProfile(process.env);
   const forwarders = sourcesFor(profile);
   if (!forwarders.length) {
-    die("the profile has no forwarder with a script (forwarders.ts lists them): the dashboard reads the parcels' state");
+    die("no forwarder is set up, so there is no parcel to show: `setup.ts add forwarder <id>`");
   }
 
   const input = { parcels: (await Promise.all(forwarders.map((f) => f.parcels()))).flat(), ledger: readLedger(profile.ledgerPath) };

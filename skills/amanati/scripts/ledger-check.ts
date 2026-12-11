@@ -33,7 +33,7 @@ export async function checkLedger(profile: Profile, sources: { name: string; sou
       [
         `${count(checked.length - off.length, "entry matches", "entries match")} ${name}`,
         ...(off.length ? [`${count(off.length, "entry does not", "entries do not")}`] : []),
-        ...(gaps.length ? [`${count(gaps.length, "live parcel is", "live parcels are")} not in the ledger`] : []),
+        ...(gaps.length ? [`${count(gaps.length, "live parcel has", "live parcels have")} no order on record`] : []),
         ...(older.length ? [`${count(older.length, "older entry", "older entries")} ${name} no longer lists`] : []),
       ].join("; "),
     );

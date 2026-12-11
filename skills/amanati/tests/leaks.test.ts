@@ -135,3 +135,37 @@ test("the README and the manifests say nothing of an add-on or its sheet", async
 
   expect(said).toEqual([]);
 });
+
+// The core names no add-on's product. A release's files say "an add-on" where one has a part, and
+// never what the first one is for (the plan's ADDON-5 and ADDON-6, 12-12-2026). The files that
+// may, each with why: a new one is added here by name, never by a wider pattern.
+const OF_THE_SHEET = /spending|planner|\bsheets?\b/i;
+const MAY_NAME_THE_SHEET: Record<string, string> = {
+  "skills/amanati/docs/DESIGN.md": "dated decisions, kept as they were written",
+  "skills/amanati/forwarders/usa2georgia-rulings.md": "dated rulings, kept as they were written",
+  "skills/amanati/tests/leaks.test.ts": "this rule's own words",
+  "skills/amanati/tests/addon-words.ts":
+    "the first add-on's id and file names, said once for the tests that hold the core silent without it",
+  "skills/amanati/tests/layers.test.ts": "holds that no core script is the sheet's or imports one, so it names them",
+  "skills/amanati/tests/harness-neutral.test.ts":
+    "lists a harness's own tool names, a Sheets connector among them, as words the skill may not say",
+};
+const TEXT = /\.(ts|md|json|toml|html|sh|yml|yaml|css|txt|snap)$/;
+
+test("no file a release carries names the sheet, but those listed by name with why", async () => {
+  const root = (await Bun.$`git rev-parse --show-toplevel`.cwd(import.meta.dir).text()).trim();
+  const said: string[] = [];
+  for (const f of (await files(root)).filter((f) => TEXT.test(f) && !(f in MAY_NAME_THE_SHEET))) {
+    (await Bun.file(`${root}/${f}`).text()).split("\n").forEach((line, i) => {
+      if (OF_THE_SHEET.test(line)) {
+        said.push(`${f}:${i + 1}`);
+      }
+    });
+  }
+
+  expect(said).toEqual([]);
+  // An entry whose file is gone or says nothing of it is a hole in the list.
+  for (const f of Object.keys(MAY_NAME_THE_SHEET)) {
+    expect(OF_THE_SHEET.test(await Bun.file(`${root}/${f}`).text()), f).toBe(true);
+  }
+});

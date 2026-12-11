@@ -1,6 +1,6 @@
 // addon.ts — the seam an add-on skill attaches at. The skill's own job ends at the ledger; an
 // add-on (addon-files.ts finds it) is told of a filing's dry run and of the filing, and adds its
-// part to status, doctor, the dashboard and setup. The spending sheet is one: skills/spending-sheet.
+// part to status, doctor, the dashboard and setup. One is a skill of its own beside this one.
 // Every member answers for a profile that does not configure the add-on by doing nothing.
 
 import { installedAddons } from "./addon-files.ts";

@@ -158,7 +158,7 @@ describe("arrivalEntries", () => {
   const arrived = view({ forwarder: "camex", id: 20000001, track: "gn 000000001 gb", stage: "warehouse", declared: 4499, currency: "GBP" });
   const ledger = (...es: LedgerEntry[]) => new Map(es.map((e) => [`${e.forwarder}:${e.parcel}`, e]));
 
-  // The moved lines keep the advance's day and event: sheet sync budgets by the day a line was filed.
+  // The moved lines keep the advance's day and event: an add-on may budget by the day a line was filed.
   test("the lines move to the arrived parcel as they were filed, then the advance is closed with none", () => {
     expect(arrivalEntries(ledger(advance), arrived, 500, AT, "Camex")).toEqual([
       {

@@ -1,6 +1,6 @@
 ---
 name: amanati
-description: "File the user's online orders with a parcel forwarder for delivery to Georgia, through Boxette (boxette.ge, USA), Camex (camex.ge, UK and Germany) or USA2Georgia (usa2georgia.com, USA): find the order in the user's mailboxes or take an invoice PDF, build the customs declaration, show it for approval, add or update the parcel, and refresh the parcel dashboard. USE WHEN the user says \"add this order to boxette\", \"file the parcel\", \"declare the parcel\", \"add tracking\", \"my order shipped\", \"what's on boxette\", \"boxette parcels\" (or the same of camex or usa2georgia), \"what needs me\", \"my US address\", \"refresh the parcel dashboard\", \"set up parcel forwarding\", or hands over an order email or invoice for forwarding. NOT for a spending sheet (the spending-sheet skill, where installed), for tracking a parcel no forwarder is carrying, or for buying anything."
+description: "File the user's online orders with a parcel forwarder for delivery to Georgia, through Boxette (boxette.ge, USA), Camex (camex.ge, UK and Germany) or USA2Georgia (usa2georgia.com, USA): find the order in the user's mailboxes or take an invoice PDF, build the customs declaration, show it for approval, add or update the parcel, and refresh the parcel dashboard. USE WHEN the user says \"add this order to boxette\", \"file the parcel\", \"declare the parcel\", \"add tracking\", \"my order shipped\", \"what's on boxette\", \"boxette parcels\" (or the same of camex or usa2georgia), \"what needs me\", \"my US address\", \"refresh the parcel dashboard\", \"set up parcel forwarding\", or hands over an order email or invoice for forwarding. NOT for the user's budget or a spreadsheet (an add-on's own skill, where installed), for tracking a parcel no forwarder is carrying, or for buying anything."
 ---
 
 # Amanati — online orders through a forwarder to Georgia
@@ -22,7 +22,11 @@ The scripts do the work: every step needs only a shell and the user. Every per-u
 - **Never show, type or ask for a password.** The scripts read the user's password manager; a login is named by its item there, which the user stores themself.
 - **Never answer a setup question for the user.** Two of them are statements to customs, and a login named at the wrong question is a sign-in at the wrong site.
 - **Never write Georgian yourself**, unless your harness's file in `harness/` says its model may. Reuse the phrases of the user's past filings; a new one comes from the user's own tool for Georgian (`harness/`), else from the user.
-- **At 300 GEL or more declared, a parcel pays 18 % VAT and a fee** (`reference/customs.md`). The scripts hold the line: Boxette's refuses its customs service (208) below it, and a parcel at it without 208 while the profile's `customs_service` is true; with that false it files with a warning. Camex and USA2Georgia warn and file. Relay every such warning.
+- **At 300 GEL or more declared, a parcel pays 18 % VAT and a fee** (`reference/customs.md`). The scripts hold the limit: Boxette's refuses its customs service (208) below it, and a parcel at it without 208 while the profile's `customs_service` is true; with that false it files with a warning. Camex and USA2Georgia warn and file. Relay every such warning.
+
+## Talking to the user
+
+Short, plain sentences. Script output is for you: tell the user what it means, never its commands, paths, flags or ids unless asked. In a status line, what follows ` — ` is yours alone. A setup question keeps its own words. A dry run is its table, the total against the 300 GEL limit, every warning, then one question.
 
 ## Setting up
 
@@ -40,7 +44,7 @@ That is enough to file from an invoice PDF. `add mailbox <address>`, `add amazon
 
 ```bash
 S="<this skill's folder>/scripts"
-bun $S/status.ts                                           # 0 what needs the user: run first, relay it
+bun $S/status.ts                                           # 0 what needs the user: run first
 bun $S/mail.ts find --since <a month ago>                  # 1 the order and shipping mail
 bun $S/mail.ts invoice <account> <mailbox> <id> <scratch>  # 2 the invoice PDF and its text
 bun $S/amazon.ts order <orderId> --pdf <out.pdf> --json    #   Amazon: order, tracking, invoice
@@ -49,14 +53,14 @@ bun $S/boxette.ts create spec.json                         # 4 a preview; on the
 bun $S/dashboard.ts refresh                                # 5 the dashboard, made current
 ```
 
-- **0 Status first.** Relay its items before anything else, most urgent first. Orders not shipped yet are waiting, not work. A parcel or order that will never be filed here is silenced with `ledger.ts dismiss`, on the user's yes (`reference/status.md`).
+- **0 Status first.** Tell the user its items before anything else, most urgent first. Orders not shipped yet are waiting, not work. A parcel or order that will never be filed here is silenced with `ledger.ts dismiss`, on the user's yes (`reference/status.md`).
 - **1 Find the order.** When the user names a shop and `find` lacks it, search by its sender (`reference/mail.md`).
 - **2 The invoice and the spec.** The ship-to address decides the forwarder, and so the script: each refuses an address that is not its own. Transcribe the invoice into the spec as printed, one `orders` entry per invoice; the script works out each declared price and refuses figures that do not add up (`reference/filing.md`; the fields are in the forwarder's own file).
 - **3 Georgian.** Reuse the user's phrase for that kind of item verbatim. USA2Georgia takes a product code instead (`usa2georgia.ts categories`).
 - **4 Dry run, yes, file.** Show the user the breakdown, every warning and anything guessed. On the yes, run it again with `--yes` and report the shipment id. Never file again after an unclear answer before checking the list (`reference/filing.md`).
 - **5 Dashboard.** Refresh it unasked after a filing or an add-on's write, and when `status` says it is over a day old. Without a `[dashboard] url` the local page is the dashboard: give the user its path once (`reference/dashboard.md`).
 
-**An add-on's part.** With an add-on installed and set up (the spending sheet: the `spending-sheet` skill beside this one), a dry run ends with that add-on's part, and one yes covers the order: show it with the rest. After `--yes`, the lines the add-on prints name its next step, and its own `SKILL.md` says how to take it.
+**An add-on's part.** With an add-on installed and set up (a skill of its own beside this one), a dry run ends with that add-on's part, and one yes covers the order: show it with the rest. After `--yes`, the lines the add-on prints name its next step, and its own `SKILL.md` says how to take it.
 
 **An order in hand.** When the user says an order arrived, and its mailbox has an `archive` folder in the profile, archive that order's mail unasked, never another order's (`reference/mail.md`).
 

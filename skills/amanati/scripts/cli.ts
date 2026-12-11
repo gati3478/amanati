@@ -18,6 +18,9 @@ export function die(message: string): never {
   throw new ParcelError(message);
 }
 
+// Names as a sentence lists them: "a, b or c".
+export const orList = (names: string[]): string => [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" or ");
+
 const option = (s: Shape, o: string): string => `${o} <${s.options?.[o]}>`;
 
 // What must be given first, bare; what may be left out, in brackets.

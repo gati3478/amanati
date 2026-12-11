@@ -92,11 +92,11 @@ test("the customs line merges the sources' rates; none, or two different limits,
       { limitGel: 300, rates: { EUR: 2.9, USD: 2.71 } },
     ]),
   ).toEqual({ limitGel: 300, rates: { USD: 2.7, EUR: 2.9 } });
-  expect(() => mergeLines([])).toThrow("no forwarder gave a customs line");
+  expect(() => mergeLines([])).toThrow("no forwarder gave a customs limit");
   expect(() =>
     mergeLines([
       { limitGel: 300, rates: {} },
       { limitGel: 200, rates: {} },
     ]),
-  ).toThrow("the forwarders disagree on the customs line: 300, 200 GEL");
+  ).toThrow("the forwarders disagree on the customs limit: 300, 200 GEL");
 });

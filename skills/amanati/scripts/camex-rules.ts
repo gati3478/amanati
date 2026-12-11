@@ -10,7 +10,7 @@ import type { ParcelView, STAGES } from "./parcel.ts";
 
 export const CAMEX_ID = "camex";
 export const CAMEX_NAME = "Camex";
-// Its package type "Books", which sheet sync types 📖.
+// Its package type "Books", for an add-on that tells a book from another item.
 export const BOOK_TYPES: ReadonlySet<number> = new Set([8]);
 
 type Stage = (typeof STAGES)[number];
@@ -49,7 +49,9 @@ export type CamexParcel = {
 };
 
 const fail = (tab: number, what: string): never => {
-  throw new ParcelError(`Camex's tab ${tab} did not read as expected (${what}): the site changed; check camex-rules.ts against the page`);
+  throw new ParcelError(
+    `Camex's tab ${tab} did not read as expected (${what}): its site changed, and this version of Amanati cannot read it`,
+  );
 };
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", nbsp: " ", lt: "<", gt: ">", quot: '"' };
@@ -250,7 +252,7 @@ export type DeclForm = { types: Map<number, string>; currencies: string[] };
 
 const formFail = (what: string): never => {
   throw new ParcelError(
-    `Camex's declaration form did not read as expected (${what}): the site changed; check camex-rules.ts against the page`,
+    `Camex's declaration form did not read as expected (${what}): its site changed, and this version of Amanati cannot read it`,
   );
 };
 

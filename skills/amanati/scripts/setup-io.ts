@@ -31,7 +31,7 @@ const menu = (question: string, choices: readonly Choice[], how: string): string
 
 // A pick's question as a named command states it; `oneText`, where one choice is the answer.
 export const pickText = (question: string, choices: readonly Choice[]): string =>
-  menu(question, choices, "Numbers, spaces between; empty for none.");
+  menu(question, choices, "Their numbers, spaces between; empty for none.");
 export const oneText = (question: string, choices: readonly Choice[]): string => menu(question, choices, "One number.");
 
 const numbersIn = (typed: string): string[] => typed.split(/[\s,]+/).filter(Boolean);

@@ -20,7 +20,7 @@ export function parseNbgRates(body: unknown, wanted: readonly Currency[], now: n
   const dated = typeof day?.date === "string" ? Date.parse(day.date) : NaN;
   if (!(Math.abs(dated - now) <= CURRENT_WITHIN_MS)) {
     throw new ParcelError(
-      `NBG's rates are dated ${String(day?.date)}, not this week: its answer changed; check nbg.ts against ${NBG_RATES}`,
+      `NBG's rates are dated ${String(day?.date)}, not this week: its answer changed, and this version of Amanati cannot read it (${NBG_RATES})`,
     );
   }
 
@@ -35,7 +35,9 @@ export function parseNbgRates(body: unknown, wanted: readonly Currency[], now: n
 
   const missing = wanted.filter((c) => rates[c] === undefined);
   if (missing.length) {
-    throw new ParcelError(`NBG's rates lack ${missing.join(", ")}: its answer changed; check nbg.ts against ${NBG_RATES}`);
+    throw new ParcelError(
+      `NBG's rates lack ${missing.join(", ")}: its answer changed, and this version of Amanati cannot read it (${NBG_RATES})`,
+    );
   }
 
   return rates;

@@ -108,14 +108,20 @@ const elide = (p: any) =>
     ? { ...p, invoiceFile: { ...p.invoiceFile, fileContentInBase64: `<${p.invoiceFile.fileContentInBase64.length} base64 chars>` } }
     : p;
 
-// The approval view: every line from the invoice to the declaration, then the parcel's position
-// against the 300 GEL line and the services that follow from it.
-function printBreakdown(d: CheckedDeclaration, services: number[], l: Limits, body: Record<string, unknown>): void {
+// The approval view, what a yes approves (docs/VOICE.md): the parcel in a line (an update's by
+// its id), every line from the invoice to the declaration, the total against the 300 GEL limit,
+// and the services that follow from it under Boxette's own names. The request itself is `--body`'s.
+function printBreakdown(id: number | null, d: CheckedDeclaration, services: number[], l: Limits, body: Record<string, unknown>): void {
+  const invoice = body.invoiceFile as { fileExtension?: string } | null | undefined;
+  console.log(
+    `${id === null ? "" : `parcel ${id}: `}${body.onlineShop}, ${body.trackCode ? `track ${body.trackCode}` : "no track code yet"}, ${invoice ? `invoice attached (${invoice.fileExtension})` : "no invoice attached"}`,
+  );
   printLines(d.lines);
   console.log(
-    `declared ${formatMinor(d.declaredCents)} USD = ${gel(d.declaredCents, BOXETTE_CURRENCY, l).toFixed(2)} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} (line ${l.limitGel})`,
+    `declared ${formatMinor(d.declaredCents)} USD = ${gel(d.declaredCents, BOXETTE_CURRENCY, l).toFixed(2)} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} (limit ${l.limitGel} GEL)`,
   );
-  console.log(`services ${services.join(", ")}; additional insurance ${body.isInsuranceAddPayment ? "yes" : "no"}`);
+  const named = services.map((s) => l.services[s]?.labelEn ?? String(s));
+  console.log(`services: ${named.join(", ") || "none"}; extra insurance: ${body.isInsuranceAddPayment ? "yes" : "no"}`);
 }
 
 async function phrases(all: ListedParcel[], asJson: boolean): Promise<void> {
@@ -178,8 +184,8 @@ const USAGE: Record<string, Shape> = {
   limits: { args: [], flags: ["--json"] },
   categories: { args: [], flags: ["--refresh"] },
   phrases: { args: [], flags: ["--json"] },
-  create: { args: ["spec.json"], flags: ["--yes"] },
-  update: { args: ["shipmentId", "spec.json"], flags: ["--yes"] },
+  create: { args: ["spec.json"], flags: ["--yes", "--body"] },
+  update: { args: ["shipmentId", "spec.json"], flags: ["--yes", "--body"] },
   delete: { args: ["shipmentId"], flags: ["--yes"] },
   "ledger-add": { args: ["entry.json"], flags: ["--yes"] },
   dismiss: { args: ["target"], flags: ["--yes"], options: { "--reason": "why it is never filed here" }, required: ["--reason"] },
@@ -196,7 +202,8 @@ function parse(argv: string[]): Parsed {
 }
 
 // Boxette's own five parts of a filing; filing.ts runs the flow around them.
-function filing(bx: Boxette, profile: Profile): FilingPort<FilingFacts, FilingPlan> {
+// `showBody`: the dry run also prints the request as it would be sent.
+function filing(bx: Boxette, profile: Profile, showBody: boolean): FilingPort<FilingFacts, FilingPlan> {
   return {
     script: SCRIPT,
     list: LIST_EXPECTED,
@@ -241,10 +248,13 @@ function filing(bx: Boxette, profile: Profile): FilingPort<FilingFacts, FilingPl
         refuseUnledgeredTwin(ledgerForChecks(profile), readDismissals(profile.ledgerPath), plan.ledger, parcels);
       }
     },
-    preview(plan, { limits }) {
-      printBreakdown(plan.declaration, plan.services, limits, plan.body);
+    preview(plan, { cmd, id, limits }) {
+      printBreakdown(cmd === "update" ? id! : null, plan.declaration, plan.services, limits, plan.body);
       plan.warnings.forEach(warn);
-      console.log(JSON.stringify(elide(plan.body), null, 1));
+      if (showBody) {
+        console.log(JSON.stringify(elide(plan.body), null, 1));
+      }
+
       if (plan.changes) {
         console.log("--- changes against the parcel as Boxette has it:");
         plan.changes.forEach((x) => console.log(`  ${x}`));
@@ -345,7 +355,7 @@ async function newParcel(bx: Boxette, before: ListedParcel[], trackCode: string 
   return addedParcel(before, after, trackCode);
 }
 
-// A parcel filed before the ledger: the user's keys and line figures from the sheet, Boxette's track
+// A parcel filed before the ledger: the user's keys and line figures as the user gives them, Boxette's track
 // code and declared total. Also takes the entry a filing printed when it could not record one,
 // whose lines carry their declared value. Appended only with --yes.
 async function ledgerAdd(bx: Boxette, profile: Profile, path: string, yes: boolean): Promise<void> {
@@ -443,8 +453,7 @@ async function remove(bx: Boxette, profile: Profile, shipmentId: string, yes: bo
 async function main(): Promise<void> {
   const { cmd, pos, flags, opts } = parse(process.argv.slice(2));
   const profile = await loadProfile(process.env);
-  const bx =
-    boxetteOpener.client(profile) ?? die("the profile has no [forwarders.boxette]: add Boxette's table (forwarders/boxette.md § Account)");
+  const bx = boxetteOpener.client(profile) ?? die("Boxette is not set up: `setup.ts add forwarder boxette`");
 
   switch (cmd) {
     case "login": {
@@ -520,7 +529,7 @@ async function main(): Promise<void> {
       }
 
       console.log(
-        `customs line: ${l.limitGel} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} GEL per $; insurance above $${l.insuranceAboveUsd}`,
+        `customs limit: ${l.limitGel} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} GEL per $; insurance above $${l.insuranceAboveUsd}`,
       );
       for (const sv of Object.values(l.services)) {
         console.log(`  ${sv.serviceId}  $${sv.servicePriceUsd}  ${sv.labelEn}`);
@@ -546,7 +555,7 @@ async function main(): Promise<void> {
 
     case "create":
     case "update": {
-      await runFiling(profile, filing(bx, profile), cmd, pos, flags.has("--yes"));
+      await runFiling(profile, filing(bx, profile, flags.has("--body")), cmd, pos, flags.has("--yes"));
       break;
     }
 

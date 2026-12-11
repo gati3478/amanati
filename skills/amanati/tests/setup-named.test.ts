@@ -114,9 +114,10 @@ describe("add secrets", () => {
         "setup: add secrets needs an answer. Put the question to the user, then run it again with every flag.",
         "",
         "--token",
-        '  Give the scripts a read-only token for the vault "Amanati" alone?',
-        "    y  it works while Proton Pass is locked",
-        "    n  they use your own session, while it is unlocked",
+        "  Give the scripts a read-only token of their own?",
+        '    It reads the vault "Amanati" alone: every login must sit there.',
+        "    y  they work while Proton Pass is locked",
+        "    n  they read through your own session, while it is unlocked",
       ].join("\n"),
     );
     expect(existsSync(w.profile)).toBe(false);
@@ -140,7 +141,7 @@ describe("add secrets", () => {
     expect(asked.code).toBe(1);
     expect(asked.lines).toEqual([kept]);
     expect(asked.err.trim()).toBe(
-      `setup: add secrets ${STOPPED}\n\n${stated("expires", "The day that token ends, as YYYY-MM-DD? Enter to leave it unrecorded.")}`,
+      `setup: add secrets ${STOPPED}\n\n${stated("expires", "The day that token ends, as YYYY-MM-DD? Empty leaves it unrecorded.")}`,
     );
     expect(existsSync(w.profile)).toBe(false);
 
@@ -188,7 +189,7 @@ describe("add secrets", () => {
     const no = await named(w, [...MINT, "--renew", "n"]);
     expect(no.code).toBe(1);
     expect(no.err.trim()).toBe(
-      "setup: nothing made: delete the agent (`pass-cli agent delete parcels`) or name another vault with --vault, then run setup again",
+      "setup: nothing made: name another vault with --vault, or delete the agent (`pass-cli agent delete parcels`) and run this again",
     );
     expect(calls(w).some((c) => c.includes("agent renew"))).toBe(false);
     expect(existsSync(w.profile)).toBe(false);
@@ -206,7 +207,7 @@ describe("add secrets", () => {
     const r = await named(w, MINT);
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
-      "setup: Proton Pass took no sign-in with the token (expired, revoked, or no network): Error: Error in personal access token login flow; reference/credentials.md says how a token is renewed",
+      "setup: Proton Pass took no sign-in with the token (expired, revoked, or no network): Error: Error in personal access token login flow; `setup.ts add secrets --renew y` renews it, with your own Proton Pass session unlocked",
     );
     expect(existsSync(w.profile)).toBe(false);
   });
@@ -216,7 +217,7 @@ describe("add secrets", () => {
     const r = await named(w, MINT);
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
-      "setup: the keyring did not keep the token (security exited 1): the agent parcels now has a token nothing holds; run setup again and it is renewed",
+      "setup: the keyring did not keep the token (security exited 1): the agent parcels now has a token nothing holds; run this again and it is renewed",
     );
     expect(existsSync(w.profile)).toBe(false);
   });
@@ -301,7 +302,7 @@ describe("add secrets", () => {
     const r = await named(w, [...SERVICE_ACCOUNT, "--expires", "2027-03-01"]);
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
-      "setup: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints (reference/credentials.md)",
+      "setup: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints",
     );
     expect(existsSync(w.profile)).toBe(false);
   });
@@ -350,9 +351,23 @@ describe("add secrets, on a profile that has a token", () => {
     const w = holding(seeded(profile, { op: OP }));
     const r = await named(w, ["add", "secrets"]);
     expect([r.err, r.code]).toEqual(["", 0]);
-    expect(r.lines).toEqual([`The profile is ${w.profile}.`]);
+    expect(r.lines).toEqual([
+      expect.stringMatching(/^  FIX  1Password token: [45] days left \(expires .*\) → make the service account a new token/),
+      "Nothing to change.",
+    ]);
     expect(calls(w).filter((c) => c.startsWith("pass-cli"))).toEqual([]);
     expect(text(w)).toBe(profile);
+  });
+
+  test("with nothing to do it says what the token has left and that nothing changed, never the profile's path alone", async () => {
+    const w = holding(seeded(TOKEN_SECRETS));
+    const r = await named(w, ["add", "secrets", ...IN_PARCELS]);
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(r.lines).toEqual([
+      expect.stringMatching(/^  ok   Proton Pass token: \d+ days left \(expires 25 Nov 2027\)$/),
+      "Nothing to change.",
+    ]);
+    expect(text(w)).toBe(TOKEN_SECRETS);
   });
 });
 
@@ -405,7 +420,9 @@ describe("add forwarder", () => {
     const r = await named(w, ["add", "forwarder", "boxette"], registry(w, "none"));
     expect(r.code).toBe(1);
     const said = r.err.trim().split("\n");
-    expect(said[0]).toBe("setup: add forwarder boxette needs 5 answers. Put each question to the user, then run it again with every flag.");
+    expect(said[0]).toBe(
+      "setup: add forwarder boxette needs 5 answers: 1 typed, 4 yes or no. Put each to the user, then run it again with every flag.",
+    );
     expect(said.filter((l) => l.startsWith("--"))).toEqual([
       "--login",
       "--shipping",
@@ -442,10 +459,10 @@ describe("add forwarder", () => {
         "setup: add forwarder boxette needs an answer. Put the question to the user, then run it again with every flag.",
         "",
         "--always-on-services",
-        "  Which Boxette services go on every parcel? Its own list and prices.",
+        "  Which Boxette services go on every parcel?",
 
         ...[2, 39, 113, 201, 203, 209].map((id) => `    ${String(id).padStart(3)}  service ${String(id).padEnd(3)}  $0.00`),
-        "    Numbers, spaces between; empty for none.",
+        "    Their numbers, spaces between; empty for none.",
       ].join("\n"),
     );
     expect(text(w)).toBe(SECRETS + DECLARE);
@@ -455,7 +472,7 @@ describe("add forwarder", () => {
     expect(text(w)).toBe(SECRETS + DECLARE);
   });
 
-  // 07-12-2026, the first live run: a newcomer's first status listed nine parcels as "not in the ledger".
+  // 07-12-2026, the first live run: a newcomer's first status listed nine parcels as "no order on record".
   test("parcels the forwarder already carries are offered to be left out of what needs the user: on a yes each is noted in the ledger, a delivered one never", async () => {
     const listed = (shipmentId: number, commonStatusCode: string) => ({
       shipmentId,
@@ -486,9 +503,9 @@ describe("add forwarder", () => {
         "setup: add forwarder boxette needs an answer. Put the question to the user, then run it again with every flag.",
         "",
         "--earlier",
-        '  Boxette already carries 2 parcels, filed before this setup. Leave them out of "what needs you"?',
-        "    y  noted as filed before; still on the dashboard",
-        "    n  status lists each until you add or dismiss it",
+        "  Boxette already has 2 parcels from before this setup. Leave them out of your to-dos?",
+        "    y  they stay on the dashboard and are never raised",
+        "    n  each is raised until you record or dismiss it",
       ].join("\n"),
     );
     expect(text(w)).toBe(SECRETS + DECLARE);
@@ -576,7 +593,7 @@ describe("add forwarder", () => {
     const own = seeded(SECRETS + DECLARE);
     const asked = await named(own, ["add", "forwarder", "boxette"], registry(own, "none"));
     expect(asked.err).toContain(
-      stated("login", "Boxette (boxette.ge): which item in Proton Pass holds your login?", "  As <vault>/<item title>; Enter to skip."),
+      stated("login", "Boxette (boxette.ge): which item in Proton Pass holds your login?", "  As <vault>/<item title>."),
     );
     const bare = await named(own, ["add", "forwarder", "boxette", "--login", "Bare", ...RULINGS], registry(own, "none"));
     expect(bare.code).toBe(1);
@@ -586,7 +603,7 @@ describe("add forwarder", () => {
     const ONE_PASSWORD = '[secrets]\nmanager = "1password"\n';
     const op = seeded(ONE_PASSWORD + DECLARE);
     expect((await named(op, ["add", "forwarder", "boxette"], registry(op, "none"))).err).toContain(
-      stated("login", "Boxette (boxette.ge): which item in 1Password holds your login?", "  As op://<vault>/<item>; Enter to skip."),
+      stated("login", "Boxette (boxette.ge): which item in 1Password holds your login?", "  As op://<vault>/<item>."),
     );
     const word = await named(op, ["add", "forwarder", "boxette", "--login", "new", ...RULINGS], registry(op, "none"));
     expect(word.code).toBe(1);
@@ -610,7 +627,7 @@ describe("add forwarder, with a token of the scripts' own", () => {
         "    1  Amazon",
         "    2  Boxette",
         "    3  Mail",
-        "  Number or title; Enter to skip.",
+        "  Number or title.",
       ),
     );
     expect(calls(w)).toContain("pass-cli item list Parcels --filter-type login --filter-state active --output json [token]");
@@ -634,7 +651,7 @@ describe("add forwarder, with a token of the scripts' own", () => {
       stated(
         "login",
         'Boxette (boxette.ge): which item in "Parcels" holds your login?',
-        "  That vault holds no login yet: store it there in Proton Pass, then give its title; Enter to skip.",
+        "  That vault holds no login yet: store it there in Proton Pass, then give its title.",
       ),
     );
   });
@@ -727,7 +744,7 @@ describe("add mailbox", () => {
         .split("\n")
         .filter((l) => l.startsWith("--")),
     ).toEqual(["--imap", "--login"]);
-    expect(r.err).toStartWith("setup: add mailbox a@unknown.test needs 2 answers.");
+    expect(r.err).toStartWith("setup: add mailbox a@unknown.test needs 2 answers: 2 typed. Put each to the user");
     expect(text(w)).toBe(SECRETS);
   });
 
@@ -735,7 +752,7 @@ describe("add mailbox", () => {
     const w = seeded(SECRETS, { himalaya: null });
     const r = await named(w, ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe(`setup: himalaya is not installed: ${install("himalaya")}, then run setup again`);
+    expect(r.err.trim()).toBe(`setup: himalaya is not installed: ${install("himalaya")}, then run this again`);
     expect(calls(w)).toEqual([]);
     expect(text(w)).toBe(SECRETS);
   });
@@ -822,7 +839,7 @@ describe("add mailbox", () => {
     put(w, "no-bridge", "");
     const r = await named(w, ["add", "mailbox", "someone@proton.me", "--login", "Personal/Bridge"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe("setup: Proton's Bridge did not answer on 127.0.0.1:1143: start it, then give the address again");
+    expect(r.err.trim()).toBe("setup: Proton's Bridge did not answer on 127.0.0.1:1143: start it, then run this again");
     expect(calls(w).filter((c) => c.startsWith("himalaya"))).toEqual([]);
     expect(text(w)).toBe(SECRETS);
   });
@@ -865,7 +882,7 @@ describe("add mailbox", () => {
     const r = await named(w, ["add", "mailbox", "a@provider.test", "--login", "Personal/Boxette", "--archive", "n"]);
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
-      "setup: Proton Pass Personal/Boxette is not the login a: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it",
+      "setup: Proton Pass Personal/Boxette is not the login of a: neither its email nor its user name says so. Name the right item for that mailbox; only if this is its item, set the item's user name to the address",
     );
     expect(calls(w).filter((c) => c.startsWith("himalaya"))).toEqual([]);
     expect(text(w)).toBe(SECRETS);
@@ -951,7 +968,7 @@ describe("show", () => {
     const w = world();
     const r = await named(w, ["show"], registry(w, "none"));
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe(`setup: no profile at ${w.profile}: begin with \`setup.ts add forwarder <id>\`, one of boxette`);
+    expect(r.err.trim()).toBe(`setup: no profile at ${w.profile}: begin with \`setup.ts add forwarder <id>\` (<id>: boxette)`);
   });
 });
 
@@ -967,7 +984,7 @@ describe("setup.ts itself", () => {
     expect(lacking).toEqual({
       code: 1,
       out: "",
-      err: `setup: no profile at ${none.profile}: begin with \`setup.ts add forwarder <id>\`, one of boxette, camex, usa2georgia\n`,
+      err: `setup: no profile at ${none.profile}: begin with \`setup.ts add forwarder <id>\` (<id>: boxette, camex or usa2georgia)\n`,
     });
   });
 

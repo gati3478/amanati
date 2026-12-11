@@ -24,6 +24,7 @@ import {
   MAIL,
   MAIL_WINDOW_DAYS,
   nearLineItems,
+  OLD,
   parcelItems,
   rank,
   STAGE_AGE_DAYS,
@@ -95,7 +96,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const allFresh = !stale && stored.sources.every((s) => s.includes(" as of ") && !s.includes(" old: "));
+  const allFresh = !stale && stored.sources.every((s) => s.includes(" as of ") && !s.includes(OLD));
   console.log(`What needs you — ${tbilisiTime(new Date(now))}`);
   if (!items.length) {
     console.log(allFresh ? "Nothing needs you." : "Nothing found in what was read; see the sources below.");

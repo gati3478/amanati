@@ -21,7 +21,7 @@ describe("parseProfile", () => {
     expect(boxetteOpener.client(p)?.settings.pickupOfficeId).toBe(3);
   });
 
-  test("defaults: browser, Boxette's API, no sheet, no other forwarders, the ledger in the data directory", async () => {
+  test("defaults: browser, Boxette's API, no add-on, no other forwarders, the ledger in the data directory", async () => {
     const p = await fixture("profile-1password.toml");
     expect(p.browser.cdpUrl).toBe("http://127.0.0.1:9333");
     expect(p.parts.size).toBe(0);
@@ -388,7 +388,7 @@ describe("what a second user may leave out", () => {
   const minimal =
     '[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = true\ngift_cards = true\n\n[forwarders.boxette]\nname = "Boxette"\nlogin = "Personal/Boxette"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = [113]\ninsurance_top_up = false\ncustoms_service = true\n';
 
-  test("only [secrets] and a forwarder: no Amazon, no mailboxes, no sheet", () => {
+  test("only [secrets] and a forwarder: no Amazon, no mailboxes, no add-on", () => {
     const p = parseProfile(minimal, FIXTURES);
     expect(p.amazon).toBeNull();
     expect(p.mailboxes).toEqual([]);

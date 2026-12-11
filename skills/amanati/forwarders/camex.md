@@ -6,7 +6,7 @@ Read on 19-11-2026: the pages signed in, and the site's public scripts (`js/cust
 
 ## Account
 
-- Profile: the `[forwarders.camex]` table — `name`, `login`, `room_codes`, optional `api` (https, or loopback for a stand-in) and `handed_over`: ids of parcels the site still lists under "Received" though the user has them (its list can lag for months), read as delivered. With a `[sheet]`, `lane` names a lane per origin as Camex's list names them: London is `gb`, Germany `eu` (`lane = { gb = "…", eu = "…" }`, `reference/sheet-contract.md`).
+- Profile: the `[forwarders.camex]` table — `name`, `login`, `room_codes`, optional `api` (https, or loopback for a stand-in) and `handed_over`: ids of parcels the site still lists under "Received" though the user has them (its list can lag for months), read as delivered. A key an add-on keeps there per origin names the origins as Camex's list does: London is `gb`, Germany `eu`.
 - Login: the table's `login`, read by the script from the profile's password manager (Proton Pass fields `email`, `password`). Sign-in is a form POST to `?module=login` (`username`, `password`, `submited=1`), answered by a redirect to `?module=profile` and session cookies; a refused sign-in is anything else. The session lives for one run and is stored nowhere; signing in here does not sign the browser out.
 - Room code: one for every origin, on line 2 of the UK address and on the company line of the German one (`?module=profile&c=gb`, `&c=de`). The script does not read those pages (they print the account holder's name and phone), so the profile's `room_codes` is its one source and is required: the address gate and the dashboard's leak check need it.
 
@@ -37,9 +37,9 @@ A tab is read whole or refused. Two counts the page itself gives are checked: ev
 
 What Camex's list cannot say stays false or empty: held at customs, split flights, the day a stage began (a German flight's day and a hand-over day are the two it prints), a category. Freight is unknown until a freight figure is printed, whatever the row's class; after that it is paid on a `paid` row and owed on another; a handed-over parcel was paid. A flight's day dates a parcel only once it is on the flight (in transit or arrived).
 
-## The customs line
+## The customs limit
 
-The site states neither the 300 GEL line nor a rate. The line is the law's (`reference/customs.md`); the rates are the National Bank's own, read from its public JSON by `scripts/nbg.ts`. Same-store parcels are summed in GEL, each at its own currency's rate, and only within one origin: the London and German warehouses fly separately, so their parcels never share a flight.
+The site states neither the 300 GEL limit nor a rate. The limit is the law's (`reference/customs.md`); the rates are the National Bank's own, read from its public JSON by `scripts/nbg.ts`. Same-store parcels are summed in GEL, each at its own currency's rate, and only within one origin: the London and German warehouses fly separately, so their parcels never share a flight.
 
 ## Filing
 
@@ -63,7 +63,7 @@ The spec is the one every forwarder takes (`boxette.md` § The spec), with three
 - **`update <id>`** sends the same form with the id, for a parcel still expected or in the warehouse, or one Camex registered undeclared at any stage. Its preview lists what differs from the stored declaration. `invoice: null` keeps the file stored.
 - An answer other than `1` or `2`, or none, is unclear, not failed: the list (for a create) or the stored declaration (for an update) decides, and a filing found there is recorded. A create that may be stored but cannot be found prints its ledger entry before it stops: never file again before `list` has been read.
 - A parcel declared but not yet listed has no id: its ledger entry is printed for `ledger-add`, and its invoice waits for `update <id>`. An upload that fails is a warning on a filing that stands; `update` repairs it.
-- The customs line is only warned of (at the line, within 5 % under it, or reached with a waiting parcel of the same store): Camex has no customs service to switch on. A new parcel's origin is not known until it arrives, so a same-store parcel of either origin counts.
+- The customs limit is only warned of (at the limit, within 5 % under it, or reached with a waiting parcel of the same store): Camex has no customs service to switch on. A new parcel's origin is not known until it arrives, so a same-store parcel of either origin counts.
 
 ## Commands
 
@@ -75,7 +75,7 @@ bun $S/camex.ts update <id> spec.json [--yes]     # the same for a parcel not fl
 bun $S/camex.ts ledger-add <entry.json> [--yes]   # which order lines a parcel declared by hand holds
 ```
 
-`ledger-add` takes `{ "parcel": <id>, "lines": [{ "key": "shop #order /1", "title": "…", "qty": 1, "paid": 39.00 }] }`, previews the entry with Camex's track code, currency and declared total, and appends only with `--yes`. It reads its file before signing in, and refuses a parcel the tabs do not show, one not declared yet (whatever amount its row prints), a key listed twice, and a line another parcel already holds. `status`, sheet sync and the dashboard then treat the parcel like any other.
+`ledger-add` takes `{ "parcel": <id>, "lines": [{ "key": "shop #order /1", "title": "…", "qty": 1, "paid": 39.00 }] }`, previews the entry with Camex's track code, currency and declared total, and appends only with `--yes`. It reads its file before signing in, and refuses a parcel the tabs do not show, one not declared yet (whatever amount its row prints), a key listed twice, and a line another parcel already holds. `status`, the dashboard and any add-on then treat the parcel like any other.
 
 ## Every address the site's scripts call
 

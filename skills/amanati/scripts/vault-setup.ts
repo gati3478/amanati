@@ -20,7 +20,7 @@ import {
 import { ISO_DAY_LENGTH } from "./calendar.ts";
 import { run } from "./proc.ts";
 
-const UNLOCK = "run `pass-cli session unlock` in a terminal, then run setup again";
+const UNLOCK = "run `pass-cli session unlock` in a terminal, then run this again";
 const firstLine = (text: string): string => text.trim().split("\n")[0];
 
 // The vaults the user's own session lists; a session that will not answer is said with what to do.
@@ -33,7 +33,7 @@ export async function ownVaults(): Promise<string[]> {
   throw new CredentialError(
     PASS_LOCKED.test(listed.err)
       ? `your own Proton Pass session is locked: ${UNLOCK}`
-      : `your own Proton Pass session does not answer (${firstLine(listed.err) || `${PASS_CLI} exited ${listed.code}`}): unlock it or run \`pass-cli login\` in a terminal, then run setup again`,
+      : `your own Proton Pass session does not answer (${firstLine(listed.err) || `${PASS_CLI} exited ${listed.code}`}): unlock it or run \`pass-cli login\` in a terminal, then run this again`,
   );
 }
 
@@ -95,7 +95,7 @@ export async function makeToken(agent: string, vault: string, keyring: Keyring, 
   const back = await run(keyring.read);
   if (stored.code !== 0 || back.out.trim() !== token) {
     throw new CredentialError(
-      `the keyring did not keep the token (${keyring.store[0]} exited ${stored.code}): the agent ${agent} now has a token nothing holds; run setup again and it is renewed`,
+      `the keyring did not keep the token (${keyring.store[0]} exited ${stored.code}): the agent ${agent} now has a token nothing holds; run this again and it is renewed`,
     );
   }
 

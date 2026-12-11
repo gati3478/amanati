@@ -25,7 +25,7 @@ export function toMinor(v: unknown, field: string): number {
 
 export const formatMinor = (minor: number): string => (minor / CENTS).toFixed(2);
 
-// How the sheet and the messages write each currency.
+// How the messages write each currency.
 export const CURRENCY_SYMBOL: Record<Currency, string> = { USD: "$", EUR: "€", GBP: "£" };
 
 export const formatMoney = (minor: number, currency: Currency): string => `${CURRENCY_SYMBOL[currency]}${formatMinor(minor)}`;

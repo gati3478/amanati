@@ -9,7 +9,7 @@ import { lineKey, type Order, type Spec } from "./order.ts";
 export type Line = {
   index: number;
   at: string; // where the spec holds it, "orders[0].lines[1]", for messages
-  key: string; // the sheet's order key, "shop #orderId /line"
+  key: string; // the order key, "shop #orderId /line"
   title: string;
   qty: number;
   categoryId: number | null; // the forwarder's own; its rules require it or not
@@ -97,7 +97,7 @@ export function declare(spec: Spec, currency: Currency, policy: DeclarePolicy): 
 function orderLines(order: Order, at: string, currency: Currency, policy: DeclarePolicy): Line[] {
   if (order.currency !== currency) {
     fail(
-      `${at}: the invoice is in ${order.currency}, but this forwarder declares in ${currency} and no ruling converts it — stop and ask the user`,
+      `${at}: the invoice is in ${order.currency}, but this forwarder declares in ${currency} and Amanati converts no invoice: it needs the amounts in ${currency}`,
     );
   }
 

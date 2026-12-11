@@ -2,7 +2,8 @@
 // fresh stand-in from this tree's tests, and fails on any difference in what a run prints, every
 // request the stand-in records, or the ledger it leaves. run.ts compares the pure Boxette plan over
 // many specs; this compares the I/O of all three forwarders' create and update, dry run and --yes.
-//   bun skills/amanati/tests/differential/io.ts v5-p2a-baseline [--n 40]
+// A Boxette dry run is run with --body, so the request it would send is compared too.
+//   bun skills/amanati/tests/differential/io.ts v5-p3b-baseline [--n 40]
 // It prints how many runs of each kind ended in which exit code; IO_WHY=1 adds a refusal's last line.
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
@@ -208,7 +209,12 @@ async function run(scripts: string, s: Scenario): Promise<Outcome> {
     writeFileSync(join(dir, "invoice.pdf"), "%PDF-1.4 an invoice");
     writeFileSync(join(dir, "spec.json"), JSON.stringify({ ...s.spec, invoice: join(dir, "invoice.pdf") }));
     const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), AMANATI_NBG_URL: `${world.url}nbg` };
-    const args = [s.cmd, ...(s.cmd === "update" ? [world.updateId] : []), join(dir, "spec.json"), ...(s.mode === "yes" ? ["--yes"] : [])];
+    const args = [
+      s.cmd,
+      ...(s.cmd === "update" ? [world.updateId] : []),
+      join(dir, "spec.json"),
+      ...(s.mode === "yes" ? ["--yes"] : s.forwarder === "boxette" ? ["--body"] : []),
+    ];
     const proc = Bun.spawn([process.execPath, join(scripts, `${s.forwarder}.ts`), ...args], {
       env,
       stdout: "pipe",

@@ -1,5 +1,5 @@
 // Offline tests for plan.ts: every rule of a Boxette filing, decided on plain facts. Each refusal
-// keeps the wording boxette.ts printed before the planner existed.
+// keeps the wording boxette.ts printed before the plan was a module of its own.
 
 import { describe, expect, test } from "bun:test";
 import { OPEN_STATUS } from "../scripts/boxette-rules.ts";
@@ -165,7 +165,7 @@ describe("duplicates", () => {
 });
 
 describe("the ledger entry", () => {
-  // Sheet sync types a book row 📖 from it (category 190).
+  // An add-on tells a book from it (category 190).
   test("the ledger draft carries each line's categoryId", () => {
     const p = planFiling(
       facts({
@@ -182,7 +182,7 @@ describe("the ledger entry", () => {
     expect(p.ledger.lines.map((l) => l.categoryId)).toEqual([190, 3]);
   });
 
-  test("it carries this parcel's lines only, keyed for the sheet", () => {
+  test("it carries this parcel's lines only, each under its order key", () => {
     const o = {
       ...order(
         [
@@ -222,7 +222,7 @@ test("customs_service false: a parcel at the line is filed without 208, and warn
   const plan = planFiling(facts({ spec: spec([{ price: 200 }], { total: 200 }, { shipTo: SHIPPED_TO }), settings }));
   expect(plan.services).not.toContain(208);
   expect(plan.warnings).toContain(
-    "540.00 GEL at NBG 2.7 reaches the 300 GEL line: customs will charge this parcel, and your profile files it without Boxette's customs declaration (208): clear it with the Revenue Service yourself",
+    "540.00 GEL at NBG 2.7 reaches the 300 GEL limit: customs will charge this parcel, and your profile files it without Boxette's customs service (208): clear it with the Revenue Service yourself",
   );
   expect(planFiling(facts({ spec: spec([{ price: 200 }], { total: 200 }, { shipTo: SHIPPED_TO }) })).warnings.join("\n")).not.toContain(
     "clear it",

@@ -118,7 +118,7 @@ export function ledgerMismatches(e: LedgerEntry, v: ParcelView | undefined, name
 
 // A parcel declared in advance that its forwarder lists, once arrived, under another id (Camex,
 // 21-11-2026): the advance id's lines on the arrived parcel `v`, as filed (its day and event, which
-// sheet sync budgets by), then the advance closed with none at `at`, in the order they are appended. Refused unless it is one parcel, declared alike, with lines to move.
+// an add-on may budget by), then the advance closed with none at `at`, in the order they are appended. Refused unless it is one parcel, declared alike, with lines to move.
 export function arrivalEntries(
   ledger: Map<string, LedgerEntry>,
   v: ParcelView,

@@ -26,7 +26,7 @@ const OP_CLI = "op";
 const NAME = "1Password";
 const REF_FORM = "op://<vault>/<item>";
 export const OP_TOKEN_ENV = "OP_SERVICE_ACCOUNT_TOKEN";
-const OP_TOKEN_HELP = "replace the token secrets.token_command prints (reference/credentials.md)";
+const OP_TOKEN_HELP = "replace the token secrets.token_command prints";
 const OP_REF = /^op:\/\/[^/]+\/[^/]+$/;
 // stderr that means "unlock or sign in first", not a wrong item.
 export const OP_LOCKED = /not signed in|sign in|authorization|locked/i;
@@ -134,11 +134,11 @@ export const ONE_PASSWORD: SecretsProvider = {
 
   ownAnswers: "its app answers",
   // A service account's token is made in 1Password, not by setup.
-  renewHelp: "make the service account a new token and put it where secrets.token_command reads it (reference/credentials.md)",
+  renewHelp: "make the service account a new token and put it where secrets.token_command reads it",
   tokenQuestion: () => ({
-    ask: "Read 1Password through a service account's token?",
-    yes: "its token is read from this machine's keyring",
-    no: "they use your own op session",
-    enter: "n",
+    ask: "Give the scripts a service account's token of their own?",
+    why: "It reads only the vaults that account is given: every login must sit in one.",
+    yes: "they work without your own 1Password session",
+    no: "they read through your own session, while it is signed in",
   }),
 };

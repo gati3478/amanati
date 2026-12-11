@@ -85,7 +85,7 @@ function preview(plan: CamexPlan, form: DeclForm, line: Line300, invoice: string
   const { declaration: d, fields, ledger } = plan;
   printLines(d.lines);
   console.log(
-    `declared ${formatMinor(d.declaredCents)} ${ledger.currency} = ${gel(d.declaredCents, ledger.currency, line).toFixed(2)} GEL at NBG ${rateOf(line, ledger.currency)} (line ${line.limitGel})`,
+    `declared ${formatMinor(d.declaredCents)} ${ledger.currency} = ${gel(d.declaredCents, ledger.currency, line).toFixed(2)} GEL at NBG ${rateOf(line, ledger.currency)} (limit ${line.limitGel} GEL)`,
   );
   plan.warnings.forEach(warn);
   console.log(
@@ -260,7 +260,7 @@ async function main(): Promise<void> {
   }
 
   const profile = await loadProfile(process.env);
-  const cx = camexOpener.client(profile) ?? die("the profile has no [forwarders.camex] table with a login");
+  const cx = camexOpener.client(profile) ?? die("Camex is not set up: `setup.ts add forwarder camex`");
   if (cmd === "create" || cmd === "update") {
     await runFiling(profile, filing(cx, profile), cmd, pos, flags.has("--yes"));
     return;

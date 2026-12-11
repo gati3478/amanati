@@ -119,8 +119,8 @@ describe("dashboard.ts refresh", () => {
   });
 });
 
-describe("without a sheet", () => {
-  test("the parcels, to-dos and limits are written with no month or sheet row; with a dashboard of the user's, its url, the data file and what its page takes next", async () => {
+describe("without an add-on", () => {
+  test("the parcels, to-dos and limits are written with no month or add-on's row; with a dashboard of the user's, its url, the data file and what its page takes next", async () => {
     const t = await setup();
     writeFileSync(
       t.env.AMANATI_PROFILE,

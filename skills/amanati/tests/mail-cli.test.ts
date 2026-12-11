@@ -129,7 +129,7 @@ const lines = (out: string) =>
 describe("a mailbox's item that is not its login", () => {
   // The Bridge's item says it is someone else's; the other mailbox's item is its own.
   const PASS = `echo "pass-cli $*" >> "$CALLS"; case "$*" in "item view"*Bridge*) echo '${passItem({ email: "shop-login@example.test", password: "invented-password", urls: ["https://boxette.ge"] })}';; "item view"*) echo '${passItem({ email: "someone@example.test", password: "invented-password" })}';; esac`;
-  const REFUSED = "Proton Pass Test/Bridge is not the login someone@proton.test";
+  const REFUSED = "Proton Pass Test/Bridge is not the login of someone@proton.test";
   const asked = (calls: string[]) => calls.filter((c) => !c.startsWith("pass-cli"));
 
   test("every command on that mailbox stops before the client runs", async () => {

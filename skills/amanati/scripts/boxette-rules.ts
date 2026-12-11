@@ -45,7 +45,7 @@ export const BOXETTE_ID = "boxette";
 // Boxette declares in dollars, so its limits carry one rate: rates.USD.
 export const BOXETTE_CURRENCY = "USD" as const;
 
-// Boxette's book category: sheet sync types such a line 📖.
+// Boxette's book category, for an add-on that tells a book from another item.
 export const BOOK_CATEGORIES: ReadonlySet<number> = new Set([190]);
 
 export type Limits = Line300 & {

@@ -21,7 +21,7 @@ const TRACK = "1Z999AA10000002075";
 const AT = "2026-11-17T18:00:00Z";
 const HOUR_MS = 3_600_000;
 const LIMITS: Limits = { limitGel: 300, rates: { USD: 2.5, EUR: 2.9 }, insuranceAboveUsd: 300, services: {} };
-// What an add-on gives the page (the spending sheet does): a shop's name for its host, and where
+// What an add-on gives the page: a shop's name for its host, and where
 // a ledger line is budgeted. The rows below read "MoMA", and the Umbrella "Dec 2026" and "💰".
 const EXTRAS: Extras = {
   ...NO_EXTRAS,
@@ -303,7 +303,7 @@ describe("the parcels", () => {
     ]);
     expect(flags(parcel({ commonStatusCode: READY, isPaid: true, declaredUsd: "20.00" }))).toEqual([]);
     expect(flags(parcel({ isDeclared: false, declaredUsd: null }))).toEqual(["not declared:warn"]);
-    expect(flags(parcel({ declaredUsd: "115.00" }))).toEqual(["near the line:"]);
+    expect(flags(parcel({ declaredUsd: "115.00" }))).toEqual(["near the limit:"]);
     expect(flags(parcel({}))).toEqual(["pays about 74 ₾:"]);
     expect(
       textOf(
@@ -373,7 +373,7 @@ describe("customs", () => {
     const rows = views.customs(d.parcels, limits, COLORS, word);
     expect(texts(rows)).toEqual([
       "third.example …2075500.00 ₾about 110 ₾ VAT and fee",
-      "other.example …2075287.50 ₾within 5 % under the line: the arrival day's rate decides",
+      "other.example …2075287.50 ₾within 5 % under the limit: the arrival day's rate decides",
       "MoMA …1111175.00 ₾with MoMA …2075: 325.00 ₾ if they share a flight",
       "MoMA …2075150.00 ₾with MoMA …1111: 325.00 ₾ if they share a flight",
     ]);

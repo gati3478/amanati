@@ -69,7 +69,7 @@ describe("setup.ts set", () => {
     const r = await w.set("dashboard.url", URL);
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
-      `setup: no profile at ${w.profile}: begin with \`setup.ts add forwarder <id>\`, one of boxette, camex, usa2georgia`,
+      `setup: no profile at ${w.profile}: begin with \`setup.ts add forwarder <id>\` (<id>: boxette, camex or usa2georgia)`,
     );
     expect(existsSync(w.profile)).toBe(false);
   });

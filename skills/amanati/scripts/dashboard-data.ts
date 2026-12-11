@@ -265,7 +265,7 @@ export function buildDashboard(i: DashboardInput): Datasets {
   const currencies = [...new Set(live.map((p) => p.currency))];
 
   return {
-    parcels: { rows: parcels, meta: meta("the forwarders' parcel lists and customs line, the ledger") },
+    parcels: { rows: parcels, meta: meta("the forwarders' parcel lists and customs limit, the ledger") },
     lines: { rows: lines, meta: meta(["the ledger", ...i.extras.inputs.lines].join(", ")) },
     months: { rows: i.extras.months, meta: meta(i.extras.inputs.months.join(", ") || "no add-on") },
     todo: {
@@ -285,7 +285,7 @@ export function buildDashboard(i: DashboardInput): Datasets {
           budget: i.extras.inputs.months.length > 0,
         },
       ],
-      meta: meta("the forwarders' customs line, customs.ts"),
+      meta: meta("the forwarders' customs limit"),
     },
     rates: {
       rows: currencies.map((c) => ({ currency: CURRENCY_SYMBOL[c], rate: rateOf(i.line, c) })),
@@ -312,10 +312,10 @@ function flightRows(i: DashboardInput, listed: (p: ParcelView) => number): Row[]
 
 // One row per thing that waits, by whose move it is (TIER) and within a tier most urgent first:
 // what status raises (the parcels' items, live parcels the ledger lacks, order mail with no
-// parcel, shipped or not), the sheet's open records, sheet sync's questions and the notes it says
-// must be acted on, the plan itself when it has changes to write, and a mail search too old to speak for.
+// parcel, shipped or not), an add-on's open records, its questions and the notes it says must be
+// acted on, its plan when that has changes to write, and a mail search too old to speak for.
 // A row is a label (the parcel or order) and what is true of it. A status hint (a command) and a
-// mail subject never reach the page; a sheet note is shown as sheet sync words it, less its backticks.
+// mail subject never reach the page; an add-on's note is shown as the add-on words it, less its backticks.
 function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string>): Row[] {
   const rows: { kind: TodoKind; tier: Tier; label: string | null; text: string }[] = [];
   const row = (kind: TodoKind, label: string | null, text: string): void => {

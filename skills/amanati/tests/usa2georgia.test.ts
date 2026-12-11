@@ -355,7 +355,7 @@ describe("the source", () => {
     expect([await paid(false), await paid(true)]).toEqual([true, null]);
   });
 
-  // Left out of this list, a forwarder vanishes from status, the sheet and the dashboard without a word.
+  // Left out of this list, a forwarder vanishes from status, the dashboard and any add-on without a word.
   test("the profile's table makes it a source, after the others", () => {
     const tables =
       '[forwarders.camex]\nname = "Camex"\nlogin = "Test/C"\nroom_codes = ["CX0000"]\n\n[forwarders.usa2georgia]\nname = "USA2Georgia"\nlogin = "Test/U2G"\nroom_codes = ["UG0000"]\n';
@@ -462,12 +462,12 @@ describe("the client", () => {
     const r = await withClient(site({ awaiting: [{ packageId: 20000001 }], miscount: 1 }));
     expect(r).toMatchObject({
       error:
-        "USA2Georgia's awaiting list says 2 parcels, 1 were read: run it again, and if it repeats check usa2georgia-rules.ts against the API",
+        "USA2Georgia's awaiting list says 2 parcels, 1 were read: run it again; if it repeats, its API changed and this version of Amanati cannot read it",
       parcelError: true,
     });
     const short = await withClient(site({ inTransit: [{ hawb: "H0000001", packages: [{ packageId: 20000001 }] }], miscount: -1 }));
     expect(short.error).toBe(
-      "USA2Georgia's awaiting list says -1 parcels, 0 were read: run it again, and if it repeats check usa2georgia-rules.ts against the API",
+      "USA2Georgia's awaiting list says -1 parcels, 0 were read: run it again; if it repeats, its API changed and this version of Amanati cannot read it",
     );
   });
 

@@ -100,7 +100,7 @@ describe("ledger.ts dismiss", () => {
     const t = setup(camexOnly);
     const r = await t.run("boxette.ts", ["dismiss", "camex:2000000", "--reason", "r", "--yes"]);
     expect(r.code).not.toBe(0);
-    expect(r.err).toContain("the profile has no [forwarders.boxette]");
+    expect(r.err).toContain("Boxette is not set up: `setup.ts add forwarder boxette`");
     expect(t.ledger()).toEqual([]);
   });
 
@@ -128,10 +128,10 @@ describe("ledger.ts check", () => {
     const r = await t.run("ledger.ts", ["check"]);
     expect([r.code, r.err]).toEqual([0, ""]);
     expect(r.out.trim().split("\n")).toEqual([
-      "1 entry matches Camex; 1 entry does not; 1 live parcel is not in the ledger; 1 older entry Camex no longer lists",
+      "1 entry matches Camex; 1 entry does not; 1 live parcel has no order on record; 1 older entry Camex no longer lists",
       "2000000  LA000000002NL  €39.00  books.example #2000000 /1",
       "  MISMATCH: parcel 2000000 is declared at €45.00 on Camex",
-      "parcel 3000000 (games.example): not in the ledger — `camex.ts ledger-add` its lines, or `ledger.ts dismiss camex:3000000 --reason …`",
+      "parcel 3000000 (games.example): no order on record — `camex.ts ledger-add` its lines, or `ledger.ts dismiss camex:3000000 --reason …`",
     ]);
     expect(r.out).not.toContain("MISMATCH: parcel 9000000");
   });

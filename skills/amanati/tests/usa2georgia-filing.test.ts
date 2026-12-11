@@ -338,7 +338,7 @@ describe("a filing's plan", () => {
     refused(raw(), "no parcel 20000009 in this account's lists", { cmd: "update", id: 20000009, parcels: [parcel()], stored: STORED });
     refused(
       raw(),
-      "parcel 20000001 is transit and already declared: past expected the declaration stays as it is",
+      "parcel 20000001 is transit and already declared: USA2Georgia takes no change to a declaration once it has the parcel",
       updating(parcel({ stage: "transit" })),
     );
     refused(
@@ -367,7 +367,7 @@ describe("a filing's plan", () => {
 
   test("warnings: at the customs line, and same-store parcels waiting at the same warehouse only", () => {
     expect(plan(raw([{ price: 120 }])).warnings).toEqual([
-      "324.00 GEL at NBG 2.7 reaches the 300 GEL line: customs will charge this parcel",
+      "324.00 GEL at NBG 2.7 reaches the 300 GEL limit: customs will charge this parcel",
     ]);
     const waiting = (origin: string) =>
       plan(raw([{ price: 60 }]), { parcels: [parcel({ id: 20000002, track: "TBA000000000002", declared: 6000, origin })] }).warnings;
@@ -548,7 +548,7 @@ describe("the command", () => {
     const s = setup();
     const r = await s.run(["create", s.spec(raw([{ price: 39 }, { price: 9, categoryId: 902, qty: 2, title: "Tea" }]))]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("declared 48.00 USD = 129.60 GEL at NBG 2.7 (line 300)");
+    expect(r.out).toContain("declared 48.00 USD = 129.60 GEL at NBG 2.7 (limit 300 GEL)");
     expect(r.out).toContain(`track code ${TRACK}, warehouse DELAWARE, shop books.example (108)`);
     expect(r.out).toContain("  4901 Printed Books: 1 × 39.00\n  0902 Tea: 2 × 4.50\n");
     expect(r.out).toContain(
@@ -846,7 +846,7 @@ describe("the command", () => {
 
   test("the warnings of the preview are said again when it is sent; an update of an order shipped elsewhere sends nothing and records nothing", async () => {
     const s = setup();
-    expect((await s.run(["create", s.spec(raw([{ price: 120 }])), "--yes"])).err).toContain("reaches the 300 GEL line");
+    expect((await s.run(["create", s.spec(raw([{ price: 120 }])), "--yes"])).err).toContain("reaches the 300 GEL limit");
     const u = setup(
       site({
         awaiting: [WAITING],

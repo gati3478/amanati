@@ -1,4 +1,4 @@
-// plain.ts — text from outside (a mail, the sheet, a forwarder's free text) made safe to show in a
+// plain.ts — text from outside (a mail, an add-on's source, a forwarder's free text) made safe to show in a
 // command's output that Claude reads: it can neither break a line nor pass for a quoted command.
 
 // Control characters, quotes, backticks and backslashes; and the same but quotes.
@@ -17,6 +17,6 @@ const capped = (s: string, max: number): string => {
 // Outside text shown inside our own message: a subject, a shop name.
 export const plain = (text: string, max: number): string => capped(text.replace(INVISIBLE, "").replace(UNSAFE, " "), max);
 
-// A message that quotes outside text, a sheet note: one line, its quotes kept for reading, nothing
+// A message that quotes outside text, an add-on's note: one line, its quotes kept for reading, nothing
 // that could pass for a command.
 export const prose = (text: string, max: number): string => capped(text.replace(INVISIBLE, "").replace(UNSAFE_IN_PROSE, " "), max);

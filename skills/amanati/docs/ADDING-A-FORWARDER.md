@@ -17,7 +17,7 @@ Then, in shared files:
 - `scripts/forwarders.ts`: its line in `FORWARDERS`, its id and its table. Setup, `show`, `set` and `remove` now know it, its credential is asked for under its name, and the tests' client and leak rules hold it.
 - `scripts/parcel-sources.ts`: a `ParcelSource` for it, and its opener's line in `OPENERS`, in the same place as in `FORWARDERS`. `status`, the dashboard, the ledger check and any add-on now show its parcels. The opener reads its table and keeps its settings: its command asks the opener for its client, and nothing else holds them.
 
-A question in its table is a ruling of the user's (a paid service on every parcel, a customs option), never a default of the plugin's: anything that changes what is paid or declared is asked. A setting the account itself already holds (where its parcels are collected) is a question marked `account`: its `ParcelSource` answers it in `account()`, setup reads it after the sign-in, and the user is asked only when the account holds none.
+A question in its table is a ruling of the user's (a paid service on every parcel, a customs option), never a default of the plugin's: anything that changes what is paid or declared is asked. Its words, and those of everything its command prints, follow `docs/VOICE.md`; `tests/voice.test.ts` holds its table to them. A setting the account itself already holds (where its parcels are collected) is a question marked `account`: its `ParcelSource` answers it in `account()`, setup reads it after the sign-in, and the user is asked only when the account holds none.
 
 Rules all three hold to:
 

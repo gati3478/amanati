@@ -8,7 +8,7 @@ import type { Currency } from "./money.ts";
 import { isObject, parseKey } from "./order.ts";
 
 export type LedgerLine = {
-  key: string; // the sheet's order key, "shop #orderId /line"
+  key: string; // the order key, "shop #orderId /line"
   title: string;
   qty: number;
   paid: number; // minor units: the printed line less its share of order discounts
@@ -181,7 +181,7 @@ export function dismissals(text: string, path: string): Dismissal[] {
 }
 
 // The order ids of parcels recorded no more than `windowDays` before `since`, once each: what a
-// later shipping mail names in its body whatever its subject. A key the sheet would refuse, or an
+// later shipping mail names in its body whatever its subject. A key that is no order key, or an
 // entry or line edited by hand out of shape, is skipped: the mail search must not stop on it.
 export function recentOrderIds(ledger: Map<string, LedgerEntry>, since: string, windowDays: number): string[] {
   const from = Date.parse(since) - windowDays * DAY_MS;

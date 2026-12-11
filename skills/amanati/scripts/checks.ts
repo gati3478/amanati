@@ -155,7 +155,7 @@ const TOKEN_WARN_DAYS = 30; // under this many days left, renewing is a fix
 
 // What a profile read through the user's own session is offered when that session does not answer
 // (locked, or signed out): only a token of the scripts' own never does either.
-const TOKEN_OFFER = "once it answers, `setup.ts add secrets --token y` makes the scripts a token of their own";
+const TOKEN_OFFER = "once it answers, `setup.ts add secrets --token y` gives the scripts a token that never locks";
 
 export async function manager(profile: Profile): Promise<Verdict> {
   const { secrets } = profile;
@@ -164,7 +164,12 @@ export async function manager(profile: Profile): Promise<Verdict> {
     await ensureSignedIn(secrets);
     return secrets.token ? "the token signs in" : provider.ownAnswers;
   });
-  return verdict.state === "fix" && !secrets.token && installed(provider.cli) ? { ...verdict, fix: TOKEN_OFFER } : verdict;
+  // The line's name is its subject, said once: "Proton Pass: locked: …", "Proton Pass: took no sign-in …".
+  const subject = [`${provider.name} is `, `${provider.name} `].find((s) => verdict.fact.startsWith(s)) ?? "";
+  const fact = verdict.fact.slice(subject.length);
+  return verdict.state === "fix" && !secrets.token && installed(provider.cli)
+    ? { ...verdict, fact, fix: TOKEN_OFFER }
+    : { ...verdict, fact };
 }
 
 // A token's days, from the day setup recorded: nothing but the user's own session can ask its manager.

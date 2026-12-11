@@ -25,7 +25,7 @@ const DELIVERED = "COMMON_STATUS_DELIVERED";
 const TRACK = "1Z999AA10000002075";
 const LIMITS: Limits = { limitGel: 300, rates: { USD: 2.5 }, insuranceAboveUsd: 300, services: {} };
 
-// What an add-on names a shop (the spending sheet's tags do): the labels below read "MoMA".
+// What an add-on names a shop: the labels below read "MoMA".
 const EXTRAS: Extras = { ...NO_EXTRAS, shops: new Map([["store.moma.org", "MoMA"]]) };
 
 // A parcel as Boxette lists it, seen through the seam the dashboard reads.
@@ -491,7 +491,7 @@ describe("what needs the user: status's whole list", () => {
     const d = buildDashboard(
       input({ parcels, ledger: new Map(), dismissed: [{ at: "x", event: "not-filed", forwarder: "boxette", parcel: 4, reason: "r" }] }),
     );
-    expect(d.todo.rows).toEqual([{ kind: "ledger-gap", label: "MoMA …2075", text: "not in the ledger" }]);
+    expect(d.todo.rows).toEqual([{ kind: "ledger-gap", label: "MoMA …2075", text: "no order on record" }]);
     expect(JSON.stringify(d.todo.rows)).not.toMatch(/`|ledger-add|dismiss|update \d/);
   });
 
@@ -527,7 +527,7 @@ describe("what needs the user: status's whole list", () => {
         dismissed: [{ at: "x", event: "not-filed", order: "brandname.com #1003", reason: "digital" }],
       }),
     );
-    expect(d.todo.rows).toEqual([{ kind: "unfiled-mail", label: "brandname.com #1001", text: "has no parcel (mail of 12 Nov)" }]);
+    expect(d.todo.rows).toEqual([{ kind: "unfiled-mail", label: "brandname.com #1001", text: "shipped, not filed (mail of 12 Nov)" }]);
     expect(JSON.stringify(d)).not.toContain("Jane");
   });
 
@@ -536,7 +536,7 @@ describe("what needs the user: status's whole list", () => {
     const old = { ...order("1004"), date: "2026-10-01 09:00+00:00" };
     const d = buildDashboard(input({ mail: { at: "2026-11-17T17:00:00Z", unfiled: [order("1001"), again, old] } }));
     expect(d.todo.rows.filter((r) => r.kind === "unfiled-mail")).toEqual([
-      { kind: "unfiled-mail", label: "brandname.com #1001", text: "has no parcel (mail of 12 Nov)" },
+      { kind: "unfiled-mail", label: "brandname.com #1001", text: "shipped, not filed (mail of 12 Nov)" },
     ]);
   });
 
@@ -745,7 +745,7 @@ describe("nothing identifying leaves in the file", () => {
 
   test("a parcel with no shop is named by its number, never by a blank", () => {
     const d = buildDashboard(input({ parcels: [parcel({ onlineShop: null, trCode: null })], ledger: new Map() }));
-    expect(d.todo.rows).toEqual([{ kind: "ledger-gap", label: "parcel 1", text: "not in the ledger" }]);
+    expect(d.todo.rows).toEqual([{ kind: "ledger-gap", label: "parcel 1", text: "no order on record" }]);
   });
 
   test("a value just under the line never prints as the line", () => {

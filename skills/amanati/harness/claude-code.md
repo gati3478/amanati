@@ -4,7 +4,7 @@ What Claude Code alone has, for the steps `SKILL.md` leaves to the harness.
 
 - **The skill's folder** is the "Base directory for this skill" line printed when the skill loads; `<scratch>` is the session's scratchpad directory.
 - **Long runs.** The Bash tool stops a call after two minutes by default: run the commands of `SKILL.md` § Long runs with `timeout: 600000`, or with `run_in_background`.
-- **Questions.** `AskUserQuestion` is the question tool: a setup question's own words as the question, its y, n or choices as the options. One that takes free text (a login's item, an address) is asked as text.
+- **Questions.** `AskUserQuestion` is the question tool: four questions a call, four options a question. A stop's yes-or-no questions (never more than four) go in one call, each in its own words, its y and n the options with what each does. A typed one (a login's item, an address) and a list longer than four (Boxette's services) are asked as text, before that call.
 - **Not set up.** The plugin's session-start hook (`hooks/`) says one line while there is no profile; `setup.ts show` says the same on demand.
 - **A terminal of the user's own.** `pass-cli session unlock` and a keyring's prompt for a token read a terminal, which neither the Bash tool nor the `!` prefix has: give the user the command to run in a terminal window.
 - **Georgian.** A skill named `georgian`, when the session lists one, is the user's tool for a new phrase.

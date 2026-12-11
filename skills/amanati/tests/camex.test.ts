@@ -549,7 +549,7 @@ describe("NBG's rates", () => {
     expect([await source.secrets(), [...source.bookCategories], source.keepsDelivered]).toEqual([[], [8], false]);
   });
 
-  // Left out of this list, a forwarder vanishes from status, the sheet and the dashboard without a word.
+  // Left out of this list, a forwarder vanishes from status, the dashboard and any add-on without a word.
   test("every forwarder the profile gives a login is a source", () => {
     const tables =
       '[forwarders.boxette]\nname = "Boxette"\nlogin = "Test/B"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = []\ninsurance_top_up = false\ncustoms_service = true\n\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/C"\nroom_codes = ["CX0000"]\n\n[forwarders.other]\nname = "Other"\nroom_codes = ["OT0000"]\n';

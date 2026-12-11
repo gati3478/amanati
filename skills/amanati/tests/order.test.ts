@@ -22,7 +22,7 @@ describe("toMinor (V3, X3)", () => {
   });
 });
 
-// One matcher for mail senders and Planner row names: a brand is whole words, alone or run together.
+// One matcher for mail senders and an add-on's row names: a brand is whole words, alone or run together.
 test("hasWordRun: whole words alone or run together, never inside a word", () => {
   expect(hasWordRun("Bear Threads Drop", "bearthreads")).toBe(true);
   expect(hasWordRun("orders@moma.org MoMA Design Store", "moma")).toBe(true);
@@ -130,8 +130,8 @@ describe("the Order model", () => {
     expect(() => parseSpec({ invoice: null, orders: [{ ...order([{ price: 10 }], { total: 10 }), orderId: "" }] })).toThrow(/orderId/);
   });
 
-  // The sheet's key is three space-separated parts with no * or ?; a part the key cannot carry
-  // would be refused later by ledger-add and the sheet's import.
+  // The order key is three space-separated parts with no * or ?; a part the key cannot carry
+  // would be refused later by ledger-add.
   test("an orderId or shop the key cannot carry is refused", () => {
     const one = order([{ price: 10 }], { total: 10 });
     for (const orderId of ["TLP 135822", "A*1", "A?1", "A#1", "A/1"]) {
@@ -186,7 +186,7 @@ describe("the Order model", () => {
 });
 
 describe("parseKey", () => {
-  test("a sheet key into its host, order id, order and line", () => {
+  test("an order key into its host, order id, order and line", () => {
     expect(parseKey("amazon.com #111-1 /3")).toEqual({ host: "amazon.com", orderId: "111-1", order: "amazon.com #111-1", line: 3 });
     expect(parseKey("x.com #AB:12 /1")?.orderId).toBe("AB:12");
   });

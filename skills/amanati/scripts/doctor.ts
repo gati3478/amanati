@@ -25,13 +25,13 @@ import {
   tokenVerdict,
   type Verdict,
 } from "./checks.ts";
-import { parseArgs, runMain, type Shape } from "./cli.ts";
+import { orList, parseArgs, runMain, type Shape } from "./cli.ts";
 import { FORWARDER_TABLES } from "./forwarders.ts";
 import { sourcesFor } from "./parcel-sources.ts";
 import { loadProfile, ProfileError, type Profile } from "./profile.ts";
 
 const USAGE: Record<string, Shape> = { doctor: { args: [], flags: [] } };
-const ADD_FORWARDER = `\`setup.ts add forwarder <id>\`, one of ${Object.keys(FORWARDER_TABLES).join(", ")} (reference/setup.md)`;
+const ADD_FORWARDER = `\`setup.ts add forwarder <id>\` (<id>: ${orList(Object.keys(FORWARDER_TABLES))})`;
 const NO_PROFILE = /^no profile at /;
 
 const NO_MANAGER = "the password manager did not answer";
@@ -39,7 +39,7 @@ const NO_MANAGER = "the password manager did not answer";
 const NO_FORWARDER: Verdict = {
   state: "fix",
   name: "forwarders",
-  fact: "the profile has none to file through",
+  fact: "none is set up to file through",
   fix: ADD_FORWARDER,
 };
 // A part the profile leaves out is the user's choice: said once, with what adds it.

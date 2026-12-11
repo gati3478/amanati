@@ -1,9 +1,9 @@
 {
-  "parcels": { "title": "Parcels on their way", "description": "Every forwarder parcel not yet delivered: the flight it is on, its stage, its declared value in its own currency and in ₾, and where it stands against the customs line." },
+  "parcels": { "title": "Parcels on their way", "description": "Every forwarder parcel not yet delivered: the flight it is on, its stage, its declared value in its own currency and in ₾, and where it stands against the customs limit." },
   "lines": { "title": "Order lines on their way", "description": "Each order line the ledger holds for those parcels, with the month an add-on budgets it in, when one does." },
   "months": { "title": "Parcel money per month", "description": "Imported items, VAT and freight per budget month that holds any, with what the whole month still owes, in ₾; empty with no add-on that budgets." },
   "todo": { "title": "What waits, and on whom", "description": "What needs you, what waits for your yes, and the orders not shipped yet: each row with whose move it is." },
-  "limits": { "title": "Customs line", "description": "The customs line in ₾, the VAT rate and fee, when the file was exported and how long it stays fresh, and whether an add-on read a budget." },
+  "limits": { "title": "Customs limit", "description": "The customs limit in ₾, the VAT rate and fee, when the file was exported and how long it stays fresh, and whether an add-on read a budget." },
   "rates": { "title": "Exchange rates", "description": "The export day's NBG rate for each currency a parcel on its way is declared in." },
   "flights": { "title": "Flights in the air", "description": "Each flight carrying parcels to Tbilisi: when it flew, how many parcels, and, where the forwarder gives one, the day it expects them and the window its own past landings put around that day." }
 }

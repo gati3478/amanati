@@ -148,8 +148,8 @@ test("recentOrderIds takes ids within the window, once each, and skips odd keys"
   expect(recentOrderIds(l, "2026-11-01", 90)).toEqual(["A1"]);
 });
 
-// One key rule: a key the sheet would refuse is no order id either.
-test("recentOrderIds reads keys by the sheet's rule", () => {
+// One key rule: a key that is no order key is no order id either.
+test("recentOrderIds reads keys by the order key's rule", () => {
   const l = ledgerOf([["2026-11-10T10:00:00Z", ["z.com #A*1 /1", "z.com #B2 /0", "z.com #C3 /1"]]]);
   expect(recentOrderIds(l, "2026-11-01", 90)).toEqual(["C3"]);
 });

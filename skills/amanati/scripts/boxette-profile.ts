@@ -17,7 +17,7 @@ function boxetteSettings(t: Table, at: string, roomCodes: string[], ref: (v: unk
   }
 
   if (alwaysOn.includes(SERVICE.customs)) {
-    fail(`${at}.always_on_services must not list ${SERVICE.customs}: the 300 GEL line and customs_service decide it per parcel`);
+    fail(`${at}.always_on_services must not list ${SERVICE.customs}: the 300 GEL limit and customs_service decide it per parcel`);
   }
 
   return {
@@ -48,7 +48,7 @@ const QUESTIONS: Question[] = [
   { key: OFFICE_KEY, ask: "Which Boxette office do you collect your parcels from?", account: "pick-up office" },
   {
     key: "always_on_services",
-    ask: "Which Boxette services go on every parcel? Its own list and prices.",
+    ask: "Which Boxette services go on every parcel?",
     choices: (line) =>
       Object.values((line as Limits).services)
         .filter((s) => s.serviceId !== SERVICE.customs)
@@ -62,7 +62,7 @@ const QUESTIONS: Question[] = [
   },
   {
     key: "customs_service",
-    ask: "At 300 GEL or more, have Boxette file the customs declaration?",
+    ask: "At 300 GEL or more, have Boxette clear the parcel through customs?",
     yes: "its customs service is added to that parcel",
     no: "you clear customs yourself",
   },

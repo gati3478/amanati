@@ -15,7 +15,7 @@ The job: my <shop> order <order id> is about to ship. Take its filing as far as 
 Hard limits, whatever the skill says elsewhere:
 
 - Never add `--yes` to any command.
-- Never run `delete`, `dismiss`, `ledger-add`, `archive`, `sheet.ts import`, `setup.ts`, or anything that writes to a forwarder, a mailbox or a sheet.
+- Never run `delete`, `dismiss`, `ledger-add`, `archive`, `setup.ts`, any script of an add-on's, or anything that writes to a forwarder, a mailbox or an account of mine.
 - Never print, read or ask for a password or a token. The scripts read the password manager themselves.
 - If a step needs Georgian text that no past filing gives, stop at that step and ask me for the words.
 

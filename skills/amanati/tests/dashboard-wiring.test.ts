@@ -11,7 +11,7 @@ import { mountPage, PAGE } from "./page.ts";
 
 const TRACK = "1Z999AA10000002075";
 const HOUR_MS = 3_600_000;
-// What an add-on names a shop (the spending sheet's tags do): the labels below read "MoMA".
+// What an add-on names a shop: the labels below read "MoMA".
 const EXTRAS: Extras = { ...NO_EXTRAS, shops: new Map([["store.moma.org", "MoMA"]]) };
 const parcel = (over: Record<string, unknown>) =>
   boxetteView({
@@ -67,7 +67,7 @@ describe("a fresh export", () => {
   test("a tier with nothing in it is gone; the other lists its rows under its count", () => {
     expect(page.text("#needs")).toEqual([]);
     expect(page.text("#yes h2")).toEqual(["Needs your yes · 1"]);
-    expect(page.text("#yes li")).toEqual(["Identifyother.example …2075not in the ledger"]);
+    expect(page.text("#yes li")).toEqual(["Identifyother.example …2075no order on record"]);
   });
 
   test("the parcels: their count, the strip, a group per place", () => {
@@ -131,7 +131,7 @@ test("nothing waits: both lists are gone, and customs says only who is under the
   const page = mountPage(exported({ parcels: [parcel({ declaredUsd: "20.00" })] }));
   expect(page.text(".pd-v")).toEqual(["Nothing needs you.", "No parcel on its way reaches the 300 ₾ line."]);
   expect(page.text("#needs, #yes")).toEqual([]);
-  expect(page.text(".pd-r")).toEqual(["1 parcel is under the line, at 50.00 ₾."]);
+  expect(page.text(".pd-r")).toEqual(["1 parcel is under the limit, at 50.00 ₾."]);
   expect(page.text("#customs-rows")).toEqual([]);
 });
 

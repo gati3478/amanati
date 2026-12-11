@@ -86,10 +86,11 @@ export function apiUrl(raw: string, at: string): string {
   return raw.endsWith("/") ? raw : `${raw}/`;
 }
 
-// What setup asks for a key it writes, in the user's words and few of them: `ask` the question,
-// `why` a line on what it is for where the question does not say. Yes or no, with what each answer does, yes (Enter's answer) being what the law counts or
-// what keeps a parcel insured and declared; or several of a list the forwarder itself gives once
-// signed in (`choices`, from its customs line as read), Enter for none.
+// What setup asks for a key it writes, in the user's words and few of them (docs/VOICE.md): `ask`
+// the question, `why` a line on what it is for where the question does not say. Yes or no, with
+// what each answer does, yes being what the law counts or what keeps a parcel insured and
+// declared; or several of a list the forwarder itself gives once signed in (`choices`, from its
+// customs line as read), none of it being an answer too.
 export type Choice = { id: number; label: string; note?: string };
 // What an account holds of an `account` question: its own answer (null when it holds none) and
 // what it offers to pick one from.

@@ -17,14 +17,14 @@ A mailbox, Amazon and a token of the scripts' own come later, when the user want
 | `setup.ts add mailbox <address>` | `--login` the item of its app password · `--imap host:port` (with ` starttls` after it for a plain port), asked only when the provider publishes no settings · `--archive y`, never asked: a received order's mail moves to the folder the server marks as its archive |
 | `setup.ts add secrets` | `--token` y or n: read through a token of the scripts' own · `--renew` y or n, asked only when an agent of that name exists already or its token nears its end · `--expires` a day, asked only when the manager cannot say it · `--manager`, as above, on no profile |
 | `setup.ts add amazon` | `--login` its item |
-| `setup.ts add <an add-on's id>` | the add-on's own (the spending sheet, `sheet`: `--planner`, `--incoming`) |
+| `setup.ts add <an add-on's id>` | the add-on's own, which its stop names |
 
 **Before the first command, tell the user what this is and what to have ready**, in a sentence or two: setup asks which forwarder they use and a few rulings, checks each answer by signing in, and files or sends nothing; the forwarder's login has to be stored in their password manager first, and that manager unlocked.
 
 Run a command with the answers the user has given. One that lacks answers stops, writes nothing and states each question under the flag that answers it:
 
 ```
-setup: add forwarder boxette needs 5 answers. Put each question to the user, then run it again with every flag.
+setup: add forwarder boxette needs 5 answers: 1 typed, 4 yes or no. Put each to the user, then run it again with every flag.
 
 --shipping
   Declare the shop's shipping charge as part of a parcel's value?
@@ -33,7 +33,7 @@ setup: add forwarder boxette needs 5 answers. Put each question to the user, the
     n  items only
 ```
 
-Put each to the user as it stands, with what each answer does, as options where the harness has a question tool. A list to pick from shows a number before each choice; show the user the names (and prices) and pass the numbers. Never answer one for them: two are statements to customs. Then run the command again with every flag. A question that depends on a sign-in (Boxette's services, an office where the account names none, parcels it already carries) comes in a second stop. `--<flag> "<value>" is no answer to:` means the value was not one the question takes. A flag the command does not ask for is refused with the list of those it takes, so an answer cannot land on another question.
+Put each to the user as it stands, with what each answer does. The first line says how they split: a yes-or-no question goes as options where the harness has a question tool, never more than four to a stop, and a typed one (a login's item, an address, a day) is asked as text. A list to pick from shows a number before each choice; show the user the names (and prices), take the answer as text and pass the numbers. Never answer one for them: two are statements to customs. Then run the command again with every flag. A question that depends on a sign-in (Boxette's services, an office where the account names none, parcels it already carries) comes in a second stop. `--<flag> "<value>" is no answer to:` means the value was not one the question takes. A flag the command does not ask for is refused with the list of those it takes, so an answer cannot land on another question.
 
 **A login is picked, not recalled.** With a token, the `--login` question lists the logins in the token's vault: pass the title the user picks. Without one it takes a whole reference.
 
@@ -55,7 +55,7 @@ A token is kept in the machine's keyring: the macOS Keychain, or libsecret's `se
 
 ## Changing it later
 
-- `setup.ts set <key> <value>` writes one answer in place: `declare.shipping`, `declare.gift_cards`, `dashboard.url`, `dashboard.artifact`, `dashboard.look`, and a forwarder's `forwarders.<id>.login` or ruling. A forwarder's key is proven by a sign-in first, and Boxette's `pickup_office_id` is one of Boxette's own list. `mailboxes.<name>.archive y` signs in and writes the folder the server marks as its archive; `n` takes it out. An add-on's own key of a forwarder's table is written too, proven by the add-on's reader and no sign-in: the spending sheet's `forwarders.<id>.lane`, or `forwarders.<id>.lane.<origin>` for one per origin. It writes nothing else: a forwarder's address, the browser's binary and the ledger's path decide where a login is sent and what is run, so those are the user's own edits of the file.
+- `setup.ts set <key> <value>` writes one answer in place: `declare.shipping`, `declare.gift_cards`, `dashboard.url`, `dashboard.artifact`, `dashboard.look`, and a forwarder's `forwarders.<id>.login` or ruling. A forwarder's key is proven by a sign-in first, and Boxette's `pickup_office_id` is one of Boxette's own list. `mailboxes.<name>.archive y` signs in and writes the folder the server marks as its archive; `n` takes it out. An add-on's own key of a forwarder's table is written too, proven by the add-on's reader and no sign-in: `forwarders.<id>.<key>`, or `forwarders.<id>.<key>.<origin>` where it keeps one per origin. It writes nothing else: a forwarder's address, the browser's binary and the ledger's path decide where a login is sent and what is run, so those are the user's own edits of the file.
 - `setup.ts remove forwarder <id>` and `remove mailbox <name>` take that table out and leave every other byte. A mailbox is changed by removing and adding it.
 - `setup.ts add secrets --token y` gives a profile read through the user's own session a token of the scripts' own, which a locked session does not stop; `--renew y` renews a Proton Pass token near its end. Both need the user's session unlocked. A service account's token is replaced in 1Password and put in the keyring again.
 

@@ -161,7 +161,7 @@ describe("doctor.ts", () => {
       bins: { "pass-cli": `case "$*" in --version) echo "Proton Pass CLI 9.8.7";; *) echo "Error: SessionLocked" >&2; exit 1;; esac` },
     });
     expect(line(t.lines, "Proton Pass")).toBe(
-      "  FIX  Proton Pass: Proton Pass is locked: run `pass-cli session unlock` in a terminal of your own, then retry; a token never locks (reference/credentials.md) → once it answers, `setup.ts add secrets --token y` makes the scripts a token of their own",
+      "  FIX  Proton Pass: locked: run `pass-cli session unlock` in a terminal of your own, then run this again → once it answers, `setup.ts add secrets --token y` gives the scripts a token that never locks",
     );
     expect(line(t.lines, "Boxette")).toBe("  --   Boxette: not checked (the password manager did not answer)");
     expect(line(t.lines, "mail")).toBe("  --   mail: not checked (the password manager did not answer)");
@@ -191,7 +191,7 @@ describe("doctor.ts", () => {
     expect(other).not.toBe(PASS_CLI);
     const t = await setup({ bins: { "pass-cli": other } });
     expect(line(t.lines, "second")).toBe(
-      "  FIX  second: Proton Pass Test/Second is not the login other@example.test: neither its email nor its user name says so. Check which item the profile names for that mailbox, or set the item's user name to it",
+      "  FIX  second: Proton Pass Test/Second is not the login of other@example.test: neither its email nor its user name says so. Name the right item for that mailbox; only if this is its item, set the item's user name to the address",
     );
     expect(line(t.lines, "mail")).toBe("  ok   mail: 2 folders answer");
     expect(t.calls.filter((c) => c.startsWith("-a second"))).toEqual([]);
@@ -242,7 +242,7 @@ describe("doctor.ts", () => {
       },
     });
     expect(line(t.lines, "Proton Pass:")).toBe(
-      "  FIX  Proton Pass: Proton Pass took no sign-in with the token (expired, revoked, or no network): Error: Error in personal access token login flow; reference/credentials.md says how a token is renewed",
+      "  FIX  Proton Pass: took no sign-in with the token (expired, revoked, or no network): Error: Error in personal access token login flow; `setup.ts add secrets --renew y` renews it, with your own Proton Pass session unlocked",
     );
   });
 
@@ -267,7 +267,7 @@ describe("doctor.ts", () => {
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, CALLS: join(dir, "calls") });
     const lines = r.out.trim().split("\n");
     expect(line(lines, "profile")).toMatch(
-      /^  FIX  profile: no profile at .*profile\.toml → `setup\.ts add forwarder <id>`, one of boxette, camex, usa2georgia \(reference\/setup\.md\)$/,
+      /^  FIX  profile: no profile at .*profile\.toml → `setup\.ts add forwarder <id>` \(<id>: boxette, camex or usa2georgia\)$/,
     );
     expect(line(lines, "pass-cli")).toBe("  ok   pass-cli: 9.8.7");
     // A mailbox's programs are asked for once there is a mailbox: a first filing from an invoice PDF runs neither.
@@ -301,7 +301,7 @@ describe("doctor.ts", () => {
     fakeBin(dir, "op", `case "$*" in --version) echo "9.8.7";; "vault list"*) echo "[]";; *) exit 1;; esac`);
     writeFileSync(join(dir, "profile.toml"), '[secrets]\nmanager = "1password"\n');
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
-    // No sheet, Amazon login or mailbox: nothing in this profile uses a browser, so none is asked about.
+    // No add-on, Amazon login or mailbox: nothing in this profile uses a browser, so none is asked about.
     expect(r.out.trim().split("\n").slice(1, 4)).toEqual([
       expect.stringMatching(/^  ok   bun: /),
       "  ok   op: 9.8.7",
@@ -316,7 +316,7 @@ describe("doctor.ts", () => {
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
     const lines = r.out.trim().split("\n");
     expect(line(lines, "forwarders")).toBe(
-      "  FIX  forwarders: the profile has none to file through → `setup.ts add forwarder <id>`, one of boxette, camex, usa2georgia (reference/setup.md)",
+      "  FIX  forwarders: none is set up to file through → `setup.ts add forwarder <id>` (<id>: boxette, camex or usa2georgia)",
     );
     expect(lines.at(-1)).toBe("1 to fix.");
     expect(r.code).toBe(1);
@@ -368,7 +368,7 @@ describe("tokenVerdict", () => {
       state: "fix",
       name: "1Password token",
       fact: "expired on 24 Nov 2026",
-      fix: "make the service account a new token and put it where secrets.token_command reads it (reference/credentials.md)",
+      fix: "make the service account a new token and put it where secrets.token_command reads it",
     });
   });
 
@@ -465,7 +465,7 @@ describe("a check alone", () => {
     });
   });
 
-  test("the browser is asked about only when a part uses it: its port for the sheet or Amazon, its binary alone for mail", async () => {
+  test("the browser is asked about only when a part uses it: its port for an add-on or Amazon, its binary alone for mail", async () => {
     const never = async (): Promise<never> => {
       throw new Error("the port was asked");
     };

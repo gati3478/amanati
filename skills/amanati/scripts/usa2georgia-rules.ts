@@ -35,7 +35,7 @@ export const currencyOf = (origin: string): Currency | null => ORIGIN_CURRENCY[o
 export const originOf = (currency: Currency): string | null =>
   Object.keys(ORIGIN_CURRENCY).find((o) => ORIGIN_CURRENCY[o] === currency) ?? null;
 
-// Its product code that sheet sync types as a book: "Printed Books, Brochures, Leaflets".
+// Its product code for a book, "Printed Books, Brochures, Leaflets", for an add-on that tells one from another item.
 export const BOOK_CODES: ReadonlySet<number> = new Set([4901]);
 
 export type U2gParcel = {
@@ -52,7 +52,7 @@ export type U2gParcel = {
 
 const fail = (list: string, what: string): never => {
   throw new ParcelError(
-    `USA2Georgia's ${list} list did not read as expected (${what}): its API changed; check usa2georgia-rules.ts against it`,
+    `USA2Georgia's ${list} list did not read as expected (${what}): its API changed, and this version of Amanati cannot read it`,
   );
 };
 
@@ -206,7 +206,7 @@ export const codeOf = (code: unknown): string | null =>
     : null;
 
 const changed = (what: string): never => {
-  throw new ParcelError(`USA2Georgia's ${what} did not read as expected: its API changed; check usa2georgia-rules.ts against it`);
+  throw new ParcelError(`USA2Georgia's ${what} did not read as expected: its API changed, and this version of Amanati cannot read it`);
 };
 
 // `descriptions`: every product code with its name, [{code, description}].

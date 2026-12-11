@@ -11,7 +11,7 @@ import { senderHost } from "./mail-orders.ts";
 import { now } from "./filing.ts";
 import type { Profile } from "./profile.ts";
 
-// An order as the sheet keys it, without the line: "amazon.com #111-1".
+// An order's key without its line: "amazon.com #111-1".
 const ORDER_REF = /^[^\s#/*?]+ #[^\s#/*?]+$/;
 const PARCEL_REF = /^(?:([a-z0-9-]+):)?(\d+)$/;
 
