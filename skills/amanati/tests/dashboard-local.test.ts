@@ -91,15 +91,15 @@ describe("the local page", () => {
     const page = open(built());
     expect(page.text("#dash-error")).toEqual([]);
     expect(page.text(".pd-verdict .pd-v")).toEqual(["1 thing needs you."]);
-    expect(page.text("#needs li")).toEqual(["Pick upstore.moma.org …2075ready for pick-up"]);
+    expect(page.text("#todo li")).toEqual(["Your movePick upstore.moma.org …2075"]);
     expect(page.text("#parcels h3")).toEqual(["In Tbilisi · 1"]);
-    expect(page.text(".pd-row")).toEqual(["store.moma.org …2075pays about 74 ₾300.00 ₾"]);
+    expect(page.text(".pd-row")).toEqual(["Your moveBoxettestore.moma.org …2075in Tbilisi300.00 ₾"]);
     // What is shown has its placeholder off; a drawing under `hidden` never ran, as the type leaves it.
     expect(page.text(".dash-skeleton")).toEqual([]);
     expect(page.document.title).toBe("Parcels");
-    // Nothing waits for a yes: that section is hidden, and its drawing was never run.
-    expect(page.text("#yes")).toEqual([]);
-    expect(page.document.querySelector('[data-draw="todo-yes"]')!.classList.contains("dash-skeleton")).toBe(true);
+    // Nothing is in the air: that section is hidden, and its drawing was never run.
+    expect(page.text("#flights")).toEqual([]);
+    expect(page.document.querySelector('[data-draw="flights"]')!.classList.contains("dash-skeleton")).toBe(true);
   });
 
   // An item's title is a shop's text: it is data in a script, never markup.
@@ -123,23 +123,21 @@ describe("the local page", () => {
 // The maintainer, 26-11-2026: a switch between light and dark. The claude.ai page follows the app's
 // own theme, which no page can turn; the local page's frame is this skill's.
 describe("with no add-on that budgets", () => {
-  test("the page says nothing of a budget: a parcel's lines carry no such columns, and the Months section and its note are not shown", () => {
+  test("the page says nothing of a budget: a parcel's lines carry no such columns", () => {
     const page = open(built());
     expect(page.text(".pd-parcel th")).toEqual(["Item", "Qty", "Paid $"]);
     expect(page.text(".pd-parcel td")).toEqual(["Umbrella", "1", "80.00"]);
-    expect(page.text("#money h2")).toEqual([]);
-    expect(page.text("#rules-months")).toEqual([]);
     expect(page.text("#dash-error")).toEqual([]);
   });
 
-  test("a budget an add-on read brings the columns, the section and the note back", () => {
+  test("a budget an add-on read brings the columns back", () => {
     const d = exported();
     d.lines.rows[0].month = "2026-12";
     d.limits.rows[0].budget = true;
     const page = open(built(d));
     expect(page.text(".pd-parcel th")).toEqual(["Item", "Qty", "Paid $", "Budgeted in", "State"]);
-    expect(page.text("#money h2")).toEqual(["Months"]);
-    expect(page.text("#rules-months")).toHaveLength(1);
+    expect(page.text(".pd-parcel td")).toEqual(["Umbrella", "1", "80.00", "Dec 2026", "planned"]);
+    expect(page.text("#dash-error")).toEqual([]);
   });
 });
 
@@ -166,7 +164,9 @@ describe("the theme switch", () => {
   test("the choice kept from a visit before is the page's theme from its first paint; a kept value that is no theme is ignored", () => {
     const kept = open(built(), (w) => w.localStorage.setItem(KEY, "dark"));
     expect([theme(kept), button(kept).textContent]).toEqual(["dark", "Light"]);
-    expect(built().indexOf('id="dash-theme"')).toBeLessThan(built().indexOf('id="dash-root"'));
+    // The switch stands in the page's own column, before the page's source.
+    expect(built().indexOf('id="dash-root"')).toBeLessThan(built().indexOf('id="dash-theme"'));
+    expect(built().indexOf('id="dash-theme"')).toBeLessThan(built().indexOf('<meta name="dash-one-writer">'));
     expect(theme(open(built(), (w) => w.localStorage.setItem(KEY, "sepia;}")))).toBeNull();
   });
 
@@ -217,7 +217,7 @@ describe("the look", () => {
     expect(dark).toContain(`--color-bg:${look.dark.ground}`);
     expect(dark).toContain(`--color-fg:${look.dark.text}`);
     expect(dark).toContain(`--dash-chart-0:${look.dark.charts[0]}`);
-    expect(html).toContain('["var(--dash-chart-0)","var(--dash-chart-1)","var(--dash-chart-2)"]');
+    expect(html).toContain('["var(--dash-chart-0)","var(--dash-chart-1)","var(--dash-chart-2)","var(--dash-chart-3)"]');
   });
 
   test("every token the page's CSS names is one the local page fills", () => {

@@ -156,11 +156,11 @@ const POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsaf
 const FRAME = [
   'html{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}',
   "body{margin:0;padding:24px 16px 48px;background:var(--color-bg);color:var(--color-fg);font:var(--cds-font-size-body)/1.45 var(--font-anthropic-sans);-webkit-text-size-adjust:100%}",
-  "#dash-root{max-width:1180px;margin:0 auto}",
+  "#dash-root{position:relative;max-width:1180px;margin:0 auto}",
   "[hidden]{display:none!important}",
   ".dash-skeleton{color:transparent}",
   "#dash-error{color:var(--color-bad)}",
-  "#dash-theme{position:absolute;top:16px;right:16px;padding:2px 10px;font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);background:none;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer}",
+  "#dash-theme{position:absolute;top:-6px;right:0;z-index:1;padding:2px 10px;font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);background:none;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer}",
 ].join("");
 
 // The page follows the system's theme until its reader presses the switch (ruled 26-11-2026); the
@@ -183,6 +183,32 @@ const SWITCH = `(() => {
   show();
 })();`;
 
+// Where an add-on's panel stands in the page: after the parcels, before the fold.
+export const PANEL_SLOT = "<!-- panels -->";
+const SCRIPT = /<script>([\s\S]*?)<\/script>/g;
+const SCRIPT_END = "</script>";
+
+// The page with its add-ons' panels in it (addon.ts, `dashboard.panel`): each panel's markup, its
+// words and styles with it, at the slot; its script after the page's own, inside the page's one
+// script, so it runs in that scope and the page keeps one writer. With no panel, the shipped page.
+export function withPanels(source: string, panels: string[]): string {
+  if (panels.length > 0 && !source.includes(PANEL_SLOT)) {
+    throw new Error("the page has no slot for a panel");
+  }
+
+  const scripts = panels.flatMap((panel) => {
+    const found = [...panel.matchAll(SCRIPT)];
+    if (found.length > 1) {
+      throw new Error("a panel holds one script at most");
+    }
+
+    return found.map((m) => m[1]);
+  });
+  const placed = source.replace(PANEL_SLOT, () => panels.map((panel) => panel.replace(SCRIPT, "").trim()).join("\n\n"));
+  const end = placed.lastIndexOf(SCRIPT_END);
+  return scripts.length === 0 ? placed : `${placed.slice(0, end)}${scripts.join("\n")}${placed.slice(end)}`;
+}
+
 // JSON inside a <script>: a "<" from outside (an item's title) is written as its escape, so no
 // text can close the script or open a comment in it.
 const inline = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
@@ -194,8 +220,9 @@ export function localPage(source: string, look: Look, runtime: string, datasets:
   return [
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`,
     `<meta http-equiv="Content-Security-Policy" content="${POLICY}"><title>Parcels</title><style>${style}</style></head><body>`,
-    `<button id="dash-theme" type="button" aria-label="Switch between light and dark" hidden></button><script>${SWITCH}</script>`,
     `<script>${runtime}</script><script>localDash(${inline(datasets)}, ${inline(colours)});</script>`,
-    `<div id="dash-root">${source}</div><script>dash.run();</script></body></html>`,
+    // The switch stands in the page's own column, at its top corner, and is there before the page is drawn.
+    `<div id="dash-root"><button id="dash-theme" type="button" aria-label="Switch between light and dark" hidden></button><script>${SWITCH}</script>`,
+    `${source}</div><script>dash.run();</script></body></html>`,
   ].join("\n");
 }

@@ -26,6 +26,8 @@ function contrast(a: string, b: string): number {
 
 const TEXT_MIN = 7; // body text on the page and on a card
 const SMALL_MIN = 4.5; // muted captions and the three status colours, on either
+const MARK_MIN = 3; // a drawn mark (WCAG 1.4.11): a forwarder's lane and swatch, in its chart colour
+const FORWARDER_HUES = 4; // one more than the forwarders the skill ships, so a fourth is never drawn in a first's colour
 
 describe.each(shipped)("%s", (file) => {
   const look = readLook(readFileSync(join(DASHBOARD, file), "utf8"));
@@ -46,6 +48,24 @@ describe.each(shipped)("%s", (file) => {
           ["warning", p.warning],
           ["bad", p.bad],
         ].forEach(([name, colour]) => held(name, colour, SMALL_MIN));
+      }
+    }
+
+    expect(low).toEqual([]);
+  });
+
+  test("has a chart colour for each of four forwarders, each one seen on the page and on a card in both themes", () => {
+    const low: string[] = [];
+    for (const [theme, p] of [
+      ["light", look.light],
+      ["dark", look.dark],
+    ] as [string, Palette][]) {
+      expect(p.charts.length).toBeGreaterThanOrEqual(FORWARDER_HUES);
+      expect(new Set(p.charts).size).toBe(p.charts.length);
+      for (const on of [p.ground, p.card]) {
+        low.push(
+          ...p.charts.filter((c) => contrast(c, on) < MARK_MIN).map((c) => `${theme} chart ${c} on ${on}: ${contrast(c, on).toFixed(2)}`),
+        );
       }
     }
 

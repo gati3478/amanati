@@ -248,3 +248,19 @@ test("a list with nothing on it says nothing needs you", async () => {
   expect(r.err).toBe("");
   expect(r.out).toContain("1 parcel on its way · nothing needs you");
 });
+
+// The page a deploy writes to the user's own page (harness/claude-code.md): the shipped page with
+// the panels of the add-ons the profile sets up. It reads no forwarder.
+describe("dashboard.ts page", () => {
+  test("writes the page's source, the slot's mark gone, and prints its path; with no add-on set up, no panel", async () => {
+    const t = await setup();
+    const out = join(t.dir, "out");
+    const r = await t.run(["page", "--out", out]);
+    expect(r.err).toBe("");
+    expect(r.out.trim()).toBe(join(out, "dashboard-page.html"));
+    const page = readFileSync(join(out, "dashboard-page.html"), "utf8");
+    // The fixture profile sets up no add-on: the shipped page, less the slot's mark.
+    expect(page).toBe(readFileSync(join(SKILL_ROOT, "dashboard", "index.html"), "utf8").replace("<!-- panels -->", ""));
+    expect(t.fake.requests).toEqual([]);
+  });
+});

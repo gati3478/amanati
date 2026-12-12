@@ -58,23 +58,21 @@ const READY = "COMMON_STATUS_READY_FOR_PICKUP";
 describe("a fresh export", () => {
   const page = mountPage(exported());
 
-  test("the verdict counts what the user must do; the lede says what waits for a yes, then what customs will cost; the heading says when", () => {
+  test("the verdict counts what the user must do; the lede says what waits for a yes; the heading says when", () => {
     expect(page.text(".pd-verdict .pd-v")).toEqual(["Nothing needs you."]);
-    expect(page.text(".pd-lede .pd-v")).toEqual(["1 thing waits for your yes.", "1 of 2 parcels will pay about 74 ₾ at customs."]);
+    expect(page.text(".pd-lede .pd-v")).toEqual(["1 thing waits for your yes."]);
     expect(page.text(".pd-fresh")[0]).toMatch(/^Parcels · \d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} (AM|PM)$/);
   });
 
-  test("a tier with nothing in it is gone; the other lists its rows under its count", () => {
-    expect(page.text("#needs")).toEqual([]);
-    expect(page.text("#yes h2")).toEqual(["Needs your yes · 1"]);
-    expect(page.text("#yes li")).toEqual(["Identifyother.example …2075no order on record"]);
+  test("to do lists its rows under its count", () => {
+    expect(page.text("#todo h2")).toEqual(["To do · 1"]);
+    expect(page.text("#todo li")).toEqual(["Waits for your yesIdentifyother.example …2075no order on record"]);
   });
 
-  test("the parcels: their count, the strip, a group per place", () => {
+  test("the parcels: their count, the journey, a group per place", () => {
     expect(page.text("#parcels h2")).toEqual(["Parcels · 2"]);
-    expect(page.text(".pd-strip li")).toEqual(["0Tbilisi", "0In transit", "2Abroad", "0Ordered"]);
-    expect(page.text("#parcels h3")).toEqual(["Abroad, with the forwarder · 2"]);
-    expect(page.text("#parcels-empty")).toEqual([]);
+    expect(page.text(".pd-journey li")).toEqual(["0ordered", "2at forwarder", "0in the air", "0in Tbilisi"]);
+    expect(page.text("#parcels h3")).toEqual(["At forwarder · 2"]);
   });
 
   test("a row's mark finds its row by the parcel's ref", () => {
@@ -98,13 +96,13 @@ describe("a fresh export", () => {
   });
 });
 
-test("a parcel to pick up: the verdict counts it, its row is a card under Needs you, and Tbilisi is here", () => {
+test("a parcel to pick up: the verdict counts it, its row is the user's move under To do, and it is in Tbilisi", () => {
   const page = mountPage(exported({ parcels: [parcel({ commonStatusCode: READY, isPaid: true, declaredUsd: "20.00" })] }));
   expect(page.text(".pd-verdict .pd-v")).toEqual(["1 thing needs you."]);
-  expect(page.text("#needs h2")).toEqual(["Needs you · 1"]);
-  expect(page.text("#needs li.pd-card")).toEqual(["Pick upMoMA …2075ready for pick-up"]);
-  expect(page.text("#yes")).toEqual([]);
-  expect(page.document.querySelector(".pd-strip li")!.className).toBe("pd-cell pd-here");
+  expect(page.text("#todo h2")).toEqual(["To do · 1"]);
+  expect(page.text("#todo li")).toEqual(["Your movePick upMoMA …2075"]);
+  expect(page.document.querySelector("#todo li .pd-mark")!.getAttribute("data-mark")).toBe("move");
+  expect(page.text("#parcels h3")).toEqual(["In Tbilisi · 1"]);
 });
 
 test("several things, and more that wait: both counts are the summary's", () => {
@@ -127,19 +125,10 @@ test("several things, and more that wait: both counts are the summary's", () => 
   expect(page.text(".pd-lede .pd-v")[0]).toBe("2 more wait for your yes.");
 });
 
-test("nothing waits: both lists are gone, and customs says only who is under the line", () => {
+test("nothing waits and nothing is near the line: to do, customs and the band that holds them are gone", () => {
   const page = mountPage(exported({ parcels: [parcel({ declaredUsd: "20.00" })] }));
-  expect(page.text(".pd-v")).toEqual(["Nothing needs you.", "No parcel on its way reaches the 300 ₾ line."]);
-  expect(page.text("#needs, #yes")).toEqual([]);
-  expect(page.text(".pd-r")).toEqual(["1 parcel is under the limit, at 50.00 ₾."]);
-  expect(page.text("#customs-rows")).toEqual([]);
-});
-
-test("no parcel at all: the lede and the parcels say so, and customs is gone", () => {
-  const page = mountPage(exported({ parcels: [], ledger: new Map() }));
-  expect(page.text(".pd-v")).toEqual(["Nothing needs you.", "No parcel is on its way."]);
-  expect(page.text("#parcels-empty")).toEqual(["No parcel is on its way."]);
-  expect(page.text("#customs")).toEqual([]);
+  expect(page.text(".pd-v")).toEqual(["Nothing needs you."]);
+  expect(page.text("#todo, #customs, #pair")).toEqual([]);
 });
 
 test("past two days the verdict says only how old the picture is, in whole days", () => {
@@ -161,8 +150,8 @@ test("the export's day is Tbilisi's, wherever the page is read", () => {
 describe("while a source loads or fails", () => {
   test("loading keeps the placeholder and claims nothing", () => {
     const page = mountPage(exported(), { parcels: "loading", todo: "loading" });
-    expect(page.text('[data-draw="todo-you"]')).toEqual(["—"]);
-    expect(page.document.querySelector('[data-draw="todo-you"]')!.classList.contains("dash-skeleton")).toBe(true);
+    expect(page.text('[data-draw="todo"]')).toEqual(["—"]);
+    expect(page.document.querySelector('[data-draw="todo"]')!.classList.contains("dash-skeleton")).toBe(true);
     expect(page.text(".pd-v").join(" ")).not.toContain("Nothing needs you");
     expect(page.text(".pd-verdict .pd-v")).toEqual(["— things need you."]);
   });
@@ -174,7 +163,7 @@ describe("while a source loads or fails", () => {
   });
 });
 
-// The timeline shows when a parcel is in the air, and the lede then names the next flight in.
+// The timeline shows when a parcel is in the air.
 describe("the timeline", () => {
   const plus = (n: number) => new Date(Date.now() + 4 * HOUR_MS + n * 86_400_000).toISOString().slice(0, 10);
   const flying = (id: number) =>
@@ -185,24 +174,16 @@ describe("the timeline", () => {
       receiveTcountryExpectedDate: { date: `${plus(3)} 00:00:00.000000` },
     });
 
-  test("a flight in the air: the section, its lane, and the lede's sentence before the VAT one", () => {
+  test("a flight in the air: the section and its lane", () => {
     const page = mountPage(exported({ parcels: [flying(1), flying(2), parcel({ shipmentId: 3 })] }));
     expect(page.text("#flights h2")).toEqual(["Flights · 1"]);
     expect(page.text("#flights .pd-lane-cap")).toEqual([`2 parcels · flew ${page.text("#flights .pd-lane-cap")[0].split("flew ")[1]}`]);
-    expect(page.text("#flights .pd-note")).toEqual(["1 parcel has not flown yet."]);
-    // Unfolded: the flight's parcels, with what the ledger holds for each.
-    expect(page.text("#flights .pd-cargo")).toEqual([
-      "MoMA …2075300.00 ₾Umbrella",
-      "MoMA …2075300.00 ₾Filed before the ledger: no order lines on record.",
-    ]);
-    const lede = page.text(".pd-lede .pd-v");
-    expect(lede.at(-2)).toMatch(/^Next in Tbilisi: 2 parcels, by \d+ \w{3}\.$/);
-    expect(lede.at(-1)).toEndWith("at customs.");
+    // Unfolded: the flight's parcels, each with its value.
+    expect(page.text("#flights .pd-cargo")).toEqual(["MoMA …2075300.00 ₾", "MoMA …2075300.00 ₾"]);
   });
 
-  test("none in the air: no section and no sentence", () => {
+  test("none in the air: no section", () => {
     const page = mountPage(exported());
     expect(page.text("#flights h2")).toEqual([]);
-    expect(page.text(".pd-lede .pd-v").join(" ")).not.toContain("Next in Tbilisi");
   });
 });

@@ -7,6 +7,8 @@ import { BrowserError, NoBrowserError, openTab, printPage, withTab, type Tab } f
 const LOOPBACK = "127.0.0.1";
 const TAB_ID = "TAB1";
 const PDF_BYTES = "%PDF-1.7 stand-in";
+const PNG_BYTES = "PNG stand-in";
+const PAGE_HEIGHT = 2140.4; // the stand-in page's whole height, in CSS px
 const THROWING_SCRIPT = "boom()";
 const UNREACHABLE_URL = "https://unreachable.example/";
 
@@ -98,6 +100,17 @@ beforeAll(() => {
           }
         } else if (method === "Page.printToPDF") {
           reply({ data: Buffer.from(PDF_BYTES).toString("base64") });
+        } else if (method === "Page.getLayoutMetrics") {
+          reply({
+            cssContentSize: {
+              x: 0,
+              y: 0,
+              width: Number(sent.findLast((x) => x.method === "Emulation.setDeviceMetricsOverride")?.params.width),
+              height: PAGE_HEIGHT,
+            },
+          });
+        } else if (method === "Page.captureScreenshot") {
+          reply({ data: Buffer.from(PNG_BYTES).toString("base64") });
         } else {
           reply({});
         }
@@ -184,6 +197,22 @@ describe("a tab", () => {
         marginRight: 0.4,
       },
     });
+  });
+
+  test("screenshot draws the whole page at a width and in a theme, and returns the PNG", async () => {
+    const before = sent.length;
+    const png = await tab.screenshot({ width: 390, scheme: "dark" });
+
+    expect(new TextDecoder().decode(png)).toBe(PNG_BYTES);
+    expect(sent.slice(before)).toEqual([
+      { method: "Emulation.setDeviceMetricsOverride", params: { width: 390, height: 800, deviceScaleFactor: 2, mobile: false } },
+      { method: "Emulation.setEmulatedMedia", params: { features: [{ name: "prefers-color-scheme", value: "dark" }] } },
+      { method: "Page.getLayoutMetrics", params: {} },
+      {
+        method: "Page.captureScreenshot",
+        params: { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: 390, height: 2141, scale: 1 } },
+      },
+    ]);
   });
 
   test("close closes the tab it opened, once", async () => {

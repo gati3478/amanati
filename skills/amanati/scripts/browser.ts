@@ -25,6 +25,12 @@ const PDF_OPTIONS = {
 } as const;
 
 const PDF_ENCODING = "base64";
+
+// A picture of a page: the viewport it is laid out in before its whole height is measured, and
+// two device pixels a CSS pixel, as a phone or a laptop's own screen shows it.
+const SHOT_VIEWPORT_HEIGHT = 800;
+const SHOT_SCALE = 2;
+export type Shot = { width: number; scheme: "light" | "dark" };
 const BODY_ENCODING = "base64";
 const REDIRECT_MIN = 300;
 const REDIRECT_MAX = 399;
@@ -50,6 +56,8 @@ export type Tab = {
   // Types into the focused element, as a paste would.
   typeText: (text: string) => Promise<void>;
   printToPdf: () => Promise<Uint8Array>;
+  // The whole page as a PNG, laid out `width` CSS px wide for a reader whose system theme is `scheme`.
+  screenshot: (shot: Shot) => Promise<Uint8Array>;
   // Opens the URL and returns the first answer that is not a redirect, caught before the tab
   // renders or downloads it: an export comes back as text, and nothing lands in Downloads.
   capture: (url: string) => Promise<Captured>;
@@ -249,6 +257,27 @@ export async function openTab(base: string, attachMs: number = COMMAND_TIMEOUT_M
       const r = await session.send("Page.printToPDF", { ...PDF_OPTIONS });
       if (typeof r.data !== "string" || !r.data) {
         throw new BrowserError("the browser printed no PDF");
+      }
+
+      return new Uint8Array(Buffer.from(r.data, PDF_ENCODING));
+    },
+
+    screenshot: async ({ width, scheme }) => {
+      await session.send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height: SHOT_VIEWPORT_HEIGHT,
+        deviceScaleFactor: SHOT_SCALE,
+        mobile: false,
+      });
+      await session.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+      const { cssContentSize } = (await session.send("Page.getLayoutMetrics")) as { cssContentSize?: { height?: number } };
+      const r = await session.send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width, height: Math.ceil(cssContentSize?.height ?? SHOT_VIEWPORT_HEIGHT), scale: 1 },
+      });
+      if (typeof r.data !== "string" || !r.data) {
+        throw new BrowserError("the browser drew no picture");
       }
 
       return new Uint8Array(Buffer.from(r.data, PDF_ENCODING));

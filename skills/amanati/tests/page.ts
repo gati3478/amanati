@@ -9,6 +9,9 @@ import { SKILL_ROOT } from "./harness.ts";
 
 export const PAGE = join(SKILL_ROOT, "dashboard", "index.html");
 
+// The series colours a test's `dash` hands the page: a name each, so a test reads which was used.
+export const COLORS = ["c0", "c1", "c2", "c3"];
+
 export type Node = string | { tag: string; attrs: Record<string, unknown>; children: Node[] };
 type Rows = Record<string, unknown>[];
 
@@ -16,16 +19,14 @@ export type Page = {
   html: string;
   views: Record<string, (...args: never[]) => unknown> & {
     summary(parcels: Rows, todo: Rows, flights?: Rows): Rows;
-    lede(summary: unknown, limits: unknown, now: number, next?: unknown): string[];
-    next(row: unknown, w: Word): Node[];
+    lede(summary: unknown, limits: unknown, now: number): string[];
+    older(limits: unknown): boolean;
     axis(rows: Rows, w: Word): { ticks: Node[]; today: Node[] };
-    flights(rows: Rows, parcels: Rows, lines: Rows, summary: unknown, colors: string[], w: Word): Node[];
-    customsSays(summary: unknown): string[];
-    todo(rows: Rows, tier: string, w: Word): Node[];
-    strip(summary: unknown, w: Word): Node[];
-    parcels(parcels: Rows, lines: Rows, todo: Rows, w: Word): Node[];
-    customs(parcels: Rows, limits: unknown, colors: string[], w: Word): Node[];
-    months(rows: Rows): Node[];
+    flights(rows: Rows, parcels: Rows, colors: string[], w: Word): Node[];
+    todo(rows: Rows, w: Word): Node[];
+    journey(summary: unknown, w: Word): Node[];
+    parcels(parcels: Rows, lines: Rows, todo: Rows, colors: string[], w: Word): Node[];
+    customs(parcels: Rows, limits: unknown, w: Word): Node[];
     rates(rows: Rows, w: Word): Node[];
   };
   word: Word;
@@ -33,12 +34,12 @@ export type Page = {
 };
 type Word = (key: string, fill?: Record<string, unknown>) => string;
 
-export function loadPage(): Page {
-  const html = readFileSync(PAGE, "utf8");
+// `html`: another page than the shipped one, as an add-on's panel makes it (dashboard-page.ts, withPanels).
+export function loadPage(html: string = readFileSync(PAGE, "utf8")): Page {
   const script = /<script>([\s\S]*)<\/script>/.exec(html)![1];
   const declared = { loaders: [] as string[], calcs: [] as string[], drawings: [] as string[] };
   const dash = {
-    colors: ["c0", "c1", "c2"],
+    colors: COLORS,
     loader: (id: string) => declared.loaders.push(id),
     calc: (id: string) => declared.calcs.push(id),
     draw: (name: string) => declared.drawings.push(name),
@@ -76,8 +77,8 @@ type Sets = Record<string, { rows: Rows; meta: unknown }>;
 export function mountPage(
   datasets: Sets,
   status: Record<string, string> = {},
+  html: string = readFileSync(PAGE, "utf8"),
 ): { document: Document; text: (selector: string) => string[] } {
-  const html = readFileSync(PAGE, "utf8");
   const window = new Window();
   const document = window.document as unknown as Document;
   document.body.innerHTML = html.replace(/<script>[\s\S]*<\/script>/, "");
@@ -100,7 +101,7 @@ export function mountPage(
     };
   };
   const dash = {
-    colors: ["c0", "c1", "c2"],
+    colors: COLORS,
     data,
     loader: (id: string, o: (typeof loaders)[string]) => {
       loaders[id] = o;

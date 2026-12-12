@@ -9,6 +9,7 @@ import {
   buildDashboard as whole,
   leaksIn,
   NO_EXTRAS,
+  SCHEMA,
   STALE_HOURS,
   TIER,
   TODO_KINDS,
@@ -131,6 +132,12 @@ describe("parcels", () => {
       notDeclared: false,
       inLedger: true,
       lane: null,
+      hue: 0,
+      landsFrom: null,
+      landsBy: null,
+      arrival: null,
+      arrivalDays: null,
+      mark: null,
     });
     expect(rowOf(d.parcels.rows, 2)).toMatchObject({
       label: "other.example …2075",
@@ -444,7 +451,9 @@ describe("lines, months and rates", () => {
 
 describe("limits", () => {
   test("one row: the customs line, the VAT rate and fee, when it was exported and how long it stays fresh, whether or not a parcel is on its way", () => {
-    const expected = [{ line: 300, vatPercent: 18, feeGel: 20, nearPercent: 5, exportedAt: AT, staleHours: STALE_HOURS, budget: false }];
+    const expected = [
+      { line: 300, vatPercent: 18, feeGel: 20, nearPercent: 5, exportedAt: AT, staleHours: STALE_HOURS, budget: false, schema: SCHEMA },
+    ];
     expect(buildDashboard(input()).limits.rows).toEqual(expected);
     expect(buildDashboard(input({ parcels: [] })).limits.rows).toEqual(expected);
     expect(STALE_HOURS).toBe(48);
@@ -702,6 +711,162 @@ describe("flights", () => {
 
   test("no parcel in the air: no row", () => {
     expect(whole(input()).flights.rows).toEqual([]);
+  });
+});
+
+// What a page from 4.8.0 on reads beside the fields an older deployed page does. A refresh must
+// still draw on that older page, so these are only ever added: no older field changes its meaning.
+describe("what a newer page reads", () => {
+  const FLYING = "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY";
+  const flying = (id: number, expected: string) =>
+    parcel({
+      shipmentId: id,
+      commonStatusCode: FLYING,
+      commonStatusDate: { date: "2026-11-10 08:00:00" },
+      receiveTcountryExpectedDate: { date: `${expected} 00:00:00.000000` },
+    });
+  const all = (over: Partial<DashboardInput>) => whole(input(over));
+
+  test("the limits row says which shape the export has, so an older page can say it is older than its data", () => {
+    expect(all({}).limits.rows[0].schema).toBe(SCHEMA);
+    expect(SCHEMA).toBe(2);
+  });
+
+  test("a parcel in the air says when it lands, as its lane does; one not in the air says nothing", () => {
+    const d = all({ parcels: [flying(1, "2026-11-21"), flying(2, "2026-11-15"), parcel({ shipmentId: 3 })] });
+    expect(d.parcels.rows.map((r) => [r.parcel, r.landsFrom, r.landsBy, r.arrival, r.arrivalDays])).toEqual([
+      [1, "2026-11-21", "2026-11-21", "due", null],
+      [2, "2026-11-15", "2026-11-15", "late", 2],
+      [3, null, null, null, null],
+    ]);
+    const lane = d.flights.rows.find((r) => r.lane === rowOf(d.parcels.rows, 1).lane)!;
+    expect([lane.earliest, lane.expected, lane.state, lane.days]).toEqual(["2026-11-21", "2026-11-21", "due", null]);
+  });
+
+  test("a parcel that has landed and is not yet handed over says the day it landed, and is in no lane", () => {
+    const office = parcel({
+      shipmentId: 4,
+      commonStatusCode: "COMMON_STATUS_RECEIVED_OUTSTOCK",
+      commonStatusDate: { date: "2026-11-16 08:00:00" },
+    });
+    const row = all({ parcels: [office] }).parcels.rows[0];
+    expect([row.place, row.lane, row.landsFrom, row.landsBy, row.arrival, row.arrivalDays]).toEqual([
+      "transit",
+      null,
+      "2026-11-16",
+      "2026-11-16",
+      "landed",
+      null,
+    ]);
+  });
+
+  test("a parcel ready to pick up is past landing: it says no day and no arrival", () => {
+    const ready = parcel({ shipmentId: 5, commonStatusCode: READY, readyForPickupDate: { date: "2026-11-16 08:00:00" } });
+    const row = all({ parcels: [ready] }).parcels.rows[0];
+    expect([row.place, row.landsFrom, row.landsBy, row.arrival]).toEqual(["tbilisi", null, null, null]);
+  });
+
+  test("a parcel carries its forwarder's hue, the one its lane is drawn in", () => {
+    const camex = { ...flying(1, "2026-11-21"), forwarder: "camex" };
+    const d = all({ parcels: [camex, parcel({ shipmentId: 2 })] });
+    expect(d.parcels.rows.map((r) => [r.forwarder, r.hue])).toEqual([
+      ["Camex", 1],
+      ["Boxette", 0],
+    ]);
+    expect(d.flights.rows.map((r) => r.hue)).toEqual([1]);
+  });
+
+  test("a to-do row: the mark it is drawn with, the parcel it is about, and only what its verb does not say", () => {
+    const d = all({
+      parcels: [
+        parcel({ shipmentId: 1, commonStatusCode: READY, isPaid: true, commonStatusDate: { date: "2026-11-16 10:00:00" } }),
+        parcel({ shipmentId: 2, commonStatusCode: "COMMON_STATUS_DELIVERY_REQUEST", trCode: "1Z999AA10000000002", isPaid: false }),
+        parcel({ shipmentId: 3, trCode: "1Z999AA10000000003", isDeclared: false }),
+        parcel({
+          shipmentId: 4,
+          commonStatusCode: WAREHOUSE,
+          trCode: "1Z999AA10000000004",
+          commonStatusDate: { date: "2026-11-05 10:00:00" },
+        }),
+      ],
+      ledger: new Map([
+        ["boxette:1", moma],
+        ["boxette:2", { ...moma, parcel: 2 }],
+        ["boxette:4", { ...moma, parcel: 4 }],
+      ]),
+      mail: {
+        at: "2026-11-17T17:00:00Z",
+        unfiled: [
+          {
+            order: "a.example #1001",
+            from: "o@a.example",
+            fromName: "A",
+            subject: "Your order shipped",
+            date: "2026-11-12T08:00:00Z",
+            account: "m",
+          },
+          {
+            order: "b.example #1002",
+            from: "o@b.example",
+            fromName: "B",
+            subject: "Order confirmed",
+            date: "2026-11-13T08:00:00Z",
+            account: "m",
+          },
+        ],
+      },
+    });
+    expect(d.todo.rows.map((r) => [r.kind, r.mark, r.ref, r.detail])).toEqual([
+      ["pay-freight", "move", "boxette:2", null],
+      ["pick-up", "move", "boxette:1", "since 16 Nov"],
+      ["stuck", "blocked", "boxette:4", "at the forwarder's warehouse for 12 days (since 5 Nov): ask the forwarder"],
+      ["declare", "yes", "boxette:3", null],
+      ["ledger-gap", "yes", "boxette:3", "no order on record"],
+      ["unfiled-mail", "yes", null, "mail of 12 Nov"],
+      ["unshipped", "wait", null, "mail of 13 Nov"],
+    ]);
+    // An older page reads `text`, which says what it always said.
+    expect(d.todo.rows.map((r) => r.text)).toEqual([
+      "in Tbilisi with freight unpaid",
+      "ready for pick-up since 16 Nov",
+      "at the forwarder's warehouse for 12 days (since 5 Nov): ask the forwarder",
+      "NOT DECLARED",
+      "no order on record",
+      "shipped, not filed (mail of 12 Nov)",
+      "not shipped yet (mail of 13 Nov)",
+    ]);
+  });
+
+  test("a parcel held at customs is blocked, and says nothing more: its verb has said it", () => {
+    const held = parcel({ commonStatusCode: "COMMON_STATUS_DELIVERY_REQUEST", isPaid: true, isDetainedAtCustoms: true });
+    const row = all({ parcels: [held] }).todo.rows.find((r) => r.kind === "customs");
+    expect(row && [row.mark, row.ref, row.detail]).toEqual(["blocked", "boxette:1", null]);
+  });
+
+  test("an add-on's row is drawn with its kind's mark and says what the add-on wrote", () => {
+    const extras: Extras = { ...EXTRAS, todo: () => [{ kind: "answer", tier: TIER.answer, label: "MoMA …2075", text: "Which month?" }] };
+    expect(all({ extras }).todo.rows).toEqual([
+      { kind: "answer", tier: "you", label: "MoMA …2075", text: "Which month?", detail: "Which month?", mark: "move", ref: null },
+    ]);
+  });
+
+  test("a flagged parcel carries its most urgent row's mark; one nothing waits on carries none", () => {
+    const d = all({
+      parcels: [
+        parcel({ shipmentId: 1 }),
+        parcel({ shipmentId: 2, commonStatusCode: READY, isPaid: true, trCode: "1Z999AA10000000002" }),
+        parcel({ shipmentId: 3, trCode: "1Z999AA10000000003", isDeclared: false }),
+      ],
+      ledger: new Map([
+        ["boxette:1", moma],
+        ["boxette:3", { ...moma, parcel: 3 }],
+      ]),
+    });
+    expect(d.parcels.rows.map((r) => [r.parcel, r.mark])).toEqual([
+      [2, "move"],
+      [1, null],
+      [3, "yes"],
+    ]);
   });
 });
 

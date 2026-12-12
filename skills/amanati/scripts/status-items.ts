@@ -62,6 +62,8 @@ type Namer = (v: ParcelView) => string;
 
 // What status says of a live parcel with no ledger entry and no earlier id.
 export const NOT_IN_LEDGER = "no order on record";
+// And of one its forwarder registered on arrival, with no declaration.
+export const NOT_DECLARED = "NOT DECLARED";
 
 const dismissedParcel = (d: Dismissal): string | null => ("parcel" in d ? ledgerId(d.forwarder, d.parcel) : null);
 
@@ -143,7 +145,7 @@ export function parcelItems(views: ParcelView[], now: number, ages: Readonly<Rec
     }
 
     if (v.notDeclared) {
-      push("declare", "NOT DECLARED", v.declareHint ?? null);
+      push("declare", NOT_DECLARED, v.declareHint ?? null);
     } else if (v.declared === null) {
       // Declared, in a way this skill cannot read (a currency it holds no rate for): no customs check runs on it.
       push("declare", "its declared value cannot be read: check it against the 300 GEL limit by hand");

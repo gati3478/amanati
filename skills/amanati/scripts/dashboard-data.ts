@@ -20,7 +20,7 @@ import {
 import { ledgerId, type Dismissal, type LedgerEntry } from "./ledger-format.ts";
 import { flightGroups, neighboursOf, STAGES, type ParcelView } from "./parcel.ts";
 import { DAY_MS, isIsoDay, shortDay, tbilisiDay } from "./calendar.ts";
-import { inAir, laneKey, lanes } from "./flights.ts";
+import { inAir, laneKey, lanes, type Lane } from "./flights.ts";
 import { stillUnfiled } from "./mail-orders.ts";
 import { CENTS, CURRENCY_SYMBOL } from "./money.ts";
 import { shopBrand, shopHost } from "./order.ts";
@@ -29,6 +29,7 @@ import {
   FRESH_MS,
   ITEM_KINDS,
   ledgerGaps,
+  NOT_DECLARED,
   parcelItems,
   parcelLabel,
   rank,
@@ -82,6 +83,20 @@ export const TIER: Readonly<Record<TodoKind, Tier>> = {
   unshipped: "wait",
 };
 
+// The mark a row is drawn with, and its parcel's row with it (ruled 12-12-2026): blocked, which
+// nobody here can clear; the user's move; work that waits for the user's yes; a shop's move.
+export const MARKS = ["blocked", "move", "yes", "wait"] as const;
+export type Mark = (typeof MARKS)[number];
+const BLOCKED: readonly TodoKind[] = ["customs", "stuck"];
+const MARK_OF_TIER: Readonly<Record<Tier, Mark>> = { you: "move", yes: "yes", wait: "wait" };
+const markOf = (kind: TodoKind): Mark => (BLOCKED.includes(kind) ? "blocked" : MARK_OF_TIER[TIER[kind]]);
+
+// The export's shape, counted up when a page must change to read it. A page holds the number it
+// was written for, and says it is older than its data when the export's is higher.
+export const SCHEMA = 2;
+// A parcel's `arrival` when it has landed: a lane's states are of parcels still in the air.
+const LANDED = "landed";
+
 // Where a parcel is, as the page groups them: in Tbilisi, in the air, or abroad with its forwarder
 // (received there or still expected). A stage unknown here is its own group, on top: it is news.
 const PLACES = ["other", "tbilisi", "transit", "abroad"] as const;
@@ -108,6 +123,9 @@ export type DashboardInput = {
 };
 
 export type TodoRow = { kind: TodoKind; tier: Tier; label: string | null; text: string };
+// A row as exported. `text` is the whole of it, which a page older than SCHEMA 2 prints; `detail`
+// is what is left once the kind's verb and the label are said; `ref` is the parcel it is about.
+type ListedRow = TodoRow & { detail: string | null; mark: Mark; ref: string | null };
 
 // What an add-on adds to the page (addon.ts); NO_EXTRAS is the page without one.
 export type Extras = {
@@ -196,9 +214,14 @@ export function buildDashboard(i: DashboardInput): Datasets {
         a.id - b.id,
     );
   const entryOf = (p: ParcelView): LedgerEntry | undefined => i.ledger.get(refOf(p));
+  const flying = lanes(i.parcels, tbilisiDay(i.at));
+  const laneOf = new Map(flying.map((l) => [l.key, l]));
   // "MoMA …2075": the shop as an add-on names it, else its host.
   const label = (p: ParcelView): string => parcelLabel(p, (host) => i.extras.shops.get(host));
   const labelOf = new Map(live.map((p) => [refOf(p), label(p)]));
+  const waiting = todo(i, live, labelOf);
+  // Rows are most urgent first, so a parcel's first row is the one its mark is.
+  const markOfParcel = (ref: string): Mark | null => waiting.find((r) => r.ref === ref)?.mark ?? null;
 
   const parcels = live.map((p) => {
     // Same-store parcels customs could sum with this one: on a flight it may take (flightGroups),
@@ -225,6 +248,8 @@ export function buildDashboard(i: DashboardInput): Datasets {
     // A value under the line never prints as the line: it is cut to the cent, not rounded up to it.
     const inGel = p.declared === null ? null : gel(p.declared, p.currency, i.line);
     const declaredGel = inGel === null ? null : state === "pays" ? round2(inGel) : Math.floor(inGel * CENTS) / CENTS;
+    const lane = inAir(p) ? laneOf.get(laneKey(p)) : undefined;
+    const touchedDown = p.stage === "transit" && p.landed ? p.landed : null;
 
     return {
       ref: refOf(p),
@@ -246,6 +271,14 @@ export function buildDashboard(i: DashboardInput): Datasets {
       notDeclared: p.notDeclared,
       inLedger: entryOf(p) !== undefined,
       lane: inAir(p) ? laneKey(p) : null, // the timeline's lane it is in: the lane unfolds onto its parcels
+      hue: listed(p), // its forwarder's place in the profile, as its lane's
+      // When it lands, as its lane says: the window's two ends, and how the day stands against today.
+      // One that has landed and is not handed over yet is in no lane: both ends are the day it landed.
+      landsFrom: lane?.earliest ?? touchedDown,
+      landsBy: lane?.expected ?? touchedDown,
+      arrival: lane?.state ?? (touchedDown ? LANDED : null),
+      arrivalDays: lane?.days ?? null,
+      mark: markOfParcel(refOf(p)),
     };
   });
 
@@ -269,7 +302,7 @@ export function buildDashboard(i: DashboardInput): Datasets {
     lines: { rows: lines, meta: meta(["the ledger", ...i.extras.inputs.lines].join(", ")) },
     months: { rows: i.extras.months, meta: meta(i.extras.inputs.months.join(", ") || "no add-on") },
     todo: {
-      rows: todo(i, live, labelOf),
+      rows: waiting,
       meta: meta(["the forwarders' parcel lists, the ledger, the last mail search", ...i.extras.inputs.todo].join(", ")),
     },
     // What the page states beside its numbers, so none of it is typed into the page.
@@ -283,6 +316,7 @@ export function buildDashboard(i: DashboardInput): Datasets {
           exportedAt: i.at,
           staleHours: STALE_HOURS,
           budget: i.extras.inputs.months.length > 0,
+          schema: SCHEMA,
         },
       ],
       meta: meta("the forwarders' customs limit"),
@@ -291,17 +325,17 @@ export function buildDashboard(i: DashboardInput): Datasets {
       rows: currencies.map((c) => ({ currency: CURRENCY_SYMBOL[c], rate: rateOf(i.line, c) })),
       meta: meta("the forwarders' rates (NBG's)"),
     },
-    flights: { rows: flightRows(i, listed), meta: meta("the forwarders' parcel lists, delivered parcels included") },
+    flights: { rows: flightRows(i, flying, listed), meta: meta("the forwarders' parcel lists, delivered parcels included") },
   };
 }
 
 // The timeline's lanes, a row per flight. The forwarder is shown by name and coloured by its place
 // in the profile (`hue`); `today` is the export's day in Tbilisi, so the page computes no day.
-function flightRows(i: DashboardInput, listed: (p: ParcelView) => number): Row[] {
+function flightRows(i: DashboardInput, flying: Lane[], listed: (p: ParcelView) => number): Row[] {
   const today = tbilisiDay(i.at);
   const named = (id: string): string => i.forwarders.find((f) => f.id === id)?.name ?? id;
   const hue = (id: string): number => listed({ forwarder: id } as ParcelView);
-  return lanes(i.parcels, today).map(({ key, origin: _, ...l }) => ({
+  return flying.map(({ key, origin: _, ...l }) => ({
     lane: key,
     ...l,
     forwarder: named(l.forwarder),
@@ -316,26 +350,46 @@ function flightRows(i: DashboardInput, listed: (p: ParcelView) => number): Row[]
 // acted on, its plan when that has changes to write, and a mail search too old to speak for.
 // A row is a label (the parcel or order) and what is true of it. A status hint (a command) and a
 // mail subject never reach the page; an add-on's note is shown as the add-on words it, less its backticks.
-function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string>): Row[] {
-  const rows: { kind: TodoKind; tier: Tier; label: string | null; text: string }[] = [];
-  const row = (kind: TodoKind, label: string | null, text: string): void => {
-    rows.push({ kind, tier: TIER[kind], label, text });
+function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string>): ListedRow[] {
+  const rows: ListedRow[] = [];
+  const row = (kind: TodoKind, label: string | null, text: string, detail: string | null = text, ref: string | null = null): void => {
+    rows.push({ kind, tier: TIER[kind], label, text, detail, mark: markOf(kind), ref });
   };
 
   const now = Date.parse(i.at);
   const name = (v: ParcelView): string => labelOf.get(refOf(v))!;
+  const mailDay = (item: Item): string | null => (isIsoDay(item.since!) ? `mail of ${shortDay(item.since!)}` : null);
   const unfiled = unfiledItems(i.mail ?? undefined, stillUnfiled(i.ledger, i.dismissed)).map(
-    (item): Item => (isIsoDay(item.since!) ? { ...item, text: `${item.text} (mail of ${shortDay(item.since!)})` } : item),
+    (item): Item => (mailDay(item) ? { ...item, text: `${item.text} (${mailDay(item)})` } : item),
   );
+  // What a status item leaves to say once its verb is said: nothing, a day, or all of it.
+  const detail = (item: Item): string | null => {
+    const kind = item.kind as TodoKind;
+    if (kind === "customs" || kind === "pay-freight" || (kind === "declare" && item.text === NOT_DECLARED)) {
+      return null;
+    }
+
+    if (kind === "pick-up") {
+      return item.since ? `since ${shortDay(item.since)}` : null;
+    }
+
+    return kind === "unfiled-mail" || kind === "unshipped" ? mailDay(item) : item.text;
+  };
   for (const item of rank([
     ...parcelItems(live, now, STAGE_AGE_DAYS, name),
     ...ledgerGaps(live, i.ledger, i.dismissed, name),
     ...unfiled,
   ])) {
-    row(item.kind as TodoKind, item.name, item.text);
+    row(
+      item.kind as TodoKind,
+      item.name,
+      item.text,
+      detail(item),
+      item.of ? refOf({ forwarder: item.of.forwarder, id: item.of.parcel }) : null,
+    );
   }
 
-  rows.push(...i.extras.todo(labelOf));
+  rows.push(...i.extras.todo(labelOf).map((r) => ({ ...r, detail: r.text, mark: markOf(r.kind), ref: null })));
 
   const age = i.mail ? now - Date.parse(i.mail.at) : null;
   if (age === null) {

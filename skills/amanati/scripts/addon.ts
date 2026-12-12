@@ -52,8 +52,10 @@ export type Addon = ProfilePart & {
 
   // Its part of the dashboard, over the parcels and ledger the refresh has read at `at`, the
   // export's moment; `options` are its own of `dashboard.ts refresh`. null: nothing to add.
+  // `panel`: the section of the page that draws its part, as dashboard-page.ts (withPanels) takes it.
   dashboard: {
     options: Record<string, string>;
+    panel(): string;
     extras(
       profile: Profile,
       opts: Map<string, string>,

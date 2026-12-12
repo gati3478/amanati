@@ -3,12 +3,12 @@
   "light": {
     "ground": "#ffffff", "card": "#f4f4f5", "text": "#18181b", "muted": "#52525b", "border": "#d4d4d8",
     "good": "#166534", "warning": "#92400e", "bad": "#b91c1c",
-    "charts": ["#1d4ed8", "#7e22ce", "#c2410c"]
+    "charts": ["#1d4ed8", "#7e22ce", "#0891b2", "#c2410c"]
   },
   "dark": {
     "ground": "#18181b", "card": "#27272a", "text": "#f4f4f5", "muted": "#a1a1aa", "border": "#3f3f46",
     "good": "#4ade80", "warning": "#fbbf24", "bad": "#f87171",
-    "charts": ["#60a5fa", "#c084fc", "#fb923c"]
+    "charts": ["#60a5fa", "#c084fc", "#22d3ee", "#fb923c"]
   },
   "corners": "4px",
   "sizes": { "caption": "13px", "body": "16px", "heading": "19px", "title": "28px" },
