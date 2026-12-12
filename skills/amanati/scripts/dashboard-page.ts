@@ -160,27 +160,18 @@ const FRAME = [
   "[hidden]{display:none!important}",
   ".dash-skeleton{color:transparent}",
   "#dash-error{color:var(--color-bad)}",
-  "#dash-theme{position:absolute;top:-6px;right:0;z-index:1;padding:2px 10px;font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);background:none;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer}",
 ].join("");
 
-// The page follows the system's theme until its reader presses the switch (ruled 26-11-2026); the
-// choice is kept in the browser for the next refresh of the same file. It runs before the page is
-// drawn, so a kept theme is the first one painted. A browser may refuse a local file its storage:
-// the switch then works for the visit.
+// The switch between light and dark is the page's own (dashboard/index.html, its "theme" drawing),
+// which keeps the reader's choice under this key. The frame applies a kept choice before the page
+// is drawn, so it is the first theme painted. A browser may refuse a local file its storage: the
+// switch then works for the visit.
 const THEME_KEY = "parcel-dashboard-theme";
-const SWITCH = `(() => {
-  const root = document.documentElement;
-  const button = document.getElementById("dash-theme");
-  const kept = () => { try { return localStorage.getItem("${THEME_KEY}"); } catch { return null; } };
-  const now = () => root.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  const show = () => { button.textContent = now() === "dark" ? "Light" : "Dark"; button.hidden = false; };
-  if (["light", "dark"].includes(kept())) { root.setAttribute("data-theme", kept()); }
-  button.addEventListener("click", () => {
-    root.setAttribute("data-theme", now() === "dark" ? "light" : "dark");
-    try { localStorage.setItem("${THEME_KEY}", now()); } catch {}
-    show();
-  });
-  show();
+const KEPT_THEME = `(() => {
+  try {
+    const kept = localStorage.getItem("${THEME_KEY}");
+    if (kept === "light" || kept === "dark") { document.documentElement.setAttribute("data-theme", kept); }
+  } catch {}
 })();`;
 
 // Where an add-on's panel stands in the page: after the parcels, before the fold.
@@ -221,8 +212,7 @@ export function localPage(source: string, look: Look, runtime: string, datasets:
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`,
     `<meta http-equiv="Content-Security-Policy" content="${POLICY}"><title>Parcels</title><style>${style}</style></head><body>`,
     `<script>${runtime}</script><script>localDash(${inline(datasets)}, ${inline(colours)});</script>`,
-    // The switch stands in the page's own column, at its top corner, and is there before the page is drawn.
-    `<div id="dash-root"><button id="dash-theme" type="button" aria-label="Switch between light and dark" hidden></button><script>${SWITCH}</script>`,
+    `<div id="dash-root"><script>${KEPT_THEME}</script>`,
     `${source}</div><script>dash.run();</script></body></html>`,
   ].join("\n");
 }

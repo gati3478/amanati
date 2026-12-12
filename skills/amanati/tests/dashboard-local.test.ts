@@ -57,6 +57,7 @@ const source = readFileSync(PAGE, "utf8");
 const runtime = readFileSync(join(SKILL_ROOT, "dashboard", "local.js"), "utf8");
 const look = readLook(readFileSync(join(SKILL_ROOT, "dashboard", "look.json"), "utf8"));
 const built = (datasets = exported(), with_: Look = look) => localPage(source, with_, runtime, datasets);
+const buttons = (html: string): number => html.split("<button").length - 1;
 
 // The file as a browser would run it: the markup in place, then each script in order, `window`'s
 // own names in reach as a page's are.
@@ -120,8 +121,6 @@ describe("the local page", () => {
   });
 });
 
-// The maintainer, 26-11-2026: a switch between light and dark. The claude.ai page follows the app's
-// own theme, which no page can turn; the local page's frame is this skill's.
 describe("with no add-on that budgets", () => {
   test("the page says nothing of a budget: a parcel's lines carry no such columns", () => {
     const page = open(built());
@@ -141,19 +140,22 @@ describe("with no add-on that budgets", () => {
   });
 });
 
+// The maintainer, 26-11-2026 and 13-12-2026: a switch between light and dark, the page's own on
+// every host. It turns the document by `data-theme` on the root, which the frame's CSS reads here
+// and the Data type mirrors into its own attribute.
 describe("the theme switch", () => {
   const KEY = "parcel-dashboard-theme";
   const theme = (page: { document: Document }) => page.document.documentElement.getAttribute("data-theme");
   const button = (page: { document: Document }) =>
-    page.document.querySelector("#dash-theme") as unknown as { textContent: string; hidden: boolean; click(): void };
+    page.document.querySelector(".pd-head .pd-theme") as unknown as { textContent: string; click(): void };
+  const systemDark = (w: Window) => Object.defineProperty(w, "matchMedia", { value: () => ({ matches: true, addEventListener() {} }) });
 
   test("follows the system until pressed; a press turns the page the other way, says what the next press does, and is kept", () => {
     let storage: Storage | null = null;
     const page = open(built(), (w) => {
       storage = w.localStorage as unknown as Storage;
     });
-    expect(theme(page)).toBeNull();
-    expect([button(page).textContent, button(page).hidden]).toEqual(["Dark", false]);
+    expect([theme(page), button(page).textContent, storage!.getItem(KEY)]).toEqual([null, "Dark", null]);
     button(page).click();
     expect([theme(page), button(page).textContent, storage!.getItem(KEY)]).toEqual(["dark", "Light", "dark"]);
     button(page).click();
@@ -161,13 +163,29 @@ describe("the theme switch", () => {
     expect(page.text("#dash-error")).toEqual([]);
   });
 
+  test("under a dark system the first press gives light", () => {
+    const page = open(built(), systemDark);
+    expect([theme(page), button(page).textContent]).toEqual([null, "Light"]);
+    button(page).click();
+    expect([theme(page), button(page).textContent]).toEqual(["light", "Dark"]);
+  });
+
   test("the choice kept from a visit before is the page's theme from its first paint; a kept value that is no theme is ignored", () => {
     const kept = open(built(), (w) => w.localStorage.setItem(KEY, "dark"));
     expect([theme(kept), button(kept).textContent]).toEqual(["dark", "Light"]);
-    // The switch stands in the page's own column, before the page's source.
-    expect(built().indexOf('id="dash-root"')).toBeLessThan(built().indexOf('id="dash-theme"'));
-    expect(built().indexOf('id="dash-theme"')).toBeLessThan(built().indexOf('<meta name="dash-one-writer">'));
+    // The frame applies the kept choice before the page's source, and draws no switch of its own.
+    expect(built().indexOf(KEY)).toBeLessThan(built().indexOf('<meta name="dash-one-writer">'));
+    expect(built()).not.toContain("dash-theme");
+    expect(buttons(built())).toBe(1);
     expect(theme(open(built(), (w) => w.localStorage.setItem(KEY, "sepia;}")))).toBeNull();
+  });
+
+  test("with no frame to apply it, as on the claude.ai page, the page applies a kept choice itself", () => {
+    const frameless = built().replace(/(<div id="dash-root">)<script>[\s\S]*?<\/script>/, "$1");
+    expect(frameless.indexOf(KEY)).toBeGreaterThan(frameless.indexOf('<meta name="dash-one-writer">'));
+    const kept = open(frameless, (w) => w.localStorage.setItem(KEY, "dark"));
+    expect([theme(kept), button(kept).textContent]).toEqual(["dark", "Light"]);
+    expect(theme(open(frameless, (w) => w.localStorage.setItem(KEY, "sepia;}")))).toBeNull();
   });
 
   test("where a local file is refused its storage, the switch still works for the visit", () => {
@@ -182,6 +200,28 @@ describe("the theme switch", () => {
     button(page).click();
     expect([theme(page), button(page).textContent]).toEqual(["dark", "Light"]);
     expect(page.text(".pd-verdict .pd-v")).toEqual(["1 thing needs you."]);
+  });
+
+  test("the system turning dark while the page follows it changes what the button offers", () => {
+    const system = {
+      matches: false,
+      heard: () => {},
+      addEventListener(_: string, listener: () => void) {
+        this.heard = listener;
+      },
+    };
+    const page = open(built(), (w) => Object.defineProperty(w, "matchMedia", { value: () => system }));
+    expect(button(page).textContent).toBe("Dark");
+    system.matches = true;
+    system.heard();
+    expect(button(page).textContent).toBe("Light");
+  });
+
+  test("a theme its host sets while the page is open changes what the button offers", async () => {
+    const page = open(built());
+    page.document.documentElement.setAttribute("data-theme", "dark");
+    await new Promise((done) => setTimeout(done, 0));
+    expect(button(page).textContent).toBe("Light");
   });
 });
 

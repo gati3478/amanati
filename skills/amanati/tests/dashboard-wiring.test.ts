@@ -96,6 +96,15 @@ describe("a fresh export", () => {
   });
 });
 
+// The Data type turns its whole document by `data-theme` on the root, so the page's switch sets that.
+test("the page's own switch between light and dark: a press sets the root's theme and offers the other", () => {
+  const page = mountPage(exported());
+  const button = page.document.querySelector(".pd-theme") as unknown as { textContent: string; click(): void };
+  expect([page.document.documentElement.getAttribute("data-theme"), button.textContent]).toEqual([null, "Dark"]);
+  button.click();
+  expect([page.document.documentElement.getAttribute("data-theme"), button.textContent]).toEqual(["dark", "Light"]);
+});
+
 test("a parcel to pick up: the verdict counts it, its row is the user's move under To do, and it is in Tbilisi", () => {
   const page = mountPage(exported({ parcels: [parcel({ commonStatusCode: READY, isPaid: true, declaredUsd: "20.00" })] }));
   expect(page.text(".pd-verdict .pd-v")).toEqual(["1 thing needs you."]);

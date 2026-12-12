@@ -7,8 +7,11 @@
   .pd { display: grid; gap: var(--cds-gap-xl); min-width: 0; container-type: inline-size; font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-body); font-variant-numeric: oldstyle-nums slashed-zero; }
   /* Figures that stand under one another are lining and tabular; in a sentence they are old-style. */
   .pd-amount, .pd-when, .pd-table, .pd-n, .pd-tail, .pd-ref { font-variant-numeric: lining-nums tabular-nums slashed-zero; }
-  .pd-head { display: grid; gap: var(--cds-gap-sm); }
-  .pd-fresh { margin: 0; font-size: var(--cds-font-size-caption); font-weight: 400; color: var(--color-fg-muted); }
+  .pd-head { position: relative; display: grid; gap: var(--cds-gap-sm); }
+  .pd-fresh { margin: 0; padding-right: 5rem; font-size: var(--cds-font-size-caption); font-weight: 400; color: var(--color-fg-muted); }
+  /* The switch between light and dark, in the head's corner; its ::after gives a finger room. */
+  .pd-theme { position: absolute; top: -0.25rem; right: 0; min-width: 3.5rem; padding: 2px 10px; font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); background: none; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); cursor: pointer; }
+  .pd-theme::after { content: ""; position: absolute; inset: -0.6rem; }
   .pd-verdict { margin: 0; font-size: var(--cds-font-size-title); font-weight: 600; line-height: 1.15; text-wrap: balance; }
   .pd-verdict b { font-weight: inherit; color: var(--color-warn); }
   .pd-lede { margin: 0; max-width: 60ch; }
@@ -179,6 +182,8 @@
 <!-- Words the page's drawings put beside the data. {name} is filled in by the drawing. -->
 <template class="pd-words" id="pd-words">
   <span data-word="failed">Failed to load</span>
+  <span data-word="theme-light">Light</span>
+  <span data-word="theme-dark">Dark</span>
   <span data-word="mark-blocked">Blocked</span>
   <span data-word="mark-move">Your move</span>
   <span data-word="mark-yes">Waits for your yes</span>
@@ -258,6 +263,7 @@
 
 <div class="pd">
   <header class="pd-head" id="top">
+    <button class="pd-theme" type="button" data-draw="theme" aria-label="Switch between light and dark"></button>
     <h1 class="pd-fresh">Parcels · <span data-draw="exported" data-source="limits" data-field="exportedAt" data-row="0">—</span></h1>
     <p class="pd-verdict" data-read lang="en">
       <span class="pd-v" data-variant="you-none" hidden>Nothing needs you.</span>
@@ -737,6 +743,42 @@
     hide("#pair", none("todo") && none("charted"));
     hide("#parcels", none("inFlight") && none("ordered"));
     hide("#rules", none("inFlight"));
+  });
+
+  // The reader's own switch between light and dark (the maintainer, 26-11-2026 and 13-12-2026). A
+  // host turns its whole document by `data-theme` on the root: the type mirrors it into its own
+  // attribute, the local page's frame reads it. The page follows its host until pressed; a choice
+  // is kept in this browser, where the browser allows one. The button names what a press gives.
+  const THEME_KEY = "parcel-dashboard-theme";
+  const THEMES = ["light", "dark"];
+  let themeWatched = false;
+  dash.draw("theme", (button) => {
+    const root = document.documentElement;
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    const set = () => root.getAttribute("data-theme");
+    const other = () => ((THEMES.includes(set()) ? set() : system.matches ? "dark" : "light") === "dark" ? "light" : "dark");
+    const say = () => document.querySelectorAll('[data-draw="theme"]').forEach((el) => put(el, word(`theme-${other()}`)));
+    const store = (act) => { try { return act(window.localStorage); } catch { return null; } };
+
+    if (!themeWatched) {
+      themeWatched = true;
+      const kept = store((s) => s.getItem(THEME_KEY));
+      if (THEMES.includes(kept)) {
+        root.setAttribute("data-theme", kept);
+      }
+
+      // A theme the host or the system changes while the page is open changes what a press gives.
+      new window.MutationObserver(say).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+      system.addEventListener("change", say);
+    }
+
+    button.onclick = () => {
+      const next = other();
+      root.setAttribute("data-theme", next);
+      store((s) => s.setItem(THEME_KEY, next));
+      say();
+    };
+    say();
   });
 
   // One value each: a cell of the summary or of the customs line, as it is or formatted.
