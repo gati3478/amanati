@@ -18,7 +18,7 @@ import { CONFIG_FILE, himalaya } from "./mail-driver.ts";
 import type { ParcelSource } from "./parcel.ts";
 import { run } from "./proc.ts";
 import { himalayaConfig, type Mailbox, type Profile } from "./profile.ts";
-import { install, upgrade } from "./machine.ts";
+import { install, quitIt, upgrade } from "./machine.ts";
 import { PROVIDERS } from "./managers.ts";
 import { ensureMailboxes, ensureSignedIn } from "./secrets.ts";
 
@@ -113,6 +113,7 @@ export async function browser(
   profile: Profile,
   stateOf: typeof browserState = browserState,
   needsPort = profile.amazon !== null,
+  platform: string = process.platform,
 ): Promise<Verdict | null> {
   const { cdpUrl, chromium } = profile.browser;
   const port = new URL(cdpUrl).port;
@@ -135,7 +136,7 @@ export async function browser(
       state: "fix",
       name: BROWSER,
       fact: "running without its debugging port",
-      fix: `quit it (⌘Q); the scripts start it with --remote-debugging-port=${port}`,
+      fix: `${quitIt(platform)}; the scripts start it with --remote-debugging-port=${port}`,
     };
   }
 
@@ -154,7 +155,8 @@ export async function browser(
 const TOKEN_WARN_DAYS = 30; // under this many days left, renewing is a fix
 
 // What a profile read through the user's own session is offered when that session does not answer
-// (locked, or signed out): only a token of the scripts' own never does either.
+// (locked, or signed out): only a token of the scripts' own never does either. Not where that token
+// is itself an unlocked session, whose fix already says how the scripts are given one.
 const TOKEN_OFFER = "once it answers, `setup.ts add secrets --token y` gives the scripts a token that never locks";
 
 export async function manager(profile: Profile): Promise<Verdict> {
@@ -167,7 +169,7 @@ export async function manager(profile: Profile): Promise<Verdict> {
   // The line's name is its subject, said once: "Proton Pass: locked: …", "Proton Pass: took no sign-in …".
   const subject = [`${provider.name} is `, `${provider.name} `].find((s) => verdict.fact.startsWith(s)) ?? "";
   const fact = verdict.fact.slice(subject.length);
-  return verdict.state === "fix" && !secrets.token && installed(provider.cli)
+  return verdict.state === "fix" && !secrets.token && !provider.tokenIsSession && installed(provider.cli)
     ? { ...verdict, fact, fix: TOKEN_OFFER }
     : { ...verdict, fact };
 }
@@ -187,6 +189,10 @@ export function tokenVerdict(secrets: Secrets, expires: string | null, now: numb
   const renew = provider.renewHelp;
 
   if (!expires) {
+    if (provider.tokenIsSession) {
+      return null;
+    }
+
     return { state: "note", name, fact: "its expiry is not recorded (`setup.ts add secrets` records it)" };
   }
 

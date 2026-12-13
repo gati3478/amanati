@@ -110,6 +110,7 @@ test("no question of a named command names a key to press", () => {
     "boxette-profile.ts",
     "manager-proton-pass.ts",
     "manager-1password.ts",
+    "manager-bitwarden.ts",
   ]) {
     const strings = [...read("scripts", script).matchAll(/(["`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((m) => m[2]);
     expect(

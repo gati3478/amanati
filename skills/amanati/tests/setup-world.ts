@@ -16,7 +16,9 @@ export const ITEM = passItem({ email: "test@example.test", password: PASSWORD, u
 export const mailItem = (...logins: string[]): string => passItem({ email: logins[0], username: logins[1], password: PASSWORD });
 
 // Proton Pass. With PROTON_PASS_SESSION_DIR it is the token's session: signed in only by `login`
-// with the token the last `agent create` or `renew` gave, reading only the vault it was made on.
+// with the token the last `agent create` or `renew` gave, reading only the vaults $STATE/token-vault
+// names, a line each: the one it was made on. A listing of another's logins is refused in pass-cli's
+// own words (seen 13-12-2026, pass-cli 2.8.1).
 // Without, the user's own: locked while $STATE/locked exists. Every call is logged with its session.
 // An item read whole is the one a test put there, else ITEM.
 export const PASS_CLI = `echo "pass-cli $* [\${PROTON_PASS_SESSION_DIR:+token}]" >> "$CALLS"
@@ -33,8 +35,10 @@ if [ -n "$PROTON_PASS_SESSION_DIR" ]; then
   esac
   [ -f "$S/session" ] || { echo "Error: Error listing vaults" >&2; exit 1; }
   case "$*" in
-    "vault list"*) printf '{"vaults":[{"name":"%s"}]}\\n' "$(/bin/cat "$S/token-vault")";;
-    "item list"*) if [ -f "$S/titles" ]; then /bin/cat "$S/titles"; else echo '{"items":[{"title":"Boxette"},{"title":"Mail"},{"title":"Amazon"}]}'; fi;;
+    "vault list"*) list=""; while read -r v || [ -n "$v" ]; do list="$list\${list:+,}{\\"name\\":\\"$v\\"}"; done < "$S/token-vault"; echo "{\\"vaults\\":[$list]}";;
+    "item list"*) reads=""; while read -r v || [ -n "$v" ]; do [ "$v" = "$3" ] && reads=y; done < "$S/token-vault"
+                  [ -n "$reads" ] || { echo "Error: Error finding vault" >&2; exit 1; }
+                  if [ -f "$S/titles" ]; then /bin/cat "$S/titles"; else echo '{"items":[{"title":"Boxette"},{"title":"Mail"},{"title":"Amazon"}]}'; fi;;
     *"--item-title Missing"*) echo "Error: no such item" >&2; exit 1;;
     "item view"*) item;;
     *) exit 1;;
@@ -67,6 +71,10 @@ esac`;
 export const OP = `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
 [ "$OP_SERVICE_ACCOUNT_TOKEN" = "${TOKEN}" ] || { echo "[ERROR] not signed in" >&2; exit 1; }
 echo '[{"name":"Parcels"}]'`;
+// bw under a session of the scripts' own: unlocked only with it in its environment.
+export const BW = `echo "bw $* [\${BW_SESSION:+session}]" >> "$CALLS"
+[ "$1" = status ] || exit 1
+if [ "$BW_SESSION" = "${TOKEN}" ]; then echo '{"serverUrl":"https://vault.test","status":"unlocked"}'; else echo '{"serverUrl":"https://vault.test","status":"locked"}'; fi`;
 // himalaya: an account's folders from $STATE/folders-<account>.json, one envelope from any folder.
 export const HIMALAYA = `echo "himalaya $*" >> "$CALLS"
 a=""; prev=""; for x in "$@"; do if [ "$prev" = "-a" ]; then a="$x"; fi; prev="$x"; done

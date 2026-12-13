@@ -4,7 +4,7 @@ The profile is made by `scripts/setup.ts`, a part at a time by named commands, w
 
 ## The first command
 
-`setup.ts add forwarder <id>` begins the profile, and with a login stored is all a first filing from an invoice PDF needs. It finds the password manager whose program is installed (`pass-cli` or `op`), proves the user's own session answers, and writes `[secrets]`, `[declare]` and the forwarder's table at once. It asks nothing about a token. With both programs installed it asks `--manager` first; with neither it stops with the command that installs each; with the session locked it stops with how to unlock it.
+`setup.ts add forwarder <id>` begins the profile, and with a login stored is all a first filing from an invoice PDF needs. It finds the password manager whose program is installed (`pass-cli`, `op` or `bw`), proves the user's own session answers, and writes `[secrets]`, `[declare]` and the forwarder's table at once. It asks nothing about a token. With more than one program installed it asks `--manager` first; with none it stops with the command that installs each; with the session locked it stops with how to unlock it. Bitwarden's own session is `BW_SESSION` in the scripts' environment: where it is not exported, `add secrets --token y` comes first (below).
 
 A mailbox, Amazon and a token of the scripts' own come later, when the user wants them: never ask for them first. Without a mailbox an order comes from the invoice PDF the user hands over.
 
@@ -37,7 +37,7 @@ Put each to the user as it stands, with what each answer does. The first line sa
 
 **A login is picked, not recalled.** With a token, the `--login` question lists the logins in the token's vault: pass the title the user picks. Without one it takes a whole reference.
 
-`--vault <name>` goes with any command (default `Amanati`): the Proton Pass vault a token reads, after which its agent and keyring item are named.
+`--vault <name>` (default `Amanati`) names the Proton Pass vault a token is made on, after which its agent and keyring item are named. On a profile that has a token, leave it out: the vault is the one the token reads, and the flag only picks among several.
 
 **Read, not asked.** Boxette's pick-up office is the one the account itself collects from, said in a line (`ok   pick-up office: …, the account's own`).
 
@@ -50,6 +50,7 @@ Put each to the user as it stands, with what each answer does. The first line sa
 - **Stores each login** in the password manager's own app. A forwarder's or Amazon's item carries the site's address; a mailbox's carries the mailbox's login (`reference/credentials.md` § Whose login an item is). No command takes a password.
 - **Unlocks Proton Pass for a token.** `add secrets --token y` makes the vault when absent, the agent and its token, puts the token in the keyring and signs in with it as proof. It needs the user's own `pass-cli` session signed in and unlocked; locked, it stops with the command the user runs in a terminal of their own. Run it again after.
 - **Makes a 1Password service account** in 1Password, with read access to the vault holding the logins, and puts its token in the keyring with the one command `add secrets --token y` prints. That command asks for the token at its own prompt, so the token passes through no model.
+- **Unlocks Bitwarden for a session.** `bw unlock --raw` in a terminal of the user's own prints one, and the one command `add secrets --token y` prints puts it in the keyring the same way. No day is asked for: a session has none (`reference/credentials.md` § Bitwarden says what ends it).
 
 A token is kept in the machine's keyring: the macOS Keychain, or libsecret's `secret-tool` on Linux.
 
@@ -57,7 +58,7 @@ A token is kept in the machine's keyring: the macOS Keychain, or libsecret's `se
 
 - `setup.ts set <key> <value>` writes one answer in place: `declare.shipping`, `declare.gift_cards`, `dashboard.url`, `dashboard.artifact`, `dashboard.look`, and a forwarder's `forwarders.<id>.login` or ruling. A forwarder's key is proven by a sign-in first, and Boxette's `pickup_office_id` is one of Boxette's own list. `mailboxes.<name>.archive y` signs in and writes the folder the server marks as its archive; `n` takes it out. An add-on's own key of a forwarder's table is written too, proven by the add-on's reader and no sign-in: `forwarders.<id>.<key>`, or `forwarders.<id>.<key>.<origin>` where it keeps one per origin. It writes nothing else: a forwarder's address, the browser's binary and the ledger's path decide where a login is sent and what is run, so those are the user's own edits of the file.
 - `setup.ts remove forwarder <id>` and `remove mailbox <name>` take that table out and leave every other byte. A mailbox is changed by removing and adding it.
-- `setup.ts add secrets --token y` gives a profile read through the user's own session a token of the scripts' own, which a locked session does not stop; `--renew y` renews a Proton Pass token near its end. Both need the user's session unlocked. A service account's token is replaced in 1Password and put in the keyring again.
+- `setup.ts add secrets --token y` gives a profile read through the user's own session a token of the scripts' own, which a locked session does not stop; `--renew y` renews a Proton Pass token near its end. Both need the user's session unlocked. A service account's token is replaced in 1Password and put in the keyring again, and a Bitwarden session by a new `bw unlock --raw` the same way.
 
 ## What a profile may leave out
 

@@ -15,8 +15,10 @@
 //                                              a forwarder's login or ruling (proven by a sign-in),
 //                                              mailboxes.<name>.archive
 //   setup.ts remove forwarder|mailbox <name>   its table taken out
-//   --vault <name>, with any of them: the vault a token reads (default "Amanati"); its agent and
-//                                              keyring item take the name in lower case with hyphens
+//   --vault <name>: the vault a token is made on (default "Amanati"); its agent and keyring item
+//                                              take the name in lower case with hyphens. On a
+//                                              profile that has a token the vault is the one the
+//                                              token reads, and --vault only picks among several
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -60,7 +62,17 @@ import { ledgerGaps, NOT_IN_LEDGER } from "./status-items.ts";
 
 type Env = Record<string, string | undefined>;
 type Registry = Readonly<Record<string, ForwarderTable>>;
-type Draft = { path: string; text: string; profile: Profile | null; env: Env; vault: string; registry: Registry; addons: Addon[] };
+// `vault`: --vault's, null when it was not given. `tokenVault`: what the profile's token said, once a run.
+type Draft = {
+  path: string;
+  text: string;
+  profile: Profile | null;
+  env: Env;
+  vault: string | null;
+  tokenVault?: Promise<string>;
+  registry: Registry;
+  addons: Addon[];
+};
 
 const DEFAULT_VAULT = "Amanati";
 const BRIDGE_CERT = "bridge-cert.pem";
@@ -128,6 +140,46 @@ async function tried<T>(io: Io, work: () => Promise<T>): Promise<T | null> {
 
 // --- the password manager and its token ---------------------------------------------------------
 
+// The vault a token is made on: --vault's, else setup's own name for one.
+const newVault = (d: Draft): string => d.vault ?? DEFAULT_VAULT;
+
+const quoted = (names: readonly string[]): string => names.map((n) => `"${n}"`).join(", ");
+
+// The vault the profile's token reads, asked of the token's own session: where a login's title is
+// looked up, and whose agent a renewal renews. --vault only picks among several, and one the token
+// does not read is refused: a default here once sent a listing and a renewal to a vault of its own.
+async function askedTokenVault(d: Draft): Promise<string> {
+  const { secrets } = d.profile!;
+  const provider = PROVIDERS[secrets.manager];
+  await ensureSignedIn(secrets);
+  const reads = await provider.tokenVaults!(secrets.token!);
+  if (!reads.length) {
+    throw new ParcelError(`the profile's token reads no vault: give it one in ${provider.name}, then run this again`);
+  }
+
+  if (d.vault !== null) {
+    if (reads.includes(d.vault)) {
+      return d.vault;
+    }
+
+    throw new ParcelError(
+      reads.length === 1
+        ? `the profile's token reads the vault ${quoted(reads)}, not "${d.vault}": leave --vault out`
+        : `the profile's token reads the vaults ${quoted(reads)}, not "${d.vault}": name one of them with --vault`,
+    );
+  }
+
+  if (reads.length > 1) {
+    throw new ParcelError(
+      `the profile's token reads ${reads.length} vaults (${quoted(reads)}): name the one your logins are in with --vault`,
+    );
+  }
+
+  return reads[0];
+}
+
+const tokenVault = (d: Draft): Promise<string> => (d.tokenVault ??= askedTokenVault(d));
+
 // The token a keyring already holds, if it signs in and reads the vault.
 async function keptToken(io: Io, d: Draft, provider: SecretsProvider, keyring: Keyring): Promise<boolean> {
   if ((await run(keyring.read)).code !== 0) {
@@ -139,8 +191,9 @@ async function keptToken(io: Io, d: Draft, provider: SecretsProvider, keyring: K
     return false;
   }
 
-  if (!(await provider.tokenReads!(secrets.token!, d.vault))) {
-    throw new CredentialError(`the token the keyring holds does not read the vault "${d.vault}": name the vault it reads with --vault`);
+  const vault = newVault(d);
+  if (!(await provider.tokenVaults!(secrets.token!)).includes(vault)) {
+    throw new CredentialError(`the token the keyring holds does not read the vault "${vault}": name the vault it reads with --vault`);
   }
 
   return true;
@@ -181,7 +234,7 @@ function keyringFor(service: string, provider: SecretsProvider): Keyring {
 }
 
 // The password manager a first profile reads through: the one given, else the one whose program
-// is installed. Only with both installed is it a question; with neither, how to install one.
+// is installed. Only with more than one installed is it a question; with none, how to install one.
 async function managerFor(io: Io): Promise<Manager> {
   const installed = MANAGERS.filter((m) => Bun.which(PROVIDERS[m].cli));
   const given = io.given("manager");
@@ -211,23 +264,24 @@ async function ownSession(io: Io, d: Draft): Promise<void> {
 // or renewed on a yes. One setup cannot make (a service account's, made in 1Password) is the
 // user's to put in the keyring, at that command's own prompt: no token is ever an answer here.
 async function tokenFor(io: Io, d: Draft, provider: SecretsProvider): Promise<{ token_command: string[]; token_expires: string | null }> {
-  const agent = slug(d.vault);
+  const vault = newVault(d);
+  const agent = slug(vault);
   const manager = provider.id;
   const kept = keyringFor(agent, provider);
   if (!provider.mint) {
     if ((await run(kept.read)).code !== 0) {
       throw new ParcelError(
-        `${kept.name} holds no token: in a terminal run \`${kept.type.join(" ")}\`, paste the service account's token at its prompt, then run this again`,
+        `${kept.name} holds no token: in a terminal run \`${kept.type.join(" ")}\`, paste ${provider.tokenByHand} at its prompt, then run this again`,
       );
     }
 
     await ensureSignedIn(parse(d, table("[secrets]", { manager, token_command: kept.read })).secrets);
-    io.say(`  ok   the service account's token in ${kept.name} signs in`);
-    return { token_command: kept.read, token_expires: await dayAsked(io) };
+    io.say(`  ok   ${provider.tokenByHand} in ${kept.name} signs in`);
+    return { token_command: kept.read, token_expires: provider.tokenIsSession ? null : await dayAsked(io) };
   }
 
   if (await keptToken(io, d, provider, kept)) {
-    io.say(`  ok   the token in ${kept.name} signs in and reads "${d.vault}": kept`);
+    io.say(`  ok   the token in ${kept.name} signs in and reads "${vault}": kept`);
     return { token_command: kept.read, token_expires: await expiryOf(io, provider, agent) };
   }
 
@@ -245,9 +299,9 @@ async function tokenFor(io: Io, d: Draft, provider: SecretsProvider): Promise<{ 
     );
   }
 
-  const expires = await provider.mint(agent, d.vault, kept, renew);
+  const expires = await provider.mint(agent, vault, kept, renew);
   await ensureSignedIn(parse(d, table("[secrets]", { manager, token_command: kept.read })).secrets);
-  io.say(`  ok   vault "${d.vault}", agent "${agent}" and its token in ${kept.name}: the token signs in`);
+  io.say(`  ok   vault "${vault}", agent "${agent}" and its token in ${kept.name}: the token signs in`);
   return { token_command: kept.read, token_expires: expires };
 }
 
@@ -258,7 +312,7 @@ async function secretsStep(io: Io, d: Draft): Promise<void> {
   if (!d.profile) {
     const manager = await managerFor(io);
     const provider = PROVIDERS[manager];
-    if (await yes(io, "token", tokenAsk(provider, d.vault))) {
+    if (await yes(io, "token", tokenAsk(provider, newVault(d)))) {
       save(d, table("[secrets]", { manager, ...(await tokenFor(io, d, provider)) }));
       return;
     }
@@ -270,9 +324,8 @@ async function secretsStep(io: Io, d: Draft): Promise<void> {
   }
 
   const provider = PROVIDERS[d.profile.secrets.manager];
-  const agent = slug(d.vault);
   if (!d.profile.secrets.token) {
-    if (!(await yes(io, "token", tokenAsk(provider, d.vault)))) {
+    if (!(await yes(io, "token", tokenAsk(provider, newVault(d))))) {
       io.say("  --   no token made: the profile reads through your own session");
       return;
     }
@@ -283,7 +336,12 @@ async function secretsStep(io: Io, d: Draft): Promise<void> {
     return;
   }
 
+  // A token that no longer signs in cannot say which vault it reads: then --vault's, or setup's own.
   const { mint } = provider;
+  const vault = provider.tokenVaults
+    ? await tokenVault(d).catch((e) => (e instanceof CredentialError ? newVault(d) : Promise.reject(e)))
+    : newVault(d);
+  const agent = slug(vault);
   if (!d.profile.tokenExpires) {
     const expires = await (mint ? expiryOf(io, provider, agent) : dayAsked(io));
     if (expires) {
@@ -298,7 +356,11 @@ async function secretsStep(io: Io, d: Draft): Promise<void> {
     days?.state === "fix" &&
     (await yes(io, "renew", yn(`The token: ${days.fact}. Renew it now?`, undefined, "a new one is made", "it stays as it is")))
   ) {
-    save(d, setSecret(d.text, "token_expires", await mint(agent, d.vault, keyringFor(agent, provider), true)));
+    if (!(await provider.agentOf!(agent)).listed) {
+      throw new ParcelError(`${provider.name} lists no agent "${agent}" to renew: name the vault the token reads with --vault`);
+    }
+
+    save(d, setSecret(d.text, "token_expires", await mint(agent, vault, keyringFor(agent, provider), true)));
     io.say("  ok   the token is renewed");
     return;
   }
@@ -309,21 +371,20 @@ async function secretsStep(io: Io, d: Draft): Promise<void> {
 
 // --- a login in the manager ---------------------------------------------------------------------
 
-// An item reference from what was typed: with a token, a bare title is an item of the token's vault.
-const reference = (d: Draft, typed: string): string =>
-  d.profile && PROVIDERS[d.profile.secrets.manager].listLogins && d.profile.secrets.token && !typed.includes("/")
-    ? `${d.vault}/${typed}`
-    : typed;
+// An item reference from what was typed: a bare title is an item of `vault`, the token's, when there is one.
+const reference = (vault: string | null, typed: string): string => (vault !== null && !typed.includes("/") ? `${vault}/${typed}` : typed);
 
 // The question for the item `what` signs in with: `holds` what the item is, `why` a line on it.
 // A token's vault is listed, so the user picks a login instead of recalling its title.
-async function loginAsk(d: Draft, what: string, holds: string, why?: string): Promise<{ text: string; titles: string[] | null }> {
+type LoginAsk = { text: string; titles: string[] | null; vault: string | null };
+async function loginAsk(d: Draft, what: string, holds: string, why?: string): Promise<LoginAsk> {
   const { manager, token } = d.profile!.secrets;
   const provider = PROVIDERS[manager];
   let titles: string[] | null = null;
-  if (provider.listLogins && token) {
-    await ensureSignedIn(d.profile!.secrets);
-    titles = await provider.listLogins(d.vault, token);
+  let vault: string | null = null;
+  if (provider.listLogins && provider.tokenVaults && token) {
+    vault = await tokenVault(d);
+    titles = await provider.listLogins(vault, token);
   }
 
   const how = !titles
@@ -332,26 +393,26 @@ async function loginAsk(d: Draft, what: string, holds: string, why?: string): Pr
       ? "  Number or title."
       : `  That vault holds no login yet: store it there in ${provider.name}, then give its title.`;
   const lines = [
-    `${what}: which item in ${titles ? `"${d.vault}"` : provider.name} holds ${holds}?`,
+    `${what}: which item in ${titles ? `"${vault}"` : provider.name} holds ${holds}?`,
     ...(why ? [`  ${why}`] : []),
     ...(titles ?? []).map((t, i) => `  ${String(i + 1).padStart(LIST_NUMBER_WIDTH)}  ${t}`),
     how,
   ];
-  return { text: lines.join("\n"), titles };
+  return { text: lines.join("\n"), titles, vault };
 }
 
 // The reference of the login `what` signs in with: one that exists, by its number or title. Empty:
 // skipped. A login is stored in the manager's own app, never here.
 async function loginFor(io: Io, d: Draft, about: [what: string, holds: string, why?: string]): Promise<string> {
   for (;;) {
-    const { text, titles } = await loginAsk(d, ...about);
+    const { text, titles, vault } = await loginAsk(d, ...about);
     const typed = await io.ask("login", text);
     const item = titles?.[Number(typed) - 1] ?? typed;
     if (!item || !titles || item.includes("/") || titles.includes(item)) {
-      return item && reference(d, item);
+      return item && reference(vault, item);
     }
 
-    io.say(`  no login titled "${item}" in "${d.vault}"`);
+    io.say(`  no login titled "${item}" in "${vault}"`);
   }
 }
 
@@ -643,7 +704,7 @@ async function addonStep(io: Io, d: Draft, a: Addon): Promise<void> {
 }
 
 // The profile as it stands, read by the reader every script loads it with; none yet is an empty draft.
-async function draft(env: Env, vault: string, registry: Registry): Promise<Draft> {
+async function draft(env: Env, vault: string | null, registry: Registry): Promise<Draft> {
   const d: Draft = { path: profilePath(env), text: "", profile: null, env, vault, registry, addons: await addons() };
   if (existsSync(d.path)) {
     d.text = readFileSync(d.path, "utf8");
@@ -879,7 +940,7 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
   try {
     const { flags } = ({ words } = flagsOf(argv));
     const [verb, kind, name] = words;
-    const d = await draft(env, flags.get(VAULT_FLAG) ?? DEFAULT_VAULT, registry);
+    const d = await draft(env, flags.get(VAULT_FLAG) ?? null, registry);
     flags.delete(VAULT_FLAG);
     const io = flagIo(flags);
     const takesThree = verb === "set" || verb === "remove";

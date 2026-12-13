@@ -90,12 +90,14 @@ describe("add forwarder, with no profile", () => {
     expect(existsSync(w.profile)).toBe(false);
   });
 
-  test("with neither installed nothing is asked: the stop is the command that installs each", async () => {
+  test("with no manager's program installed nothing is asked: the stop is the command that installs each", async () => {
     const w = world({ "pass-cli": null });
     const r = await named(w, [...ADD, ...FIRST_STOP], registry(w, "none"));
 
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe(`setup: no password manager's program is installed: ${install("pass-cli")}, or ${install("op")}`);
+    expect(r.err.trim()).toBe(
+      `setup: no password manager's program is installed: ${install("pass-cli")}, or ${install("op")}, or ${install("bw")}`,
+    );
     expect(existsSync(w.profile)).toBe(false);
   });
 

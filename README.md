@@ -19,7 +19,7 @@ Built and used on macOS. On Linux the tests pass, and nobody has filed from ther
 | Program | Needed | macOS | Linux |
 |---|---|---|---|
 | [Bun](https://bun.com) (built on 1.4) | always: it runs the scripts | `curl -fsSL https://bun.com/install \| bash` | the same |
-| A password manager's CLI: Proton Pass (`pass-cli`) or 1Password (`op`) | always: every sign-in is read from it | `brew install protonpass/tap/pass-cli`, or `brew install 1password-cli` | `curl -fsSL https://proton.me/download/pass-cli/install.sh \| bash`, or 1Password's package for your distribution |
+| A password manager's CLI: Proton Pass (`pass-cli`), 1Password (`op`) or Bitwarden (`bw`) | always: every sign-in is read from it | `brew install protonpass/tap/pass-cli`, `brew install 1password-cli`, or `brew install bitwarden-cli` | `curl -fsSL https://proton.me/download/pass-cli/install.sh \| bash`, 1Password's package for your distribution, or Bitwarden's release binary |
 | [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox: it reads your mail over IMAP | `brew install himalaya` | `cargo install himalaya` or its release binary; distributions carry an older one or none |
 | `pdftotext` | with a mailbox: it reads an invoice PDF | `brew install poppler` | `poppler-utils` (apt, dnf), `poppler` (pacman) |
 | Chromium | with a mailbox, or for Amazon: below | chromium.org | `chromium` (apt, dnf, pacman) |

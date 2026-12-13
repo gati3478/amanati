@@ -94,6 +94,7 @@ const LAYER: Record<string, Layer> = {
   "vault-setup": "driver",
   "manager-proton-pass": "driver",
   "manager-1password": "driver",
+  "manager-bitwarden": "driver",
   managers: "driver",
 };
 
@@ -345,13 +346,13 @@ describe("the rules, on scripts/", () => {
 // Each password manager is one module behind one protocol, registered in managers.ts: code
 // anywhere else asks the provider and never names a manager, and only secrets.ts reads an item.
 describe("the password managers, on scripts/", () => {
-  const OWN = new Set(["manager-proton-pass.ts", "manager-1password.ts", "managers.ts"]);
+  const OWN = new Set(["manager-proton-pass.ts", "manager-1password.ts", "manager-bitwarden.ts", "managers.ts"]);
   // The id union and the id list: the two places credentials.ts names each manager.
   const ID_LIST = new Set([
-    'export type Manager = "proton-pass" | "1password";',
-    'export const MANAGERS: readonly Manager[] = ["proton-pass", "1password"];',
+    'export type Manager = "proton-pass" | "1password" | "bitwarden";',
+    'export const MANAGERS: readonly Manager[] = ["proton-pass", "1password", "bitwarden"];',
   ]);
-  const NAMES_ONE = /(["'`])(?:proton-pass|1password)\1|\bmanager\s*[!=]==/;
+  const NAMES_ONE = /(["'`])(?:proton-pass|1password|bitwarden)\1|\bmanager\s*[!=]==/;
   const READS = /\.(?:readItem|field)\(/;
   const files = readdirSync(SCRIPTS, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
   const lines = (pattern: RegExp, skip: (file: string) => boolean): string[] =>

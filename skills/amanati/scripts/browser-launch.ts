@@ -4,13 +4,14 @@
 // browser.cdp_url). browser.ts opens the tabs.
 
 import { BrowserError, NoBrowserError } from "./browser.ts";
+import { quitIt } from "./machine.ts";
 import { run } from "./proc.ts";
 import type { Subprocess } from "bun";
 import { spawn } from "node:child_process";
-import { accessSync, constants, rmSync } from "node:fs";
+import { accessSync, closeSync, constants, openSync, readSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 // Chromium writes the port it picked for --remote-debugging-port=0 into this profile file.
 const PORT_FILE = "DevToolsActivePort";
@@ -115,10 +116,43 @@ export type BrowserProbe = {
 const ATTACH_WAIT_MS = 15_000; // a started Chromium answers its port within this
 const ATTACH_POLL_MS = 500;
 
+const SCRIPT_START = "#!";
+const CHILD_PROCESS = " --type="; // a renderer, a zygote: the browser's own processes, not the browser
+
+// Whether the profile's Chromium is a launcher script and not the browser's binary: Debian's
+// /usr/bin/chromium is a shell script that starts /usr/lib/chromium/chromium.
+export function isLauncher(binary: string): boolean {
+  let file: number;
+  try {
+    file = openSync(binary, "r");
+  } catch {
+    return false;
+  }
+
+  try {
+    const start = Buffer.alloc(SCRIPT_START.length);
+    readSync(file, start, 0, start.length, 0);
+    return start.toString() === SCRIPT_START;
+  } finally {
+    closeSync(file);
+  }
+}
+
 // A process's command line is the user's browser when it runs the binary itself, not headless (as
 // launchHeadless runs it for printing). A path compared as text: no pattern can match by accident.
-export function isUsersChromium(args: string, chromium: string): boolean {
-  return (args === chromium || args.startsWith(`${chromium} `)) && !args.includes(HEADLESS);
+// No process carries a launcher's path: its browser is the binary of the launcher's name, at
+// another path, that is no child process.
+export function isUsersChromium(args: string, chromium: string, launcher = false): boolean {
+  if (args.includes(HEADLESS)) {
+    return false;
+  }
+
+  if (args === chromium || args.startsWith(`${chromium} `)) {
+    return true;
+  }
+
+  const program = args.split(" ")[0];
+  return launcher && program.startsWith("/") && basename(program) === basename(chromium) && !args.includes(CHILD_PROCESS);
 }
 
 // Started in a session of its own (setsid), so it outlives this script and no signal sent to the
@@ -142,7 +176,10 @@ function realProbe(cdpUrl: string, chromium: string, port: string): BrowserProbe
         (r) => r.ok,
         () => false,
       ),
-    running: async () => (await run(["/bin/ps", "-axo", "args="])).out.split("\n").some((line) => isUsersChromium(line.trim(), chromium)),
+    running: async () => {
+      const launcher = isLauncher(chromium);
+      return (await run(["/bin/ps", "-axo", "args="])).out.split("\n").some((line) => isUsersChromium(line.trim(), chromium, launcher));
+    },
     launch: async () => launchDetached(chromium, [`--remote-debugging-port=${port}`]),
     sleep: (ms) => Bun.sleep(ms),
   };
@@ -158,7 +195,12 @@ export async function browserState(cdpUrl: string, chromium: string, probe?: Bro
 
 // The debugging Chromium, answering: started from its binary when no Chromium runs; when one runs
 // without the port it is the user's browser, never killed, and the user is told what to do.
-export async function ensureBrowser(cdpUrl: string, chromium: string, probe?: BrowserProbe): Promise<void> {
+export async function ensureBrowser(
+  cdpUrl: string,
+  chromium: string,
+  probe?: BrowserProbe,
+  platform: string = process.platform,
+): Promise<void> {
   const port = new URL(cdpUrl).port;
   const p = probe ?? realProbe(cdpUrl, chromium, port);
   const state = await browserState(cdpUrl, chromium, p);
@@ -168,7 +210,7 @@ export async function ensureBrowser(cdpUrl: string, chromium: string, probe?: Br
 
   if (state === "no-port") {
     throw new NoBrowserError(
-      `Chromium is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=${port}`,
+      `Chromium is running without its debugging port: ${quitIt(platform)}, then run this again; the script starts it with --remote-debugging-port=${port}`,
     );
   }
 
@@ -182,6 +224,6 @@ export async function ensureBrowser(cdpUrl: string, chromium: string, probe?: Br
   }
 
   throw new NoBrowserError(
-    `started ${chromium} with --remote-debugging-port=${port}, but it did not answer in ${ATTACH_WAIT_MS / 1_000} s`,
+    `started ${chromium} with --remote-debugging-port=${port}, but it did not answer in ${ATTACH_WAIT_MS / 1_000} s: if Chromium was already open, quit it, then run this again`,
   );
 }

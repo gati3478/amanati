@@ -72,10 +72,10 @@ export async function agentListed(agent: string): Promise<AgentListing> {
   return agentIn(listing.out, agent);
 }
 
-// A token for `agent` on `vault`, kept in `keyring`: the vault made when absent, the agent made, or
-// renewed when `renew` says so. Read back from the keyring before it counts. Returns the day it ends.
+// A token for `agent` on `vault`, kept in `keyring`: the vault made when absent and the agent made,
+// or the agent renewed when `renew` says so, which makes no vault: an agent has one already. Read back from the keyring before it counts. Returns the day it ends.
 export async function makeToken(agent: string, vault: string, keyring: Keyring, renew: boolean, now: number = Date.now()): Promise<string> {
-  if (!(await ownVaults()).includes(vault)) {
+  if (!renew && !(await ownVaults()).includes(vault)) {
     const created = await run(vaultCreate(vault));
     if (created.code !== 0) {
       throw new CredentialError(`Proton Pass made no vault "${vault}": ${firstLine(created.err)}`);
@@ -103,10 +103,10 @@ export async function makeToken(agent: string, vault: string, keyring: Keyring, 
 }
 
 // Setup's abilities in Proton Pass, for its provider (managers.ts). A token's listing reads no item.
-export const PROTON_PASS_WRITES: Pick<SecretsProvider, "mint" | "agentOf" | "ownVaults" | "tokenReads" | "listLogins"> = {
+export const PROTON_PASS_WRITES: Pick<SecretsProvider, "mint" | "agentOf" | "ownVaults" | "tokenVaults" | "listLogins"> = {
   mint: (agent, vault, keyring, renew) => makeToken(agent, vault, keyring, renew),
   agentOf: agentListed,
   ownVaults,
-  tokenReads: async (token: Token, vault: string) => vaultNames((await run(VAULT_LIST, { env: tokenEnv(token) })).out).includes(vault),
+  tokenVaults: async (token: Token) => vaultNames((await run(VAULT_LIST, { env: tokenEnv(token) })).out),
   listLogins: (vault, token) => loginTitles(vault, tokenEnv(token)),
 };

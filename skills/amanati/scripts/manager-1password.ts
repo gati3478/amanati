@@ -135,6 +135,7 @@ export const ONE_PASSWORD: SecretsProvider = {
   ownAnswers: "its app answers",
   // A service account's token is made in 1Password, not by setup.
   renewHelp: "make the service account a new token and put it where secrets.token_command reads it",
+  tokenByHand: "the service account's token",
   tokenQuestion: () => ({
     ask: "Give the scripts a service account's token of their own?",
     why: "It reads only the vaults that account is given: every login must sit in one.",

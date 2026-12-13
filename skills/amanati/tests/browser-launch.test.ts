@@ -2,11 +2,11 @@
 // port file a headless launch reads, and stand-in probes for ensureBrowser.
 
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserError, NoBrowserError } from "../scripts/browser.ts";
-import { ensureBrowser, isUsersChromium, launchDetached, launchHeadless } from "../scripts/browser-launch.ts";
+import { browserState, ensureBrowser, isLauncher, isUsersChromium, launchDetached, launchHeadless } from "../scripts/browser-launch.ts";
 import { fakeBin, SCRIPTS, tempDir } from "./harness.ts";
 
 test("launchDetached finds a bare binary name on PATH, as spawn does", () => {
@@ -168,24 +168,38 @@ describe("ensureBrowser", () => {
     expect(calls).toEqual(["probe", "launch", "probe", "probe"]);
   });
 
-  test("Chromium running without the port: never killed, the user is told how", async () => {
+  test("Chromium running without the port: never killed, the user is told how, in their system's words", async () => {
     const { calls, d } = deps({ answers: [false], running: true });
-    await expect(ensureBrowser(URL_9333, "/bin/chromium", d)).rejects.toThrow(
-      "Chromium is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=9333",
+    await expect(ensureBrowser(URL_9333, "/bin/chromium", d, "darwin")).rejects.toThrow(
+      new NoBrowserError(
+        "Chromium is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=9333",
+      ),
     );
     expect(calls).not.toContain("launch");
+
+    const linux = deps({ answers: [false], running: true });
+    await expect(ensureBrowser(URL_9333, "/bin/chromium", linux.d, "linux")).rejects.toThrow(
+      new NoBrowserError(
+        "Chromium is running without its debugging port: quit it, then run this again; the script starts it with --remote-debugging-port=9333",
+      ),
+    );
   });
 
-  test("started but never answering: said, with the port", async () => {
+  // A Chromium the running check did not see (a launcher it cannot follow) takes the new start as
+  // a window of its own, and no port opens: the line says what to do about that too.
+  test("started but never answering: said, with the port and what to do if one was open", async () => {
     const { d } = deps({ answers: [], running: false });
     await expect(ensureBrowser(URL_9333, "/bin/chromium", d)).rejects.toThrow(
-      "started /bin/chromium with --remote-debugging-port=9333, but it did not answer",
+      new NoBrowserError(
+        "started /bin/chromium with --remote-debugging-port=9333, but it did not answer in 15 s: if Chromium was already open, quit it, then run this again",
+      ),
     );
   });
 });
 
 describe("the user's Chromium, and one started for them", () => {
   const BIN = "/Applications/Chromium.app/Contents/MacOS/Chromium";
+  const NOTHING_LISTENS = "http://127.0.0.1:9"; // loopback's discard port
 
   test("only the binary itself, not headless, counts as the user's browser", () => {
     expect(isUsersChromium(BIN, BIN)).toBe(true);
@@ -193,6 +207,50 @@ describe("the user's Chromium, and one started for them", () => {
     expect(isUsersChromium(`${BIN} --headless=new --user-data-dir=/tmp/x`, BIN)).toBe(false);
     expect(isUsersChromium(`grep ${BIN}`, BIN)).toBe(false);
     expect(isUsersChromium(`${BIN}X --flag`, BIN)).toBe(false);
+  });
+
+  // Debian's /usr/bin/chromium is a shell script that starts /usr/lib/chromium/chromium (seen
+  // 13-12-2026): no process carries the launcher's path.
+  test("a launcher script is not the process: the binary of its name that it starts is the user's browser", () => {
+    const LAUNCHER = "/usr/bin/chromium";
+    const RUNS = "/usr/lib/chromium/chromium";
+    expect(isUsersChromium(RUNS, LAUNCHER, true)).toBe(true);
+    expect(isUsersChromium(`${RUNS} --no-default-browser-check`, LAUNCHER, true)).toBe(true);
+    expect(isUsersChromium(`${RUNS} --type=zygote --no-zygote-sandbox`, LAUNCHER, true)).toBe(false);
+    expect(isUsersChromium(`${RUNS} --headless=new --user-data-dir=/tmp/x`, LAUNCHER, true)).toBe(false);
+    expect(isUsersChromium("/usr/lib/chromium/chrome_crashpad_handler --monitor-self", LAUNCHER, true)).toBe(false);
+    expect(isUsersChromium("grep chromium", LAUNCHER, true)).toBe(false);
+    expect(isUsersChromium("chromium --flag", LAUNCHER, true)).toBe(false);
+    expect(isUsersChromium(`${RUNS} --no-default-browser-check`, LAUNCHER)).toBe(false);
+  });
+
+  test("a launcher is a file that begins as a script; a binary, or no file, is not one", () => {
+    const dir = tempDir();
+    fakeBin(dir, "chromium", "exec /usr/lib/chromium/chromium");
+    expect(isLauncher(join(dir, "chromium"))).toBe(true);
+    expect(isLauncher(process.execPath)).toBe(false);
+    expect(isLauncher(join(dir, "none"))).toBe(false);
+  });
+
+  // The machine's own process list, asked as ensureBrowser asks it: bun, under another name, stands
+  // in for the browser's binary, started by nobody's launcher but named as one would start it.
+  test("the real probe sees a launcher's browser running without the port, and none when only the name is elsewhere", async () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, "bin"));
+    mkdirSync(join(dir, "lib"));
+    const runs = join(dir, "lib", "parcel-fake-chromium");
+    symlinkSync(process.execPath, runs);
+    fakeBin(join(dir, "bin"), "parcel-fake-chromium", `exec ${runs}`);
+    fakeBin(join(dir, "bin"), "parcel-other-chromium", `exec ${runs}`);
+    const browser = Bun.spawn([runs, "-e", "setTimeout(() => undefined, 30_000)"], { stdout: "ignore", stderr: "ignore" });
+    try {
+      expect(await browserState(NOTHING_LISTENS, join(dir, "bin", "parcel-fake-chromium"))).toBe("no-port");
+      expect(await browserState(NOTHING_LISTENS, join(dir, "bin", "parcel-other-chromium"))).toBe("stopped");
+      expect(await browserState(NOTHING_LISTENS, runs)).toBe("no-port");
+    } finally {
+      browser.kill();
+      await browser.exited;
+    }
   });
 
   test("a started browser is in a session of its own: a signal to this run's group cannot reach it", async () => {

@@ -4,7 +4,7 @@
 //
 //   op account add && eval "$(op signin)" && bun tests/live/onepassword.ts [vault]
 //
-// tests/live/Dockerfile is a machine to run it on, with `op` and no 1Password app.
+// `tests/live/linux.sh shell` opens a machine to run it on, with `op` and no 1Password app.
 //
 // It makes one made-up login with a one-time code and a website, reads it through the scripts' own
 // code, shows the guard on it (its site, another site, its login as a mailbox's, another's), reads

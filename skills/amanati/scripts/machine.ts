@@ -1,7 +1,8 @@
 // machine.ts — what differs by operating system, in one table: where Chromium is, and how each
 // program the scripts run is installed. macOS is the system this was built on; every other one is
-// read as Linux, where nothing here has run: Chromium's and himalaya's packages are from the
-// distributions' indexes (07-12-2026), the paths and the other package names from memory of them.
+// read as Linux. Debian's lines ran on 13-12-2026 (tests/live/Dockerfile installs by them):
+// /usr/bin/chromium, the apt names, himalaya's release binary. The dnf and pacman names and
+// Chromium's other two paths are from memory of the distributions.
 
 export type Os = "darwin" | "linux";
 const osOf = (platform: string): Os => (platform === "darwin" ? "darwin" : "linux");
@@ -17,6 +18,10 @@ export function chromiumAt(platform: string, exists: (path: string) => boolean):
   const places = CHROMIUM[osOf(platform)];
   return places.find(exists) ?? places[0];
 }
+
+// How the user is told to quit the browser. Linux names no key: its browsers differ.
+const QUIT_IT: Record<Os, string> = { darwin: "quit it (⌘Q)", linux: "quit it" };
+export const quitIt = (platform: string = process.platform): string => QUIT_IT[osOf(platform)];
 
 const OWN_BINARY = "or set [browser] chromium in the profile to the binary of one you have";
 
@@ -45,6 +50,11 @@ const INSTALL: Record<string, string | Record<Os, string>> = {
   op: {
     darwin: "brew install 1password-cli",
     linux: "1Password's package for your distribution (developer.1password.com/docs/cli/get-started)",
+  },
+  // Seen 13-12-2026: Homebrew's formula, and the release's Linux binaries, snap and npm package.
+  bw: {
+    darwin: "brew install bitwarden-cli",
+    linux: "its release binary (bitwarden.com/help/cli), snap install bw, or npm install -g @bitwarden/cli",
   },
 };
 

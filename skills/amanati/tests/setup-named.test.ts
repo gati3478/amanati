@@ -3,13 +3,14 @@
 // tests/setup-world.ts; `set` on its first two keys is in tests/setup-set.test.ts.
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writes } from "./fake-boxette.ts";
 import { install } from "../scripts/machine.ts";
 import { passItem, runScript } from "./harness.ts";
 import {
   ALL_MAIL,
+  BW,
   EXPIRES,
   OP,
   PASS_CLI,
@@ -42,6 +43,7 @@ const LAW = ["--shipping", "y", "--gift-cards", "n"];
 const IN_PARCELS = ["--vault", "Parcels"];
 const MINT = ["add", "secrets", "--manager", "proton-pass", "--token", "y", ...IN_PARCELS];
 const SERVICE_ACCOUNT = ["add", "secrets", "--manager", "1password", "--token", "y"];
+const BW_SESSION = ["add", "secrets", "--manager", "bitwarden", "--token", "y"];
 const MADE = /agent (create|renew)|vault create|security -i/;
 const TOKEN_SECRETS = `[secrets]\nmanager = "proton-pass"\ntoken_command = ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"]\ntoken_expires = "${EXPIRES}"\n`;
 const STOPPED = "needs an answer. Put the question to the user, then run it again with every flag.";
@@ -125,10 +127,10 @@ describe("add secrets", () => {
 
   test("an answer that is no answer is said once, never asked again and never read as Enter", async () => {
     const w = world();
-    const r = await named(w, ["add", "secrets", "--manager", "bitwarden", "--token", "n"]);
+    const r = await named(w, ["add", "secrets", "--manager", "no-such-manager", "--token", "n"]);
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
-      'setup: --manager "bitwarden" is no answer to:\n\n--manager\n  Which password manager holds your logins: proton-pass or 1password?',
+      'setup: --manager "no-such-manager" is no answer to:\n\n--manager\n  Which password manager holds your logins: proton-pass or 1password or bitwarden?',
     );
     expect(existsSync(w.profile)).toBe(false);
   });
@@ -306,6 +308,40 @@ describe("add secrets", () => {
     );
     expect(existsSync(w.profile)).toBe(false);
   });
+
+  // Bitwarden makes setup no token either: the session `bw unlock --raw` prints is the user's to
+  // put in the keyring, and it has no day to end on, so no day is asked for.
+  test("a Bitwarden session: the one the keyring holds is proven by one `bw status` under it, and [secrets] reads it from there", async () => {
+    const w = world({ bw: BW });
+    put(w, "keychain", TOKEN);
+    const r = await named(w, BW_SESSION);
+    expect(r.err).toBe("");
+    expect(r.lines).toContain("  ok   the session from `bw unlock --raw` in the Keychain signs in");
+    expect(calls(w)).toEqual([
+      "security find-generic-password -s amanati -a bitwarden-token -w",
+      "security find-generic-password -s amanati -a bitwarden-token -w",
+      "bw status [session]",
+    ]);
+    expect(written(w).secrets).toEqual({
+      manager: "bitwarden",
+      token_command: ["security", "find-generic-password", "-s", "amanati", "-a", "bitwarden-token", "-w"],
+    });
+  });
+
+  test("a keyring with no Bitwarden session, or one that has ended, stops setup with what to do, and no profile is written", async () => {
+    const none = world({ bw: BW });
+    expect((await named(none, BW_SESSION)).err.trim()).toBe(
+      "setup: the Keychain holds no token: in a terminal run `security add-generic-password -U -s amanati -a bitwarden-token -w`, paste the session from `bw unlock --raw` at its prompt, then run this again",
+    );
+    expect(existsSync(none.profile)).toBe(false);
+
+    const ended = world({ bw: BW });
+    put(ended, "keychain", "another-session");
+    expect((await named(ended, BW_SESSION)).err.trim()).toBe(
+      "setup: Bitwarden does not open to the scripts' session (ended by `bw lock`, `bw logout` or a new `bw unlock`): replace the session secrets.token_command prints (a new `bw unlock --raw`)",
+    );
+    expect(existsSync(ended.profile)).toBe(false);
+  });
 });
 
 describe("add secrets, on a profile that has a token", () => {
@@ -343,6 +379,62 @@ describe("add secrets, on a profile that has a token", () => {
     const r = await named(w, ["add", "secrets", ...IN_PARCELS]);
     expect(r.err).toBe("");
     expect(text(w)).toBe(had.replace('"-w"]\n', `"-w"]\ntoken_expires = "${EXPIRES}"\n`));
+  });
+
+  // A profile whose token reads "Parcels", its day `expires`, with the agent "parcels" listed.
+  const onParcels = (expires: string, signsIn = true): World => {
+    const w = seeded(
+      `[secrets]\nmanager = "proton-pass"\ntoken_command = ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"]\ntoken_expires = "${expires}"\n`,
+    );
+    for (const [name, value] of [
+      ["keychain", TOKEN],
+      ["token", signsIn ? TOKEN : "pst_invented::ended"],
+      ["token-vault", "Parcels"],
+      ["vaults", "Parcels\n"],
+      ["agents", `- [id1]: parcels (expires: ${EXPIRES})\n`],
+    ]) {
+      put(w, name, value);
+    }
+
+    return w;
+  };
+  const daysOn = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const made = (w: World): string[] => calls(w).filter((c) => /vault create|agent renew|agent create/.test(c));
+
+  test("with no --vault the agent renewed is the one of the vault the token reads, and no vault is made", async () => {
+    const w = onParcels(daysOn(5));
+    const r = await named(w, ["add", "secrets", "--renew", "y"]);
+    expect(r.err).toBe("");
+    expect(r.lines).toEqual(["  ok   the token is renewed", `The profile is ${w.profile}.`]);
+    expect(made(w)).toEqual(["pass-cli agent renew parcels --expiration 1y []"]);
+    expect(calls(w).some((c) => c.startsWith("add-generic-password -U -s parcels -a proton-pass-token"))).toBe(true);
+    expect(readFileSync(`${w.state}/keychain`, "utf8").trim()).toBe(RENEWED);
+  });
+
+  test("with no --vault a token's day not yet recorded is read off the agent of the vault the token reads", async () => {
+    const had = TOKEN_SECRETS.replace(`token_expires = "${EXPIRES}"\n`, "");
+    const w = holding(seeded(had));
+    const r = await named(w, ["add", "secrets"]);
+    expect(r.err).toBe("");
+    expect(text(w)).toBe(TOKEN_SECRETS);
+  });
+
+  test("a token that no longer signs in cannot say its vault: --vault names it, and a renewal makes no vault", async () => {
+    const w = onParcels(daysOn(-1), false);
+    rmSync(`${w.state}/vaults`);
+    const r = await named(w, ["add", "secrets", "--renew", "y", ...IN_PARCELS]);
+    expect(r.err).toBe("");
+    expect(r.lines).toEqual(["  ok   the token is renewed", `The profile is ${w.profile}.`]);
+    expect(made(w)).toEqual(["pass-cli agent renew parcels --expiration 1y []"]);
+  });
+
+  test("a token that no longer signs in, with no --vault and no agent of the default vault: refused, nothing made", async () => {
+    const w = onParcels(daysOn(-1), false);
+    const r = await named(w, ["add", "secrets", "--renew", "y"]);
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe('setup: Proton Pass lists no agent "amanati" to renew: name the vault the token reads with --vault');
+    expect(made(w)).toEqual([]);
+    expect(readFileSync(`${w.state}/keychain`, "utf8").trim()).toBe(TOKEN);
   });
 
   test("a service account's token near its end is not setup's to renew: nothing is asked, and nothing is made at Proton Pass", async () => {
@@ -674,6 +766,70 @@ describe("add forwarder, with a token of the scripts' own", () => {
     const r = await named(w, [...boxette, "--login", "Parcels/Missing", ...LAW, ...RULINGS], registry(w, "none"));
     expect(r.code).toBe(1);
     expect(r.lines).toContain("  FIX  Boxette: could not read the login from Proton Pass Parcels/Missing: Error: no such item");
+    expect(text(w)).toBe(TOKEN_SECRETS);
+  });
+});
+
+// The vault a login is looked up in, and whose agent a renewal renews, is the one the profile's
+// token reads, asked of the token's own session: --vault names a vault to make, and on a profile
+// with a token only picks among several the token reads.
+describe("the vault of a profile's token, with no --vault", () => {
+  const boxette = ["add", "forwarder", "boxette"];
+  const login = (w: World): unknown => (written(w).forwarders as Record<string, Record<string, unknown>>).boxette.login;
+  const listings = (w: World): string[] => calls(w).filter((c) => c.includes("item list"));
+
+  test("the stop lists the logins of the vault the token reads, and a title given is an item of that vault", async () => {
+    const w = holding(seeded(TOKEN_SECRETS));
+    const asked = await named(w, boxette, registry(w, "none"));
+    expect(asked.err).toContain(
+      stated(
+        "login",
+        'Boxette (boxette.ge): which item in "Parcels" holds your login?',
+        "    1  Amazon",
+        "    2  Boxette",
+        "    3  Mail",
+        "  Number or title.",
+      ),
+    );
+    expect(listings(w)).toEqual(["pass-cli item list Parcels --filter-type login --filter-state active --output json [token]"]);
+
+    const at = holding(seeded(TOKEN_SECRETS));
+    const r = await named(at, [...boxette, "--login", "Boxette", ...LAW, ...RULINGS], registry(at, "none"));
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(login(at)).toBe("Parcels/Boxette");
+  });
+
+  test("--vault naming a vault the token does not read is refused, saying which it reads: nothing is listed, nothing written", async () => {
+    const w = holding(seeded(TOKEN_SECRETS));
+    const r = await named(w, [...boxette, "--vault", "Amanati"], registry(w, "none"));
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe('setup: the profile\'s token reads the vault "Parcels", not "Amanati": leave --vault out');
+    expect(listings(w)).toEqual([]);
+    expect(text(w)).toBe(TOKEN_SECRETS);
+  });
+
+  test("a token that reads several vaults: the stop names them, and --vault picks one", async () => {
+    const w = holding(seeded(TOKEN_SECRETS), "Parcels\nSpare\n");
+    const r = await named(w, boxette, registry(w, "none"));
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(
+      'setup: the profile\'s token reads 2 vaults ("Parcels", "Spare"): name the one your logins are in with --vault',
+    );
+    expect(listings(w)).toEqual([]);
+
+    const picked = await named(w, [...boxette, "--vault", "Spare"], registry(w, "none"));
+    expect(picked.err).toContain('Boxette (boxette.ge): which item in "Spare" holds your login?');
+    const other = await named(w, [...boxette, "--vault", "Amanati"], registry(w, "none"));
+    expect(other.err.trim()).toBe(
+      'setup: the profile\'s token reads the vaults "Parcels", "Spare", not "Amanati": name one of them with --vault',
+    );
+  });
+
+  test("a token that reads no vault says so, with what to do", async () => {
+    const w = holding(seeded(TOKEN_SECRETS), "");
+    const r = await named(w, boxette, registry(w, "none"));
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe("setup: the profile's token reads no vault: give it one in Proton Pass, then run this again");
     expect(text(w)).toBe(TOKEN_SECRETS);
   });
 });

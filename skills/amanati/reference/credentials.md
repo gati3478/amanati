@@ -1,6 +1,6 @@
 # Credentials
 
-Credentials come from the profile's password manager, Proton Pass or 1Password (`secrets.manager`), read by `scripts/secrets.ts` (the command lines and their parsing are `scripts/credentials.ts`). An item is named in the manager's form: Proton Pass `<vault>/<item title>`, 1Password `op://<vault>/<item>`. No script prints a password, and nothing logs what it types.
+Credentials come from the profile's password manager, Proton Pass, 1Password or Bitwarden (`secrets.manager`), read by `scripts/secrets.ts` (the command lines and their parsing are `scripts/credentials.ts`). An item is named in the manager's form: Proton Pass `<vault>/<item title>`, 1Password `op://<vault>/<item>`, Bitwarden the login's title alone. No script prints a password, and nothing logs what it types.
 
 ## Whose login an item is
 
@@ -46,6 +46,38 @@ account = "my.1password.com"
 ```
 
 Under a service account's token, 1Password allows so many reads an hour. An item is read once a run, and its one-time code in a second call; a run that is told it is rate-limited says so, and the wait is 1Password's.
+
+## Bitwarden
+
+The scripts reach Bitwarden through its CLI, `bw`, after one `bw login` in a terminal of the user's own (`bw config server <address>` first, for a server of one's own). Bitwarden has no vaults to name: an item is the login's exact title, and exactly one login of the account may carry it. `bw` searches by part of a title, so the scripts list what the title touches and keep the one login titled exactly so: a note or a card of that title is passed over, and two logins of one title are refused until one is renamed.
+
+`bw` keeps no session of its own: every call runs under one handed to it, which `bw unlock --raw` prints.
+
+**The user's own session** is `BW_SESSION` in the environment the scripts are started from, exported in the shell the harness is started in. Without it the scripts meet a locked `bw` and say so.
+
+**A session of the scripts' own** is the same session kept in the keyring, read when the profile names the command that prints it:
+
+```toml
+[secrets]
+manager = "bitwarden"
+token_command = ["security", "find-generic-password", "-s", "amanati", "-a", "bitwarden-token", "-w"]
+```
+
+`setup.ts add secrets --token y` makes no session. It prints the one keyring command, which asks for the session at its own prompt, so the session passes through no model; run again, it proves the session with one `bw status` and writes the key. It works before any other step, so a first run needs no export. There is no `token_expires`: a session has no day it ends on, and `doctor.ts` counts none down.
+
+**The ceiling.** Bitwarden scopes nothing for a person's account: a session opens every item of the account, to read and to write, and logs no read. It is ended by `bw lock`, by `bw logout`, and by the next `bw unlock`, which makes another (seen 13-12-2026). One session lives at a time, so a terminal of the user's own takes the kept one (`export BW_SESSION=$(security find-generic-password -s amanati -a bitwarden-token -w)`) instead of unlocking again. `doctor.ts` says when the kept one has ended; a new `bw unlock --raw`, stored by the same keyring command, replaces it. The listing `bw` prints holds each login's one-time seed: the scripts drop it at the read and ask `bw get totp` for a code, but whoever holds the session holds the seed.
+
+**What `bw` knows.** It answers from what it last fetched. A login stored in the app since is not there until `bw sync`, which the scripts run once a run when a title is not found. A password changed elsewhere is read as it was until a `bw sync` by hand.
+
+Seen on `bw` 2026.11.2 on Linux against a throwaway Vaultwarden server and a made-up account (13-12-2026, `tests/live/bitwarden.ts`), never against bitwarden.com or on a Mac. Not seen: a one-time code on bitwarden.com's free plan, a login an organisation shares, an item set to ask for the master password again.
+
+## Other password managers
+
+Not supported, each for one reason, as its maker's pages said in December 2026.
+
+- **Dashlane.** Its CLI reads unattended only with device keys that open the whole vault: the ceiling a Bitwarden session has, and no provider is built for it.
+- **NordPass.** Its CLI unlocks with the master password typed in a terminal, locks after fifteen idle minutes, and gives no token.
+- **Apple Passwords.** No command reads it.
 
 ## The debugging browser
 

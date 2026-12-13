@@ -280,7 +280,7 @@ describe("doctor.ts", () => {
     const dir = tempDir();
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir });
     expect(line(r.out.trim().split("\n"), "password manager")).toBe(
-      `  FIX  password manager: neither pass-cli nor op is installed → ${install("pass-cli")}, or ${install("op")}`,
+      `  FIX  password manager: neither pass-cli nor op nor bw is installed → ${install("pass-cli")}, or ${install("op")}, or ${install("bw")}`,
     );
   });
 
@@ -386,6 +386,10 @@ describe("tokenVerdict", () => {
     });
   });
 
+  test("a token that is an unlocked session has no day to record: no line", () => {
+    expect(tokenVerdict({ manager: "bitwarden", token: A_TOKEN }, null, NOW)).toBeNull();
+  });
+
   test("thirty days is still fine, twenty-nine is a fix, a past day says expired", () => {
     expect(tokenVerdict(PROTON_TOKEN, "2026-12-25", NOW)).toMatchObject({ state: "ok", fact: "30 days left (expires 25 Dec 2026)" });
     expect(tokenVerdict(PROTON_TOKEN, "2026-12-24", NOW)).toMatchObject({ state: "fix", fact: "29 days left (expires 24 Dec 2026)" });
@@ -456,6 +460,8 @@ describe("a check alone", () => {
       await browser(
         profile({ amazon: { login: "x/y" }, browser: { cdpUrl: "http://127.0.0.1:9000", chromium: "/nowhere" } }),
         async () => "no-port",
+        true,
+        "darwin",
       ),
     ).toEqual({
       state: "fix",
@@ -463,6 +469,14 @@ describe("a check alone", () => {
       fact: "running without its debugging port",
       fix: "quit it (⌘Q); the scripts start it with --remote-debugging-port=9000",
     });
+    expect(
+      await browser(
+        profile({ amazon: { login: "x/y" }, browser: { cdpUrl: "http://127.0.0.1:9000", chromium: "/nowhere" } }),
+        async () => "no-port",
+        true,
+        "linux",
+      ),
+    ).toMatchObject({ fix: "quit it; the scripts start it with --remote-debugging-port=9000" });
   });
 
   test("the browser is asked about only when a part uses it: its port for an add-on or Amazon, its binary alone for mail", async () => {

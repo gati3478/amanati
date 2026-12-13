@@ -10,8 +10,8 @@ import { FORWARDER_TABLES } from "./forwarders.ts";
 
 export type Field = "login" | "password" | "totp";
 
-export type Manager = "proton-pass" | "1password";
-export const MANAGERS: readonly Manager[] = ["proton-pass", "1password"];
+export type Manager = "proton-pass" | "1password" | "bitwarden";
+export const MANAGERS: readonly Manager[] = ["proton-pass", "1password", "bitwarden"];
 
 // Why a script wants a credential: a forwarder's sign-in, an add-on's own use, Amazon, a mailbox.
 // A token session logs the reason with every read, and the user reads that log, so a reason is
@@ -109,17 +109,22 @@ export interface SecretsProvider {
   readonly renewHelp: string;
   // What setup asks before it uses a token of the scripts' own.
   tokenQuestion(vault: string): TokenQuestion;
+  // Where setup makes no token (no `mint`): what the user puts in the keyring themselves, as setup names it.
+  readonly tokenByHand?: string;
+  // The token is an unlocked session of the user's own account: it has no day it ends on, and the
+  // user's own lock ends it. Setup asks for no day, and doctor offers no token "that never locks".
+  readonly tokenIsSession?: true;
 
   // What setup can do in the manager itself, where the manager lets it; absent, setup takes the
-  // by-hand path. Each runs in the user's own session but `tokenReads` and `listLogins`.
+  // by-hand path. Each runs in the user's own session but `tokenVaults` and `listLogins`.
   // A token for `agent` on `vault`, kept in `keyring`, made or renewed; the day it ends.
   mint?(agent: string, vault: string, keyring: Keyring, renew: boolean): Promise<string>;
   // An agent as the manager lists it.
   agentOf?(agent: string): Promise<AgentListing>;
   // The vaults the user's own session lists; one that will not answer is said with what to do.
   ownVaults?(): Promise<string[]>;
-  // Whether `token` reads `vault`.
-  tokenReads?(token: Token, vault: string): Promise<boolean>;
+  // The vaults `token` reads, as its own session lists them.
+  tokenVaults?(token: Token): Promise<string[]>;
   // The titles of the logins in `vault`, as the token's session lists them.
   listLogins?(vault: string, token: Token): Promise<string[]>;
 }

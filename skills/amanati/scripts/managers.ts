@@ -3,6 +3,7 @@
 
 import type { Manager, SecretsProvider } from "./credentials.ts";
 import { ONE_PASSWORD } from "./manager-1password.ts";
+import { BITWARDEN } from "./manager-bitwarden.ts";
 import { PROTON_PASS } from "./manager-proton-pass.ts";
 import { PROTON_PASS_WRITES } from "./vault-setup.ts";
 
@@ -11,4 +12,5 @@ import { PROTON_PASS_WRITES } from "./vault-setup.ts";
 export const PROVIDERS: Record<Manager, SecretsProvider> = {
   "proton-pass": { ...PROTON_PASS, ...PROTON_PASS_WRITES },
   "1password": ONE_PASSWORD,
+  bitwarden: BITWARDEN,
 };

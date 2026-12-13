@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Field, MANAGERS, type Manager, type Purpose, type Secrets, type Use } from "../scripts/credentials.ts";
+import { PROVIDERS } from "../scripts/managers.ts";
 import { fakeBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 
 type Mode = "own" | "token";
@@ -134,6 +135,72 @@ function opFake(mode: Mode, w: World): string {
   return [log, token, refusal[w.state] ?? "", w.state === "fails" ? failUntilHealed : "", opAnswers(w)].join("\n");
 }
 
+const BW_CLI = "bw";
+const BW_SESSION = secret("contract+invented/session==");
+const BW_SESSION_ENV = "BW_SESSION";
+const BW_TITLE = "Store";
+const BW_ITEM_ID = "0a1b2c3d-0000-4000-8000-00000000c0de";
+const BW_LOGIN_TYPE = 1;
+const BW_NOTE_TYPE = 2;
+
+// An item as `bw list items` prints one (seen 13-12-2026, bw 2026.11.2).
+const bwEntry = (id: string, name: string, type: number, login?: Record<string, unknown>): Record<string, unknown> => ({
+  type,
+  favorite: false,
+  reprompt: 0,
+  id,
+  organizationId: null,
+  folderId: null,
+  collectionIds: [],
+  object: "item",
+  name,
+  notes: null,
+  fields: [],
+  ...(login ? { login: { fido2Credentials: [], passwordRevisionDate: null, ...login } } : { secureNote: { type: 0 } }),
+  passwordHistory: [],
+  creationDate: "2026-12-12T21:40:00.000Z",
+  revisionDate: "2026-12-12T21:40:00.000Z",
+  attachments: [],
+});
+
+// `bw status` always exits 0 and prints one line; signed out it names no account.
+const bwStatus = (status: string): string =>
+  JSON.stringify(
+    status === "unauthenticated"
+      ? { serverUrl: null, lastSync: null, status }
+      : { serverUrl: "https://vault.test", lastSync: "2026-12-12T21:41:49.851Z", userEmail: DECOY, userId: "invented-user", status },
+  );
+
+function bwAnswers(w: World): string {
+  const uris = w.item.site ? [{ uri: `https://www.${w.item.site}/sign-in` }] : [];
+  // The search is a substring match over every item: beside the login it prints a login of a longer
+  // title and a note of the same one. The item holds its code's seed, never a code.
+  const found = JSON.stringify([
+    bwEntry("0a1b2c3d-0000-4000-8000-000000000002", `${BW_TITLE} two`, BW_LOGIN_TYPE, { uris, username: DECOY, password: DECOY }),
+    bwEntry(BW_ITEM_ID, BW_TITLE, BW_LOGIN_TYPE, { uris, username: w.item.login, password: w.item.password, totp: SEED }),
+    bwEntry("0a1b2c3d-0000-4000-8000-000000000003", BW_TITLE, BW_NOTE_TYPE),
+  ]);
+  return `case "$1 $2" in
+  "status ") echo '${bwStatus("unlocked")}' ;;
+  "list items") if [ "$3 $4" = "--search ${BW_TITLE}" ]; then echo '${found}'; else echo '[]'; fi ;;
+  "get totp") if [ "$3" = "${BW_ITEM_ID}" ]; then echo '${w.code}'; else echo "Not found." >&2; exit 1; fi ;;
+  "get item") echo "More than one result was found. Try getting a specific object by \`id\` instead." >&2; exit 1 ;;
+esac`;
+}
+
+function bwFake(mode: Mode, w: World): string {
+  const log = logged(BW_CLI, BW_SESSION_ENV, BW_SESSION);
+  // A locked bw asks for the master password at a prompt unless it is told not to.
+  const prompt = `[ "$BW_NOINTERACTION" = "true" ] || { echo "? Master password: [input is hidden]" >&2; exit 1; }`;
+  const shut = (status: string, stderr: string): string =>
+    `case "$1" in status) echo '${bwStatus(status)}'; exit 0 ;; *) ${refuseWith(stderr)} ;; esac`;
+  const locked = shut("locked", "Vault is locked.");
+  const refusal: Partial<Record<State, string>> = { locked, "signed-out": shut("unauthenticated", "You are not logged in.") };
+  // No session, or one that is not the account's, reads as a locked vault.
+  const state = mode === "own" ? (refusal[w.state] ?? "") : `[ "$${BW_SESSION_ENV}" = "${BW_SESSION}" ] || { ${locked}; }`;
+  return [log, prompt, state, w.state === "fails" ? failUntilHealed : "", bwAnswers(w)].join("\n");
+}
+
 const ADAPTERS: Record<Manager, Adapter> = {
   "proton-pass": {
     cli: PASS_CLI,
@@ -156,6 +223,17 @@ const ADAPTERS: Record<Manager, Adapter> = {
     isFieldRead: (call) => call.startsWith(`${OP_CLI} read`) || call === `${OP_CLI} item get Store --vault Parcels --otp`,
     signIn: null,
     fake: opFake,
+  },
+  bitwarden: {
+    cli: BW_CLI,
+    ref: BW_TITLE,
+    token: BW_SESSION,
+    refused: secret("contract+refused/session=="),
+    tokenFix: "replace the session secrets.token_command prints",
+    wholeRead: `${BW_CLI} list items --search ${BW_TITLE}`,
+    isFieldRead: (call) => call.startsWith(`${BW_CLI} get `),
+    signIn: null,
+    fake: bwFake,
   },
 };
 
@@ -256,6 +334,10 @@ const contract = (manager: Manager, mode: Mode, title: string) => test.failingIf
 
 test("every manager the code knows has an adapter here", () => {
   expect(Object.keys(ADAPTERS).sort()).toEqual([...MANAGERS].sort());
+});
+
+test("where setup makes no token, the manager names the one the user puts in the keyring", () => {
+  expect(MANAGERS.filter((m) => !PROVIDERS[m].mint && !PROVIDERS[m].tokenByHand)).toEqual([]);
 });
 
 describe.each(CASES)("%s, %s session", (manager, mode) => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CredentialError, type Field, type Manager, reasonFor, type Token, type Use, useProblem } from "../scripts/credentials.ts";
+import { CredentialError, type Field, reasonFor, type Token, type Use, useProblem } from "../scripts/credentials.ts";
 import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
 import { fieldCommand as opFieldCommand, itemCommand as opItemCommand } from "../scripts/manager-1password.ts";
 import {
@@ -18,13 +18,15 @@ import { passItem, SCRIPTS } from "./harness.ts";
 import { ADDON_ID } from "./addon-words.ts";
 
 const SHOP: Use = { sites: ["shop.test"] };
-const COMMANDS: Record<Manager, { item: (ref: string) => string[]; command: (ref: string, field: Field) => string[] }> = {
+// The managers whose calls are built from a reference alone.
+type ByRef = "proton-pass" | "1password";
+const COMMANDS: Record<ByRef, { item: (ref: string) => string[]; command: (ref: string, field: Field) => string[] }> = {
   "proton-pass": { item: passItemCommand, command: passFieldCommand },
   "1password": { item: opItemCommand, command: opFieldCommand },
 };
 // Without a token, which is every test here but the last group's: the source, with the commands
 // its manager's module builds for it, what it reads of an item, and whether stderr means locked.
-const credentialSource = (manager: Manager, ref: string, use: Use = SHOP) => {
+const credentialSource = (manager: ByRef, ref: string, use: Use = SHOP) => {
   const provider = PROVIDERS[manager];
   return {
     ...sourceOf({ manager, token: null }, ref, use),
@@ -265,7 +267,7 @@ describe("a Proton Pass access token", () => {
 
   test("the item is read by the same command, in the token's own session, with the purpose's reason", () => {
     const s = sourceOf(secrets, "Parcels/Boxette", SHOP);
-    expect(COMMANDS[s.secrets.manager].command(s.ref, "password")).toEqual(
+    expect(COMMANDS[secrets.manager].command(s.ref, "password")).toEqual(
       credentialSource("proton-pass", "Parcels/Boxette").command("password"),
     );
     expect(s.secrets.token).toBe(token);

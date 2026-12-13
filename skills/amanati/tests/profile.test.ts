@@ -164,9 +164,9 @@ describe("parseProfile", () => {
     ).toMatchObject({ manager: "1password", token: { command } });
   });
 
-  test("the manager must be proton-pass or 1password", () => {
-    expect(() => parseProfile(proton.replace('"proton-pass"', '"bitwarden"'), FIXTURES)).toThrow(
-      /secrets\.manager must be proton-pass or 1password/,
+  test("the manager must be one the code knows", () => {
+    expect(() => parseProfile(proton.replace('"proton-pass"', '"no-such-manager"'), FIXTURES)).toThrow(
+      /secrets\.manager must be proton-pass or 1password or bitwarden, got "no-such-manager"/,
     );
   });
 

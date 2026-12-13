@@ -2,7 +2,7 @@
 // scripts run is installed. Doctor and setup say a hint from it beside what is missing.
 
 import { describe, expect, test } from "bun:test";
-import { chromiumAt, install, upgrade } from "../scripts/machine.ts";
+import { chromiumAt, install, quitIt, upgrade } from "../scripts/machine.ts";
 
 describe("where Chromium is", () => {
   const MAC = "/Applications/Chromium.app/Contents/MacOS/Chromium";
@@ -21,6 +21,11 @@ describe("where Chromium is", () => {
   test("a system that is not macOS is read as Linux", () => {
     expect(chromiumAt("freebsd", () => false)).toBe("/usr/bin/chromium");
   });
+});
+
+test("how the user is told to quit the browser: the key where the system has one for it", () => {
+  expect(quitIt("darwin")).toBe("quit it (⌘Q)");
+  expect(quitIt("linux")).toBe("quit it");
 });
 
 describe("how a program is installed", () => {
@@ -47,6 +52,8 @@ describe("how a program is installed", () => {
     expect(install("pass-cli", "linux")).toBe("curl -fsSL https://proton.me/download/pass-cli/install.sh | bash");
     expect(install("op", "darwin")).toBe("brew install 1password-cli");
     expect(install("op", "linux")).toBe("1Password's package for your distribution (developer.1password.com/docs/cli/get-started)");
+    expect(install("bw", "darwin")).toBe("brew install bitwarden-cli");
+    expect(install("bw", "linux")).toBe("its release binary (bitwarden.com/help/cli), snap install bw, or npm install -g @bitwarden/cli");
   });
 
   test("Chromium: Homebrew's cask is disabled, so macOS names the download; Linux its package", () => {
