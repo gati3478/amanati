@@ -20,6 +20,7 @@ export type { ParcelSource, ParcelView } from "../parcel.ts";
 export { sourcesFor } from "../parcel-sources.ts";
 export { prose } from "../plain.ts";
 export { loadProfile, type Profile, type ProfilePart } from "../profile.ts";
+export { credentialSource, readSecret } from "../secrets.ts";
 export { saveState } from "../state.ts";
 export { fail, int, list, str, table } from "../toml-check.ts";
 export { SUFFIX_DIGITS, trackSuffix } from "../track.ts";
