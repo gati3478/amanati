@@ -124,14 +124,18 @@ function opAnswers(w: World): string {
 esac`;
 }
 
+// op 2.42.0's own words (seen 13-12-2026) with no session, and for an expired token. The app's
+// lock is invented: no 1Password app has been seen answering op.
+const OP_SIGNED_OUT =
+  "[ERROR] 2026/12/13 21:34:55 error initializing client: You are not currently signed in. Please run \\`op signin --help\\` for instructions";
+const OP_REFUSED =
+  "[ERROR] 2026/12/13 21:33:54 error initializing client: Authentication: (failed to auth.LookupAuth), Network: (failed to request.DoUnencrypted), Authentication: (403) (Forbidden), You aren't authorized to access this resource.";
+
 function opFake(mode: Mode, w: World): string {
   const log = logged(OP_CLI, OP_TOKEN_ENV, OP_TOKEN);
   const refusal: Partial<Record<State, string>> =
-    mode === "own"
-      ? { locked: refuseWith("[ERROR] the 1Password app is locked"), "signed-out": refuseWith("[ERROR] account is not signed in") }
-      : {};
-  const token =
-    mode === "token" ? `[ "$${OP_TOKEN_ENV}" = "${OP_TOKEN}" ] || { ${refuseWith(`[ERROR] not signed in $${OP_TOKEN_ENV}`)}; }` : "";
+    mode === "own" ? { locked: refuseWith("[ERROR] the 1Password app is locked"), "signed-out": refuseWith(OP_SIGNED_OUT) } : {};
+  const token = mode === "token" ? `[ "$${OP_TOKEN_ENV}" = "${OP_TOKEN}" ] || { ${refuseWith(OP_REFUSED)}; }` : "";
   return [log, token, refusal[w.state] ?? "", w.state === "fails" ? failUntilHealed : "", opAnswers(w)].join("\n");
 }
 

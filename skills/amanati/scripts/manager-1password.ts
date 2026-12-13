@@ -5,9 +5,11 @@
 // `secrets.account` where the user has two), or, with `secrets.token_command` in the profile,
 // under a service account's token: it keeps no session, and every op call runs under it.
 //
-// Unseen on a real 1Password (none is installed here): the item's shape and the flags are from its
-// reference, read 10-12-2026. A service account is allowed so many reads an hour, and a call that
-// names an item or a vault costs three of them: hence one read of the item, not one a field.
+// Seen in a trial account (op 2.42.0, a Linux container, 13-12-2026): the item's shape, the flags,
+// the reads under a session signed in by hand and under a token, and their refusals; the 1Password
+// app's unlock is not (no app there). A service account is allowed so many reads an hour, and a
+// call that names an item or a vault costs three of them (its reference): hence one read of the
+// item, not one a field.
 
 import {
   type Field,
@@ -31,6 +33,12 @@ const OP_REF = /^op:\/\/[^/]+\/[^/]+$/;
 // stderr that means "unlock or sign in first", not a wrong item.
 export const OP_LOCKED = /not signed in|sign in|authorization|locked/i;
 const OP_UNLOCK = "unlock the 1Password app (or `op signin`) and retry";
+// op 2.42.0 with no session, and with no account added (seen 13-12-2026).
+const OP_SIGNED_OUT = /not currently signed in|no accounts configured/i;
+const OP_SIGN_IN = "unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again";
+// op 2.42.0 refusing a token it cannot decode, and an expired one (seen 13-12-2026). Not every
+// failure under a token: one with no network is not the token's.
+const OP_TOKEN_REFUSED = /DecodeSACredentials|\(403\) \(Forbidden\)/;
 
 const TOTP_FIELD = "totp" satisfies Field;
 // 1Password's words for a service account past its reads (its rate-limits page): "(429) Too Many Requests".
@@ -107,12 +115,20 @@ export const ONE_PASSWORD: SecretsProvider = {
       return { state: "rate-limited", fix: OP_WAIT };
     }
 
-    return OP_LOCKED.test(err) ? { state: "locked", fix: token ? OP_TOKEN_HELP : OP_UNLOCK } : null;
+    if (token) {
+      return OP_TOKEN_REFUSED.test(err) || OP_LOCKED.test(err) ? { state: "locked", fix: OP_TOKEN_HELP } : null;
+    }
+
+    if (OP_SIGNED_OUT.test(err)) {
+      return { state: "signed-out", fix: OP_SIGN_IN };
+    }
+
+    return OP_LOCKED.test(err) ? { state: "locked", fix: OP_UNLOCK } : null;
   },
 
   // 1Password unlocks through its app. `vault list` asks the app (its Touch ID prompt); `whoami`
-  // may say "not signed in" to a new terminal session even with the app unlocked (unverified
-  // live: op is not installed here).
+  // may say "not signed in" to a new terminal session even with the app unlocked (unverified: no
+  // app has been seen answering op).
   health: async (secrets) => {
     if (!Bun.which(OP_CLI)) {
       return `${OP_CLI} is not installed (the profile's manager is ${NAME}): install the 1Password CLI`;
@@ -129,7 +145,7 @@ export const ONE_PASSWORD: SecretsProvider = {
 
     return secrets.token
       ? `${NAME} took no sign-in with the service account's token (expired, revoked, or no network): ${OP_TOKEN_HELP}`
-      : "1Password is not signed in: unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again";
+      : `${NAME} is not signed in: ${OP_SIGN_IN}`;
   },
 
   ownAnswers: "its app answers",

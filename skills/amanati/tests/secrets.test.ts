@@ -333,6 +333,25 @@ describe("1Password, the user's own session", () => {
       "op item get Shop --vault Parcels --otp --account my.1password.eu",
     ]);
   });
+
+  // op 2.42.0's own words (seen 13-12-2026): a session ended or never begun, and no account added.
+  const NO_SESSION =
+    "[ERROR] 2026/12/13 21:34:55 error initializing client: You are not currently signed in. Please run \\`op signin --help\\` for instructions";
+  const NO_ACCOUNT = `No accounts configured for use with 1Password CLI." "" " - Turn on the 1Password desktop app integration to sign in with the accounts you've added to the app: https://www.1password.dev/cli/app-integration/ for details.`;
+
+  test("signed out, a read says so with what the health check says to do", async () => {
+    for (const words of [NO_SESSION, NO_ACCOUNT]) {
+      const r = await sealed(
+        `await readSecret(credentialSource(${OP}, "op://Parcels/Shop", ${SHOP}), "password", { forwarder: "boxette" });`,
+        {
+          op: `printf '%s\\n' "${words}" >&2; exit 1`,
+        },
+      );
+      expect(r.err.trim()).toBe(
+        "CredentialError: 1Password is signed out: unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again",
+      );
+    }
+  });
 });
 
 // A 1Password service account: no session to keep. Every op call runs under the token, which the
@@ -340,9 +359,15 @@ describe("1Password, the user's own session", () => {
 describe("a 1Password service account", () => {
   const TOKEN = secret("ops_invented_service_account");
   const SECRETS = `{ manager: "1password", token: { command: ["print-token"], sessionDir: "/unused" } }`;
-  const OP_BIN = `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
-if [ "$OP_SERVICE_ACCOUNT_TOKEN" != "${TOKEN}" ]; then echo "[ERROR] not signed in $OP_SERVICE_ACCOUNT_TOKEN" >&2; exit 1; fi
+  // op 2.42.0's own words for a token it refuses (seen 13-12-2026): one it cannot decode, and one expired.
+  const REFUSED = [
+    "[ERROR] 2026/12/13 21:32:52 error initializing client: Validation: (failed to session.DecodeSACredentials), Server: (failed to DecodeSACredentials), illegal base64 data at input byte 12",
+    "[ERROR] 2026/12/13 21:33:54 error initializing client: Authentication: (failed to auth.LookupAuth), Network: (failed to request.DoUnencrypted), Authentication: (403) (Forbidden), You aren't authorized to access this resource.",
+  ];
+  const opBin = (refused: string): string => `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
+if [ "$OP_SERVICE_ACCOUNT_TOKEN" != "${TOKEN}" ]; then echo "${refused}" >&2; exit 1; fi
 case "$1" in item) case "$*" in *--otp*) echo 123456;; *) echo '{"urls":[{"href":"https://shop.test"}],"fields":[{"id":"username","purpose":"USERNAME","value":"me@example.test"},{"id":"password","purpose":"PASSWORD","value":"invented-secret"}]}';; esac;; vault) echo '[{"name":"Parcels"}]';; *) echo by-label;; esac`;
+  const OP_BIN = opBin(REFUSED[1]);
   // 1Password's own words for a service account past its hourly reads (its rate-limits page, read 10-12-2026).
   const LIMITED = `echo "op $*" >> "$CALLS"; echo "[ERROR] (429) Too Many Requests: You've reached the maximum number of this type of requests this service account is allowed to make. Please retry in 59 minutes or try other requests." >&2; exit 1`;
   const PRINTS = `echo print-token >> "$CALLS"; echo "${TOKEN}"`;
@@ -394,16 +419,18 @@ case "$1" in item) case "$*" in *--otp*) echo 123456;; *) echo '{"urls":[{"href"
   });
 
   test("a read the token is refused says to replace the token, never to unlock an app the account has none of", async () => {
-    const r = await sealed(
-      `await readSecret(credentialSource(${SECRETS}, "op://Parcels/Shop", ${SHOP}), "password", { forwarder: "boxette" });`,
-      {
-        op: OP_BIN,
-        "print-token": `echo "ops_another"`,
-      },
-    );
-    expect(r.code).toBe(1);
-    expect(r.err).toContain("replace the token secrets.token_command prints");
-    expect(r.err).not.toContain("unlock the 1Password app");
+    for (const refused of REFUSED) {
+      const r = await sealed(
+        `await readSecret(credentialSource(${SECRETS}, "op://Parcels/Shop", ${SHOP}), "password", { forwarder: "boxette" });`,
+        {
+          op: opBin(refused),
+          "print-token": `echo "ops_another"`,
+        },
+      );
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("replace the token secrets.token_command prints");
+      expect(r.err).not.toContain("unlock the 1Password app");
+    }
   });
 
   test("a token command that gives none is named, and op is not called", async () => {

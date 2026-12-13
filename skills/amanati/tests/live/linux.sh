@@ -6,7 +6,12 @@
 #   tests/live/linux.sh           tests/live/linux.ts: first contact, the keyring, doctor, a dry
 #                                 run and Chromium, on the suite's stand-ins
 #   tests/live/linux.sh check     the whole check, on a copy of the working tree
-#   tests/live/linux.sh shell     a shell there, for a check driven by hand (onepassword.ts)
+#   tests/live/linux.sh shell     a shell there, for a check driven by hand
+#   tests/live/linux.sh onepassword [--limit]
+#                                 tests/live/onepassword.ts: the real `op` in a 1Password account
+#                                 that holds nothing real, signed in at op's prompts or from a JSON
+#                                 line on standard input (the script's header); its report is
+#                                 written to $OUT, a folder of this machine (a new one if unset)
 #   tests/live/linux.sh bitwarden tests/live/bitwarden.ts: the real `bw` against a throwaway
 #                                 Bitwarden-compatible server (Vaultwarden) started beside it,
 #                                 with a made-up account; server, certificate and network are
@@ -31,6 +36,13 @@ run="docker run --rm --security-opt seccomp=unconfined -v $repo:/repo:ro"
 case "${1:-live}" in
   live) exec $run amanati-linux sh -c "$session" sh bun tests/live/linux.ts ;;
   shell) exec $run -it amanati-linux sh -c "$session" sh bash ;;
+  onepassword)
+    shift
+    out="${OUT:-$(mktemp -d)}"
+    echo "report: $out/onepassword.txt" >&2
+    # A terminal for op's own prompts where there is one; else the account comes on standard input.
+    if [ -t 0 ]; then interactive=-it; else interactive=-i; fi
+    exec $run $interactive -v "$out:/out" amanati-linux sh -c "$session" sh bun tests/live/onepassword.ts --report /out/onepassword.txt "$@" ;;
   check)
     exec $run amanati-linux sh -c 'mkdir /tmp/work && tar -C /repo --exclude=./node_modules -cf - . | tar -C /tmp/work -xf - && cd /tmp/work && bun install --frozen-lockfile >/dev/null && bun run check' ;;
   bitwarden)
@@ -52,5 +64,5 @@ case "${1:-live}" in
       -e 'ROCKET_TLS={certs="/tls/cert.pem",key="/tls/key.pem"}' "vaultwarden/server:$VAULTWARDEN" >/dev/null
     $run --network amanati-bw -v amanati-bw-tls:/tls:ro -e NODE_EXTRA_CA_CERTS=/tls/cert.pem -e "BITWARDEN_SERVER=https://$server" \
       amanati-linux sh -c "$session" sh bun tests/live/bitwarden.ts ;;
-  *) echo "usage: linux.sh [live|check|shell|bitwarden]" >&2; exit 2 ;;
+  *) echo "usage: linux.sh [live|check|shell|onepassword|bitwarden]" >&2; exit 2 ;;
 esac
