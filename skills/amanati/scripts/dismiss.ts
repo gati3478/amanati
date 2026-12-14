@@ -3,6 +3,7 @@
 // keeps the old verb.
 
 import { die } from "./cli.ts";
+import { rewriteDashboard } from "./dashboard-write.ts";
 import { BOXETTE_ID } from "./boxette-rules.ts";
 import { AMAZON_BRAND, HOSTNAME, isMailRelay, isSharedByShops, isUnder, parseKey, shopBrand, shopHost } from "./order.ts";
 import type { Dismissal } from "./ledger-format.ts";
@@ -18,7 +19,7 @@ const PARCEL_REF = /^(?:([a-z0-9-]+):)?(\d+)$/;
 // An order ("shop #orderId"), a parcel (its id) or a sender (its host, for a shop whose mail is
 // never a shipment; its subdomains go with it) status should stop raising: shipped elsewhere,
 // filed before the ledger with nothing to add, digital. Appended only with --yes.
-export function dismiss(profile: Profile, target: string, reason: string, yes: boolean): void {
+export async function dismiss(profile: Profile, target: string, reason: string, yes: boolean): Promise<void> {
   if (!reason.trim()) {
     die("dismiss needs a --reason that says why: another forwarder's warehouse, an address abroad, filed before the ledger…");
   }
@@ -92,4 +93,5 @@ export function dismiss(profile: Profile, target: string, reason: string, yes: b
 
   appendDismissal(profile.ledgerPath, d);
   console.log(`appended to ${profile.ledgerPath}`);
+  await rewriteDashboard(profile);
 }

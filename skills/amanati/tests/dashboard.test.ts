@@ -138,7 +138,7 @@ describe("without an add-on", () => {
     expect(r.out.trim().split("\n").slice(2)).toEqual([
       `data: ${join(out, "dashboard.json")}`,
       "dashboard: https://claude.ai/artifact/abc",
-      `next: upload the data file to the dashboard (asset), then update datasets parcels, lines, months, todo, limits, rates, flights: source.url = the upload's /_blob/ url, updated = {at: "${at}", by: "Claude"}, staleAfterHours = 48, fixed = true`,
+      `next: upload the data file to the dashboard (asset), then update datasets parcels, lines, months, todo, limits, rates, flights: source.url = the upload's /_blob/ url, updated = {at: "${at}", by: "Claude"}, staleAfterHours = 48, fixed = true; then \`dashboard.ts handed ${at}\``,
     ]);
   });
 });

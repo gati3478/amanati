@@ -115,6 +115,29 @@ describe("the local page", () => {
     expect(page.document.querySelectorAll("img").length).toBe(0);
   });
 
+  // Status, a filing and a refresh rewrite the file: coming back to its tab shows what they wrote.
+  test("read again from its file each time its tab is shown, and never while hidden; no timer runs", () => {
+    let reloads = 0;
+    let state = "visible";
+    const timers: string[] = [];
+    const page = open(built(), (w) => {
+      Object.defineProperty(w.location, "reload", { value: () => reloads++ });
+      Object.defineProperty(w.document, "visibilityState", { get: () => state, configurable: true });
+      Object.defineProperty(w, "setInterval", { value: () => timers.push("interval") });
+      Object.defineProperty(w, "setTimeout", { value: () => timers.push("timeout") });
+    });
+    const turn = (to: string): void => {
+      state = to;
+      page.document.dispatchEvent(new (page.document.defaultView as unknown as typeof globalThis).Event("visibilitychange"));
+    };
+
+    turn("hidden");
+    expect(reloads).toBe(0);
+    turn("visible");
+    expect(reloads).toBe(1);
+    expect(timers).toEqual([]);
+  });
+
   test("a fault while drawing is said on the page, not left as a blank one", () => {
     const page = open(built().replace("dash.run();", "dash.draw('exported', () => { throw new Error('boom'); }); dash.run();"));
     expect(page.text("#dash-error")).toEqual(["This page could not be drawn: Error: boom"]);

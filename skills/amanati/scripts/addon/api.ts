@@ -3,12 +3,11 @@
 // no code of its own: a name is added when an add-on needs it, with the module that owns it.
 
 export type { Addon, Filing } from "../addon.ts";
-export { NoBrowserError, openTab, type Captured, type Tab } from "../browser.ts";
-export { ensureBrowser } from "../browser-launch.ts";
 export { DAY_MS, monthSerial, tbilisiMonth, tbilisiTime } from "../calendar.ts";
-export { NO_BROWSER, attempt, notChecked, type Verdict } from "../checks.ts";
+export { attempt, type Verdict } from "../checks.ts";
 export { die, parseArgs, runMain, type Shape } from "../cli.ts";
 export { TIER, type Extras, type TodoKind, type TodoRow } from "../dashboard-data.ts";
+export { rewriteDashboard } from "../dashboard-write.ts";
 export { ParcelError } from "../errors.ts";
 export { writeOwnerOnly } from "../files.ts";
 export { NEW_PARCEL } from "../filing.ts";

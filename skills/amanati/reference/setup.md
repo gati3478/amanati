@@ -62,7 +62,7 @@ A token is kept in the machine's keyring: the macOS Keychain, or libsecret's `se
 
 ## What a profile may leave out
 
-Only `[secrets]`, `[declare]` and a forwarder are needed. Without `[dashboard]`, `dashboard.ts refresh` writes the local page alone. Without `[[mailboxes]]`, `status` has no mail source and `mail.ts` refuses in one line; without `[amazon]`, `amazon.ts` does. Each is held by a test.
+Only `[secrets]`, `[declare]` and a forwarder are needed. Without `[dashboard]`, the local page is the dashboard until a harness that can makes the user a page of their own (`reference/dashboard.md`). Without `[[mailboxes]]`, `status` has no mail source and `mail.ts` refuses in one line; without `[amazon]`, `amazon.ts` does. Each is held by a test.
 
 ## Checking
 

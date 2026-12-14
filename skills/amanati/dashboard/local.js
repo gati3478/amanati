@@ -6,6 +6,13 @@ window.localDash = (answer, colors) => {
   const calcs = {};
   const draws = [];
   const listeners = [];
+  // Status, a filing and a refresh rewrite this file: shown again, the page reads it again. No timer,
+  // so a tab left in the background costs nothing; what was unfolded folds back.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      location.reload();
+    }
+  });
   const data = (id) => {
     if (calcs[id]) {
       return { status: "ok", data: calcs[id].fn(...calcs[id].inputs.map((input) => data(input).data)) };

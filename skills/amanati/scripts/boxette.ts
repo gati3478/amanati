@@ -375,7 +375,7 @@ async function ledgerAdd(bx: Boxette, profile: Profile, path: string, yes: boole
     );
   }
 
-  backfill(
+  await backfill(
     profile,
     {
       forwarder: BOXETTE_ID,
@@ -565,7 +565,7 @@ async function main(): Promise<void> {
     }
 
     case "dismiss": {
-      dismiss(profile, pos[0], opts.get("--reason")!, flags.has("--yes"));
+      await dismiss(profile, pos[0], opts.get("--reason")!, flags.has("--yes"));
       break;
     }
 

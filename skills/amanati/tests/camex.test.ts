@@ -9,7 +9,7 @@ import { camexOpener, camexSource, sourcesFor } from "../scripts/parcel-sources.
 import { parseProfile } from "../scripts/profile.ts";
 import type { Camex } from "../scripts/camex-client.ts";
 import { startFakeCamex, tabPage, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./harness.ts";
 
@@ -714,7 +714,7 @@ describe("camex.ts", () => {
       join(dir, "profile.toml"),
       `[secrets]\nmanager = "proton-pass"\n\n[declare]\nshipping = false\ngift_cards = false\n\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "${fake.url}"\n${more}`,
     );
-    const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") };
+    const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), AMANATI_NBG_URL: `${fake.url}nbg` };
     if (ledger.length) {
       writeFileSync(ledgerFile(dir), ledger.map((e) => JSON.stringify(e)).join("\n") + "\n");
     }
@@ -809,6 +809,27 @@ describe("camex.ts", () => {
         .map((q) => q.query)
         .every((q) => q === "?module=login&lang=en"),
     ).toBe(true);
+  });
+
+  test("ledger-move --yes writes the dashboard anew where one was written before", async () => {
+    const advance = {
+      at: "2026-11-20T10:00:00Z",
+      forwarder: "camex",
+      parcel: 5000000,
+      event: "create",
+      trackCode: "LA000000001NL",
+      currency: "EUR",
+      declared: 3900,
+      lines: [{ key: LINE.key, title: "A book", qty: 1, paid: 3900, declared: 3900, categoryId: 8 }],
+    };
+    const s = setup([advance]);
+    const cache = join(s.dir, ".cache", "amanati");
+    mkdirSync(cache, { recursive: true });
+    writeFileSync(join(cache, "state.json"), JSON.stringify({ dashboard: { at: "2026-11-01T00:00:00.000Z" } }));
+    const r = await s.run(["ledger-move", "5000000", "20000001", "--yes"]);
+    expect([r.code, r.err]).toEqual([0, ""]);
+    const data = JSON.parse(readFileSync(join(cache, "dashboard", "dashboard.json"), "utf8"));
+    expect(data.lines.rows.map((l: { ref: string; title: string }) => [l.ref, l.title])).toContainEqual(["camex:20000001", "A book"]);
   });
 
   test("ledger-add previews the entry with Camex's track code, currency and total, and appends only with --yes", async () => {

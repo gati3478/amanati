@@ -56,7 +56,7 @@ function list(parcels: U2gParcel[], flights: ReadonlyMap<string, Flight>, all: b
   }
 }
 
-function ledgerAdd(parcels: U2gParcel[], profile: Profile, input: LedgerInput, yes: boolean): void {
+async function ledgerAdd(parcels: U2gParcel[], profile: Profile, input: LedgerInput, yes: boolean): Promise<void> {
   const p =
     parcels.find((x) => x.id === input.parcel) ??
     die(`no parcel ${input.parcel} in this account's lists (of the received, only the latest are read)`);
@@ -68,7 +68,7 @@ function ledgerAdd(parcels: U2gParcel[], profile: Profile, input: LedgerInput, y
     die(`parcel ${p.id} is declared in a currency this skill holds no rate for (its warehouse is ${p.origin})`);
   }
 
-  backfill(
+  await backfill(
     profile,
     { forwarder: U2G_ID, name: U2G_NAME, id: p.id, track: p.track, declared: p.declared, currency: p.currency },
     input,
@@ -407,7 +407,7 @@ async function main(): Promise<void> {
   const input = cmd === "ledger-add" ? parseLedgerInput(await readEntry(pos[0]), pos[0]) : null;
   const parcels = await ug.parcels();
   if (input) {
-    ledgerAdd(parcels, profile, input, flags.has("--yes"));
+    await ledgerAdd(parcels, profile, input, flags.has("--yes"));
   } else {
     list(parcels, await ug.flights(), flags.has("--all"));
   }

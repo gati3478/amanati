@@ -80,9 +80,9 @@ describe("dashboard.ts refresh", () => {
     expect(r.err).toBe("");
     expect(r.code).toBe(0);
     expect(readdirSync(out).sort()).toEqual(["dashboard.html", "dashboard.json"]);
-    // No [dashboard]: no data:, dashboard: or next: line, and a page of the user's own still on offer.
+    // No [dashboard]: no data:, dashboard: or next: line; a page of the user's own is to be made, unasked.
     const said = [join(out, "dashboard.html"), "1 parcel on its way · nothing needs you · 2 wait for your yes"];
-    expect(r.out.trim().split("\n")).toEqual([...said, "own page: none, and none declined"]);
+    expect(r.out.trim().split("\n")).toEqual([...said, expect.stringMatching(/^dashboard written \S+, to hand over$/)]);
     // Declined: the local page is the dashboard, and nothing more is said.
     writeFileSync(join(t.dir, "profile.toml"), `${readFileSync(join(t.dir, "profile.toml"), "utf8")}\n[dashboard]\nartifact = false\n`);
     expect((await t.run("dashboard.ts", ["refresh", "--out", out])).out.trim().split("\n")).toEqual(said);

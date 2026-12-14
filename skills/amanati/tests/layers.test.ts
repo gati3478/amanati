@@ -1,7 +1,7 @@
 // The layer rule over the import graph: domain modules (pure) import only domain modules; drivers
 // (network, browser, password manager, files) and the profile import domain modules, drivers and
 // the profile; commands import anything, entry points included only through cli.ts, addon.ts,
-// filing.ts, dismiss.ts, ledger-check.ts and checks.ts, the command helpers. No cycle anywhere. A module missing from LAYER fails by name, so a new
+// filing.ts, dismiss.ts, ledger-check.ts, checks.ts, setup-io.ts and dashboard-write.ts, the command helpers. No cycle anywhere. A module missing from LAYER fails by name, so a new
 // file is placed on purpose. The graph is the compiler's own, every folder under scripts/ walked:
 // type-only, re-exported and dynamic imports all count, and a module is named by its path there
 // ("boxette-client", "forwarders/boxette/client"). Each rule also runs on a planted tree of nested
@@ -76,6 +76,7 @@ const LAYER: Record<string, Layer> = {
   usa2georgia: "command",
   cli: "command",
   dashboard: "command",
+  "dashboard-write": "command",
   mail: "command",
   addon: "command",
   "addon/api": "command",
@@ -107,7 +108,7 @@ const MAY: Record<Layer, Layer[]> = {
 };
 
 // Commands that only help other commands; every other command is an entry point no one imports.
-const HELPERS = new Set(["cli", "addon", "filing", "dismiss", "ledger-check", "checks", "setup-io"]);
+const HELPERS = new Set(["cli", "addon", "filing", "dismiss", "ledger-check", "checks", "setup-io", "dashboard-write"]);
 
 // A forwarder's client is reached through its own command and the parcel sources, so no other
 // command can read or write a forwarder around the ParcelSource seam.

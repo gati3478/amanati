@@ -48,6 +48,15 @@ describe("setup.ts set", () => {
     expect(w.text()).toContain('look = "gruvbox-hard"');
   });
 
+  // A page the user deleted is their no (D18): the url of the page that is gone goes with it, else
+  // every hand-over would still aim at it.
+  test("a page declined takes the url of the page out, and says so", async () => {
+    const w = world(`${FIXTURE.trimEnd()}\n\n[dashboard]\nurl = "${URL}"\nlook = "gruvbox-hard"\n`);
+    const r = await w.set("dashboard.artifact", "false");
+    expect(r.out.trim()).toBe(`dashboard.artifact = false written to ${w.profile}, and dashboard.url taken out`);
+    expect(w.text()).toEndWith('\n\n[dashboard]\nlook = "gruvbox-hard"\nartifact = false\n');
+  });
+
   test("true and false are written as TOML's, not as text", async () => {
     const w = world();
     expect((await w.set("dashboard.artifact", "false")).out.trim()).toBe(`dashboard.artifact = false written to ${w.profile}`);

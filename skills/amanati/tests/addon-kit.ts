@@ -6,7 +6,7 @@
 // The core's test helpers.
 export { startFakeBoxette, writes, type FakeState } from "./fake-boxette.ts";
 export { startFakeCamex, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
-export { CSV_TYPE, HTML_TYPE, startFakeChromium, toCsv, type ExportAnswer, type FakeChromium } from "./fake-chromium.ts";
+export { startFakeChromium, type FakeChromium } from "./fake-chromium.ts";
 export { startFakeU2g, type FakeU2g } from "./fake-usa2georgia.ts";
 export { fakeBin, ledgerFile, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 export { all, COLORS, loadPage, mountPage, PAGE, textOf, type Node } from "./page.ts";

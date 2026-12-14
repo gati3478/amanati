@@ -50,8 +50,9 @@ export type Addon = ProfilePart & {
   // Its lines of doctor. `browser`: whether the debugging browser answers.
   checks(profile: Profile, browser: boolean): Promise<(Verdict | null)[]>;
 
-  // Its part of the dashboard, over the parcels and ledger the refresh has read at `at`, the
-  // export's moment; `options` are its own of `dashboard.ts refresh`. null: nothing to add.
+  // Its part of the dashboard, over the parcels and ledger read at `at`, the export's moment;
+  // `options` are its own of `dashboard.ts refresh`. `read` is a promise, so the add-on's own reads
+  // run beside the forwarders' rather than after them. null: nothing to add.
   // `panel`: the section of the page that draws its part, as dashboard-page.ts (withPanels) takes it.
   dashboard: {
     options: Record<string, string>;
@@ -59,7 +60,7 @@ export type Addon = ProfilePart & {
     extras(
       profile: Profile,
       opts: Map<string, string>,
-      read: { parcels: ParcelView[]; ledger: Map<string, LedgerEntry>; sources: ParcelSource[]; at: string },
+      read: Promise<{ parcels: ParcelView[]; ledger: Map<string, LedgerEntry>; sources: ParcelSource[]; at: string }>,
     ): Promise<Extras | null>;
   };
 

@@ -1,18 +1,20 @@
 // status.ts — what needs the user, most urgent first: parcels held, undeclared, unpaid, ready or stuck;
 // parcels near the 300 GEL line; a Proton Pass token near its end; live parcels the ledger lacks;
 // and what mail and an add-on last showed, each source with its age. The skill runs it first on
-// every job. It writes nothing.
+// every job. It writes the dashboard from what it reads (dashboard-write.ts), and nothing else.
 //
 //   status.ts            the forwarders' lists and the ledger, live; mail and an add-on's part as last stored
 //   status.ts --all      those live too (a mail search of the last 30 days, an add-on's own command)
-//   status.ts --json     {items, sources}
+//   status.ts --json     {items, sources}, and handOver: the moment of a dashboard to hand over
 
 import { basename, join } from "node:path";
 import { addons, type Addon } from "./addon.ts";
+import { ensureCacheDir } from "./cache.ts";
 import { DAY_MS, tbilisiTime } from "./calendar.ts";
 import { die, parseArgs, runMain, type Shape } from "./cli.ts";
+import { DASHBOARD_FOLDER, handOverLine, readsOf, writeDashboard, type Written } from "./dashboard-write.ts";
 import { readDismissals, readLedger } from "./ledger-store.ts";
-import { mergeLines, sourcesFor } from "./parcel-sources.ts";
+import { sourcesFor } from "./parcel-sources.ts";
 import { stillUnfiled } from "./mail-orders.ts";
 import { loadProfile, type Profile } from "./profile.ts";
 import { tokenDaysLeft, tokenVerdict } from "./checks.ts";
@@ -58,7 +60,8 @@ async function refresh(mail: boolean, on: Addon[]): Promise<void> {
 async function main(): Promise<void> {
   const { flags } = parseArgs(USAGE, ["status", ...process.argv.slice(2)], import.meta.path);
   const profile = await loadProfile(process.env);
-  const on = (await addons()).filter((a) => a.status.has(profile));
+  const installed = await addons();
+  const on = installed.filter((a) => a.status.has(profile));
   const parts = sourcesOf(profile, on);
   if (flags.has("--all")) {
     await refresh(parts.includes(MAIL), on);
@@ -73,10 +76,20 @@ async function main(): Promise<void> {
   }
 
   const sources = sourcesFor(profile);
-  const views = (await Promise.all(sources.map((s) => s.parcels()))).flat();
-  const line = sources.length ? mergeLines(await Promise.all(sources.map((s) => s.line()))) : null;
+  const reads = sources.length ? readsOf(profile, sources) : null;
+  // The dashboard is written from these same reads; a write that fails is one line, never status's end.
+  const written: Promise<Written | Error | null> = reads
+    ? writeDashboard(profile, sources, reads, { installed, opts: new Map(), out: join(ensureCacheDir(), DASHBOARD_FOLDER) }).catch(
+        (e: unknown) => (e instanceof Error ? e : new Error(String(e))),
+      )
+    : Promise.resolve(null);
+  const { parcels: views, line, ledger } = reads ? await reads : { parcels: [], line: null, ledger: readLedger(profile.ledgerPath) };
+  const write = await written;
+  if (write instanceof Error) {
+    console.error(`status: dashboard not written: ${write.message.replace(/^not written: /, "")}`);
+  }
+
   const { state, stale } = readState(process.env, Object.fromEntries(on.map((a) => [a.status.source, a.status.shape])));
-  const ledger = readLedger(profile.ledgerPath);
   const dismissed = readDismissals(profile.ledgerPath);
   const stored = storedItems(state, now, stillUnfiled(ledger, dismissed), parts);
 
@@ -91,8 +104,9 @@ async function main(): Promise<void> {
   ]);
   const notes = stale ? [...stored.sources, stale] : stored.sources;
 
+  const handOver = write instanceof Error || write === null || !write.handOver ? null : write;
   if (flags.has("--json")) {
-    console.log(JSON.stringify({ items, sources: notes }, null, 1));
+    console.log(JSON.stringify({ items, sources: notes, ...(handOver ? { handOver: handOver.at } : {}) }, null, 1));
     return;
   }
 
@@ -104,6 +118,9 @@ async function main(): Promise<void> {
 
   items.forEach((i) => console.log(`  ${itemLine(i)}`));
   console.log(`(${notes.join("; ")})`);
+  if (handOver) {
+    console.log(handOverLine(handOver));
+  }
 }
 
 if (import.meta.main) {

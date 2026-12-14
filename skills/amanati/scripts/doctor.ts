@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // doctor.ts — whether everything the skill leans on is there and answers: each program, the
 // browser, the password manager and its token's days, each forwarder's sign-in, each mailbox,
-// Google and Amazon in the browser, the installed plugin's version. A line each, in the order
+// Amazon in the browser, each add-on's own lines, the installed plugin's version. A line each, in the order
 // things depend on, with what to do beside a failure. It files, moves and sends nothing, and
 // starts no browser; exit 1 when anything is to fix.
 //

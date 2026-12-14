@@ -50,7 +50,6 @@ bun $S/mail.ts invoice <account> <mailbox> <id> <scratch>  # 2 the invoice PDF a
 bun $S/amazon.ts order <orderId> --pdf <out.pdf> --json    #   Amazon: order, tracking, invoice
 bun $S/boxette.ts phrases                                  # 3 Georgian descriptions from past filings
 bun $S/boxette.ts create spec.json                         # 4 a preview; on the user's yes, --yes
-bun $S/dashboard.ts refresh                                # 5 the dashboard, made current
 ```
 
 - **0 Status first.** Tell the user its items before anything else, most urgent first. Orders not shipped yet are waiting, not work. A parcel or order that will never be filed here is silenced with `ledger.ts dismiss`, on the user's yes (`reference/status.md`).
@@ -58,7 +57,6 @@ bun $S/dashboard.ts refresh                                # 5 the dashboard, ma
 - **2 The invoice and the spec.** The ship-to address decides the forwarder, and so the script: each refuses an address that is not its own. Transcribe the invoice into the spec as printed, one `orders` entry per invoice; the script works out each declared price and refuses figures that do not add up (`reference/filing.md`; the fields are in the forwarder's own file).
 - **3 Georgian.** Reuse the user's phrase for that kind of item verbatim. USA2Georgia takes a product code instead (`usa2georgia.ts categories`).
 - **4 Dry run, yes, file.** Show the user the breakdown, every warning and anything guessed. On the yes, run it again with `--yes` and report the shipment id. Never file again after an unclear answer before checking the list (`reference/filing.md`).
-- **5 Dashboard.** Refresh it unasked after a filing or an add-on's write, and when `status` says it is over a day old. Without a `[dashboard] url` the local page is the dashboard: give the user its path once (`reference/dashboard.md`).
 
 **An add-on's part.** With an add-on installed and set up (a skill of its own beside this one), a dry run ends with that add-on's part, and one yes covers the order: show it with the rest. After `--yes`, the lines the add-on prints name its next step, and its own `SKILL.md` says how to take it.
 
@@ -74,7 +72,7 @@ bun $S/dashboard.ts refresh                                # 5 the dashboard, ma
 - `reference/status.md` — what `status` raises, and how an item is silenced.
 - `reference/mail.md` — how order mail is found, and archiving an order in hand.
 - `reference/filing.md` — the address, the spec, the dry run, each forwarder's differences, the guard against filing twice.
-- `reference/dashboard.md` — the page, its refresh, a page of the user's own, changing it.
+- `reference/dashboard.md` — the page, which status and every filing keep current; a line ending `to hand over`; a page of the user's own; changing it.
 - `reference/commands.md` — every other command, failures by message, where the user's files are.
 - `reference/ledger.md` — the ledger's entries. `reference/customs.md` — the law. `reference/credentials.md` — the password manager, a token, the browser.
 - `stores/amazon.md`, `stores/etsy.md` — reading an order where mail does not carry it.

@@ -10,6 +10,7 @@ import { addons, type Filing } from "./addon.ts";
 import { die } from "./cli.ts";
 import { NotFiled } from "./errors.ts";
 import type { Line } from "./invoice.ts";
+import { rewriteDashboard } from "./dashboard-write.ts";
 import { appendDismissal, appendEntry, readDismissals, readLedger } from "./ledger-store.ts";
 import { arrivalEntries, ledgerAddRefusal, type Keeps, type LedgerInput } from "./ledger-entry.ts";
 import { ledgerId, type LedgerDraft, type LedgerEntry } from "./ledger-format.ts";
@@ -225,14 +226,14 @@ export function refuseHeldLines(ledger: ReturnType<typeof readLedger>, keys: str
 // `keeps` is the forwarder's rule of a total it keeps less of than it was sent. `held` is its own
 // rule of a line filed already, for one whose live list decides that (Boxette); the ledger alone
 // decides where none is given.
-export function backfill(
+export async function backfill(
   profile: Profile,
   p: { forwarder: string; name: string; id: number; track: string | null; declared: number; currency: Currency; keeps?: Keeps },
   input: LedgerInput,
   yes: boolean,
   note: string | null = null,
   held: ((keys: string[]) => void) | null = null,
-): void {
+): Promise<void> {
   const keys = input.lines.map((l) => l.key);
   held?.(keys);
   const ledger = readLedger(profile.ledgerPath);
@@ -273,11 +274,12 @@ export function backfill(
 
   appendEntry(profile.ledgerPath, entry);
   console.log(`appended to ${profile.ledgerPath}`);
+  await rewriteDashboard(profile);
 }
 
 // A parcel its forwarder listed under a new id on arrival (`v`): the lines of its advance id moved
 // onto it, the advance closed. Appended only with `yes`.
-export function arrive(profile: Profile, v: ParcelView, advance: number, name: string, yes: boolean): void {
+export async function arrive(profile: Profile, v: ParcelView, advance: number, name: string, yes: boolean): Promise<void> {
   const entries = arrivalEntries(readLedger(profile.ledgerPath), v, advance, nowMs(), name);
   entries.forEach((e) => console.log(JSON.stringify(e, null, 1)));
   if (!yes) {
@@ -289,6 +291,7 @@ export function arrive(profile: Profile, v: ParcelView, advance: number, name: s
   // until one is closed, never on neither.
   entries.forEach((e) => appendEntry(profile.ledgerPath, e));
   console.log(`appended to ${profile.ledgerPath}`);
+  await rewriteDashboard(profile);
 }
 
 // What a filing's plan tells the runner, whatever else the forwarder's own plan holds.
@@ -362,8 +365,9 @@ export async function runFiling<F, P extends FilingPlan>(
   const listed = await sent.filed();
   if (sent.id === null) {
     await addon.unnumbered(profile, specPath);
-    return;
+  } else {
+    await addon.filed(profile, specPath, cmd, entry(sent.id), listed ? null : expectedView(plan.ledger, sent.id));
   }
 
-  await addon.filed(profile, specPath, cmd, entry(sent.id), listed ? null : expectedView(plan.ledger, sent.id));
+  await rewriteDashboard(profile);
 }

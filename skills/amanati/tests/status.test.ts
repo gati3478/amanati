@@ -8,6 +8,8 @@ import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./har
 import { ADDON_ID } from "./addon-words.ts";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "profile-proton.toml");
+// No browser answers and none can be started: no run here reaches the user's Chromium.
+const NO_BROWSER = '\n[browser]\ncdp_url = "http://127.0.0.1:1"\nchromium = "/nonexistent/chromium"\n';
 const PASSWORD = secret("invented-password");
 const PASS_CLI = `case "$*" in "item view"*) echo '${passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://profile1.boxette.ge/"] })}';; *) exit 1;; esac`;
 
@@ -23,7 +25,7 @@ async function setup(parcels: Record<string, unknown>[]) {
   stop = fake.stop;
   const dir = tempDir();
   fakeBin(dir, "pass-cli", PASS_CLI);
-  writeFileSync(join(dir, "profile.toml"), readFileSync(FIXTURE, "utf8").replace(/^api = .*$/m, `api = "${fake.url}"`));
+  writeFileSync(join(dir, "profile.toml"), `${readFileSync(FIXTURE, "utf8").replace(/^api = .*$/m, `api = "${fake.url}"`)}${NO_BROWSER}`);
   const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") };
   return { fake, dir, run: (args: string[]) => runScript("status.ts", args, env) };
 }
@@ -45,7 +47,7 @@ const listed = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-test("what needs the user, most urgent first, then how old each stored source is; nothing is written", async () => {
+test("what needs the user, most urgent first, then how old each stored source is; nothing is written at the forwarder", async () => {
   const t = await setup([
     listed({ shipmentId: 5, commonStatusCode: "COMMON_STATUS_READY_FOR_PICKUP", isPaid: false }),
     listed({ shipmentId: 6 }),
@@ -63,6 +65,69 @@ test("what needs the user, most urgent first, then how old each stored source is
   expect(r.out).toContain("mail never searched");
   expect(r.out).not.toContain("Nothing needs you");
   expect(writes(t.fake.requests)).toEqual([]);
+});
+
+const LIST = "shipment/get-shipment-list";
+const listReads = (requests: { path: string }[]): number => requests.filter((r) => r.path === LIST).length;
+
+test("status writes the dashboard from the lists it reads, reading each no more than a refresh does", async () => {
+  const t = await setup([listed({ shipmentId: 6 })]);
+  const r = await t.run([]);
+  expect(r.code).toBe(0);
+  const folder = join(t.dir, ".cache", "amanati", "dashboard");
+  expect(JSON.parse(readFileSync(join(folder, "dashboard.json"), "utf8")).parcels.rows).toHaveLength(1);
+  expect(readFileSync(join(folder, "dashboard.html"), "utf8")).toStartWith("<!doctype html>");
+  expect(r.out).toMatch(/\(mail never searched; dashboard as of [^;)]+\)/);
+
+  const byStatus = listReads(t.fake.requests);
+  const before = t.fake.requests.length;
+  await runScript("dashboard.ts", ["refresh"], { PATH: t.dir, HOME: t.dir, AMANATI_PROFILE: join(t.dir, "profile.toml") });
+  expect(byStatus).toBe(listReads(t.fake.requests.slice(before)));
+});
+
+test("a dashboard status cannot write is one line; what needs the user is still said, and status succeeds", async () => {
+  const track = "1Z9990001999";
+  const t = await setup([listed({ shipmentId: 7, trCode: track })]);
+  writeFileSync(
+    ledgerFile(t.dir),
+    `${JSON.stringify({ at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: track, currency: "USD", declared: 2000, lines: [{ key: "shop.example #1 /1", title: `Umbrella, tracked ${track}`, qty: 1, paid: 2000, declared: 2000 }] })}\n`,
+  );
+  const r = await t.run([]);
+  expect(r.code).toBe(0);
+  expect(r.err).toBe(
+    "status: dashboard not written: lines row 1 title: a full track code (…1999). Fix the text at its source, then refresh again\n",
+  );
+  expect(r.out.split("\n")[0]).toStartWith("What needs you — ");
+  expect(r.out).toContain("dashboard never refreshed");
+});
+
+// What the plugin's Stop hook holds a session by (tests/hook.test.ts): the moment printed here, in
+// the cache status wrote to, wherever the environment puts that cache.
+test("the moment status prints of a dashboard to hand over is what the stop hook holds that session by", async () => {
+  const t = await setup([]);
+  const hook = join(import.meta.dir, "..", "..", "..", "hooks", "stop.sh");
+  // A relative XDG_CACHE_HOME is bun's own cache folder too: off, or bun writes it into the working folder.
+  for (const more of [{}, { XDG_CACHE_HOME: join(t.dir, "xdg") }, { XDG_CACHE_HOME: "relative", BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" }]) {
+    const env = { PATH: t.dir, HOME: t.dir, AMANATI_PROFILE: join(t.dir, "profile.toml"), ...more };
+    const r = await runScript("status.ts", [], env);
+    const line = r.out.trim().split("\n").at(-1)!;
+    expect(line).toMatch(/^dashboard written \S+, to hand over$/);
+    writeFileSync(join(t.dir, "t.jsonl"), `${JSON.stringify({ type: "tool_result", content: r.out })}\n`);
+    const held = Bun.spawnSync(["/bin/sh", hook], {
+      env: { ...env, PATH: "/usr/bin:/bin" },
+      stdin: Buffer.from(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: false, transcript_path: join(t.dir, "t.jsonl") })),
+    });
+    expect(held.stdout.toString()).toContain('"decision":"block"');
+  }
+});
+
+test("a page declined: status prints no moment to hand over, and --json carries one only while a page waits", async () => {
+  const t = await setup([]);
+  const json = JSON.parse((await t.run(["--json"])).out);
+  expect(json.handOver).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  writeFileSync(join(t.dir, "profile.toml"), `${readFileSync(join(t.dir, "profile.toml"), "utf8")}\n[dashboard]\nartifact = false\n`);
+  expect((await t.run([])).out).not.toContain("to hand over");
+  expect(JSON.parse((await t.run(["--json"])).out)).not.toHaveProperty("handOver");
 });
 
 test("nothing to do, and every source fresh: says so plainly", async () => {
@@ -104,7 +169,11 @@ test('a profile without an add-on or mailboxes hears "Nothing needs you." once i
   (await import("node:fs")).mkdirSync(cache, { recursive: true });
   writeFileSync(join(cache, "state.json"), JSON.stringify({ dashboard: { at: new Date().toISOString() } }));
   const r = await t.run([]);
-  expect(r.out.trim().split("\n").slice(1)).toEqual(["Nothing needs you.", expect.stringMatching(/^\(dashboard as of [^;]+\)$/)]);
+  expect(r.out.trim().split("\n").slice(1)).toEqual([
+    "Nothing needs you.",
+    expect.stringMatching(/^\(dashboard as of [^;]+\)$/),
+    expect.stringMatching(/^dashboard written \S+, to hand over$/),
+  ]);
   expect((await t.run(["--all"])).err).toBe("");
 });
 

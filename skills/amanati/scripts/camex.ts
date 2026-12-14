@@ -231,7 +231,7 @@ function filing(cx: Camex, profile: Profile): FilingPort<CamexFacts, CamexPlan> 
 
 // A parcel declared at Camex by hand: the order lines it holds, with Camex's track code and
 // declared total. Appended only with --yes.
-function ledgerAdd(parcels: CamexParcel[], profile: Profile, input: LedgerInput, yes: boolean): void {
+async function ledgerAdd(parcels: CamexParcel[], profile: Profile, input: LedgerInput, yes: boolean): Promise<void> {
   const p =
     parcels.find((x) => x.id === input.parcel) ??
     die(`no parcel ${input.parcel} in this account's tabs (the history shows only its latest)`);
@@ -240,7 +240,7 @@ function ledgerAdd(parcels: CamexParcel[], profile: Profile, input: LedgerInput,
     die(`parcel ${p.id} is not declared at ${CAMEX_NAME}: declare it there first`);
   }
 
-  backfill(
+  await backfill(
     profile,
     { forwarder: CAMEX_ID, name: CAMEX_NAME, id: p.id, track: p.track, declared: p.declared, currency: p.currency },
     input,
@@ -277,9 +277,9 @@ async function main(): Promise<void> {
   if (cmd === "ledger-move") {
     const p =
       parcels.find((x) => x.id === Number(pos[1])) ?? die(`no parcel ${pos[1]} in this account's tabs (the history shows only its latest)`);
-    arrive(profile, camexView(p), Number(pos[0]), CAMEX_NAME, flags.has("--yes"));
+    await arrive(profile, camexView(p), Number(pos[0]), CAMEX_NAME, flags.has("--yes"));
   } else if (input) {
-    ledgerAdd(parcels, profile, input, flags.has("--yes"));
+    await ledgerAdd(parcels, profile, input, flags.has("--yes"));
   } else {
     list(parcels, flags.has("--all"));
   }

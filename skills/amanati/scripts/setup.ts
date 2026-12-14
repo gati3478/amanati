@@ -839,8 +839,10 @@ async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boo
     }
   }
 
-  save(d, text);
-  io.say(`${key.slice(0, -name.length)}${keyLine(name, typed)} written to ${d.path}`);
+  // A page declined is a page deleted too (D18): its url goes with it, else a hand-over aims at it.
+  const declined = key === "dashboard.artifact" && typed === false && d.profile!.dashboardUrl !== null;
+  save(d, declined ? setKey(text, "[dashboard]", "url", null) : text);
+  io.say(`${key.slice(0, -name.length)}${keyLine(name, typed)} written to ${d.path}${declined ? ", and dashboard.url taken out" : ""}`);
   return true;
 }
 

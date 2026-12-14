@@ -12,6 +12,7 @@ import { fakeBin, runScript, tempDir } from "./harness.ts";
 const ROOT = join(import.meta.dir, "..", "..", "..");
 const HOOKS = join(ROOT, "hooks", "hooks.json");
 const SCRIPT = join(ROOT, "hooks", "session-start.sh");
+const STOP = join(ROOT, "hooks", "stop.sh");
 
 const NO_PROGRAMS = "/nonexistent";
 
@@ -44,8 +45,10 @@ describe("the session-start hook", () => {
     const { hooks } = JSON.parse(readFileSync(HOOKS, "utf8"));
     expect(hooks).toEqual({
       SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"' }] }],
+      Stop: [{ hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh"' }] }],
     });
     expect(existsSync(SCRIPT)).toBe(true);
+    expect(existsSync(STOP)).toBe(true);
   });
 
   test("with no profile it says one line, naming where setup will write one; it looks where setup looks", async () => {
@@ -96,5 +99,78 @@ describe("the session-start hook", () => {
 
     profileAt(home, '[secrets]\nmanager = "proton-pass"\n\n[forwarders.boxette]\n');
     expect(hook({ HOME: home, PATH: NO_PROGRAMS })).toEqual({ out: noBun, err: "", code: 0 });
+  });
+});
+
+// The Stop hook: a dashboard a script of this session wrote, and that waits for the user's own page,
+// is handed over before the turn ends. It holds the turn once, and only in the session whose
+// transcript printed the moment the script left in the cache's `dashboard/hand-over`.
+describe("the stop hook", () => {
+  const HOOK_PATH = "/usr/bin:/bin"; // sh's own words, and grep
+  const stop = (env: Record<string, string>, input: Record<string, unknown>) => {
+    const ran = Bun.spawnSync(["/bin/sh", STOP], { env: { PATH: HOOK_PATH, ...env }, stdin: Buffer.from(JSON.stringify(input)) });
+    return { out: ran.stdout.toString(), err: ran.stderr.toString(), code: ran.exitCode };
+  };
+  const AT = "2026-12-14T18:18:40.123Z";
+  const leave = (cache: string, kind: string): string => {
+    const folder = join(cache, "amanati", "dashboard");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "hand-over"), `${AT}\n${join(folder, "dashboard.json")}\n${kind}\n`);
+    return join(folder, "dashboard.json");
+  };
+  const transcript = (dir: string, text: string): string => {
+    writeFileSync(join(dir, "t.jsonl"), `${JSON.stringify({ type: "user", text })}\n`);
+    return join(dir, "t.jsonl");
+  };
+  const ending = (path: string, active = false) => ({ hook_event_name: "Stop", stop_hook_active: active, transcript_path: path });
+
+  test("a session that printed the moment is held once, told the job and the command that ends it, never a tool", () => {
+    const home = tempDir();
+    const data = leave(join(home, ".cache"), "update");
+    const r = stop({ HOME: home }, ending(transcript(home, `dashboard written ${AT}, to hand over`)));
+    expect([r.err, r.code]).toEqual(["", 0]);
+    const { decision, reason } = JSON.parse(r.out);
+    expect(decision).toBe("block");
+    expect(reason).toContain(data);
+    expect(reason).toContain(`${join(ROOT, "skills", "amanati", "scripts", "dashboard.ts")} handed ${AT}`);
+    expect(reason).toContain("harness/claude-code.md");
+    expect(reason).not.toMatch(/ArtifactData|upload_asset|db_write|Artifact tool/);
+
+    expect(stop({ HOME: home }, ending(transcript(home, `dashboard written ${AT}, to hand over`), true))).toEqual({
+      out: "",
+      err: "",
+      code: 0,
+    });
+  });
+
+  test("a page still to be made is the job named instead", () => {
+    const home = tempDir();
+    leave(join(home, ".cache"), "make");
+    const { reason } = JSON.parse(stop({ HOME: home }, ending(transcript(home, AT))).out);
+    expect(reason).toContain("no page of the user's own yet");
+  });
+
+  test("another session's moment, no moment left, or no transcript: the turn ends as it would", () => {
+    const home = tempDir();
+    expect(stop({ HOME: home }, ending(transcript(home, AT)))).toEqual({ out: "", err: "", code: 0 });
+    leave(join(home, ".cache"), "update");
+    expect(stop({ HOME: home }, ending(transcript(home, "dashboard written 2026-12-14T09:00:00.000Z, to hand over")))).toEqual({
+      out: "",
+      err: "",
+      code: 0,
+    });
+    expect(stop({ HOME: home }, ending(join(home, "none.jsonl")))).toEqual({ out: "", err: "", code: 0 });
+    expect(stop({ HOME: home }, { hook_event_name: "Stop", stop_hook_active: false })).toEqual({ out: "", err: "", code: 0 });
+  });
+
+  test("it looks where the scripts write: XDG_CACHE_HOME when absolute, else ~/.cache", () => {
+    for (const [env, cache] of [
+      [(h: string) => ({ HOME: h, XDG_CACHE_HOME: join(h, "xdg") }), (h: string) => join(h, "xdg")],
+      [(h: string) => ({ HOME: h, XDG_CACHE_HOME: "relative" }), (h: string) => join(h, ".cache")],
+    ] as const) {
+      const home = tempDir();
+      leave(cache(home), "update");
+      expect(stop(env(home), ending(transcript(home, AT))).out).toContain('"decision":"block"');
+    }
   });
 });
