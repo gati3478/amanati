@@ -307,6 +307,26 @@ esac`;
     ]);
   });
 
+  // Seen live 13-12-2026: pass-cli says only this of an item in a vault the token does not read.
+  test("an item the token's session cannot read says which vaults the token reads; a listing that fails adds nothing", async () => {
+    const READ_FAILS = `echo "pass-cli $*" >> "$CALLS"; : > "$MARK"
+case "$1 $2" in
+  "vault list") [ -f "$LISTING" ] && read -r line < "$LISTING" && echo "$line" || { echo "Error: Error listing vaults" >&2; exit 1; } ;;
+  "item view") echo "Error: No item found with title" >&2; exit 1 ;;
+esac`;
+    const listing = (vaults: string[]) =>
+      `const { writeFileSync } = await import("node:fs"); process.env.LISTING = process.env.HOME + "/listing"; writeFileSync(process.env.LISTING, ${JSON.stringify(`${JSON.stringify({ vaults: vaults.map((name) => ({ name })) })}\n`)});`;
+    const READ_ONE = `await readSecret(${SOURCE}, "password", { forwarder: "boxette" });`;
+    const said = async (code: string) => (await sealed(code, bins(READ_FAILS))).err.trim();
+    const READ = "CredentialError: could not read the password from Proton Pass Parcels/Item: Error: No item found with title";
+
+    expect(await said(listing(["Amanati"]) + READ_ONE)).toBe(`${READ}; the token reads the vault "Amanati" alone: the item must sit there`);
+    expect(await said(listing(["Amanati", "Shops"]) + READ_ONE)).toBe(
+      `${READ}; the token reads the vaults "Amanati" and "Shops": the item must sit in one of them`,
+    );
+    expect(await said(READ_ONE)).toBe(READ);
+  });
+
   test("a session that will not start stops the readers with the reason", async () => {
     const r = await sealed(
       `await ensureSignedIn(${SECRETS});`,

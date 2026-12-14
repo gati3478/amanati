@@ -101,7 +101,6 @@ describe("a new forwarder", () => {
   };
   const source = (c: Parcelo): ParcelSource => ({
     forwarder: "parcelo",
-    bookCategories: new Set(),
     keepsDelivered: true,
     parcels: async () => [],
     line: async () => ({ limitGel: c.settings.depot, rates: {} }),

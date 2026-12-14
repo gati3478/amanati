@@ -10,8 +10,6 @@ import type { ParcelView, STAGES } from "./parcel.ts";
 
 export const CAMEX_ID = "camex";
 export const CAMEX_NAME = "Camex";
-// Its package type "Books", for an add-on that tells a book from another item.
-export const BOOK_TYPES: ReadonlySet<number> = new Set([8]);
 
 type Stage = (typeof STAGES)[number];
 

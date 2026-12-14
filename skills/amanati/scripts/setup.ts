@@ -40,7 +40,7 @@ import type { ParcelView } from "./parcel.ts";
 import { sourcesFor } from "./parcel-sources.ts";
 import { run } from "./proc.ts";
 import { parseProfile, profilePath, type Profile } from "./profile.ts";
-import { append, keyLine, removeTable, setKey, setSecret, table, type Value } from "./profile-text.ts";
+import { addToTable, append, keyLine, removeTable, setKey, setSecret, table, type Value } from "./profile-text.ts";
 import type { AccountAnswer, ForwarderTable, Question } from "./toml-check.ts";
 import { install } from "./machine.ts";
 import { ensureMailboxes, ensureSignedIn } from "./secrets.ts";
@@ -686,21 +686,26 @@ async function amazonStep(io: Io, d: Draft): Promise<void> {
   }
 }
 
-async function addonStep(io: Io, d: Draft, a: Addon): Promise<void> {
-  while (!a.setup.done(d.profile!)) {
-    const added = await a.setup.ask(io);
-    if (!added) {
-      break;
-    }
-
-    const text = append(d.text, table(added.header, added.values));
-    const proved = await tried(io, () => a.setup.check(parse(d, text)));
-    if (proved) {
-      said(io, proved);
-    }
-
-    save(d, text);
+// An add-on's answers, asked once and proved before they are written. False: nothing was written,
+// and the add-on is not set up.
+async function addonStep(io: Io, d: Draft, a: Addon): Promise<boolean> {
+  const added = await a.setup.ask(io, d.profile!);
+  if (!added) {
+    return a.setup.done(d.profile!);
   }
+
+  const text = addToTable(d.text, added.header, added.values);
+  const checked = await tried(io, async () => ({ verdict: await a.setup.check(parse(d, text)) }));
+  if (checked?.verdict) {
+    said(io, checked.verdict);
+  }
+
+  if (!checked || checked.verdict?.state === "fix") {
+    return false;
+  }
+
+  save(d, text);
+  return true;
 }
 
 // The profile as it stands, read by the reader every script loads it with; none yet is an empty draft.
@@ -927,7 +932,7 @@ async function adding(d: Draft, kind: string, name: string | undefined): Promise
     );
   }
 
-  return { takes: addon.setup.flags, step: async (io) => (await addonStep(io, d, addon), addon.setup.done(d.profile!)) };
+  return { takes: addon.setup.flags, step: (io) => addonStep(io, d, addon) };
 }
 
 const USAGE =

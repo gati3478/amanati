@@ -39,7 +39,7 @@ if [ -n "$PROTON_PASS_SESSION_DIR" ]; then
     "item list"*) reads=""; while read -r v || [ -n "$v" ]; do [ "$v" = "$3" ] && reads=y; done < "$S/token-vault"
                   [ -n "$reads" ] || { echo "Error: Error finding vault" >&2; exit 1; }
                   if [ -f "$S/titles" ]; then /bin/cat "$S/titles"; else echo '{"items":[{"title":"Boxette"},{"title":"Mail"},{"title":"Amazon"}]}'; fi;;
-    *"--item-title Missing"*) echo "Error: no such item" >&2; exit 1;;
+    *"--item-title Missing"*) echo "Error: No item found with title" >&2; exit 1;;
     "item view"*) item;;
     *) exit 1;;
   esac

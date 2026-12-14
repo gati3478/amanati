@@ -63,12 +63,13 @@ export type Addon = ProfilePart & {
     ): Promise<Extras | null>;
   };
 
-  // Its part of setup (`setup.ts add <id>`): `ask` gives a table to add to the profile, or null to skip;
-  // `check` proves it on the profile as it would then be.
+  // Its part of setup (`setup.ts add <id>`): `ask` gives its table, or the keys the profile's table
+  // lacks, or null when there is nothing to add; `check` proves them on the profile as it would then
+  // be, and a FIX writes nothing.
   setup: {
     done(profile: Profile): boolean;
     flags: string[]; // the keys its questions are asked under, a named command's flags
-    ask(io: Asks): Promise<{ header: string; values: Record<string, Value> } | null>;
+    ask(io: Asks, profile: Profile): Promise<{ header: string; values: Record<string, Value> } | null>;
     check(profile: Profile): Promise<Verdict | null>;
   };
 };

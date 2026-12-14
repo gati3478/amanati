@@ -26,7 +26,7 @@ export function credentialSource(secrets: Secrets, ref: string, use: Use): Sourc
 
 // Why a command that failed gave nothing. No message carries stdout: it holds the secret, and for
 // a one-time code the seed beside it.
-export function refuse(source: Source, field: Field, ran: Ran): never {
+export function refuse(source: Source, field: Field, ran: Ran, hint = ""): never {
   const provider = providerOf(source);
   const failure = provider.classify(ran.err, Boolean(source.secrets.token));
   if (failure?.state === "signed-out") {
@@ -41,7 +41,25 @@ export function refuse(source: Source, field: Field, ran: Ran): never {
     throw new CredentialError(`${source.name} is locked: ${failure.fix}`, failure.state);
   }
 
-  throw new CredentialError(`could not read the ${field} from ${source.name}: ${ran.err.trim().split("\n")[0]}`);
+  throw new CredentialError(`could not read the ${field} from ${source.name}: ${ran.err.trim().split("\n")[0]}${hint}`);
+}
+
+// Which vaults a token reads, after a read in its session failed for no state of the manager's:
+// pass-cli says only "No item found with title" of an item in a vault the token does not read
+// (seen 13-12-2026). Nothing when the listing fails too.
+async function readsUnderToken(source: Source, ran: Ran): Promise<string> {
+  const provider = providerOf(source);
+  const token = source.secrets.token;
+  if (!token || !provider.tokenVaults || provider.classify(ran.err, true)) {
+    return "";
+  }
+
+  const vaults = (await provider.tokenVaults(token)).map((v) => `"${v}"`);
+  if (vaults.length > 1) {
+    return `; the token reads the vaults ${vaults.slice(0, -1).join(", ")} and ${vaults.at(-1)}: the item must sit in one of them`;
+  }
+
+  return vaults.length ? `; the token reads the vault ${vaults[0]} alone: the item must sit there` : "";
 }
 
 // The secret out of a finished command, or why there is none.
@@ -93,7 +111,7 @@ export async function checkItem(source: Source, field: Field, purpose: Purpose):
 
   const ran = await itemOf(source, purpose);
   if (ran.code !== 0) {
-    refuse(source, field, ran);
+    refuse(source, field, ran, await readsUnderToken(source, ran));
   }
 
   const problem = useProblem(source, provider.identity(ran.out));

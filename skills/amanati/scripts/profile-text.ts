@@ -23,7 +23,7 @@ export const append = (text: string, tableText: string): string => (text.trim() 
 
 const SECRETS = "[secrets]";
 const HEADER = /^\s*\[/;
-const KEY_LINE = /^\s*[\w.-]+\s*=/; // a dotted key (lane.gb) is a key line too
+const KEY_LINE = /^\s*([\w.-]+)\s*=/; // a dotted key (lane.gb) is a key line too
 
 // `key` of the table under `header`: its line replaced where it stands, else added after the
 // table's last key; no value takes the line out. A table the text lacks is added whole, under what
@@ -59,6 +59,25 @@ export function setKey(text: string, header: string, key: string, value: Value |
   }
 
   return lines.join("\n");
+}
+
+// `values` into the table under `header`: added whole where the text has none, else each key after
+// the table's last. A key it holds is refused: what the user wrote is never overwritten here.
+export function addToTable(text: string, header: string, values: Record<string, Value>): string {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => l.trim() === header);
+  if (start < 0) {
+    return append(text, table(header, values));
+  }
+
+  const next = lines.findIndex((l, i) => i > start && HEADER.test(l));
+  const own = lines.slice(start + 1, next < 0 ? lines.length : next);
+  const held = Object.keys(values).find((key) => own.some((l) => KEY_LINE.exec(l)?.[1] === key));
+  if (held) {
+    throw new ParcelError(`${header} holds ${held} already: edit it in the profile, which setup does not overwrite`);
+  }
+
+  return Object.entries(values).reduce((t, [key, value]) => setKey(t, header, key, value), text);
 }
 
 const BLANK_OR_COMMENT = /^\s*(#.*)?$/;

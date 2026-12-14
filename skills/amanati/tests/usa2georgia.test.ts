@@ -327,11 +327,11 @@ describe("the source", () => {
     ...over,
   });
 
-  test("its line is the law's 300 GEL at NBG's rates; its room code is its secret; its list drops old parcels; printed books are its book code", async () => {
+  test("its line is the law's 300 GEL at NBG's rates; its room code is its secret; its list drops old parcels", async () => {
     const source = u2gSource(client([parcel({})]), async () => ({ USD: 2.7 }));
     expect(await source.line()).toEqual({ limitGel: 300, rates: { USD: 2.7 } });
     expect((await source.parcels()).map((v) => [v.forwarder, v.id, v.since])).toEqual([["usa2georgia", 20000001, "2026-11-18"]]);
-    expect([await source.secrets(), [...source.bookCategories], source.keepsDelivered]).toEqual([["UG0000"], [4901], false]);
+    expect([await source.secrets(), source.keepsDelivered]).toEqual([["UG0000"], false]);
   });
 
   test("the flights are asked for only when a parcel is on one", async () => {

@@ -4,10 +4,10 @@
 
 import { Boxette } from "./boxette-client.ts";
 import { BOXETTE_TABLE, OFFICE_KEY } from "./boxette-profile.ts";
-import { BOOK_CATEGORIES, BOXETTE_ID, boxetteView, keptCents } from "./boxette-rules.ts";
+import { BOXETTE_ID, boxetteView, keptCents } from "./boxette-rules.ts";
 import { Camex } from "./camex-client.ts";
 import { CAMEX_TABLE } from "./camex-profile.ts";
-import { BOOK_TYPES, CAMEX_ID, camexView } from "./camex-rules.ts";
+import { CAMEX_ID, camexView } from "./camex-rules.ts";
 import type { Secrets } from "./credentials.ts";
 import { CUSTOMS_LINE_GEL, type Line300 } from "./customs.ts";
 import { nbgRates } from "./nbg.ts";
@@ -16,12 +16,11 @@ import type { ParcelSource } from "./parcel.ts";
 import type { ForwarderTable, Table } from "./toml-check.ts";
 import { Usa2Georgia } from "./usa2georgia-client.ts";
 import { U2G_TABLE } from "./usa2georgia-profile.ts";
-import { BOOK_CODES, U2G_ID, u2gView } from "./usa2georgia-rules.ts";
+import { U2G_ID, u2gView } from "./usa2georgia-rules.ts";
 
 export function boxetteSource(bx: Boxette): ParcelSource {
   return {
     forwarder: BOXETTE_ID,
-    bookCategories: BOOK_CATEGORIES,
     keepsDelivered: true,
     keeps: keptCents,
     parcels: async () => (await bx.parcels()).map(boxetteView),
@@ -38,7 +37,6 @@ export function boxetteSource(bx: Boxette): ParcelSource {
 export function camexSource(cx: Camex, rates: () => Promise<Line300["rates"]> = nbgRates): ParcelSource {
   return {
     forwarder: CAMEX_ID,
-    bookCategories: BOOK_TYPES,
     keepsDelivered: false, // its history shows only the latest
     parcels: async () => (await cx.parcels()).map(camexView),
     line: async () => ({ limitGel: CUSTOMS_LINE_GEL, rates: await rates() }),
@@ -51,7 +49,6 @@ export function camexSource(cx: Camex, rates: () => Promise<Line300["rates"]> = 
 export function u2gSource(ug: Usa2Georgia, rates: () => Promise<Line300["rates"]> = nbgRates): ParcelSource {
   return {
     forwarder: U2G_ID,
-    bookCategories: BOOK_CODES,
     keepsDelivered: false,
     parcels: async () => {
       const parcels = await ug.parcels();

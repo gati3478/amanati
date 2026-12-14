@@ -35,7 +35,6 @@ export type ParcelView = {
 // One forwarder's side of the seam: its parcels, and the customs line at its rates.
 export interface ParcelSource {
   readonly forwarder: string;
-  readonly bookCategories: ReadonlySet<number>; // its book categories, for an add-on that tells a book from another item
   readonly keepsDelivered: boolean; // its list holds every parcel it ever had; false when old ones drop out of it
   parcels(): Promise<ParcelView[]>;
   line(): Promise<Line300>;

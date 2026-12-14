@@ -79,11 +79,6 @@ test("ready for pick-up, held, undeclared, paid", () => {
   expect(v).toMatchObject({ readyForPickup: true, freightPaid: true, heldAtCustoms: true, notDeclared: true, declared: null });
 });
 
-test("a source names its book categories, which sync types 📖", async () => {
-  const { boxetteSource } = await import("../scripts/parcel-sources.ts");
-  expect([...boxetteSource({} as never).bookCategories]).toEqual([190]);
-});
-
 test("the customs line merges the sources' rates; none, or two different limits, is said plainly", async () => {
   const { mergeLines } = await import("../scripts/parcel-sources.ts");
   expect(

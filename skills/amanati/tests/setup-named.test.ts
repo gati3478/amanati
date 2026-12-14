@@ -765,7 +765,9 @@ describe("add forwarder, with a token of the scripts' own", () => {
     writeFileSync(join(w.dir, ".cache", "amanati", "boxette.json"), JSON.stringify({ token: "t", at: new Date().toISOString() }));
     const r = await named(w, [...boxette, "--login", "Parcels/Missing", ...LAW, ...RULINGS], registry(w, "none"));
     expect(r.code).toBe(1);
-    expect(r.lines).toContain("  FIX  Boxette: could not read the login from Proton Pass Parcels/Missing: Error: no such item");
+    expect(r.lines).toContain(
+      '  FIX  Boxette: could not read the login from Proton Pass Parcels/Missing: Error: No item found with title; the token reads the vault "Parcels" alone: the item must sit there',
+    );
     expect(text(w)).toBe(TOKEN_SECRETS);
   });
 });

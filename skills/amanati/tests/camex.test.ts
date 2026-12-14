@@ -540,13 +540,13 @@ describe("NBG's rates", () => {
     }
   });
 
-  test("Camex's line is the law's 300 GEL at NBG's rates; its list names no secret, and its package type Books is the book category", async () => {
+  test("Camex's line is the law's 300 GEL at NBG's rates; its list names no secret", async () => {
     const source = camexSource({ parcels: async () => read([{ id: 20000001, tab: 2 }], 2) } as unknown as Camex, async () => ({
       EUR: 2.8,
     }));
     expect(await source.line()).toEqual({ limitGel: 300, rates: { EUR: 2.8 } });
     expect((await source.parcels()).map((v) => [v.forwarder, v.id])).toEqual([["camex", 20000001]]);
-    expect([await source.secrets(), [...source.bookCategories], source.keepsDelivered]).toEqual([[], [8], false]);
+    expect([await source.secrets(), source.keepsDelivered]).toEqual([[], false]);
   });
 
   // Left out of this list, a forwarder vanishes from status, the dashboard and any add-on without a word.

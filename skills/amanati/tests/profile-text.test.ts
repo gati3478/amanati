@@ -1,7 +1,7 @@
 // The profile as setup writes it: tables as text, appended, and one key set in place.
 
 import { describe, expect, test } from "bun:test";
-import { append, setKey, setSecret, table } from "../scripts/profile-text.ts";
+import { addToTable, append, setKey, setSecret, table } from "../scripts/profile-text.ts";
 
 describe("table", () => {
   test("each value in TOML's form, a key with no value left out", () => {
@@ -103,5 +103,29 @@ describe("setKey, in one of several tables under one header", () => {
 
   test("a table none of them is, by its own line, is an error: nothing is added under a header that takes several", () => {
     expect(() => setKey(BOXES, "[[mailboxes]]", "archive", "x", 'name = "third"')).toThrow('no [[mailboxes]] holding name = "third"');
+  });
+});
+
+// An add-on's answers: its table whole where the profile has none, else the keys it lacks of the one
+// it has. What the user wrote is never overwritten: `set` writes no add-on's table.
+describe("addToTable", () => {
+  const HAS = '[secrets]\nmanager = "proton-pass"\n\n[notes]\nfolder = "F"\n# a note of the user\ncount = 11\n\n[browser]\ncdp_url = "x"\n';
+
+  test("a table the profile lacks is added whole, under what is there", () => {
+    expect(addToTable('[secrets]\nmanager = "proton-pass"\n', "[notes]", { folder: "F", count: 11 })).toBe(
+      '[secrets]\nmanager = "proton-pass"\n\n[notes]\nfolder = "F"\ncount = 11\n',
+    );
+  });
+
+  test("into the one it has, each key after its last key; every other byte stays", () => {
+    expect(addToTable(HAS, "[notes]", { url: "https://e", login: "V/Notes" })).toBe(
+      HAS.replace("count = 11\n", 'count = 11\nurl = "https://e"\nlogin = "V/Notes"\n'),
+    );
+  });
+
+  test("a key the table holds is refused by name, and nothing is added", () => {
+    expect(() => addToTable(HAS, "[notes]", { url: "https://e", count: 12 })).toThrow(
+      "[notes] holds count already: edit it in the profile, which setup does not overwrite",
+    );
   });
 });

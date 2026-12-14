@@ -3,7 +3,7 @@
 // what differs between rows, in the page's words. Run on the rows the export builds from a
 // stand-in day (scenes.ts).
 
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { buildDashboard, SCHEMA } from "../scripts/dashboard-data.ts";
 import { all, COLORS, loadPage, mountPage, textOf, type Node } from "./page.ts";
 import { scene } from "./scenes.ts";
@@ -11,6 +11,10 @@ import { scene } from "./scenes.ts";
 const page = loadPage();
 const { views, word } = page;
 const AT = "2026-12-12T08:00:00Z";
+
+// The page tells a stale picture by the clock: each scene is looked at the moment it was exported.
+beforeAll(() => setSystemTime(new Date(AT)));
+afterAll(() => setSystemTime());
 const busy = buildDashboard(scene("busy", AT));
 const rows = (id: keyof typeof busy) => busy[id].rows as Record<string, unknown>[];
 

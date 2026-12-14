@@ -35,9 +35,6 @@ export const currencyOf = (origin: string): Currency | null => ORIGIN_CURRENCY[o
 export const originOf = (currency: Currency): string | null =>
   Object.keys(ORIGIN_CURRENCY).find((o) => ORIGIN_CURRENCY[o] === currency) ?? null;
 
-// Its product code for a book, "Printed Books, Brochures, Leaflets", for an add-on that tells one from another item.
-export const BOOK_CODES: ReadonlySet<number> = new Set([4901]);
-
 export type U2gParcel = {
   id: number;
   stage: Stage;

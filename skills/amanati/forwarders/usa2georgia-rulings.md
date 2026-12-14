@@ -22,4 +22,4 @@ What is declared is your profile's `[declare]`, for every forwarder (`boxette-ru
 
 ## The sheet
 
-- **Code 4901, printed books, is the book category** (code: `BOOK_CODES`). 19-11-2026. Sheet sync types a line filed under it as a book. Rejected: also 4909 (postcards) and 4911 (other printed matter).
+- **Code 4901, printed books, is the book category** (code: an add-on's since 14-12-2026, D9 of the v5 plan; the core keeps none). 19-11-2026. Sheet sync types a line filed under it as a book. Rejected: also 4909 (postcards) and 4911 (other printed matter).
