@@ -29,6 +29,7 @@
 import { dirname, extname, join } from "node:path";
 import { die, parseArgs, runMain, type Parsed, type Shape } from "./cli.ts";
 import { Boxette } from "./boxette-client.ts";
+import { BOXETTE_TABLE, boxetteRulings } from "./boxette-profile.ts";
 import {
   BOXETTE_CURRENCY,
   BOXETTE_ID,
@@ -207,6 +208,7 @@ function filing(bx: Boxette, profile: Profile, showBody: boolean): FilingPort<Fi
   return {
     script: SCRIPT,
     list: LIST_EXPECTED,
+    rulings: { questions: BOXETTE_TABLE.questions, values: boxetteRulings(bx.settings) },
     async facts(cmd, id, spec) {
       const parcels = await bx.parcels();
       const status = id === null ? OPEN_STATUS : (parcels.find((p) => p.shipmentId === id)?.commonStatusCode ?? "");

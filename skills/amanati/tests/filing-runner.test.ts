@@ -5,8 +5,8 @@
 // what a refusal leaves behind.
 
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { ledgerFile, runScript, tempDir, type Ran } from "./harness.ts";
 
 const PROFILE = '[secrets]\nmanager = "proton-pass"\n\n[forwarders.parcelo]\nname = "Parcelo"\nroom_codes = ["PQ0000"]\n';
@@ -37,16 +37,21 @@ const said = (out: string, by: string): string[] =>
 
 type Run = Ran & { calls: string[]; addon: string[]; ledger: Record<string, unknown>[] };
 
-async function file(args: string[], fault = "none"): Promise<Run> {
+async function file(args: string[], fault = "none", profile = PROFILE, env: Record<string, string> = {}, before = ""): Promise<Run> {
   const home = tempDir();
-  writeFileSync(join(home, "profile.toml"), PROFILE);
+  writeFileSync(join(home, "profile.toml"), profile);
   writeFileSync(join(home, "spec.json"), JSON.stringify(SPEC));
   const ledger = ledgerFile(home);
+  if (before) {
+    mkdirSync(dirname(ledger), { recursive: true });
+    writeFileSync(ledger, before);
+  }
+
   const positional = args.filter((a) => a !== "--yes");
   const r = await runScript(
     join("..", "tests", "fake-forwarder.ts"),
     [...positional, join(home, "spec.json"), ...(args.includes("--yes") ? ["--yes"] : [])],
-    { PATH: "/bin:/usr/bin", HOME: home, AMANATI_PROFILE: join(home, "profile.toml"), FAKE_FAULT: fault },
+    { PATH: "/bin:/usr/bin", HOME: home, AMANATI_PROFILE: join(home, "profile.toml"), FAKE_FAULT: fault, ...env },
   );
   const lines = existsSync(ledger) ? readFileSync(ledger, "utf8").trim().split("\n").filter(Boolean) : [];
 
@@ -73,6 +78,48 @@ describe("a dry run", () => {
 
   test("of an update names the parcel", async () => {
     expect((await file(["update", "9"])).calls[0]).toBe("facts update 9");
+  });
+});
+
+// D17, ruled 14-12-2026: a new profile's rulings are taken unasked, so a dry run says them.
+describe("a dry run's rulings at their defaults", () => {
+  const DECLARED = (shipping: boolean, giftCards: boolean): string =>
+    `${PROFILE}\n[declare]\nshipping = ${shipping}\ngift_cards = ${giftCards}\n`;
+  const HEADER = "Set for you, until you rule otherwise:";
+  // What the runner prints between the guard and the preview.
+  const opening = (r: Run): string[] => {
+    const lines = r.out.split("\n");
+    return lines.slice(lines.indexOf("port: guard") + 1, lines.indexOf("port: preview"));
+  };
+
+  test("while the forwarder has no order on record, open it: each ruling, the declaration's and the forwarder's own, with the command that changes it", async () => {
+    const r = await file(["create"], "none", DECLARED(false, false), { FAKE_INSURED: "true" });
+    expect(r.code).toBe(0);
+    expect(opening(r)).toEqual([
+      HEADER,
+      "  postage is left out of a declaration — `setup.ts set declare.shipping true`",
+      "  what a gift card or store credit paid is left out of a declaration — `setup.ts set declare.gift_cards true`",
+      "  every parcel is insured — `setup.ts set forwarders.parcelo.insured false`",
+    ]);
+  });
+
+  test("name only those still at their defaults, and nothing once none is", async () => {
+    const one = await file(["create"], "none", DECLARED(true, false), { FAKE_INSURED: "false" });
+    expect(opening(one)).toEqual([
+      HEADER,
+      "  what a gift card or store credit paid is left out of a declaration — `setup.ts set declare.gift_cards true`",
+    ]);
+    expect(opening(await file(["create"], "none", DECLARED(true, true), { FAKE_INSURED: "false" }))).toEqual([]);
+    expect(opening(await file(["create"]))).toEqual([]);
+  });
+
+  test("are not said once the forwarder has an order on record, while another forwarder's order leaves them said", async () => {
+    const entry = (forwarder: string): string =>
+      `${JSON.stringify({ at: "2026-12-01T10:00:00.000Z", forwarder, parcel: 3, event: "create", trackCode: null, currency: "USD", declared: 100, lines: [] })}\n`;
+    const own = await file(["create"], "none", DECLARED(false, false), { FAKE_INSURED: "true" }, entry("parcelo"));
+    expect(opening(own)).toEqual([]);
+    const other = await file(["create"], "none", DECLARED(false, false), { FAKE_INSURED: "true" }, entry("elsewhere"));
+    expect(opening(other)[0]).toBe(HEADER);
   });
 });
 

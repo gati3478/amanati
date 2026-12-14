@@ -17,8 +17,11 @@
 // and all three ends of a session. Not seen: bitwarden.com's own servers.
 
 import {
+  atSite,
+  CredentialError,
   type Field,
   firstLine,
+  foundOnce,
   hostOf,
   type Identity,
   type Ran,
@@ -99,10 +102,14 @@ const only = (logins: BwItem[]): Ran =>
     ? { code: 0, out: JSON.stringify(kept(logins[0])), err: "" }
     : { code: 1, out: "", err: logins.length ? severalLogins(logins.length) : NO_SUCH_LOGIN };
 
+function hostsOf(login: BwItem["login"]): string[] {
+  const uris: { uri?: unknown }[] = Array.isArray(login?.uris) ? login.uris.filter(isObject) : [];
+  return uris.flatMap((u) => hostOf(text(u.uri)));
+}
+
 function bwIdentity(stdout: string): Identity {
   const login = bwItem(stdout).login ?? {};
-  const uris: { uri?: unknown }[] = Array.isArray(login.uris) ? login.uris.filter(isObject) : [];
-  return { hosts: uris.flatMap((u) => hostOf(text(u.uri))), logins: [text(login.username)].filter(Boolean) };
+  return { hosts: hostsOf(login), logins: [text(login.username)].filter(Boolean) };
 }
 
 // The session the token command prints, once a run: it goes into bw's environment and nowhere else.
@@ -115,6 +122,25 @@ const exec = async (secrets: Secrets, argv: string[]): Promise<Ran> => run(argv,
 // The one `bw sync` of a run, and whether it has ended: a listing made after it is as fresh as bw gets.
 let sync: Promise<Ran> | null = null;
 let synced = false;
+
+// The logins a search for `site` printed whose address is at one of `sites`. The search is a
+// substring match over name, addresses, user name and notes: it prints notes, look-alikes
+// (`notshop.test`) and logins that name the site in their user name alone too.
+async function searched(secrets: Secrets, site: string, sites: readonly string[]): Promise<BwItem[]> {
+  const listed = await exec(secrets, itemCommand(site));
+  const found = listed.code === 0 ? parsed(listed.out) : null;
+  if (!Array.isArray(found)) {
+    throw new CredentialError(`${NAME} did not list the logins at ${site}: ${firstLine(listed.err) || "its answer was not a list"}`);
+  }
+
+  return found.filter(isObject).filter((i: BwItem) => i.type === LOGIN_TYPE && atSite(hostsOf(i.login), sites));
+}
+
+// The titles of the logins at one of `sites`, one search a site.
+async function titlesAt(secrets: Secrets, sites: readonly string[]): Promise<string[]> {
+  const found = (await Promise.all(sites.map((site) => searched(secrets, site, sites)))).flat();
+  return foundOnce(found.flatMap((i) => (typeof i.name === "string" && i.name ? [i.name] : [])));
+}
 
 // `bw status` always exits 0 and prints one object: {"status": "unauthenticated" | "locked" | "unlocked", …}.
 function statusIn(stdout: string): unknown {
@@ -164,6 +190,19 @@ export const BITWARDEN: SecretsProvider = {
 
     const login = bwItem(out).login ?? {};
     return text(field === "password" ? login.password : login.username);
+  },
+
+  // As for a read: none found before the run's sync is looked for once more after it.
+  findLogins: async (secrets, sites) => {
+    const fresh = synced;
+    const found = await titlesAt(secrets, sites);
+    if (found.length || fresh) {
+      return found;
+    }
+
+    await (sync ??= exec(secrets, SYNC_COMMAND));
+    synced = true;
+    return titlesAt(secrets, sites);
   },
 
   classify: (err, token) => {

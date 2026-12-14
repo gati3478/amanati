@@ -18,6 +18,7 @@ import { CENTS, formatMinor, type Currency } from "./money.ts";
 import { isObject, parseKey, parseSpec, type Spec } from "./order.ts";
 import type { ParcelView } from "./parcel.ts";
 import type { Profile } from "./profile.ts";
+import { defaultsSaid, type Ruled } from "./rulings.ts";
 import { normalizeStored } from "./track.ts";
 
 // The number a dry run gives a parcel its forwarder has not numbered yet; real ones start at 1.
@@ -308,10 +309,12 @@ export type Sent = { id: number | null; filed(): Promise<boolean> };
 // before, by the forwarder's own rule of what that is; `preview` prints the approval view, the
 // plan's warnings in their place; `send` writes, and holds the
 // forwarder's own repair of an unclear answer: there is no shared send protocol. `script` prefixes
-// its messages, and `list` is its command that shows a new parcel's id.
+// its messages, `list` is its command that shows a new parcel's id, and `rulings` its own rulings,
+// which a dry run says while they stand at their defaults.
 export type FilingPort<F, P extends FilingPlan> = {
   script: string;
   list: string;
+  rulings?: Ruled;
   facts(cmd: Filing, id: number | null, spec: Spec, specPath: string): Promise<F>;
   plan(facts: F): P;
   guard(plan: P, facts: F): void;
@@ -352,6 +355,9 @@ export async function runFiling<F, P extends FilingPlan>(
   port.guard(plan, facts);
   const entry = (parcel: number): LedgerEntry => ({ ...plan.ledger, at: now(), parcel, event: cmd });
   if (!yes) {
+    const { forwarder } = plan.ledger;
+    const onRecord = [...readLedger(profile.ledgerPath).values()].some((e) => e.forwarder === forwarder);
+    (onRecord ? [] : defaultsSaid(profile.declare, forwarder, port.rulings)).forEach((l) => console.log(l));
     await port.preview(plan, facts);
     await addon.preview(profile, specPath, cmd, entry(id ?? NEW_PARCEL), id === null ? expectedView(plan.ledger, NEW_PARCEL) : null);
 

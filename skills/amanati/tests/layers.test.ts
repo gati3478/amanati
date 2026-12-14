@@ -42,6 +42,7 @@ const LAYER: Record<string, Layer> = {
   order: "domain",
   parcel: "domain",
   "toml-check": "domain",
+  rulings: "domain",
   track: "domain",
   "status-items": "domain",
   "mail-orders": "domain",

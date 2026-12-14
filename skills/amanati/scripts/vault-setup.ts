@@ -1,5 +1,5 @@
 // vault-setup.ts — the only writes to a password manager or a keyring, for setup: a vault, an
-// agent and its token. Each runs in the user's own Proton Pass session, since a
+// agent and its token, and the logins moved into that vault (D19). Each runs in the user's own Proton Pass session, since a
 // token is a viewer; a locked one stops here with how to unlock it, and nothing works around it.
 // A token goes from pass-cli's output to the keyring's standard input and is never printed.
 
@@ -72,14 +72,63 @@ export async function agentListed(agent: string): Promise<AgentListing> {
   return agentIn(listing.out, agent);
 }
 
+// `vault`, made where the user's own session lists none of that name.
+async function ensureVault(vault: string): Promise<void> {
+  if ((await ownVaults()).includes(vault)) {
+    return;
+  }
+
+  const created = await run(vaultCreate(vault));
+  if (created.code !== 0) {
+    throw new CredentialError(`Proton Pass made no vault "${vault}": ${firstLine(created.err)}`);
+  }
+}
+
+// A reference's vault and title: `<vault>/<title>`, split at its first slash.
+const parts = (ref: string): [vault: string, title: string] => {
+  const at = ref.indexOf("/");
+  return [ref.slice(0, at), ref.slice(at + 1)];
+};
+
+// D19: each login of `refs` moved into `vault`, made where absent; every title checked first, so a
+// clash moves nothing. `item move` keeps the login whole (seen 14-12-2026, pass-cli 2.8.1).
+export async function moveLogins(refs: readonly string[], vault: string, moved: (ref: string) => void): Promise<void> {
+  const there = (await ownVaults()).includes(vault) ? await loginTitles(vault, {}) : [];
+  const titles = refs.map((r) => parts(r)[1]);
+  const held = titles.find((t) => there.includes(t));
+  if (held !== undefined) {
+    throw new CredentialError(
+      `the vault "${vault}" already holds a login titled "${held}": rename one in Proton Pass, then run this again`,
+    );
+  }
+
+  const twice = titles.findIndex((t, i) => titles.indexOf(t) !== i);
+  if (twice !== -1) {
+    const first = refs[titles.indexOf(titles[twice])];
+    throw new CredentialError(
+      `"${first}" and "${refs[twice]}" would both be "${vault}/${titles[twice]}": rename one in Proton Pass, then run this again`,
+    );
+  }
+
+  await ensureVault(vault);
+  for (const ref of refs) {
+    const [from, title] = parts(ref);
+    const ran = await run([PASS_CLI, "item", "move", "--from-vault-name", from, "--item-title", title, "--to-vault-name", vault]);
+    if (ran.code !== 0) {
+      throw new CredentialError(
+        `Proton Pass did not move "${ref}" into "${vault}": ${firstLine(ran.err) || `${PASS_CLI} exited ${ran.code}`}`,
+      );
+    }
+
+    moved(ref);
+  }
+}
+
 // A token for `agent` on `vault`, kept in `keyring`: the vault made when absent and the agent made,
 // or the agent renewed when `renew` says so, which makes no vault: an agent has one already. Read back from the keyring before it counts. Returns the day it ends.
 export async function makeToken(agent: string, vault: string, keyring: Keyring, renew: boolean, now: number = Date.now()): Promise<string> {
-  if (!renew && !(await ownVaults()).includes(vault)) {
-    const created = await run(vaultCreate(vault));
-    if (created.code !== 0) {
-      throw new CredentialError(`Proton Pass made no vault "${vault}": ${firstLine(created.err)}`);
-    }
+  if (!renew) {
+    await ensureVault(vault);
   }
 
   const made = await run(agentMake(agent, vault, renew));
@@ -103,10 +152,15 @@ export async function makeToken(agent: string, vault: string, keyring: Keyring, 
 }
 
 // Setup's abilities in Proton Pass, for its provider (managers.ts). A token's listing reads no item.
-export const PROTON_PASS_WRITES: Pick<SecretsProvider, "mint" | "agentOf" | "ownVaults" | "tokenVaults" | "listLogins"> = {
+export const PROTON_PASS_WRITES: Pick<
+  SecretsProvider,
+  "mint" | "agentOf" | "ownVaults" | "tokenVaults" | "listLogins" | "refIn" | "moveLogins"
+> = {
   mint: (agent, vault, keyring, renew) => makeToken(agent, vault, keyring, renew),
   agentOf: agentListed,
   ownVaults,
   tokenVaults: async (token: Token) => vaultNames((await run(VAULT_LIST, { env: tokenEnv(token) })).out),
   listLogins: (vault, token) => loginTitles(vault, tokenEnv(token)),
+  refIn: (ref, vault) => `${vault}/${parts(ref)[1]}`,
+  moveLogins,
 };

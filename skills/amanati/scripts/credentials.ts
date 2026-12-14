@@ -33,6 +33,12 @@ export function reasonFor(purpose: Purpose): string {
     : `amanati: the add-on ${purpose.addon}`;
 }
 
+const REASON_HEAD = "amanati: ";
+
+// What a token's session logs with a find for `purpose`: the login looked for, by the read's own
+// reason ("amanati: find the login to sign in to <name>").
+export const findReason = (purpose: Purpose): string => `${REASON_HEAD}find the login to ${reasonFor(purpose).slice(REASON_HEAD.length)}`;
+
 // A token of the scripts' own: `command` prints it. A manager that keeps a session signs one in
 // with it, in `sessionDir`, apart from the user's own; one that keeps none runs each call under it.
 export type Token = { command: string[]; sessionDir: string };
@@ -98,6 +104,8 @@ export interface SecretsProvider {
   field(secrets: Secrets, ref: string, field: Field, purpose: Purpose, item: Ran): Promise<Ran>;
   // `field` out of that call's output; "" when it holds none.
   value(field: Field, out: string): string;
+  // The logins the session reads whose address is at one of `sites`: their references, each once, in order.
+  findLogins(secrets: Secrets, sites: readonly string[], purpose: Purpose): Promise<string[]>;
   // A failed call's stderr read as the manager's own state, or null when it is something else.
   classify(err: string, token: boolean): Failure | null;
   // Why the manager does not answer, said whole, or null when it does. One probe.
@@ -127,6 +135,11 @@ export interface SecretsProvider {
   tokenVaults?(token: Token): Promise<string[]>;
   // The titles of the logins in `vault`, as the token's session lists them.
   listLogins?(vault: string, token: Token): Promise<string[]>;
+  // D19: the reference the login `ref` takes in `vault`; `ref` itself where it sits there already.
+  refIn?(ref: string, vault: string): string;
+  // D19: `vault` made where absent, then each login of `refs` moved into it, `moved` told of each as
+  // it lands. A title `vault` holds already, or two of `refs` share, is refused before any move.
+  moveLogins?(refs: readonly string[], vault: string, moved: (ref: string) => void): Promise<void>;
 }
 
 // --- reading what a manager printed --------------------------------------------------------------
@@ -155,6 +168,13 @@ export function tokenFrom(printed: Ran): string {
 
 const under = (host: string, site: string): boolean => host === site || host.endsWith(`.${site}`);
 
+// Whether one of `hosts` is at one of `sites`: the site itself or a host under it (`www.shop.test`
+// is at `shop.test`, `notshop.test` is not).
+export const atSite = (hosts: readonly string[], sites: readonly string[]): boolean => hosts.some((h) => sites.some((s) => under(h, s)));
+
+// What a find returns: the references found, each once, in order.
+export const foundOnce = (refs: readonly string[]): string[] => [...new Set(refs)].sort((a, b) => a.localeCompare(b));
+
 // Why the item is not its use's own, or null when it is. Nothing the item holds is quoted.
 export function useProblem(source: Source, said: Identity): string | null {
   const { use, name } = source;
@@ -169,7 +189,7 @@ export function useProblem(source: Source, said: Identity): string | null {
     return `${name} carries no address, so nothing says it is the login for ${sites}: add the site's address to the item`;
   }
 
-  return said.hosts.some((h) => use.sites.some((s) => under(h, s)))
+  return atSite(said.hosts, use.sites)
     ? null
     : `${name} is not the login for ${sites}: its address is another site's. Check which item the profile names there`;
 }

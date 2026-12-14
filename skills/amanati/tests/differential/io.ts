@@ -3,7 +3,7 @@
 // request the stand-in records, or the ledger it leaves. run.ts compares the pure Boxette plan over
 // many specs; this compares the I/O of all three forwarders' create and update, dry run and --yes.
 // A Boxette dry run is run with --body, so the request it would send is compared too.
-//   bun skills/amanati/tests/differential/io.ts v5-p3b-baseline [--n 40]
+//   bun skills/amanati/tests/differential/io.ts v5-p3e-baseline [--n 40]
 // It prints how many runs of each kind ended in which exit code; IO_WHY=1 adds a refusal's last line.
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";

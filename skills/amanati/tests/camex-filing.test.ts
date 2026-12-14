@@ -478,7 +478,9 @@ describe("camex.ts create and update", () => {
     const profile = join(s.dir, "profile.toml");
     writeFileSync(profile, readFileSync(profile, "utf8").replace("shipping = false", "shipping = true"));
     const r = await s.run(["create", s.spec(raw([{ price: 37.2 }], {}, { shipping: 3, total: 40.2 }))]);
-    expect(r.out.split("\n").slice(0, 3)).toEqual([
+    expect(r.out.split("\n").slice(0, 5)).toEqual([
+      "Set for you, until you rule otherwise:",
+      "  what a gift card or store credit paid is left out of a declaration — `setup.ts set declare.gift_cards true`",
       " # description                    printed     −disc      +tax     +ship   −credit  declared",
       ` 1 ${KA.padEnd(28)}     37.20      0.00      0.00      3.00      0.00     40.20`,
       "declared 40.20 GBP = 140.70 GEL at NBG 3.5 (limit 300 GEL)",
@@ -500,6 +502,10 @@ describe("camex.ts create and update", () => {
     const s = setup();
     const r = await s.run(["create", s.spec()]);
     expect(r.out.trimEnd().split("\n")).toEqual([
+      // A new profile's rulings at their defaults, said until Camex has an order on record (D17).
+      "Set for you, until you rule otherwise:",
+      "  postage is left out of a declaration — `setup.ts set declare.shipping true`",
+      "  what a gift card or store credit paid is left out of a declaration — `setup.ts set declare.gift_cards true`",
       " # description                    printed     −disc      +tax   −credit  declared",
       ` 1 ${KA.padEnd(28)}     37.20      0.00      0.00      0.00     37.20`,
       "declared 37.20 GBP = 130.20 GEL at NBG 3.5 (limit 300 GEL)",

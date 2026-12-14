@@ -15,67 +15,17 @@ setup: no profile at ~/.config/amanati/profile.toml: begin with `setup.ts add fo
 
 The first forwarder begins the profile. Ana has Proton Pass's `pass-cli` installed and her session unlocked, so the command finds it, proves it answers, and asks nothing about it. She has stored her Boxette login there herself, as the item `Boxette` in the vault `Parcels`: no command takes a password.
 
-A command that lacks answers stops, writes nothing, and states each question under the flag that answers it, with what each answer does. The model puts them to the user in those words. Two are rulings every declaration follows; they are statements to customs, so they are hers to answer.
+She has saved the login with Boxette's address, so the command finds it there and asks for nothing. Had she stored two at that address, it would ask which, by number (`--login`); had she stored none, it would stop and say where to store one. The login is proven by signing in and reading the parcel list, and the office her parcels are collected from is read from her account.
 
 ```console
 $ bun $S/setup.ts add forwarder boxette
-setup: add forwarder boxette needs 5 answers: 1 typed, 4 yes or no. Put each to the user, then run it again with every flag.
-
---login
-  Boxette (boxette.ge): which item in Proton Pass holds your login?
-    As <vault>/<item title>.
-
---shipping
-  Declare the shop's shipping charge as part of a parcel's value?
-    The law counts it (Customs Code Art. 44 §6); 18% VAT starts at 300 GEL.
-    y  items and shipping
-    n  items only
-
---gift-cards
-  Declare what a gift card or store credit paid?
-    Customs counts it as price paid.
-    y  the full price
-    n  only what your card was charged
-
---insurance-top-up
-  When a parcel is worth more than Boxette's insurance covers, pay its extra insurance?
-    y  the whole value is insured
-    n  the rest stays uninsured
-
---customs-service
-  At 300 GEL or more, have Boxette clear the parcel through customs?
-    y  its customs service is added to that parcel
-    n  you clear customs yourself
-```
-
-With those, the login is proven by signing in and reading the parcel list. Only then is the last question asked, because its choices are Boxette's own list of services, read from her account (the stand-in's here, so its names and prices are placeholders).
-
-```console
-$ bun $S/setup.ts add forwarder boxette --login "Parcels/Boxette" --shipping n --gift-cards n --insurance-top-up y --customs-service y
-  ok   Boxette: signed in, 0 parcels read
-setup: add forwarder boxette needs an answer. Put the question to the user, then run it again with every flag.
-
---always-on-services
-  Which Boxette services go on every parcel?
-      2  service 2    $0.00
-     39  service 39   $0.00
-    113  service 113  $0.00
-    201  service 201  $0.00
-    203  service 203  $0.00
-    209  service 209  $0.00
-    Their numbers, spaces between; empty for none.
-```
-
-The services are answered by Boxette's numbers for them. The office her parcels are collected from is not asked: it is read from her account. Nothing was written until now.
-
-```console
-$ bun $S/setup.ts add forwarder boxette --login "Parcels/Boxette" --shipping n --gift-cards n --insurance-top-up y --customs-service y --always-on-services "113 209"
+  ok   Boxette: login Parcels/Boxette, found by its address
   ok   Boxette: signed in, 0 parcels read
   ok   pick-up office: Office One, the account's own
 The profile is ~/.config/amanati/profile.toml.
 ```
 
-Six answers, in two rounds. Had Boxette already carried parcels for her, one more question would offer to leave them out of what needs her (`--earlier`); an account with no office set would be asked for one off Boxette's list (`--pickup-office-id`).
+No answer, one run. Had Boxette already carried parcels for her, one question would offer to leave them out of what needs her (`--earlier`); an account with no office set would be asked for one off Boxette's list (`--pickup-office-id`). The rest is set for her as the forwarders usually work, and her first dry runs say each such ruling with the command that changes it.
 
 ## 3. The first dry run
 
@@ -83,16 +33,22 @@ An order has shipped to Ana's Boxette address, and she hands over its invoice PD
 
 ```console
 $ bun $S/boxette.ts create spec.json
+Set for you, until you rule otherwise:
+  postage is left out of a declaration — `setup.ts set declare.shipping true`
+  what a gift card or store credit paid is left out of a declaration — `setup.ts set declare.gift_cards true`
+  every parcel gets Boxette's decrease box, guarantee, registration and different flights (2, 113, 203, 209) — `setup.ts set forwarders.boxette.always_on_services "[<ids>]"`
+  extra insurance covers a parcel's value beyond Boxette's own — `setup.ts set forwarders.boxette.insurance_top_up false`
+  Boxette clears a parcel through customs at the 300 GEL limit — `setup.ts set forwarders.boxette.customs_service false`
 toyshop.example, track 1Z999AA10000000001, invoice attached (pdf)
  # description                    printed     −disc      +tax   −credit  declared
  1 სათამაშო                         36.00      0.00      0.00      0.00     36.00
  2 სათამაშო                          6.00      0.00      0.00      0.00      6.00
 declared 42.00 USD = 113.40 GEL at NBG 2.7 (limit 300 GEL)
-services: service 113, service 209; extra insurance: no
+services: service 2, service 113, service 203, service 209; extra insurance: no
 nothing sent: on the user's yes, run it again with --yes
 ```
 
-Postage is left out of the declared value because Ana ruled so in step 2; 113.40 GEL is under the 300 GEL limit, so no VAT is due. On her yes, the same command with `--yes` files the parcel, records it in the ledger, and prints the shipment's id.
+Postage is left out of the declared value, the first of the rulings set for her, which these opening lines say until Boxette has an order of hers on record; each is changed by the command beside it. 113.40 GEL is under the 300 GEL limit, so no VAT is due. On her yes, the same command with `--yes` files the parcel, records it in the ledger, and prints the shipment's id.
 
 ## 4. Later: a mailbox
 

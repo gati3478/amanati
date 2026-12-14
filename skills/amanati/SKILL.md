@@ -32,7 +32,7 @@ Short, plain sentences. Script output is for you: tell the user what it means, n
 
 `bun $S/setup.ts show` prints the profile, a line a part, or says there is none. With none, set the skill up with the user before any job; `reference/setup.md` has every command and question.
 
-1. `setup.ts add forwarder <id>` begins the profile. It finds the password manager installed, or says how to install one, reads through the user's own unlocked session, and asks about no token. A command that lacks answers stops and states each question under the `--<flag>` that answers it. Put each to the user in its own words, through your harness's question tool, then run the command again with every answer so far.
+1. `setup.ts add forwarder <id>` begins the profile. It finds the password manager installed, or says how to install one, reads through the user's own unlocked session, finds the forwarder's login by its address, and asks about no token. A command that lacks answers stops and states each question under the `--<flag>` that answers it. Put each to the user in its own words, through your harness's question tool, then run the command again with every answer so far.
 2. Each part is proven before it is written (a sign-in, a mailbox read). A `FIX` line means nothing was written: relay it.
 3. `doctor.ts`, until no line says `FIX`: it names each missing program with the command that installs it.
 

@@ -2,6 +2,7 @@
 // the name and room codes every forwarder's table has. Pure.
 
 import { SERVICE, type BoxetteSettings, type Limits } from "./boxette-rules.ts";
+import type { Value } from "./profile-text.ts";
 import { apiUrl, bool, fail, int, list, optionalStr, str, type ForwarderTable, type Question, type Table } from "./toml-check.ts";
 
 const USD_DECIMALS = 2;
@@ -53,20 +54,33 @@ const QUESTIONS: Question[] = [
       Object.values((line as Limits).services)
         .filter((s) => s.serviceId !== SERVICE.customs)
         .map((s) => ({ id: s.serviceId, label: s.labelEn, note: "$" + s.servicePriceUsd.toFixed(USD_DECIMALS) })),
+    byDefault: {
+      value: [SERVICE.decreaseBox, SERVICE.insurance, SERVICE.registration, SERVICE.splitFlights],
+      said: "every parcel gets Boxette's decrease box, guarantee, registration and different flights",
+    },
   },
   {
     key: "insurance_top_up",
     ask: "When a parcel is worth more than Boxette's insurance covers, pay its extra insurance?",
     yes: "the whole value is insured",
     no: "the rest stays uninsured",
+    byDefault: { value: true, said: "extra insurance covers a parcel's value beyond Boxette's own" },
   },
   {
     key: "customs_service",
     ask: "At 300 GEL or more, have Boxette clear the parcel through customs?",
     yes: "its customs service is added to that parcel",
     no: "you clear customs yourself",
+    byDefault: { value: true, said: "Boxette clears a parcel through customs at the 300 GEL limit" },
   },
 ];
+
+// The rulings its questions ask, as the profile holds them, for a dry run to say (rulings.ts).
+export const boxetteRulings = (s: BoxetteSettings): Record<string, Value> => ({
+  always_on_services: s.alwaysOnServices,
+  insurance_top_up: s.insuranceTopUp,
+  customs_service: s.customsService,
+});
 
 export const BOXETTE_TABLE: ForwarderTable<BoxetteSettings> = {
   name: "Boxette",

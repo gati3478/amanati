@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
 import { SKILL_ROOT } from "./harness.ts";
-import { named, stopWorlds, world } from "./setup-world.ts";
+import { named, stopWorlds, stored, world } from "./setup-world.ts";
 
 const read = (...path: string[]): string => readFileSync(join(SKILL_ROOT, ...path), "utf8");
 const words = (text: string): number => text.trim().split(/\s+/).length;
@@ -85,18 +85,24 @@ function stop(err: string): { first: string; questions: string[] } {
 
 const yesOrNo = (question: string): boolean => /\n {4}y {2}/.test(question) && /\n {4}n {2}/.test(question);
 
-test(`every forwarder's first stop fits a question tool: ${YES_OR_NO_MAX} yes-or-no questions at most, the split said, no key to press`, async () => {
+test(`every forwarder's first stop fits a question tool: ${YES_OR_NO_MAX} yes-or-no questions at most, the split said where there are several, no key to press`, async () => {
   for (const id of Object.keys(FORWARDER_TABLES)) {
     const w = world();
+    // Two logins at its address, so the stop holds a pick beside the forwarder's own questions.
+    const at = `https://${FORWARDER_TABLES[id].site}`;
+    stored(w, { vault: "Personal", title: id, urls: [at] }, { vault: "Shared", title: id, urls: [at] });
     // The real registry: a first stop is before any sign-in, so no forwarder's site is reached.
     const r = await named(w, ["add", "forwarder", id], "undefined");
     const { first, questions } = stop(r.err);
     const asked = questions.filter(yesOrNo).length;
     const typed = questions.length - asked;
-    expect(questions.length, id).toBeGreaterThan(1);
+    const split = [typed && `${typed} typed`, asked && `${asked} yes or no`].filter(Boolean).join(", ");
+    expect(questions.length, id).toBeGreaterThan(0);
     expect(asked, id).toBeLessThanOrEqual(YES_OR_NO_MAX);
     expect(first, id).toBe(
-      `setup: add forwarder ${id} needs ${questions.length} answers: ${[typed && `${typed} typed`, asked && `${asked} yes or no`].filter(Boolean).join(", ")}. Put each to the user, then run it again with every flag.`,
+      questions.length === 1
+        ? `setup: add forwarder ${id} needs an answer. Put the question to the user, then run it again with every flag.`
+        : `setup: add forwarder ${id} needs ${questions.length} answers: ${split}. Put each to the user, then run it again with every flag.`,
     );
     expect(r.err, id).not.toMatch(KEY_PRESS);
   }
@@ -158,6 +164,10 @@ test(`the walk-through's dry run is ${DRY_RUN_LINES_MAX} lines at most: what a y
     .map((m) => m[1].trimEnd().split("\n"))
     .find((b) => b.at(-1)?.startsWith("nothing sent"));
   expect(dryRun).toBeDefined();
-  expect(dryRun!.length - 1).toBeLessThanOrEqual(DRY_RUN_LINES_MAX); // less its `$` line
+  // Less its `$` line, and the rulings a new profile was given (D17): said once, before the declaration.
+  const opening =
+    dryRun![1] === "Set for you, until you rule otherwise:" ? dryRun!.findIndex((l, i) => i > 1 && !l.startsWith("  ")) - 1 : 0;
+  expect(opening).toBeGreaterThan(0);
+  expect(dryRun!.length - 1 - opening).toBeLessThanOrEqual(DRY_RUN_LINES_MAX);
   expect(dryRun!.join("\n")).not.toContain("{");
 });

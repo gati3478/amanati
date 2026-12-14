@@ -26,7 +26,8 @@ import { isIsoDay } from "./calendar.ts";
 import { addons, type Addon } from "./addon.ts";
 import { forwarder, mailbox, mailConfig, render, tokenVerdict, type Verdict } from "./checks.ts";
 import { orList, runMain } from "./cli.ts";
-import { CredentialError, keyring, type Keyring, type Manager, MANAGERS, type SecretsProvider } from "./credentials.ts";
+import { SITES as AMAZON_SITES } from "./amazon-pages.ts";
+import { CredentialError, keyring, type Keyring, type Manager, MANAGERS, type Purpose, type SecretsProvider } from "./credentials.ts";
 import type { Line300 } from "./customs.ts";
 import { cacheDir, dataDir } from "./dirs.ts";
 import { ParcelError } from "./errors.ts";
@@ -41,9 +42,9 @@ import { sourcesFor } from "./parcel-sources.ts";
 import { run } from "./proc.ts";
 import { parseProfile, profilePath, type Profile } from "./profile.ts";
 import { addToTable, append, keyLine, removeTable, setKey, setSecret, table, type Value } from "./profile-text.ts";
-import type { AccountAnswer, ForwarderTable, Question } from "./toml-check.ts";
+import type { AccountAnswer, Choice, ForwarderTable, Question } from "./toml-check.ts";
 import { install } from "./machine.ts";
-import { ensureMailboxes, ensureSignedIn } from "./secrets.ts";
+import { ensureMailboxes, ensureSignedIn, findLogins } from "./secrets.ts";
 import { flagIo, flagsOf, type Io, oneText, pickText, Unanswered } from "./setup-io.ts";
 import {
   addressParts,
@@ -58,6 +59,7 @@ import {
   type Server,
   serverFrom,
 } from "./setup-mail.ts";
+import { DECLARE_QUESTIONS } from "./rulings.ts";
 import { ledgerGaps, NOT_IN_LEDGER } from "./status-items.ts";
 
 type Env = Record<string, string | undefined>;
@@ -144,6 +146,8 @@ async function tried<T>(io: Io, work: () => Promise<T>): Promise<T | null> {
 const newVault = (d: Draft): string => d.vault ?? DEFAULT_VAULT;
 
 const quoted = (names: readonly string[]): string => names.map((n) => `"${n}"`).join(", ");
+const noVault = (provider: SecretsProvider): ParcelError =>
+  new ParcelError(`the profile's token reads no vault: give it one in ${provider.name}, then run this again`);
 
 // The vault the profile's token reads, asked of the token's own session: where a login's title is
 // looked up, and whose agent a renewal renews. --vault only picks among several, and one the token
@@ -154,7 +158,7 @@ async function askedTokenVault(d: Draft): Promise<string> {
   await ensureSignedIn(secrets);
   const reads = await provider.tokenVaults!(secrets.token!);
   if (!reads.length) {
-    throw new ParcelError(`the profile's token reads no vault: give it one in ${provider.name}, then run this again`);
+    throw noVault(provider);
   }
 
   if (d.vault !== null) {
@@ -218,11 +222,47 @@ async function dayAsked(io: Io): Promise<string | null> {
 
 const MANAGER_ASK = `Which password manager holds your logins: ${MANAGERS.join(" or ")}?`;
 
-// A token of the scripts' own, asked for per manager.
-const tokenAsk = (provider: SecretsProvider, vault: string): string => {
+// A token of the scripts' own, asked for per manager, naming each login a yes moves (D19).
+const tokenAsk = (provider: SecretsProvider, vault: string, moving: readonly string[] = []): string => {
   const q = provider.tokenQuestion(vault);
-  return yn(q.ask, q.why, q.yes, q.no);
+  return yn(q.ask, moving.length ? `${q.why} A yes moves ${quoted(moving)} there.` : q.why, q.yes, q.no);
 };
+
+// The keys whose value is an item the manager holds, in any table: a login, or a mailbox's password.
+const REF_KEYS = new Set(["login", "password"]);
+const literalValue = (literal: string): unknown => {
+  try {
+    return (Bun.TOML.parse(`v = ${literal}`) as { v: unknown }).v;
+  } catch {
+    return undefined;
+  }
+};
+
+// Each login the profile names that `vault` does not hold, once (D19).
+function outside(d: Draft, provider: SecretsProvider, vault: string): string[] {
+  const refs = new Set<string>();
+  const walk = (v: unknown): void => {
+    for (const [key, x] of Object.entries(v ?? {})) {
+      if (REF_KEYS.has(key) && typeof x === "string") {
+        refs.add(x);
+      } else if (typeof x === "object") {
+        walk(x);
+      }
+    }
+  };
+  walk(Bun.TOML.parse(d.text));
+  return provider.refIn ? [...refs].filter((r) => provider.refIn!(r, vault) !== r) : [];
+}
+
+// The profile with each login or password naming `from` naming `to`, every other line kept.
+const retarget = (text: string, from: string, to: string): string =>
+  text
+    .split("\n")
+    .map((line) => {
+      const m = /^(\s*)(login|password)\s*=\s*(.+)$/.exec(line);
+      return m && literalValue(m[3]) === from ? `${m[1]}${keyLine(m[2], to)}` : line;
+    })
+    .join("\n");
 
 function keyringFor(service: string, provider: SecretsProvider): Keyring {
   const kept = keyring(service, provider);
@@ -325,9 +365,19 @@ async function secretsStep(io: Io, d: Draft): Promise<void> {
 
   const provider = PROVIDERS[d.profile.secrets.manager];
   if (!d.profile.secrets.token) {
-    if (!(await yes(io, "token", tokenAsk(provider, newVault(d))))) {
+    const vault = newVault(d);
+    const moving = outside(d, provider, vault);
+    if (!(await yes(io, "token", tokenAsk(provider, vault, moving)))) {
       io.say("  --   no token made: the profile reads through your own session");
       return;
+    }
+
+    // Each moved login is written at once, so a move that fails leaves the profile naming each where it is.
+    if (moving.length) {
+      await provider.moveLogins!(moving, vault, (ref) => {
+        save(d, retarget(d.text, ref, provider.refIn!(ref, vault)));
+        io.say(`  ok   ${ref} moved to "${vault}"`);
+      });
     }
 
     const made = await tokenFor(io, d, provider);
@@ -416,25 +466,58 @@ async function loginFor(io: Io, d: Draft, about: [what: string, holds: string, w
   }
 }
 
-// --- the user's rulings -------------------------------------------------------------------------
+// --- a login found by its address ---------------------------------------------------------------
 
-// [declare]: what is declared is the user's to rule, so it is asked, yes being what the law counts.
-const DECLARE_QUESTIONS: Question[] = [
-  {
-    key: "shipping",
-    ask: "Declare the shop's shipping charge as part of a parcel's value?",
-    why: "The law counts it (Customs Code Art. 44 §6); 18% VAT starts at 300 GEL.",
-    yes: "items and shipping",
-    no: "items only",
-  },
-  {
-    key: "gift_cards",
-    ask: "Declare what a gift card or store credit paid?",
-    why: "Customs counts it as price paid.",
-    yes: "the full price",
-    no: "only what your card was charged",
-  },
-];
+const NUMBER = /^\d+$/;
+
+// The login at `sites`, found in the manager when --login gives no reference: one found is the
+// answer, said; several are one pick, by number; none stops, saying where to store it. Null when
+// --login names the item, which is taken as given.
+type Found = { login: string } | { question: string; choices: Choice[]; found: string[] };
+async function foundLogin(io: Io, d: Draft, what: string, sites: readonly string[], purpose: Purpose): Promise<Found | null> {
+  const given = io.given("login");
+  if (given !== undefined && !NUMBER.test(given.trim())) {
+    return null;
+  }
+
+  const { secrets } = d.profile!;
+  // Under a token, --vault narrows the find to that vault, which the token must read.
+  const vault = secrets.token && d.vault !== null ? await tokenVault(d) : null;
+  const found = (await findLogins(secrets, sites, purpose)).filter((ref) => vault === null || ref.startsWith(`${vault}/`));
+  if (found.length === 1 && given === undefined) {
+    io.say(`  ok   ${what}: login ${found[0]}, found by its address`);
+    return { login: found[0] };
+  }
+
+  if (!found.length) {
+    const provider = PROVIDERS[secrets.manager];
+    const reads = vault !== null ? [vault] : secrets.token && provider.tokenVaults ? await provider.tokenVaults(secrets.token) : null;
+    if (reads?.length === 0) {
+      throw noVault(provider);
+    }
+
+    const where = reads ? ` in the vault${reads.length === 1 ? "" : "s"} its token reads (${quoted(reads)})` : "";
+    const address =
+      sites.length === 1 ? `the address https://${sites[0]}` : `the address you sign in at (${orList(sites.map((s) => `https://${s}`))})`;
+    throw new ParcelError(
+      `${provider.name} holds no login at ${orList([...sites])}${where}: store yours there with ${address}, then run this again`,
+    );
+  }
+
+  return {
+    question: `${what}: which login signs in?`,
+    choices: found.map((ref, i) => ({ id: i + 1, label: ref })),
+    found,
+  };
+}
+
+// A pick's question under --login, as a stop states it.
+const loginPick = (f: Found | null): [string, string][] => (f && "found" in f ? [["login", oneText(f.question, f.choices)]] : []);
+// The login: the one found, the one picked, or the reference given.
+const loginOf = async (io: Io, d: Draft, f: Found | null, about: [string, string, string?]): Promise<string> =>
+  f === null ? loginFor(io, d, about) : "login" in f ? f.login : f.found[(await io.one("login", f.question, f.choices)) - 1];
+
+// --- the user's rulings -------------------------------------------------------------------------
 
 // A question's flag: its key as a command line spells it.
 const flagOf = (key: string): string => key.replaceAll("_", "-");
@@ -445,6 +528,8 @@ const put = (q: Question, line: Line300 | null): [string, string] => [
 ];
 // The questions known before a sign-in: each a yes or a no.
 const fixed = (questions: readonly Question[]): Question[] => questions.filter((q) => "yes" in q);
+// A question put to the user: one with a default is answered by its flag alone (D17).
+const asked = (q: Question): boolean => !("byDefault" in q && q.byDefault);
 
 // Each question's answer: yes or no; the picks off the forwarder's list; or what the account
 // itself holds (`held`), said and not asked, one off its list being the answer only where it holds none.
@@ -456,10 +541,15 @@ async function answers(
 ): Promise<Record<string, Value>> {
   const out: Record<string, Value> = {};
   for (const q of questions) {
+    const unasked = "byDefault" in q && q.byDefault && io.given(flagOf(q.key)) === undefined ? q.byDefault : null;
     if ("choices" in q) {
-      out[q.key] = await io.pick(flagOf(q.key), q.ask, q.choices(line!));
+      const choices = q.choices(line!);
+      // A default the forwarder no longer offers is left out, as an answer off its list would be refused.
+      out[q.key] = unasked
+        ? (unasked.value as number[]).filter((id) => choices.some((c) => c.id === id))
+        : await io.pick(flagOf(q.key), q.ask, choices);
     } else if ("yes" in q) {
-      out[q.key] = await yes(io, ...put(q, line));
+      out[q.key] = unasked ? unasked.value : await yes(io, ...put(q, line));
     } else {
       const { own, choices } = held[q.key];
       out[q.key] = own ?? (await io.one(flagOf(q.key), q.ask, choices));
@@ -499,12 +589,13 @@ async function forwardersStep(io: Io, d: Draft, registry: Registry): Promise<voi
     const about: [string, string] = [`${t.name} (${t.site})`, "your login"];
     while (!d.profile!.forwarders.some((f) => f.id === id)) {
       const declare = d.profile!.declare ? [] : DECLARE_QUESTIONS;
+      const found = await foundLogin(io, d, t.name, [t.site], { forwarder: id });
       io.needs([
-        ["login", (await loginAsk(d, ...about)).text],
+        ...loginPick(found),
         ...(t.roomCode === "asked" ? [roomAsk(t)] : []),
-        ...[...declare, ...fixed(t.questions)].map((q) => put(q, null)),
+        ...[...declare, ...fixed(t.questions)].filter(asked).map((q) => put(q, null)),
       ]);
-      const login = await loginFor(io, d, about);
+      const login = await loginOf(io, d, found, about);
       if (!login) {
         break;
       }
@@ -532,7 +623,7 @@ async function forwardersStep(io: Io, d: Draft, registry: Registry): Promise<voi
           .filter((i) => i.text === NOT_IN_LEDGER)
           .map((i) => i.of!.parcel);
         io.needs([
-          ...t.questions.filter((q) => "choices" in q).map((q) => put(q, line)),
+          ...t.questions.filter((q) => "choices" in q && asked(q)).map((q) => put(q, line)),
           ...open.map((q): [string, string] => [flagOf(q.key), oneText(q.ask, held[q.key].choices)]),
           ...(earlier.length ? [earlierAsk(t, earlier.length)] : []),
         ]);
@@ -544,6 +635,10 @@ async function forwardersStep(io: Io, d: Draft, registry: Registry): Promise<voi
           appendDismissal(ledger, { at: now(), event: "not-filed", forwarder: id, parcel, reason: EARLIER_REASON });
         }
       });
+      // A login nobody was asked for is not tried again: its FIX line is the answer.
+      if (found !== null && "login" in found) {
+        break;
+      }
     }
   }
 }
@@ -677,12 +772,16 @@ const AMAZON_WHY = "Optional: lets an order be read from Amazon's own page.";
 
 async function amazonStep(io: Io, d: Draft): Promise<void> {
   while (!d.profile!.amazon) {
-    const login = await loginFor(io, d, ["Amazon", "your Amazon login", AMAZON_WHY]);
+    const found = await foundLogin(io, d, "Amazon", Object.keys(AMAZON_SITES), "amazon");
+    const login = await loginOf(io, d, found, ["Amazon", "your Amazon login", AMAZON_WHY]);
     if (!login) {
       break;
     }
 
     await tried(io, async () => save(d, append(d.text, table("[amazon]", { login }))));
+    if (found !== null && "login" in found) {
+      break;
+    }
   }
 }
 

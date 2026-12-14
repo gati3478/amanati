@@ -142,6 +142,15 @@ export async function ensureMailboxes(secrets: Secrets, mailboxes: readonly Mail
   await Promise.all(mailboxes.map((m) => mailboxItem(secrets, m)));
 }
 
+// The logins the session reads whose address is at one of `sites`, as references in the manager's
+// form. A manager that will not answer is said once, before any listing; `purpose` is what the
+// login is looked for, which a token's session logs.
+export async function findLogins(secrets: Secrets, sites: readonly string[], purpose: Purpose): Promise<string[]> {
+  await ensureSignedIn(secrets);
+
+  return PROVIDERS[secrets.manager].findLogins(secrets, sites, purpose);
+}
+
 // Before several readers start at once (himalaya per mailbox): one cheap call finds a manager
 // that will not answer, so the user reads one reason, not one per mailbox. A token's session
 // that has ended is signed in here.

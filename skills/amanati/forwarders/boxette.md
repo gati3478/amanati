@@ -60,7 +60,7 @@ One line per product, or per unit where the user's past filings list each one (p
 | 203 | Parcel registration, $0 | On where the profile's `always_on_services` lists it. |
 | 209 | Ship on different flights, $0 | On where the profile's `always_on_services` lists it, even when 208 is on. |
 | 208 | Customs declaration, $7.5 | Never below 300 GEL at the NBG rate: the web app rejects it there. At and above, required when the profile's `customs_service` is true, else the spec's choice. The script refuses 208 below the limit, and its absence above it while `customs_service` is true. |
-| 2 | Decrease box | Off unless the user asks. |
+| 2 | Decrease box | On where the profile's `always_on_services` lists it, as a new profile's does in place of 39 (14-12-2026); whether Boxette takes the two together is unseen. |
 | 201 | Content photo, $4 | Off unless the user asks. |
 
 `[forwarders.boxette] always_on_services` is the one home of that list, with `insurance_top_up` and `customs_service` beside it (`boxette-rulings.md` says what each does). A spec's `services` replaces the default list: it may add any service `limits` lists, but one that drops an always-on service, names an unknown id or repeats one is refused, and the 208 check still applies.

@@ -139,6 +139,15 @@ const parcel = (over: Record<string, unknown>) => ({
 });
 
 const DRY_RUN_LINES_MAX = 10; // docs/VOICE.md: a one-line order's dry run fits a glance
+// The fixture's rulings at their defaults, said first in a dry run until Boxette has an order on
+// record (rulings.ts, D17): once, so outside the glance the declaration fits.
+const OPENING = [
+  "Set for you, until you rule otherwise:",
+  "  postage is left out of a declaration — `setup.ts set declare.shipping true`",
+  "  what a gift card or store credit paid is left out of a declaration — `setup.ts set declare.gift_cards true`",
+  "  extra insurance covers a parcel's value beyond Boxette's own — `setup.ts set forwarders.boxette.insurance_top_up false`",
+  "  Boxette clears a parcel through customs at the 300 GEL limit — `setup.ts set forwarders.boxette.customs_service false`",
+];
 
 describe("create", () => {
   test("without --yes a create is a dry run: nothing sent", async () => {
@@ -154,10 +163,12 @@ describe("create", () => {
     const t = await setup();
     const r = await t.run(["create", t.spec()]);
     expect(r.err).toBe("");
-    const said = r.out.trimEnd().split("\n");
+    const all = r.out.trimEnd().split("\n");
+    expect(all.slice(0, OPENING.length)).toEqual(OPENING);
+    const said = all.slice(OPENING.length);
     expect(said[0]).toBe("shop.example, no track code yet, invoice attached (pdf)");
     const tracked = await t.run(["create", t.spec({ trackCode: "1Z123" })]);
-    expect(tracked.out.split("\n")[0]).toBe("shop.example, track 1Z123, invoice attached (pdf)");
+    expect(tracked.out.split("\n")[OPENING.length]).toBe("shop.example, track 1Z123, invoice attached (pdf)");
     expect(said.slice(-3)).toEqual([
       "declared 20.00 USD = 54.00 GEL at NBG 2.7 (limit 300 GEL)",
       "services: service 113, service 39, service 203, service 209; extra insurance: no",
@@ -168,7 +179,7 @@ describe("create", () => {
 
     // The request as it would be sent, for whoever asks: the same lines, then the body.
     const whole = await t.run(["create", t.spec(), "--body"]);
-    const lines = whole.out.trimEnd().split("\n");
+    const lines = whole.out.trimEnd().split("\n").slice(OPENING.length);
     expect(lines.slice(0, said.length - 1)).toEqual(said.slice(0, -1));
     expect(JSON.parse(lines.slice(said.length - 1, -1).join("\n"))).toMatchObject({
       onlineShop: "shop.example",
@@ -183,7 +194,7 @@ describe("create", () => {
     const t = await setup({ parcels: [parcel({ shipmentId: 4 })] });
     const r = await t.run(["update", "4", t.spec({ invoice: null })]);
     const said = r.out.trimEnd().split("\n");
-    expect(said[0]).toMatch(/^parcel 4: shop\.example, /);
+    expect(said[OPENING.length]).toMatch(/^parcel 4: shop\.example, /);
     expect(said).toContain("--- changes against the parcel as Boxette has it:");
     expect(said).not.toContain("{"); // the request's first line: a change may quote a value as JSON
     expect((await t.run(["update", "4", t.spec({ invoice: null }), "--body"])).out).toContain('"shipmentId": 4');

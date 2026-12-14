@@ -6,6 +6,8 @@
 //
 //   fake-forwarder.ts create <spec.json> [--yes]
 //   fake-forwarder.ts update <id> <spec.json> [--yes]
+//
+// FAKE_INSURED (true or false) gives the port a ruling of its own, `insured`, true by default.
 
 import { existsSync, readFileSync } from "node:fs";
 import { die, runMain } from "../scripts/cli.ts";
@@ -39,9 +41,26 @@ async function main(): Promise<void> {
 
   const profile = await loadProfile(process.env);
   const linesHeld = (): number => (existsSync(profile.ledgerPath) ? readFileSync(profile.ledgerPath, "utf8").trim().split("\n").length : 0);
+  const insured = process.env.FAKE_INSURED;
   const port: FilingPort<Facts, Plan> = {
     script: SCRIPT,
     list: "list",
+    ...(insured === undefined
+      ? {}
+      : {
+          rulings: {
+            questions: [
+              {
+                key: "insured",
+                ask: "Insure every parcel?",
+                yes: "it is insured",
+                no: "it is not",
+                byDefault: { value: true, said: "every parcel is insured" },
+              },
+            ],
+            values: { insured: insured === "true" },
+          },
+        }),
     async facts(cmd, id, spec) {
       say(`facts ${cmd} ${id}`);
       return { cmd, id, spec };

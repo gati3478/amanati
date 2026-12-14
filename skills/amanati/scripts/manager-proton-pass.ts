@@ -7,10 +7,13 @@
 
 import {
   type AgentListing,
+  atSite,
   CredentialError,
   type Failure,
   type Field,
+  findReason,
   firstLine,
+  foundOnce,
   hostOf,
   type Purpose,
   type Ran,
@@ -105,8 +108,7 @@ async function signIn(token: Token): Promise<string | null> {
     : `Proton Pass took no sign-in with the token (expired, revoked, or no network): ${firstLine(login.err).replaceAll(value, "<token>")}; ${TOKEN_HELP}`;
 }
 
-async function inTokenSession(token: Token, argv: string[], purpose?: Purpose): Promise<Ran> {
-  const env = tokenEnv(token, purpose);
+async function inTokenSession(token: Token, argv: string[], env: Record<string, string> = tokenEnv(token)): Promise<Ran> {
   const ran = await run(argv, { env });
   if (ran.code === 0) {
     return ran;
@@ -121,7 +123,7 @@ async function inTokenSession(token: Token, argv: string[], purpose?: Purpose): 
 }
 
 const exec = (secrets: Secrets, argv: string[], purpose: Purpose): Promise<Ran> =>
-  secrets.token ? inTokenSession(secrets.token, argv, purpose) : run(argv);
+  secrets.token ? inTokenSession(secrets.token, argv, tokenEnv(secrets.token, purpose)) : run(argv);
 
 // --- setup's writes: each is run in the user's own session, since a token is a viewer -----------
 
@@ -175,6 +177,123 @@ function classify(err: string): Failure | null {
   return PASS_LOCKED.test(err) ? { state: "locked", fix: PASS_UNLOCK } : null;
 }
 
+// --- finding the logins at a site -------------------------------------------------------------
+
+// `item list <vault> --output json` (pass-cli 2.8.1, 14-12-2026): {"items": [{"id", "share_id",
+// "title", …}], "folders"}, no address. With `--show-secrets`, which a token's session refuses,
+// each item's title and addresses are in its `content` instead, beside its password:
+// {"content": {"title", "content": {"Login": {"urls", "password", …}}}}.
+const loginList = (vault: string, whole: boolean): string[] => [
+  PASS_CLI,
+  "item",
+  "list",
+  vault,
+  "--filter-type",
+  "login",
+  "--filter-state",
+  "active",
+  "--output",
+  "json",
+  ...(whole ? ["--show-secrets"] : []),
+];
+// One login opened by its id: `item view`'s whole read.
+const loginById = (share: string, id: string): string[] => [
+  PASS_CLI,
+  "item",
+  "view",
+  "--share-id",
+  share,
+  "--item-id",
+  id,
+  "--output",
+  "json",
+];
+
+// A token's session opens each login by itself, a second each one after another (nine took 12 s
+// on 14-12-2026, 1.6 s all at once), so several are opened together.
+const OPENED_AT_ONCE = 8;
+
+type PassListed = { id?: unknown; share_id?: unknown; title?: unknown; content?: { title?: unknown; content?: { Login?: PassLogin } } };
+// A login as a find keeps it: its title and the hosts of its addresses, nothing else it printed.
+type Kept = { title: unknown; hosts: string[] };
+
+// The items a listing printed, or why there are none. Its output may hold every password of the
+// vault: nothing of it is quoted.
+function listedIn(vault: string, ran: Ran): PassListed[] {
+  let items: unknown;
+  try {
+    items = ran.code === 0 ? (JSON.parse(ran.out) as { items?: unknown }).items : undefined;
+  } catch {
+    items = undefined;
+  }
+
+  if (!Array.isArray(items)) {
+    throw new CredentialError(`${NAME} did not list the logins in "${vault}": ${firstLine(ran.err) || "its answer was not a list"}`);
+  }
+
+  return items.filter((i): i is PassListed => typeof i === "object" && i !== null);
+}
+
+// `each` over `items`, at most `cap` at a time, its answers in the items' order.
+async function capped<T, R>(items: readonly T[], cap: number, each: (item: T) => Promise<R>): Promise<R[]> {
+  const answers: R[] = [];
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const at = next++;
+      answers[at] = await each(items[at]);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(cap, items.length) }, worker));
+  return answers;
+}
+
+// A find's call: in a token's session, logged with the find's reason, never the read's.
+function finder(secrets: Secrets, purpose: Purpose): (argv: string[]) => Promise<Ran> {
+  const token = secrets.token;
+  return token ? (argv) => inTokenSession(token, argv, { ...tokenEnv(token), [REASON_ENV]: findReason(purpose) }) : (argv) => run(argv);
+}
+
+// The logins of `vault`. In the user's own session one listing names their addresses; a token's
+// session lists them bare and opens each by itself.
+async function loginsIn(vault: string, inToken: boolean, call: (argv: string[]) => Promise<Ran>): Promise<Kept[]> {
+  if (!inToken) {
+    return listedIn(vault, await call(loginList(vault, true))).map((i) => ({
+      title: i.content?.title,
+      hosts: texts(i.content?.content?.Login?.urls).flatMap(hostOf),
+    }));
+  }
+
+  return capped(listedIn(vault, await call(loginList(vault, false))), OPENED_AT_ONCE, async (i) => {
+    const opened = await call(loginById(text(i.share_id), text(i.id)));
+    if (opened.code !== 0) {
+      throw new CredentialError(
+        `${NAME} did not open the login "${text(i.title)}" in "${vault}": ${firstLine(opened.err) || `${PASS_CLI} exited ${opened.code}`}`,
+      );
+    }
+
+    return { title: i.title, hosts: texts(passLogin(opened.out).urls).flatMap(hostOf) };
+  });
+}
+
+async function findLogins(secrets: Secrets, sites: readonly string[], purpose: Purpose): Promise<string[]> {
+  const call = finder(secrets, purpose);
+  const listed = await call(VAULT_LIST);
+  if (listed.code !== 0) {
+    throw new CredentialError(`${NAME} did not list its vaults: ${firstLine(listed.err) || `${PASS_CLI} exited ${listed.code}`}`);
+  }
+
+  const found = await Promise.all(
+    vaultNames(listed.out).map(async (vault) =>
+      (await loginsIn(vault, Boolean(secrets.token), call)).flatMap((l) =>
+        typeof l.title === "string" && atSite(l.hosts, sites) ? [`${vault}/${l.title}`] : [],
+      ),
+    ),
+  );
+  return foundOnce(found.flat());
+}
+
 // --- the provider; setup's writes join it in managers.ts, from vault-setup.ts ------------------
 
 export const PROTON_PASS: SecretsProvider = {
@@ -207,6 +326,8 @@ export const PROTON_PASS: SecretsProvider = {
     const login = passLogin(out);
     return field === "password" ? text(login.password) : text(login.email) || text(login.username);
   },
+
+  findLogins,
 
   classify,
 

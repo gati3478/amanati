@@ -7,7 +7,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseProfile } from "../scripts/profile.ts";
 import { runScript, SKILL_ROOT } from "./harness.ts";
-import { ALL_MAIL, mailItem, named, put, registry, stopWorlds, world } from "./setup-world.ts";
+import { ALL_MAIL, mailItem, named, put, registry, stopWorlds, stored, world } from "./setup-world.ts";
 
 afterEach(stopWorlds);
 
@@ -37,13 +37,15 @@ test("the sample profile is one the parser takes", () => {
 test("the walk-through's commands print what it says, and leave the sample profile", async () => {
   const w = world();
   put(w, "folders-provider.json", ALL_MAIL);
+  // Ana's logins, which she stored in Proton Pass herself, each under its site's address.
+  stored(w, { vault: "Parcels", title: "Boxette", urls: ["https://boxette.ge"] }, { vault: "Parcels", title: "Mail", urls: [] });
   const plain = (text: string): string => text.replaceAll(w.profile, PROFILE).replaceAll(w.boxetteUrl, API).replaceAll(`${w.dir}/`, "");
   // The spec the page files is docs/sample-spec.json, beside the invoice it names.
   const spec = join(w.dir, "spec.json");
   writeFileSync(spec, readFileSync(join(DOCS, "sample-spec.json"), "utf8"));
   writeFileSync(join(w.dir, "invoice.pdf"), "%PDF-1.4 stand-in");
   const walk = steps(readFileSync(join(DOCS, "WALKTHROUGH.md"), "utf8"));
-  expect(walk.length).toBeGreaterThanOrEqual(7);
+  expect(walk.length).toBeGreaterThanOrEqual(5);
 
   for (const step of walk) {
     // The stand-in password manager holds one item at a time: the mailbox's while its command runs.

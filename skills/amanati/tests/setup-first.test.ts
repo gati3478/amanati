@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { install } from "../scripts/machine.ts";
-import { EXPIRES, OP, TOKEN, calls, named, put, registry, stopWorlds, world, written, type World } from "./setup-world.ts";
+import { EXPIRES, OP, TOKEN, calls, named, put, registry, stopWorlds, stored, world, written, type World } from "./setup-world.ts";
 
 afterEach(stopWorlds);
 
@@ -39,33 +39,55 @@ function seeded(text: string): World {
 }
 
 describe("add forwarder, with no profile", () => {
-  test("finds the one password manager installed and proves its session: its first stop names the login and every ruling, the manager and a token never, and nothing is written", async () => {
+  test("finds the one password manager installed, proves its session and finds the login by its address: nothing is asked", async () => {
+    const w = world();
+    stored(w, { vault: "Personal", title: "Boxette", urls: ["https://boxette.ge"] });
+    const r = await named(w, ADD, registry(w, "none"));
+
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(proofs(w)[0]).toBe("pass-cli vault list --output json []");
+    expect(written(w)).toMatchObject({ secrets: OWN_SESSION, forwarders: { boxette: { login: "Personal/Boxette" } } });
+  });
+
+  test("with no login at its address, the stop names the manager and the address to store it under, asks nothing, and writes nothing", async () => {
     const w = world();
     const r = await named(w, ADD, registry(w, "none"));
 
     expect(r.code).toBe(1);
-    expect(lacking(r.err)).toEqual(["login", "shipping", "gift-cards", "insurance-top-up", "customs-service"]);
-    expect(proofs(w)).toEqual(["pass-cli vault list --output json []"]);
+    expect(lacking(r.err)).toEqual([]);
+    expect(r.err.trim()).toBe(
+      "setup: Proton Pass holds no login at boxette.ge: store yours there with the address https://boxette.ge, then run this again",
+    );
     expect(existsSync(w.profile)).toBe(false);
   });
 
-  test("those answers and its services then write [secrets], [declare] and its table at once, read through the user's own session", async () => {
+  // D17, ruled 14-12-2026: a new profile's rulings as the forwarders usually operate, unasked.
+  test("the login alone then writes [secrets], [declare] and its table at once, read through the user's own session, every ruling at its default", async () => {
     const w = world();
-    const second = await named(w, [...ADD, ...FIRST_STOP], registry(w, "none"));
-    expect(lacking(second.err)).toEqual(["always-on-services"]);
-    expect(existsSync(w.profile)).toBe(false);
-
-    const r = await named(w, [...ADD, ...FIRST_STOP, ...SERVICES], registry(w, "none"));
+    const r = await named(w, [...ADD, "--login", "Personal/Boxette"], registry(w, "none"));
     expect(r.err).toBe("");
     expect(r.code).toBe(0);
     expect(written(w)).toMatchObject({
       secrets: OWN_SESSION,
       declare: { shipping: false, gift_cards: false },
-      forwarders: { boxette: { login: "Personal/Boxette", always_on_services: [113, 209], insurance_top_up: true, customs_service: true } },
+      forwarders: {
+        boxette: { login: "Personal/Boxette", always_on_services: [2, 113, 203, 209], insurance_top_up: true, customs_service: true },
+      },
     });
     expect(readFileSync(w.profile, "utf8").indexOf("[secrets]")).toBe(0);
     // Nothing is made at the manager for a first filing: no vault, no agent, no keyring item.
     expect(calls(w).filter((c) => /vault create|agent |security /.test(c))).toEqual([]);
+  });
+
+  test("a ruling's flag still answers it: given, it is written in place of its default", async () => {
+    const w = world();
+    const given = [...ADD, "--login", "Personal/Boxette", "--shipping", "y", "--gift-cards", "y", "--insurance-top-up", "n"];
+    const r = await named(w, [...given, "--customs-service", "n", ...SERVICES], registry(w, "none"));
+    expect(r.err).toBe("");
+    expect(written(w)).toMatchObject({
+      declare: { shipping: true, gift_cards: true },
+      forwarders: { boxette: { always_on_services: [113, 209], insurance_top_up: false, customs_service: false } },
+    });
   });
 
   test("a locked session stops it before any question, with how to unlock, and nothing is written", async () => {
@@ -80,13 +102,13 @@ describe("add forwarder, with no profile", () => {
     expect(w.boxette.requests).toEqual([]);
   });
 
-  test("with both managers' programs installed, which one is asked first and alone: the login's question is the manager's own", async () => {
+  test("with both managers' programs installed, which one is asked first and alone: the login is then looked for in that one", async () => {
     const w = world({ op: OP });
     const r = await named(w, ADD, registry(w, "none"));
     expect(lacking(r.err)).toEqual(["manager"]);
 
     const next = await named(w, [...ADD, "--manager", "proton-pass"], registry(w, "none"));
-    expect(lacking(next.err)).toEqual(["login", "shipping", "gift-cards", "insurance-top-up", "customs-service"]);
+    expect(next.err.trim()).toStartWith("setup: Proton Pass holds no login at boxette.ge");
     expect(existsSync(w.profile)).toBe(false);
   });
 
@@ -124,12 +146,12 @@ describe("add forwarder boxette, its pick-up office", () => {
     expect(office(w)).toBe(2);
   });
 
-  test("of an account that names none, or one Boxette no longer lists, is asked once off Boxette's own list, with the services", async () => {
+  test("of an account that names none, or one Boxette no longer lists, is asked once off Boxette's own list, alone", async () => {
     for (const none of [null, 7]) {
       const w = world();
       w.account.office = none;
       const r = await named(w, [...ADD, ...FIRST_STOP], registry(w, "none"));
-      expect(lacking(r.err)).toEqual(["always-on-services", "pickup-office-id"]);
+      expect(lacking(r.err)).toEqual(["pickup-office-id"]);
       expect(r.err).toContain(
         "--pickup-office-id\n  Which Boxette office do you collect your parcels from?\n      1  Office One  1 Example St\n      2  Office Two  2 Example Ave\n    One number.",
       );

@@ -97,9 +97,11 @@ export type Choice = { id: number; label: string; note?: string };
 export type AccountAnswer = { own: number | null; choices: Choice[] };
 // A yes or a no; several picked off the forwarder's own list; or `account`, an answer the user's
 // account there may hold already (named so when said): read, and asked only where it holds none.
+// `byDefault`: the answer a new profile takes unasked, and the ruling it makes in words (D17).
+export type ByDefault<V> = { value: V; said: string };
 export type Question = { key: string; ask: string; why?: string } & (
-  | { yes: string; no: string }
-  | { choices(line: Line300): Choice[] }
+  | { yes: string; no: string; byDefault?: ByDefault<boolean> }
+  | { choices(line: Line300): Choice[]; byDefault?: ByDefault<number[]> }
   | { account: string }
 );
 

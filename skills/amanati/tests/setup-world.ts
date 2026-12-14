@@ -15,17 +15,41 @@ export const EXPIRES = "2027-11-25";
 export const ITEM = passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://boxette.ge", "https://www.amazon.com"] });
 export const mailItem = (...logins: string[]): string => passItem({ email: logins[0], username: logins[1], password: PASSWORD });
 
+// The logins a token's vault holds unless a test says otherwise, by the id a listing gives each:
+// Boxette's and Amazon's each at its own site, the mailbox's at none.
+const AT_SITE: Record<string, string> = {
+  boxette: passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://boxette.ge"] }),
+  amazon: passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://www.amazon.com"] }),
+  mail: mailItem("test@example.test"),
+};
+const TOKEN_LISTING = JSON.stringify({
+  items: ["Amazon", "Boxette", "Mail"].map((title) => ({ id: title.toLowerCase(), share_id: "share", title })),
+});
+
 // Proton Pass. With PROTON_PASS_SESSION_DIR it is the token's session: signed in only by `login`
 // with the token the last `agent create` or `renew` gave, reading only the vaults $STATE/token-vault
 // names, a line each: the one it was made on. A listing of another's logins is refused in pass-cli's
-// own words (seen 13-12-2026, pass-cli 2.8.1).
-// Without, the user's own: locked while $STATE/locked exists. Every call is logged with its session.
-// An item read whole is the one a test put there, else ITEM.
+// own words (seen 13-12-2026, pass-cli 2.8.1); its listing names no address, so a login is opened
+// by its id, $STATE/view-<id> else AT_SITE's.
+// Without, the user's own: locked while $STATE/locked exists; a vault's listing, addresses and all,
+// is $STATE/list-<vault>, its titles alone $STATE/bare-<vault> (\`stored\`); a login titled T is
+// moved unless $STATE/unmoved-T exists. Every call is logged with its session.
+// An item read whole by its title is the one a test put there, else ITEM.
 export const PASS_CLI = `echo "pass-cli $* [\${PROTON_PASS_SESSION_DIR:+token}]" >> "$CALLS"
 S="$STATE"
 item() {
   if [ -f "$S/item" ]; then /bin/cat "$S/item"
   else echo '${ITEM}'; fi
+}
+byId() {
+  all="$*"; id="\${all##*--item-id }"; id="\${id%% *}"
+  if [ -f "$S/view-$id" ]; then /bin/cat "$S/view-$id"; return; fi
+  case "$id" in
+${Object.entries(AT_SITE)
+  .map(([id, view]) => `    ${id}) echo '${view}';;`)
+  .join("\n")}
+    *) echo "Error: No item found" >&2; exit 1;;
+  esac
 }
 if [ -n "$PROTON_PASS_SESSION_DIR" ]; then
   case "$1" in
@@ -38,15 +62,22 @@ if [ -n "$PROTON_PASS_SESSION_DIR" ]; then
     "vault list"*) list=""; while read -r v || [ -n "$v" ]; do list="$list\${list:+,}{\\"name\\":\\"$v\\"}"; done < "$S/token-vault"; echo "{\\"vaults\\":[$list]}";;
     "item list"*) reads=""; while read -r v || [ -n "$v" ]; do [ "$v" = "$3" ] && reads=y; done < "$S/token-vault"
                   [ -n "$reads" ] || { echo "Error: Error finding vault" >&2; exit 1; }
-                  if [ -f "$S/titles" ]; then /bin/cat "$S/titles"; else echo '{"items":[{"title":"Boxette"},{"title":"Mail"},{"title":"Amazon"}]}'; fi;;
+                  if [ -f "$S/titles" ]; then /bin/cat "$S/titles"; else echo '${TOKEN_LISTING}'; fi;;
     *"--item-title Missing"*) echo "Error: No item found with title" >&2; exit 1;;
+    "item view"*"--item-id "*) byId "$@";;
     "item view"*) item;;
     *) exit 1;;
   esac
   exit 0
 fi
 [ -f "$S/locked" ] && { echo "Error: SessionLocked" >&2; exit 1; }
-case "$*" in "item view"*) item; exit 0;; esac
+case "$*" in
+  "item view"*) item; exit 0;;
+  "item list"*"--show-secrets"*) if [ -f "$S/list-$3" ]; then /bin/cat "$S/list-$3"; else echo '{"items":[]}'; fi; exit 0;;
+  "item list"*) if [ -f "$S/bare-$3" ]; then /bin/cat "$S/bare-$3"; else echo '{"items":[]}'; fi; exit 0;;
+  "item move"*) all="$*"; t="\${all##*--item-title }"; t="\${t%% --to-vault-name*}"
+                [ -f "$S/unmoved-$t" ] && { echo "Error: Error moving item" >&2; exit 1; }; exit 0;;
+esac
 case "$1 $2" in
   "vault list") list=""; [ -f "$S/vaults" ] && while read -r v; do list="$list\${list:+,}{\\"name\\":\\"$v\\"}"; done < "$S/vaults"; echo "{\\"vaults\\":[$list]}";;
   "vault create") echo "$4" >> "$S/vaults";;
@@ -149,6 +180,26 @@ export function world(bins: Record<string, string | null> = {}): World {
 }
 
 export const put = (w: World, name: string, text: string): void => writeFileSync(join(w.state, name), text);
+
+// Logins in the user's own Proton Pass, each in its vault, which the own session then lists: as
+// `item list <vault> --show-secrets` printed them (pass-cli 2.8.1, 14-12-2026), the title and
+// addresses inside \`content\`, beside the password.
+export type Stored = { vault: string; title: string; urls: string[] };
+export function stored(w: World, ...logins: Stored[]): void {
+  const vaults = [...new Set(logins.map((l) => l.vault))];
+  put(w, "vaults", `${vaults.join("\n")}\n`);
+  for (const vault of vaults) {
+    const items = logins
+      .filter((l) => l.vault === vault)
+      .map((l, i) => ({
+        id: `${vault}-${i}`,
+        share_id: vault,
+        content: { title: l.title, content: { Login: { email: "test@example.test", password: PASSWORD, urls: l.urls } } },
+      }));
+    put(w, `list-${vault}`, JSON.stringify({ items }));
+    put(w, `bare-${vault}`, JSON.stringify({ items: items.map(({ id, share_id, content }) => ({ id, share_id, title: content.title })) }));
+  }
+}
 export const calls = (w: World): string[] => (existsSync(w.env.CALLS) ? readFileSync(w.env.CALLS, "utf8").trim().split("\n") : []);
 export const written = (w: World): Record<string, unknown> => Bun.TOML.parse(readFileSync(w.profile, "utf8")) as Record<string, unknown>;
 

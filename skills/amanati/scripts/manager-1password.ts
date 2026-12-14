@@ -12,7 +12,11 @@
 // item, not one a field.
 
 import {
+  atSite,
+  CredentialError,
   type Field,
+  firstLine,
+  foundOnce,
   hostOf,
   type Identity,
   type Ran,
@@ -79,9 +83,11 @@ const fieldsOf = (item: OpItem, field: Exclude<Field, "totp">): string[] =>
     .map((f) => text(f.value))
     .filter(Boolean);
 
+const hostsOf = (urls: OpItem["urls"]): string[] => (Array.isArray(urls) ? urls : []).flatMap((u) => hostOf(text(u.href)));
+
 function opIdentity(stdout: string): Identity {
   const item = opItem(stdout);
-  return { hosts: (Array.isArray(item.urls) ? item.urls : []).flatMap((u) => hostOf(text(u.href))), logins: fieldsOf(item, "login") };
+  return { hosts: hostsOf(item.urls), logins: fieldsOf(item, "login") };
 }
 
 // A 1Password service account keeps no session: each op call runs under the token, printed once a run.
@@ -91,6 +97,56 @@ const underToken = async (token: Token, argv: string[]): Promise<Ran> =>
 
 const exec = (secrets: Secrets, argv: string[]): Promise<Ran> =>
   secrets.token ? underToken(secrets.token, argv) : run([...argv, ...account(secrets)]);
+
+// `op item list --categories Login --format json` (op 2.42.0, 14-12-2026): [{"id", "title",
+// "vault": {"id", "name"}, "category": "LOGIN", "urls": [{"primary", "href"}], …}], no secret in
+// it. A service account names the vault in each such call where it reads more than one
+// (1Password's docs), so under a token the vaults are listed first, then each vault's logins.
+const LOGIN_LIST = [OP_CLI, "item", "list", "--categories", "Login", "--format", "json"];
+const VAULT_LIST = [OP_CLI, "vault", "list", "--format", "json"];
+type OpListed = { title?: unknown; vault?: { name?: unknown } | null; urls?: OpItem["urls"] };
+
+// What a listing printed, or why there is nothing: nothing of stdout is quoted.
+function listed<T extends object>(ran: Ran, what: string): T[] {
+  let found: unknown;
+  try {
+    found = ran.code === 0 ? JSON.parse(ran.out) : null;
+  } catch {
+    found = null;
+  }
+
+  if (!Array.isArray(found)) {
+    throw new CredentialError(`${NAME} did not list ${what}: ${firstLine(ran.err) || "its answer was not a list"}`);
+  }
+
+  return found.filter((i): i is T => typeof i === "object" && i !== null);
+}
+
+// The logins the session reads, each with its vault.
+async function loginsOf(secrets: Secrets): Promise<OpListed[]> {
+  if (!secrets.token) {
+    return listed<OpListed>(await exec(secrets, LOGIN_LIST), "the logins");
+  }
+
+  // `vault list` prints [{"id", "name", …}].
+  const vaults = listed<{ name?: unknown }>(await exec(secrets, VAULT_LIST), "its vaults").flatMap((v) =>
+    typeof v.name === "string" ? [v.name] : [],
+  );
+  const each = await Promise.all(
+    vaults.map(async (v) => listed<OpListed>(await exec(secrets, [...LOGIN_LIST, "--vault", v]), `the logins in "${v}"`)),
+  );
+  return each.flat();
+}
+
+async function findLogins(secrets: Secrets, sites: readonly string[]): Promise<string[]> {
+  return foundOnce(
+    (await loginsOf(secrets)).flatMap((i) =>
+      typeof i.title === "string" && typeof i.vault?.name === "string" && atSite(hostsOf(i.urls), sites)
+        ? [`op://${i.vault.name}/${i.title}`]
+        : [],
+    ),
+  );
+}
 
 export const ONE_PASSWORD: SecretsProvider = {
   id: "1password",
@@ -109,6 +165,8 @@ export const ONE_PASSWORD: SecretsProvider = {
   field: async (secrets, ref, field, _purpose, item) => (field === TOTP_FIELD ? exec(secrets, fieldCommand(ref, field)) : item),
 
   value: (field, out) => (field === TOTP_FIELD ? out.trim() : (fieldsOf(opItem(out), field)[0] ?? "")),
+
+  findLogins,
 
   classify: (err, token) => {
     if (OP_LIMITED.test(err)) {
