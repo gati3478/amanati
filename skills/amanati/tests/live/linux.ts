@@ -187,7 +187,7 @@ async function debugging(chromium: string): Promise<void> {
       )}`,
     );
   try {
-    await said("none running, ensureBrowser starts one with the port and it answers", () => ensureBrowser(cdp, chromium));
+    await said("none running, ensureBrowser starts one with the port and it answers", () => ensureBrowser({ cdpUrl: cdp, chromium }));
     await said("a tab opens there and closes", async () => (await openTab(cdp)).close());
     await stopChromium();
     console.log(
@@ -199,7 +199,7 @@ async function debugging(chromium: string): Promise<void> {
 
     launchDetached(chromium, []);
     await Bun.sleep(BROWSER_SETTLE_MS);
-    await said("one running without the port, ensureBrowser", () => ensureBrowser(cdp, chromium));
+    await said("one running without the port, ensureBrowser", () => ensureBrowser({ cdpUrl: cdp, chromium }));
   } finally {
     await stopChromium();
   }

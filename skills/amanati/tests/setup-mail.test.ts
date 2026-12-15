@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   addressParts,
+  appPasswordOf,
   autoconfigUrl,
   BRIDGE,
   foldersFrom,
@@ -112,6 +113,31 @@ describe("serverFrom", () => {
     });
     expect(serverFrom("mail.example.test", "a@example.test")).toBeNull();
     expect(serverFrom("", "a@example.test")).toBeNull();
+  });
+});
+
+// The pages each provider's own help named on 15-12-2026; AOL's could not be read, so it has none.
+describe("appPasswordOf", () => {
+  test("a provider the table holds: its app-password page, and the sites its login is found at, the page's host first", () => {
+    expect(
+      ["imap.gmail.com", "imap.mail.me.com", "imap.mail.yahoo.com", "imap.fastmail.com"].map((host) =>
+        appPasswordOf({ imap: `imaps://${host}:993` }),
+      ),
+    ).toEqual([
+      { page: "https://myaccount.google.com/apppasswords", sites: ["myaccount.google.com", "imap.gmail.com"] },
+      { page: "https://account.apple.com", sites: ["account.apple.com", "imap.mail.me.com"] },
+      { page: "https://login.yahoo.com/account/security", sites: ["login.yahoo.com", "imap.mail.yahoo.com"] },
+      { page: "https://app.fastmail.com/settings/security", sites: ["app.fastmail.com", "imap.fastmail.com"] },
+    ]);
+  });
+
+  test("any other provider: no page, and its IMAP host alone, in lower case", () => {
+    expect(appPasswordOf({ imap: "imaps://IMAP.Provider.Test:993" })).toEqual({ page: null, sites: ["imap.provider.test"] });
+    expect(appPasswordOf({ imap: "imaps://imap.aol.com:993" })).toEqual({ page: null, sites: ["imap.aol.com"] });
+  });
+
+  test("the Bridge: its loopback host is its site", () => {
+    expect(appPasswordOf(BRIDGE)).toEqual({ page: null, sites: ["127.0.0.1"] });
   });
 });
 

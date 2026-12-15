@@ -7,25 +7,32 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join } from "node:path";
 import { LIMITS, writes } from "./fake-boxette.ts";
 import { install } from "../scripts/machine.ts";
-import { passItem, runScript } from "./harness.ts";
+import { fakeBin, passItem, runScript } from "./harness.ts";
 import {
   ALL_MAIL,
   BW,
   EXPIRES,
   OP,
+  OP_OWN,
+  opStored,
   PASS_CLI,
   PASSWORD,
   RENEWED,
   SECRET_TOOL,
   TOKEN,
+  browserIn,
   calls,
+  debuggingPort,
   folders,
+  installable,
   mailItem,
   named,
   put,
   registry,
   stopWorlds,
+  type Stored,
   stored,
+  withBrowser,
   world,
   written,
   type World,
@@ -48,6 +55,18 @@ const BW_SESSION = ["add", "secrets", "--manager", "bitwarden", "--token", "y"];
 const MADE = /agent (create|renew)|vault create|security -i/;
 const TOKEN_SECRETS = `[secrets]\nmanager = "proton-pass"\ntoken_command = ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"]\ntoken_expires = "${EXPIRES}"\n`;
 const STOPPED = "needs an answer. Put the question to the user, then run it again with every flag.";
+// The flags a stop names, in the order it names them.
+const lacking = (err: string): string[] => [...err.matchAll(/^--([a-z-]+)$/gm)].map((m) => m[1]);
+// What paste-in-a-terminal line a stop names: Homebrew's own installer on a Mac without it; on
+// Linux the package manager's.
+const HOMEBREW = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
+const pasting = (line: string): string => `setup: in a terminal run \`${line}\`, which asks for your password, then run this again`;
+// The one command that installs himalaya with no sudo: Homebrew's, or its release binary on Linux.
+const HIMALAYA_RUN =
+  process.platform === "darwin"
+    ? "brew install himalaya"
+    : 'mkdir -p "$HOME/.local/bin" && curl -fsSL "https://github.com/pimalaya/himalaya/releases/latest/download/himalaya.$(uname -m)-linux.tgz" | tar -xz -C "$HOME/.local/bin" himalaya';
+const installers = (w: World): string[] => calls(w).filter((c) => /^(brew|curl|bash|tar) /.test(c));
 
 function seeded(text: string, bins: Record<string, string | null> = {}): World {
   const w = world(bins);
@@ -72,11 +91,15 @@ const text = (w: World): string => readFileSync(w.profile, "utf8");
 const live = (w: World, api: string): string => text(w).replace("customs_service = true\n", `customs_service = true\napi = "${api}"\n`);
 
 describe("add secrets", () => {
-  test("the manager alone, for the user's own session: one whose program is not installed is refused, and nothing is written", async () => {
+  // Phase 3e: a manager given whose program is missing is installed where it can be; here neither
+  // Homebrew nor, on Linux, a command of op's own is there, so the stop says what to do.
+  test("the manager alone, for the user's own session: one whose program is not installed stops with how to install it, and nothing is written", async () => {
     const w = world();
     const r = await named(w, ["add", "secrets", "--manager", "1password", "--token", "n"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toStartWith("setup: op is not installed (the profile's manager is 1Password)");
+    expect(r.err.trim()).toBe(
+      process.platform === "darwin" ? pasting(HOMEBREW) : `setup: by hand, op: ${install("op")}, then run this again`,
+    );
     expect(existsSync(w.profile)).toBe(false);
 
     // Installed, and its app not unlocked for the CLI: said, and still nothing is written.
@@ -358,7 +381,7 @@ describe("add secrets, on a profile read through the user's own session, with lo
       stated(
         "token",
         "Give the scripts a read-only token of their own?",
-        '  It reads the vault "Amanati" alone: every login must sit there. A yes moves "Personal/Boxette", "Personal/mail" there.',
+        '  It reads the vault "Amanati" alone: every login must sit there. A yes moves "Personal/Boxette", "Personal/mail" to "Amanati".',
         "  y  they work while Proton Pass is locked",
         "  n  they read through your own session, while it is unlocked",
       ),
@@ -414,7 +437,7 @@ describe("add secrets, on a profile read through the user's own session, with lo
     const half = SECRETS + DECLARE + BOXETTE.replace("Personal/Boxette", "Amanati/Boxette") + MAILBOX("mail");
     const w = seeded(half);
     const asked = await named(w, ["add", "secrets"], registry(w, "none"));
-    expect(asked.err).toContain('A yes moves "Personal/mail" there.');
+    expect(asked.err).toContain('A yes moves "Personal/mail" to "Amanati".');
     const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
     expect([r.err, r.code]).toEqual(["", 0]);
     expect(moves(w)).toEqual(["pass-cli item move --from-vault-name Personal --item-title mail --to-vault-name Amanati []"]);
@@ -442,6 +465,142 @@ describe("add secrets, on a profile read through the user's own session, with lo
     expect([r.err, r.code]).toEqual(["", 0]);
     expect(moves(w)).toEqual([]);
     expect(text(w)).toBe(HELD);
+  });
+});
+
+// D19 for 1Password: setup makes no service account, so the yes moves the logins in the user's own
+// session, then stops for the token 1Password makes, naming the vault the account must be given.
+describe("add secrets, on a profile read through the user's own 1Password session, with logins outside the token's vault", () => {
+  const HELD =
+    '[secrets]\nmanager = "1password"\naccount = "my"\n' +
+    DECLARE +
+    BOXETTE.replace("Personal/Boxette", "op://Personal/Boxette") +
+    MAILBOX("mail").replace("Personal/mail", "op://Personal/mail");
+  const LOGINS: Stored[] = [
+    { vault: "Personal", title: "Boxette", urls: ["https://boxette.ge"] },
+    { vault: "Personal", title: "mail", urls: [], username: "mail@provider.test" },
+  ];
+  const GIVE_IT =
+    "setup: the Keychain holds no token: in 1Password give the service account's token the vault \"Amanati\" to read, then in a terminal run `security add-generic-password -U -s amanati -a 1password-token -w`, paste the service account's token at its prompt, then run this again";
+  type Held = { forwarders: Record<string, { login: string }>; mailboxes: { password: string }[]; secrets: Record<string, unknown> };
+  const refs = (w: World): string[] => {
+    const p = written(w) as Held;
+    return [p.forwarders.boxette.login, p.mailboxes[0].password];
+  };
+  const moves = (w: World): string[] => calls(w).filter((c) => c.includes("item move"));
+  const inOp = (text: string, ...logins: Stored[]): World => {
+    const w = seeded(text, { op: OP_OWN });
+    opStored(w, ...logins);
+    return w;
+  };
+
+  test("the token's question names each login a yes moves into its vault, and asks op nothing", async () => {
+    const w = inOp(HELD, ...LOGINS);
+    const r = await named(w, ["add", "secrets"], registry(w, "none"));
+    expect(r.err).toContain(
+      stated(
+        "token",
+        "Give the scripts a service account's token of their own?",
+        '  It reads only the vaults that account is given: every login must sit in one. A yes moves "op://Personal/Boxette", "op://Personal/mail" to "Amanati".',
+        "  y  they work without your own 1Password session",
+        "  n  they read through your own session, while it is signed in",
+      ),
+    );
+    expect(calls(w)).toEqual([]);
+    expect(text(w)).toBe(HELD);
+  });
+
+  test("a yes makes the vault, moves each login in the profile's account and rewrites its reference, then stops naming the vault and the keyring's command", async () => {
+    const w = inOp(HELD, ...LOGINS);
+    const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
+    expect([r.err.trim(), r.code]).toEqual([GIVE_IT, 1]);
+    expect(calls(w).filter((c) => c.startsWith("op "))).toEqual([
+      "op vault list --format json --account my []",
+      "op vault create Amanati --account my []",
+      "op item move Boxette --current-vault Personal --destination-vault Amanati --account my []",
+      "op item move mail --current-vault Personal --destination-vault Amanati --account my []",
+    ]);
+    expect(r.lines).toContain('  ok   op://Personal/Boxette moved to "Amanati"');
+    expect(refs(w)).toEqual(["op://Amanati/Boxette", "op://Amanati/mail"]);
+    expect((written(w) as Held).secrets).toEqual({ manager: "1password", account: "my" });
+  });
+
+  test("a title the vault already holds is refused before anything moves, and nothing is written", async () => {
+    const w = inOp(HELD, ...LOGINS, { vault: "Amanati", title: "Boxette", urls: [] });
+    const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
+    expect([r.err.trim(), r.code]).toEqual([
+      'setup: the vault "Amanati" already holds an item titled "Boxette": rename one in 1Password, then run this again',
+      1,
+    ]);
+    expect(calls(w).filter((c) => /item move|vault create/.test(c))).toEqual([]);
+    expect(text(w)).toBe(HELD);
+  });
+
+  test("two logins that would share a title there are refused before anything moves, both named", async () => {
+    const shared = HELD.replace('password = "op://Personal/mail"', 'password = "op://Work/Boxette"');
+    const w = inOp(shared, LOGINS[0], { vault: "Work", title: "Boxette", urls: [] });
+    const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
+    expect([r.err.trim(), r.code]).toEqual([
+      'setup: "op://Personal/Boxette" and "op://Work/Boxette" would both be "op://Amanati/Boxette": rename one in 1Password, then run this again',
+      1,
+    ]);
+    expect(calls(w).filter((c) => /item move|vault create/.test(c))).toEqual([]);
+    expect(text(w)).toBe(shared);
+  });
+
+  test("an own session that is not signed in stops before anything moves, saying how to sign in; nothing is written", async () => {
+    const w = inOp(HELD, ...LOGINS);
+    put(w, "op-signed-out", "");
+    const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
+    expect([r.err.trim(), r.code]).toEqual([
+      "setup: your own 1Password session is not signed in: unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again",
+      1,
+    ]);
+    expect(calls(w).filter((c) => /item move|vault create/.test(c))).toEqual([]);
+    expect(text(w)).toBe(HELD);
+  });
+
+  test("an own session the app keeps locked stops before anything moves, saying how to unlock it; nothing is written", async () => {
+    const w = inOp(HELD, ...LOGINS);
+    put(w, "op-locked", "");
+    const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
+    expect([r.err.trim(), r.code]).toEqual([
+      "setup: your own 1Password session is locked: unlock the 1Password app (or `op signin`) and retry",
+      1,
+    ]);
+    expect(calls(w).filter((c) => /item move|vault create/.test(c))).toEqual([]);
+    expect(text(w)).toBe(HELD);
+  });
+
+  test("a move that fails stops before the token, naming the login and op's first line of error; those moved before it stay rewritten", async () => {
+    const w = inOp(HELD, ...LOGINS);
+    put(w, "op-unmoved-mail", "");
+    const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
+    expect([r.err.trim(), r.code]).toEqual([
+      'setup: 1Password did not move "op://Personal/mail" into "Amanati": [ERROR] 2026/12/14 10:00:00 invented: the item was not moved',
+      1,
+    ]);
+    expect(refs(w)).toEqual(["op://Amanati/Boxette", "op://Personal/mail"]);
+    expect((written(w) as Held).secrets.token_command).toBeUndefined();
+    expect(calls(w).filter((c) => c.startsWith("security "))).toEqual([]);
+  });
+
+  test("run again once the keyring holds the token: nothing moves, and [secrets] reads the token from there", async () => {
+    const w = inOp(HELD, ...LOGINS);
+    await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
+    const moved = moves(w);
+    put(w, "keychain", TOKEN);
+    const r = await named(w, ["add", "secrets", "--token", "y", "--expires", "2027-03-01"], registry(w, "none"));
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(moves(w)).toEqual(moved);
+    expect(r.lines).toContain("  ok   the service account's token in the Keychain signs in");
+    expect(refs(w)).toEqual(["op://Amanati/Boxette", "op://Amanati/mail"]);
+    expect((written(w) as Held).secrets).toEqual({
+      manager: "1password",
+      account: "my",
+      token_command: ["security", "find-generic-password", "-s", "amanati", "-a", "1password-token", "-w"],
+      token_expires: "2027-03-01",
+    });
   });
 });
 
@@ -1017,25 +1176,70 @@ describe("add mailbox", () => {
     expect(text(w)).toBe(SECRETS);
   });
 
-  test("with neither its server published nor its login given, both are named in one stop", async () => {
+  // Phase 3e: a login is found at its server's host, so it is never asked before the server is known.
+  test("with neither its server published nor its login given, the server alone is asked; its login is then looked for at that host", async () => {
     const w = seeded(SECRETS);
     const r = await named(w, ["add", "mailbox", "a@unknown.test"]);
     expect(r.code).toBe(1);
-    expect(
-      r.err
-        .trim()
-        .split("\n")
-        .filter((l) => l.startsWith("--")),
-    ).toEqual(["--imap", "--login"]);
-    expect(r.err).toStartWith("setup: add mailbox a@unknown.test needs 2 answers: 2 typed. Put each to the user");
+    expect(lacking(r.err)).toEqual(["imap"]);
+    expect(r.err).toStartWith(`setup: add mailbox a@unknown.test ${STOPPED}`);
+    expect(text(w)).toBe(SECRETS);
+
+    const typed = await named(w, ["add", "mailbox", "a@unknown.test", "--imap", "mail.unknown.test:993"]);
+    expect(typed.err.trim()).toBe(
+      "setup: Proton Pass holds no password for a@unknown.test: store it there with the address https://mail.unknown.test and the user name a@unknown.test, then run this again",
+    );
     expect(text(w)).toBe(SECRETS);
   });
 
-  test("without himalaya none is added: how to install it is said, before anything is asked", async () => {
+  // Phase 3e: what a mailbox runs is installed on one yes, then the mailbox is added in the same run.
+  test("without himalaya the first question is the yes that installs it, the command shown; on a yes the mailbox is added", async () => {
     const w = seeded(SECRETS, { himalaya: null });
-    const r = await named(w, ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail"]);
+    installable(w, ["himalaya"]);
+    put(w, "folders-provider.json", ALL_MAIL);
+    put(w, "item", mailItem("a@provider.test", "a"));
+    const add = ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail"];
+    const asked = await named(w, add);
+    expect(asked.err.trim()).toBe(
+      `setup: add mailbox a@provider.test ${STOPPED}\n\n${stated(
+        "install",
+        "The scripts need himalaya: install it now?",
+        `  ${HIMALAYA_RUN}`,
+        "  y  it is installed now, with no password asked",
+        "  n  nothing is installed, and setup stops",
+      )}`,
+    );
+    expect(calls(w)).toEqual([]);
+
+    const no = await named(w, [...add, "--install", "n"]);
+    expect(no.err.trim()).toBe(`setup: nothing installed: in a terminal run \`${HIMALAYA_RUN}\`, then run this again`);
+    expect(text(w)).toBe(SECRETS);
+
+    const r = await named(w, [...add, "--install", "y"]);
+    expect(r.err).toBe("");
+    expect(r.lines).toEqual(["  ok   himalaya: installed", "  ok   provider: 2 folders answer", `The profile is ${w.profile}.`]);
+    // The two sides of a pipe log in either order.
+    expect(installers(w).sort()).toEqual(
+      process.platform === "darwin"
+        ? ["brew install himalaya"]
+        : [
+            "curl -fsSL https://github.com/pimalaya/himalaya/releases/latest/download/himalaya.x86_64-linux.tgz",
+            `tar -xz -C ${w.dir}/.local/bin himalaya`,
+          ],
+    );
+    expect((written(w).mailboxes as unknown[]).length).toBe(1);
+  });
+
+  test("what needs a password to install is one line to paste in a terminal: nothing is asked, run or written", async () => {
+    const w = seeded(SECRETS, { pdftotext: null });
+    if (process.platform !== "darwin") {
+      fakeBin(w.dir, "apt-get", "exit 0");
+    }
+
+    const r = await named(w, ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail", "--install", "y"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe(`setup: himalaya is not installed: ${install("himalaya")}, then run this again`);
+    expect(lacking(r.err)).toEqual([]);
+    expect(r.err.trim()).toBe(pasting(process.platform === "darwin" ? HOMEBREW : "sudo apt install poppler-utils"));
     expect(calls(w)).toEqual([]);
     expect(text(w)).toBe(SECRETS);
   });
@@ -1117,13 +1321,19 @@ describe("add mailbox", () => {
     expect((written(w).mailboxes as Record<string, unknown>[])[0]).toMatchObject({ name: "pm", cert: "bridge-cert.pem" });
   });
 
-  test("a Bridge that does not answer is said, and nothing is written", async () => {
-    const w = seeded(SECRETS);
+  // Phase 3e: Proton Mail's Bridge and its paid plan are said before anything else, the install's yes included.
+  test("a Bridge that does not answer stops first, saying Proton Mail is read through it on a paid plan: nothing asked, installed or written", async () => {
+    const w = seeded(SECRETS, { himalaya: null });
+    installable(w, ["himalaya"]);
     put(w, "no-bridge", "");
-    const r = await named(w, ["add", "mailbox", "someone@proton.me", "--login", "Personal/Bridge"]);
+    const r = await named(w, ["add", "mailbox", "someone@proton.me"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe("setup: Proton's Bridge did not answer on 127.0.0.1:1143: start it, then run this again");
-    expect(calls(w).filter((c) => c.startsWith("himalaya"))).toEqual([]);
+    expect(r.err.trim()).toBe(
+      "setup: Proton Mail is read through its Bridge, which needs a paid Proton Mail plan, and no Bridge answered on 127.0.0.1:1143: start it, then run this again",
+    );
+    expect(lacking(r.err)).toEqual([]);
+    expect(installers(w)).toEqual([]);
+    expect(calls(w)).toEqual([]);
     expect(text(w)).toBe(SECRETS);
   });
 
@@ -1172,11 +1382,291 @@ describe("add mailbox", () => {
   });
 });
 
+// Phase 3e: a mailbox's password is found as a forwarder's login is, at its provider's app-password
+// page or its IMAP host, then held to the mailbox's own login: an app password's item carries the
+// page's address (myaccount.google.com), and two Gmail mailboxes' items share it.
+describe("add mailbox, its password found by its address", () => {
+  const appPassword = (title: string, email: string, vault = "Personal"): Stored => ({
+    vault,
+    title,
+    urls: ["https://myaccount.google.com"],
+    email,
+  });
+  const boxes = (w: World): Record<string, unknown>[] => written(w).mailboxes as Record<string, unknown>[];
+  const himalayaCalls = (w: World): string[] => calls(w).filter((c) => c.startsWith("himalaya"));
+  const BANK: Stored = { vault: "Personal", title: "Bank", urls: ["https://bank.example"] };
+
+  test("one stored for the address, at the page's host or the server's, is found and used, said in a line: nothing asked", async () => {
+    for (const urls of [["https://myaccount.google.com"], ["imap.gmail.com"]]) {
+      const w = seeded(SECRETS);
+      put(w, "folders-gmail.json", ALL_MAIL);
+      stored(w, { vault: "Personal", title: "Gmail", urls, email: "someone@gmail.com" }, BANK);
+      const r = await named(w, ["add", "mailbox", "someone@gmail.com"]);
+      expect([r.err, r.code]).toEqual(["", 0]);
+      expect(r.lines).toEqual([
+        "  ok   someone@gmail.com: login Personal/Gmail, found by its address",
+        "  ok   gmail: 2 folders answer",
+        `The profile is ${w.profile}.`,
+      ]);
+      expect(boxes(w)).toEqual([
+        {
+          name: "gmail",
+          imap: "imaps://imap.gmail.com:993",
+          user: "someone@gmail.com",
+          password: "Personal/Gmail",
+          search: ["Everything", "Bin"],
+        },
+      ]);
+    }
+  });
+
+  test("two Gmail mailboxes' app passwords at the one address: each mailbox takes its own, nothing asked", async () => {
+    const w = seeded(SECRETS);
+    put(w, "folders-gmail.json", ALL_MAIL);
+    put(w, "folders-gmail2.json", ALL_MAIL);
+    stored(w, appPassword("Gmail A", "a@gmail.com"), appPassword("Gmail B", "b@gmail.com"));
+    const a = await named(w, ["add", "mailbox", "a@gmail.com"]);
+    expect([a.err, a.code]).toEqual(["", 0]);
+    expect(a.lines).toContain("  ok   a@gmail.com: login Personal/Gmail A, found by its address");
+    const b = await named(w, ["add", "mailbox", "b@gmail.com"]);
+    expect([b.err, b.code]).toEqual(["", 0]);
+    expect(b.lines).toContain("  ok   b@gmail.com: login Personal/Gmail B, found by its address");
+    expect(boxes(w).map((m) => [m.name, m.user, m.password])).toEqual([
+      ["gmail", "a@gmail.com", "Personal/Gmail A"],
+      ["gmail2", "b@gmail.com", "Personal/Gmail B"],
+    ]);
+  });
+
+  test("two that both carry the address are one pick, answered by its number", async () => {
+    const w = seeded(SECRETS);
+    put(w, "folders-gmail.json", ALL_MAIL);
+    stored(w, appPassword("Gmail", "a@gmail.com"), appPassword("Gmail (laptop)", "a@gmail.com", "Shared"));
+    const asked = await named(w, ["add", "mailbox", "a@gmail.com"]);
+    expect(asked.code).toBe(1);
+    expect(lacking(asked.err)).toEqual(["login"]);
+    expect(asked.err).toContain(
+      stated("login", "a@gmail.com: which login signs in?", "    1  Personal/Gmail", "    2  Shared/Gmail (laptop)", "  One number."),
+    );
+    expect(himalayaCalls(w)).toEqual([]);
+    expect(text(w)).toBe(SECRETS);
+
+    const picked = await named(w, ["add", "mailbox", "a@gmail.com", "--login", "2"]);
+    expect([picked.err, picked.code]).toEqual(["", 0]);
+    expect(boxes(w)[0].password).toBe("Shared/Gmail (laptop)");
+  });
+
+  test("none stored: one stop naming the manager, the page that makes one as a link, the address and the user name to store it under", async () => {
+    const w = seeded(SECRETS);
+    stored(w, BANK);
+    const r = await named(w, ["add", "mailbox", "someone@gmail.com"]);
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(
+      "setup: Proton Pass holds no password for someone@gmail.com: make an app password at https://myaccount.google.com/apppasswords and store it there with the address https://myaccount.google.com and the user name someone@gmail.com, then run this again",
+    );
+    expect(himalayaCalls(w)).toEqual([]);
+    expect(text(w)).toBe(SECRETS);
+  });
+
+  test("a provider the table does not hold: the stop names its IMAP host and the user name, and no page", async () => {
+    const w = seeded(SECRETS);
+    stored(w, BANK);
+    const r = await named(w, ["add", "mailbox", "a@provider.test"]);
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(
+      "setup: Proton Pass holds no password for a@provider.test: store it there with the address https://imap.provider.test and the user name a, then run this again",
+    );
+    expect(text(w)).toBe(SECRETS);
+  });
+
+  test("one found at the address that is another mailbox's is passed over unsaid: never used, never sent to a server", async () => {
+    const w = seeded(SECRETS);
+    put(w, "folders-gmail.json", ALL_MAIL);
+    stored(w, appPassword("Gmail", "other@gmail.com"));
+    const r = await named(w, ["add", "mailbox", "someone@gmail.com"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toBe("");
+    expect(r.err.trim()).toStartWith("setup: Proton Pass holds no password for someone@gmail.com: ");
+    // It was found and read, and the guard refused it.
+    expect(calls(w)).toContain("pass-cli item view --vault-name Personal --item-title Gmail --output json []");
+    expect(himalayaCalls(w)).toEqual([]);
+    expect(text(w)).toBe(SECRETS);
+  });
+
+  test("--login naming an item is taken as given: nothing is looked for", async () => {
+    const w = seeded(SECRETS);
+    put(w, "folders-gmail.json", ALL_MAIL);
+    stored(w, appPassword("Gmail", "someone@gmail.com"));
+    put(w, "item", mailItem("someone@gmail.com"));
+    const r = await named(w, ["add", "mailbox", "someone@gmail.com", "--login", "Personal/Other"]);
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(r.lines).toEqual(["  ok   gmail: 2 folders answer", `The profile is ${w.profile}.`]);
+    expect(boxes(w)[0].password).toBe("Personal/Other");
+    expect(calls(w).filter((c) => c.includes("item list"))).toEqual([]);
+  });
+});
+
 describe("add amazon", () => {
   test("its login is its table", async () => {
     const w = seeded(SECRETS);
+    withBrowser(w, "Google Chrome");
+    debuggingPort(w);
     await named(w, ["add", "amazon", "--login", "Personal/Amazon"]);
     expect(written(w).amazon).toEqual({ login: "Personal/Amazon" });
+  });
+
+  // D14: a new Amazon's browser is found, written with a profile of its own, started, and its
+  // sign-in opened for the user, who signs in there once.
+  const AMAZON = '\n[amazon]\nlogin = "Personal/Amazon"\n';
+  const ADD = ["add", "amazon", "--login", "Personal/Amazon"];
+  const GUESSED = "  ok   browser: Google Chrome, on a profile of its own — `--browser <path>` names another";
+  const SIGN_IN = (name: string): string => `  ok   Amazon: its sign-in is open in ${name} — the user signs in there once`;
+  const OWN_DIR = (w: World): string => join(w.dir, ".local", "share", "amanati", "browser");
+  const SIGN_IN_PAGE = "https://www.amazon.com/your-orders/orders";
+
+  test("the first browser found is written with a profile of its own and started, and Amazon's sign-in is opened in front, the tab left open", async () => {
+    const w = seeded(SECRETS);
+    withBrowser(w, "Brave");
+    const chrome = withBrowser(w, "Google Chrome");
+    const port = debuggingPort(w);
+    const r = await named(w, ADD);
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    expect(r.lines).toEqual([GUESSED, SIGN_IN("Google Chrome"), `The profile is ${w.profile}.`]);
+    expect(written(w)).toEqual({
+      secrets: { manager: "proton-pass" },
+      amazon: { login: "Personal/Amazon" },
+      browser: { chromium: chrome, user_data_dir: OWN_DIR(w), cdp_url: port.url },
+    });
+    expect(port.sent.map((s) => s.method)).toEqual(["Page.enable", "Page.navigate", "Page.bringToFront"]);
+    expect(port.sent[1].params.url).toBe(SIGN_IN_PAGE);
+    expect(port.http.filter((h) => h.includes("/json/close"))).toEqual([]);
+  });
+
+  test("--browser names another in a word: given at first, it is no guess; given after, it replaces the guess in place", async () => {
+    const w = seeded(SECRETS);
+    const chrome = withBrowser(w, "Google Chrome");
+    const brave = withBrowser(w, "Brave");
+    const edge = withBrowser(w, "Microsoft Edge");
+    const port = debuggingPort(w);
+    const given = await named(w, [...ADD, "--browser", brave]);
+    expect(given.lines).toEqual(["  ok   browser: Brave, on a profile of its own", SIGN_IN("Brave"), `The profile is ${w.profile}.`]);
+    expect(written(w).browser).toEqual({ chromium: brave, user_data_dir: OWN_DIR(w), cdp_url: port.url });
+    expect(written(w).browser).not.toMatchObject({ chromium: chrome });
+
+    const after = await named(w, ["add", "amazon", "--browser", edge]);
+    expect(after.err).toBe("");
+    expect(after.lines).toEqual([
+      "  ok   browser: Microsoft Edge, on a profile of its own",
+      SIGN_IN("Microsoft Edge"),
+      `The profile is ${w.profile}.`,
+    ]);
+    expect(written(w)).toEqual({
+      secrets: { manager: "proton-pass" },
+      amazon: { login: "Personal/Amazon" },
+      browser: { chromium: edge, user_data_dir: OWN_DIR(w), cdp_url: port.url },
+    });
+  });
+
+  test("--browser that names no program is refused, and nothing is written", async () => {
+    const w = seeded(SECRETS);
+    withBrowser(w, "Google Chrome");
+    const port = debuggingPort(w);
+    const unrunnable = withBrowser(w, "Brave", 0o644);
+    for (const path of [join(w.dir, "no-such-browser"), unrunnable, w.dir]) {
+      const r = await named(w, [...ADD, "--browser", path]);
+      expect(r.code).toBe(1);
+      expect(r.err.trim()).toBe(`setup: --browser ${path} is no program: give the binary of a browser you have`);
+    }
+
+    expect(text(w)).toBe(SECRETS);
+    expect(port.http).toEqual([]);
+  });
+
+  test("none found and no Homebrew to install one: a stop naming the four, and nothing is written", async () => {
+    const w = seeded(SECRETS);
+    const r = await named(w, ADD);
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(
+      "setup: no browser found: install Google Chrome, Brave, Microsoft Edge or Chromium, or give the binary of one you have with --browser <path>, then run this again",
+    );
+    expect(text(w)).toBe(SECRETS);
+  });
+
+  test("none found on macOS with Homebrew: Google Chrome installed on one yes, then found", async () => {
+    const w = seeded(SECRETS);
+    installable(w, []);
+    const port = debuggingPort(w);
+    const stop = await named(w, ADD);
+    if (process.platform !== "darwin") {
+      expect(stop.err.trim()).toStartWith("setup: no browser found: ");
+      return;
+    }
+
+    expect(lacking(stop.err)).toEqual(["install"]);
+    expect(stop.err).toContain(
+      "--install\n  The scripts need Google Chrome: install it now?\n    brew install google-chrome\n    y  it is installed now, with no password asked\n",
+    );
+    expect(text(w)).toBe(SECRETS);
+
+    const no = await named(w, [...ADD, "--install", "n"]);
+    expect(no.err.trim()).toBe("setup: nothing installed: in a terminal run `brew install google-chrome`, then run this again");
+    expect(text(w)).toBe(SECRETS);
+
+    const r = await named(w, [...ADD, "--install", "y"]);
+    expect(r.err).toBe("");
+    expect(r.lines).toEqual(["  ok   Google Chrome: installed", GUESSED, SIGN_IN("Google Chrome"), `The profile is ${w.profile}.`]);
+    expect(installers(w)).toEqual(["brew install google-chrome"]);
+    expect(written(w).browser).toEqual({ chromium: browserIn(w, "Google Chrome"), user_data_dir: OWN_DIR(w), cdp_url: port.url });
+  });
+
+  // The port is the world's dead one, and the binary found cannot be run: the start fails at once.
+  test("a browser that does not start is one line naming what to do, and the profile stays written", async () => {
+    const w = seeded(SECRETS);
+    const chrome = withBrowser(w, "Google Chrome", 0o644);
+    const r = await named(w, ADD);
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    expect(r.lines).toEqual([
+      GUESSED,
+      `  FIX  Google Chrome: no program at ${chrome} to start: \`setup.ts add amazon --browser <path>\` names the binary of one you have`,
+      `The profile is ${w.profile}.`,
+    ]);
+    expect(written(w).browser).toEqual({ chromium: chrome, user_data_dir: OWN_DIR(w), cdp_url: "http://127.0.0.1:1" });
+  });
+
+  test("run again on a browser of its own profile: started and Amazon's sign-in opened again, nothing written", async () => {
+    const w = seeded(SECRETS);
+    const chrome = withBrowser(w, "Google Chrome");
+    const port = debuggingPort(w);
+    const own = `${SECRETS}${AMAZON}\n[browser]\nchromium = "${chrome}"\nuser_data_dir = "${OWN_DIR(w)}"\ncdp_url = "${port.url}"\n`;
+    writeFileSync(w.profile, own);
+    const r = await named(w, ["add", "amazon"]);
+    expect(r.lines).toEqual([SIGN_IN("Google Chrome"), "Nothing to change."]);
+    expect(port.sent.map((s) => s.method)).toEqual(["Page.enable", "Page.navigate", "Page.bringToFront"]);
+    expect(text(w)).toBe(own);
+  });
+
+  // A profile made before D14 keeps its browser: Chromium on its default profile, or the one it names.
+  test("a profile that names its browser, or whose Amazon came before, is untouched: nothing found, written, started or opened", async () => {
+    for (const before of [
+      `${SECRETS}\n[browser]\ncdp_url = "PORT"\nchromium = "/nowhere/chromium"\n`,
+      `${SECRETS}\n[browser]\ncdp_url = "PORT"\n${AMAZON}`,
+      `${SECRETS}${AMAZON}`,
+    ]) {
+      const w = seeded(SECRETS);
+      const chrome = withBrowser(w, "Google Chrome");
+      const port = debuggingPort(w);
+      writeFileSync(w.profile, before.replace("PORT", port.url));
+      const r = await named(w, ADD);
+      expect(r.err).toBe("");
+      expect(written(w).amazon).toEqual({ login: "Personal/Amazon" });
+      expect(text(w)).toStartWith(before.replace("PORT", port.url).trimEnd());
+      expect(text(w)).not.toContain("user_data_dir");
+      expect(port.http).toEqual([]);
+
+      const refused = await named(w, ["add", "amazon", "--browser", chrome]);
+      expect(refused.err.trim()).toBe("setup: add amazon takes --login, not --browser");
+    }
   });
 
   test("a login found that the profile would refuse is said once and not found again: nothing is written", async () => {
@@ -1288,9 +1778,45 @@ describe("setup.ts itself", () => {
       expect(r.code).toBe(1);
       expect(r.out).toBe("");
       expect(r.err.trim()).toBe(
-        "setup: usage: setup.ts show | add forwarder <id>|secrets|mailbox <address>|amazon --<answer> <value> … | set <key> <value> | remove forwarder|mailbox <name>",
+        "setup: usage: setup.ts show | install | add forwarder <id>|secrets|mailbox <address>|amazon --<answer> <value> … | set <key> <value> | remove forwarder|mailbox <name>",
       );
     }
+  });
+});
+
+describe("setup.ts install", () => {
+  test("with every program the profile's parts run installed, it says so in one line and exits 0", async () => {
+    const w = seeded(SECRETS + MAILBOX("one"));
+    const r = await named(w, ["install"]);
+    expect([r.err, r.lines, r.code]).toEqual(["", ["Nothing to install: pass-cli, himalaya and pdftotext are installed."], 0]);
+    expect(calls(w)).toEqual([]);
+  });
+
+  test("installs what the profile's parts run and is missing, on the one yes; the profile is left as it was", async () => {
+    const w = seeded(SECRETS + MAILBOX("one"), { himalaya: null });
+    installable(w, ["himalaya"]);
+    expect(lacking((await named(w, ["install"])).err)).toEqual(["install"]);
+
+    const r = await named(w, ["install", "--install", "y"]);
+    expect([r.err, r.lines, r.code]).toEqual(["", ["  ok   himalaya: installed"], 0]);
+    expect(text(w)).toBe(SECRETS + MAILBOX("one"));
+  });
+
+  test("a flag it never asks is refused, as is a word after it", async () => {
+    const w = seeded(SECRETS);
+    expect((await named(w, ["install", "--login", "a/b"])).err.trim()).toBe("setup: install takes --install, not --login");
+    expect((await named(w, ["install", "himalaya"])).err.trim()).toStartWith("setup: usage: setup.ts show | install | add ");
+  });
+
+  test("doctor names it on one line before the count, once a program is not installed, and not otherwise", async () => {
+    const LINE = "`setup.ts install` installs what is not installed, on one yes.";
+    const missing = await runScript("doctor.ts", [], seeded(SECRETS + MAILBOX("one"), { himalaya: null }).env);
+    const lines = missing.out.trimEnd().split("\n");
+    expect(lines).toContain(`  FIX  himalaya: not installed → ${install("himalaya")}`);
+    expect(lines.slice(-2)).toEqual([LINE, expect.stringMatching(/^\d+ to fix\.$/)]);
+
+    const all = await runScript("doctor.ts", [], seeded(SECRETS + MAILBOX("one")).env);
+    expect(all.out).not.toContain(LINE);
   });
 });
 

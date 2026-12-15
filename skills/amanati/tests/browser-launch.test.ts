@@ -6,7 +6,16 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserError, NoBrowserError } from "../scripts/browser.ts";
-import { browserState, ensureBrowser, isLauncher, isUsersChromium, launchDetached, launchHeadless } from "../scripts/browser-launch.ts";
+import {
+  browserState,
+  debuggingArgs,
+  ensureBrowser,
+  isLauncher,
+  isOurs,
+  isUsersChromium,
+  launchDetached,
+  launchHeadless,
+} from "../scripts/browser-launch.ts";
 import { fakeBin, SCRIPTS, tempDir } from "./harness.ts";
 
 test("launchDetached finds a bare binary name on PATH, as spawn does", () => {
@@ -154,23 +163,23 @@ describe("ensureBrowser", () => {
       },
     };
   };
-  const URL_9333 = "http://127.0.0.1:9333";
+  const DEFAULT = { cdpUrl: "http://127.0.0.1:9333", chromium: "/bin/chromium" };
 
   test("a browser that answers is left alone", async () => {
     const { calls, d } = deps({ answers: [true], running: true });
-    await ensureBrowser(URL_9333, "/bin/chromium", d);
+    await ensureBrowser(DEFAULT, d);
     expect(calls).toEqual(["probe"]);
   });
 
   test("no Chromium running: it is started with the port, and waited for", async () => {
     const { calls, d } = deps({ answers: [false, false, true], running: false });
-    await ensureBrowser(URL_9333, "/bin/chromium", d);
+    await ensureBrowser(DEFAULT, d);
     expect(calls).toEqual(["probe", "launch", "probe", "probe"]);
   });
 
   test("Chromium running without the port: never killed, the user is told how, in their system's words", async () => {
     const { calls, d } = deps({ answers: [false], running: true });
-    await expect(ensureBrowser(URL_9333, "/bin/chromium", d, "darwin")).rejects.toThrow(
+    await expect(ensureBrowser(DEFAULT, d, "darwin")).rejects.toThrow(
       new NoBrowserError(
         "Chromium is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=9333",
       ),
@@ -178,7 +187,7 @@ describe("ensureBrowser", () => {
     expect(calls).not.toContain("launch");
 
     const linux = deps({ answers: [false], running: true });
-    await expect(ensureBrowser(URL_9333, "/bin/chromium", linux.d, "linux")).rejects.toThrow(
+    await expect(ensureBrowser(DEFAULT, linux.d, "linux")).rejects.toThrow(
       new NoBrowserError(
         "Chromium is running without its debugging port: quit it, then run this again; the script starts it with --remote-debugging-port=9333",
       ),
@@ -189,11 +198,82 @@ describe("ensureBrowser", () => {
   // a window of its own, and no port opens: the line says what to do about that too.
   test("started but never answering: said, with the port and what to do if one was open", async () => {
     const { d } = deps({ answers: [], running: false });
-    await expect(ensureBrowser(URL_9333, "/bin/chromium", d)).rejects.toThrow(
+    await expect(ensureBrowser(DEFAULT, d)).rejects.toThrow(
       new NoBrowserError(
         "started /bin/chromium with --remote-debugging-port=9333, but it did not answer in 15 s: if Chromium was already open, quit it, then run this again",
       ),
     );
+  });
+
+  // D14: a browser of a profile of its own, beside the user's everyday one.
+  const OWN = { cdpUrl: "http://127.0.0.1:9444", chromium: "/usr/bin/google-chrome-stable", userDataDir: "/data/amanati/browser" };
+
+  test("on a profile of its own, running without the port: the message names that profile's window, not the user's browser", async () => {
+    const { calls, d } = deps({ answers: [false], running: true });
+    await expect(ensureBrowser(OWN, d, "darwin")).rejects.toThrow(
+      new NoBrowserError(
+        "the Google Chrome window on Amanati's own profile is running without its debugging port: quit it (⌘Q), then run this again; the script starts it with --remote-debugging-port=9444",
+      ),
+    );
+    expect(calls).not.toContain("launch");
+  });
+
+  test("on a profile of its own, started but never answering: no other window is to blame", async () => {
+    const { calls, d } = deps({ answers: [], running: false });
+    await expect(ensureBrowser(OWN, d)).rejects.toThrow(
+      new NoBrowserError(
+        "started Google Chrome on Amanati's own profile with --remote-debugging-port=9444, but it did not answer in 15 s: quit its window if one opened, then run this again",
+      ),
+    );
+    expect(calls.slice(0, 2)).toEqual(["probe", "launch"]);
+  });
+});
+
+describe("a browser on a profile of its own (D14)", () => {
+  const DIR = "/data/amanati/browser";
+  const NOTHING_LISTENS = "http://127.0.0.1:9"; // loopback's discard port
+
+  test("is started on that profile with no first-run page and no default-browser question; without one, with the port alone", () => {
+    const chromium = "/usr/bin/google-chrome-stable";
+    expect(debuggingArgs({ cdpUrl: NOTHING_LISTENS, chromium, userDataDir: DIR }, "9444")).toEqual([
+      "--remote-debugging-port=9444",
+      `--user-data-dir=${DIR}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+    ]);
+    expect(debuggingArgs({ cdpUrl: NOTHING_LISTENS, chromium }, "9444")).toEqual(["--remote-debugging-port=9444"]);
+  });
+
+  // Chrome's Linux binary is a launcher script: its browser runs as /opt/google/chrome/chrome.
+  test("runs when a browser process, not headless and not a child, was started on that profile's folder, whatever its binary", () => {
+    const CHROME = "/opt/google/chrome/chrome";
+    expect(isOurs(`${CHROME} --remote-debugging-port=9444 --user-data-dir=${DIR} --no-first-run`, DIR)).toBe(true);
+    expect(isOurs(`/Applications/Brave Browser.app/Contents/MacOS/Brave Browser --user-data-dir=${DIR}`, DIR)).toBe(true);
+    // The user's everyday browser, on its default profile, may stay open.
+    expect(isOurs(`${CHROME} --remote-debugging-port=9333`, DIR)).toBe(false);
+    expect(isOurs(CHROME, DIR)).toBe(false);
+    expect(isOurs(`${CHROME} --type=renderer --user-data-dir=${DIR}`, DIR)).toBe(false);
+    expect(isOurs(`${CHROME} --headless=new --user-data-dir=${DIR}`, DIR)).toBe(false);
+    expect(isOurs(`${CHROME} --user-data-dir=${DIR}-old`, DIR)).toBe(false);
+    expect(isOurs(`${CHROME} --user-data-dir=${DIR}/Default`, DIR)).toBe(false);
+  });
+
+  // The machine's own process list, asked as ensureBrowser asks it: bun stands in for a browser
+  // started on the profile's folder.
+  test("the real probe: a process on the profile's folder is ours, running without the port; one on another folder is not", async () => {
+    const dir = join(tempDir(), "browser");
+    const browser = Bun.spawn([process.execPath, "-e", "setTimeout(() => undefined, 30_000)", `--user-data-dir=${dir}`], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    try {
+      await Bun.sleep(200);
+      expect(await browserState({ cdpUrl: NOTHING_LISTENS, chromium: "/nowhere", userDataDir: dir })).toBe("no-port");
+      expect(await browserState({ cdpUrl: NOTHING_LISTENS, chromium: "/nowhere", userDataDir: `${dir}-other` })).toBe("stopped");
+    } finally {
+      browser.kill();
+      await browser.exited;
+    }
   });
 });
 
@@ -244,9 +324,9 @@ describe("the user's Chromium, and one started for them", () => {
     fakeBin(join(dir, "bin"), "parcel-other-chromium", `exec ${runs}`);
     const browser = Bun.spawn([runs, "-e", "setTimeout(() => undefined, 30_000)"], { stdout: "ignore", stderr: "ignore" });
     try {
-      expect(await browserState(NOTHING_LISTENS, join(dir, "bin", "parcel-fake-chromium"))).toBe("no-port");
-      expect(await browserState(NOTHING_LISTENS, join(dir, "bin", "parcel-other-chromium"))).toBe("stopped");
-      expect(await browserState(NOTHING_LISTENS, runs)).toBe("no-port");
+      expect(await browserState({ cdpUrl: NOTHING_LISTENS, chromium: join(dir, "bin", "parcel-fake-chromium") })).toBe("no-port");
+      expect(await browserState({ cdpUrl: NOTHING_LISTENS, chromium: join(dir, "bin", "parcel-other-chromium") })).toBe("stopped");
+      expect(await browserState({ cdpUrl: NOTHING_LISTENS, chromium: runs })).toBe("no-port");
     } finally {
       browser.kill();
       await browser.exited;

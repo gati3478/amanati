@@ -67,6 +67,8 @@ export type Tab = {
   waitFor: <T>(expression: string, ms: number, what: string) => Promise<T>;
   // Brings the tab forward in its window, for the user to act in it.
   front: () => Promise<void>;
+  // Lets go of the tab and leaves it open, for the user: this script can then end.
+  release: () => void;
   close: () => Promise<void>;
 };
 
@@ -349,6 +351,10 @@ export async function openTab(base: string, attachMs: number = COMMAND_TIMEOUT_M
 
     front: async () => {
       await session.send("Page.bringToFront");
+    },
+    release: () => {
+      closed = true;
+      session.close();
     },
     close: async () => {
       if (closed) {

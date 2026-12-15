@@ -7,7 +7,7 @@
 #                                 run and Chromium, on the suite's stand-ins
 #   tests/live/linux.sh check     the whole check, on a copy of the working tree
 #   tests/live/linux.sh shell     a shell there, for a check driven by hand
-#   tests/live/linux.sh onepassword [--limit]
+#   tests/live/linux.sh onepassword [--limit | --move]
 #                                 tests/live/onepassword.ts: the real `op` in a 1Password account
 #                                 that holds nothing real, signed in at op's prompts or from a JSON
 #                                 line on standard input (the script's header); its report is

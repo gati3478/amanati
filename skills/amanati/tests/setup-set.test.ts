@@ -85,6 +85,6 @@ describe("setup.ts set", () => {
 
   test("a key and a value, no fewer", async () => {
     const r = await world().set("dashboard.url");
-    expect(r.err.trim()).toStartWith("setup: usage: setup.ts show | add ");
+    expect(r.err.trim()).toStartWith("setup: usage: setup.ts show | install | add ");
   });
 });

@@ -1,6 +1,7 @@
 // setup-mail.ts — what setup works out for a mailbox without asking: its IMAP server from the
 // provider's published autoconfig (Thunderbird's database, asked by domain, format read
-// 25-11-2026), its folders from the marks the server itself gives them (RFC 6154), and a name. Pure.
+// 25-11-2026), where its app password is made and found, its folders from the marks the server
+// itself gives them (RFC 6154), and a name. Pure.
 
 export type Server = { imap: string; starttls: boolean; user: string };
 
@@ -56,6 +57,28 @@ export function imapFromAutoconfig(xml: string, address: string): Server | null 
 
   const user = tag(block, "username").replace("%EMAILADDRESS%", address).replace("%EMAILLOCALPART%", parts.local);
   return server(tag(block, "hostname"), tag(block, "port"), socket === "STARTTLS", user || address);
+}
+
+// Each provider's app-password page, by its IMAP host: the page its own help names. Only pages
+// read live are here; any other provider gets the host to store its password under, and no link.
+const APP_PASSWORD_PAGES: Readonly<Record<string, string>> = {
+  // 15-12-2026, Google's help, answer 185833.
+  "imap.gmail.com": "https://myaccount.google.com/apppasswords",
+  // 15-12-2026, Apple's support article 102654.
+  "imap.mail.me.com": "https://account.apple.com",
+  // 15-12-2026, Yahoo's help, SLN15241.
+  "imap.mail.yahoo.com": "https://login.yahoo.com/account/security",
+  // 15-12-2026, Fastmail's own help on app passwords.
+  "imap.fastmail.com": "https://app.fastmail.com/settings/security",
+};
+
+// A mailbox's password: the page its provider makes an app password at, or null; and the sites a
+// login for it is found at, the page's host first (where an app password's item points), then the
+// IMAP host (the Bridge's loopback), each once.
+export function appPasswordOf(server: Pick<Server, "imap">): { page: string | null; sites: string[] } {
+  const host = new URL(server.imap).hostname.toLowerCase();
+  const page = APP_PASSWORD_PAGES[host] ?? null;
+  return { page, sites: [...new Set([...(page ? [new URL(page).hostname] : []), host])] };
 }
 
 // A server the user typed: "host:port", with "starttls" after it for a plain connection upgraded.

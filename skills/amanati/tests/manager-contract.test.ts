@@ -551,6 +551,40 @@ test("where setup makes no token, the manager names the one the user puts in the
   expect(MANAGERS.filter((m) => !PROVIDERS[m].mint && !PROVIDERS[m].tokenByHand)).toEqual([]);
 });
 
+// D19: a token that reads only the vaults it is given reads every login only once setup has moved
+// each into its vault, which takes the user's own vaults and the reference a login takes there.
+test("a manager moves logins where its token reads only its vaults, and then lists the user's own vaults and says each login's reference there", () => {
+  const store = (m: Manager, vault: string): string => ADAPTERS[m].refOf(vault, "Store");
+  const unmet = MANAGERS.filter((m) => {
+    const { moveLogins, ownVaults, refIn } = PROVIDERS[m];
+    if (!ADAPTERS[m].scoped) {
+      return moveLogins !== undefined;
+    }
+
+    return !(
+      moveLogins &&
+      ownVaults &&
+      refIn?.(store(m, OTHER_VAULT), VAULT) === store(m, VAULT) &&
+      refIn(store(m, VAULT), VAULT) === store(m, VAULT)
+    );
+  });
+  expect(unmet).toEqual([]);
+});
+
+// First contact with no manager's CLI installed takes the manager whose app is, and installs its CLI.
+test("each manager names its app: a bundle in the Applications folder on macOS, a binary on PATH on Linux", () => {
+  const unnamed = MANAGERS.filter((m) => {
+    const app = PROVIDERS[m].app as { darwin?: unknown; linux?: unknown } | undefined;
+    return !(
+      typeof app?.darwin === "string" &&
+      /^[^/]+\.app$/.test(app.darwin) &&
+      typeof app.linux === "string" &&
+      /^[\w-]+$/.test(app.linux)
+    );
+  });
+  expect(unnamed).toEqual([]);
+});
+
 describe.each(CASES)("%s, %s session", (manager, mode) => {
   const a = ADAPTERS[manager];
   const it = (title: string, fn: () => Promise<void>) => contract(manager, mode, title)(title, fn);

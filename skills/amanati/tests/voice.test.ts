@@ -40,6 +40,15 @@ test(`${VOICE} is ${VOICE_WORDS_MAX} words at most, with its rules, its glossary
   expect([...pairs.matchAll(/^after {3}/gm)].length).toBe(PAIRS);
 });
 
+// Phase 3e's onboarding rule, with pairs from a first run: a found login said, a missing program offered.
+test(`${VOICE} has the onboarding rule, and pairs from a first run`, () => {
+  const page = read(VOICE);
+  expect(section(page, "## Rules")).toMatch(/^\d\. \*\*Onboarding names the thing, the action and what follows\.\*\*/m);
+  const pairs = section(page, "## Before and after") ?? "";
+  expect(pairs).toContain("found by its address");
+  expect(pairs).toContain("install it now?");
+});
+
 test(`SKILL.md says how to talk to the user, in ${TALKING_WORDS_MAX} words at most`, () => {
   const said = section(read("SKILL.md"), TALKING);
   expect(said).not.toBeNull();

@@ -99,11 +99,10 @@ function itemOf(source: Source, purpose: Purpose): Promise<Ran> {
   return reading;
 }
 
-// The item as read, once it says it is the source's use's own: a site's login by its address, a
-// mailbox's by its email or user name. Otherwise nothing of it goes anywhere: on 25-11-2026 four
-// logins named at the wrong questions were sent to the wrong sites as sign-ins. `field` names what
-// was wanted, for a read that fails; `purpose` is the reason a token's session logs with the read.
-export async function checkItem(source: Source, field: Field, purpose: Purpose): Promise<Ran> {
+// The item as read, a read that fails said, beside why it is not the source's use's own (null when
+// it is). `field` names what was wanted, for a read that fails; `purpose` is the reason a token's
+// session logs with the read.
+async function itemFor(source: Source, field: Field, purpose: Purpose): Promise<{ ran: Ran; problem: string | null }> {
   const provider = providerOf(source);
   if (!Bun.which(provider.cli)) {
     throw new CredentialError(`${provider.cli} is not installed (credentials from ${source.name})`);
@@ -114,7 +113,14 @@ export async function checkItem(source: Source, field: Field, purpose: Purpose):
     refuse(source, field, ran, await readsUnderToken(source, ran));
   }
 
-  const problem = useProblem(source, provider.identity(ran.out));
+  return { ran, problem: useProblem(source, provider.identity(ran.out)) };
+}
+
+// The item as read, once it says it is the source's use's own: a site's login by its address, a
+// mailbox's by its email or user name. Otherwise nothing of it goes anywhere: on 25-11-2026 four
+// logins named at the wrong questions were sent to the wrong sites as sign-ins.
+export async function checkItem(source: Source, field: Field, purpose: Purpose): Promise<Ran> {
+  const { ran, problem } = await itemFor(source, field, purpose);
   if (problem) {
     throw new CredentialError(problem);
   }
@@ -140,6 +146,15 @@ export const mailboxItem = (secrets: Secrets, m: MailboxLogin): Promise<Ran> =>
 export async function ensureMailboxes(secrets: Secrets, mailboxes: readonly MailboxLogin[]): Promise<void> {
   await ensureSignedIn(secrets);
   await Promise.all(mailboxes.map((m) => mailboxItem(secrets, m)));
+}
+
+// Of the items `refs`, those that are the login `user`'s, as the guard reads them, in order: one
+// that is another mailbox's (two Gmail mailboxes' app passwords share an address) is left out unsaid.
+export async function mailboxLogins(secrets: Secrets, user: string, refs: readonly string[]): Promise<string[]> {
+  const own = await Promise.all(
+    refs.map(async (ref) => (await itemFor(credentialSource(secrets, ref, { mailbox: user }), "login", "mail")).problem === null),
+  );
+  return refs.filter((_, i) => own[i]);
 }
 
 // The logins the session reads whose address is at one of `sites`, as references in the manager's

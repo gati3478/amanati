@@ -26,6 +26,8 @@ const CLOSING = 200;
 const TAB_GONE = 404;
 const SERVER_FAULT = 500;
 let closeStatus = CLOSING;
+// Each command connection the stand-in saw end.
+let disconnects = 0;
 
 beforeAll(() => {
   server = Bun.serve({
@@ -58,6 +60,9 @@ beforeAll(() => {
     },
 
     websocket: {
+      close() {
+        disconnects++;
+      },
       message(ws, raw) {
         const { id, method, params } = JSON.parse(String(raw)) as Sent & { id: number };
         sent.push({ method, params });
@@ -220,6 +225,21 @@ describe("a tab", () => {
     await tab.close();
 
     expect(http.filter((h) => h.startsWith("GET /json/close/"))).toEqual([`GET /json/close/${TAB_ID}`]);
+  });
+});
+
+describe("a tab left for the user", () => {
+  test("release ends the connection and leaves the tab open; a close after it closes nothing", async () => {
+    const tab = await openTab(base);
+    const before = { disconnects, closes: http.filter((h) => h.startsWith("GET /json/close/")).length };
+    tab.release();
+    await tab.close();
+    for (let i = 0; i < 20 && disconnects === before.disconnects; i++) {
+      await Bun.sleep(10);
+    }
+
+    expect(disconnects).toBe(before.disconnects + 1);
+    expect(http.filter((h) => h.startsWith("GET /json/close/")).length).toBe(before.closes);
   });
 });
 

@@ -91,6 +91,9 @@ export interface SecretsProvider {
   readonly id: Manager;
   readonly name: string;
   readonly cli: string;
+  // The manager's own app, which first contact finds it by when no manager's CLI is installed:
+  // on macOS a bundle in the Applications folder, on Linux its binary.
+  readonly app: { darwin: string; linux: string };
   readonly refForm: string;
   // Whether a user may hold several accounts, so the profile may name one (`secrets.account`).
   readonly accounts: boolean;
@@ -124,13 +127,14 @@ export interface SecretsProvider {
   readonly tokenIsSession?: true;
 
   // What setup can do in the manager itself, where the manager lets it; absent, setup takes the
-  // by-hand path. Each runs in the user's own session but `tokenVaults` and `listLogins`.
+  // by-hand path. Each runs in the user's own session but `tokenVaults` and `listLogins`; `secrets`
+  // names its account, where the manager has the notion.
   // A token for `agent` on `vault`, kept in `keyring`, made or renewed; the day it ends.
   mint?(agent: string, vault: string, keyring: Keyring, renew: boolean): Promise<string>;
   // An agent as the manager lists it.
   agentOf?(agent: string): Promise<AgentListing>;
   // The vaults the user's own session lists; one that will not answer is said with what to do.
-  ownVaults?(): Promise<string[]>;
+  ownVaults?(secrets: Secrets): Promise<string[]>;
   // The vaults `token` reads, as its own session lists them.
   tokenVaults?(token: Token): Promise<string[]>;
   // The titles of the logins in `vault`, as the token's session lists them.
@@ -139,7 +143,7 @@ export interface SecretsProvider {
   refIn?(ref: string, vault: string): string;
   // D19: `vault` made where absent, then each login of `refs` moved into it, `moved` told of each as
   // it lands. A title `vault` holds already, or two of `refs` share, is refused before any move.
-  moveLogins?(refs: readonly string[], vault: string, moved: (ref: string) => void): Promise<void>;
+  moveLogins?(secrets: Secrets, refs: readonly string[], vault: string, moved: (ref: string) => void): Promise<void>;
 }
 
 // --- reading what a manager printed --------------------------------------------------------------

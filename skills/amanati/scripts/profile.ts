@@ -16,6 +16,7 @@ import { PROVIDERS } from "./managers.ts";
 import type { DeclarePolicy } from "./invoice.ts";
 import { OPENERS, type Opener, type Scripted } from "./parcel-sources.ts";
 import { chromiumAt } from "./machine.ts";
+import type { BrowserSettings } from "./browser-launch.ts";
 import { bool, fail, list, optionalStr, str, table, type ForwarderTable, type Table } from "./toml-check.ts";
 
 export { ProfileError } from "./toml-check.ts";
@@ -52,7 +53,7 @@ export type Profile = {
   dashboardOffer: boolean; // no such page yet, and none declined: a harness that can make one offers it
   dashboardLook: string | null; // the look file the local page wears, when not the shipped one
   declare: DeclarePolicy | null; // [declare]: null only in a profile with no forwarder that files
-  browser: { cdpUrl: string; chromium: string };
+  browser: BrowserSettings; // userDataDir only where [browser] names one: a profile without reads as before
   amazon: { login: string } | null; // null without [amazon]: no Amazon orders are read
   forwarders: ForwarderProfile[]; // every [forwarders.<id>] table, a scripted forwarder's included
   scripted: Scripted[]; // each scripted forwarder, opened (parcel-sources.ts), in the registry's order: its settings stay there
@@ -195,7 +196,13 @@ export function parseProfile(
     return r;
   };
 
-  const browser = top.browser === undefined ? {} : table(top.browser, "browser", [], ["cdp_url", "chromium"]);
+  const browser = top.browser === undefined ? {} : table(top.browser, "browser", [], ["cdp_url", "chromium", "user_data_dir"]);
+  // The folder of the browser's profile of its own (D14), which setup writes for a new profile.
+  const userDataDir = browser.user_data_dir === undefined ? undefined : str(browser.user_data_dir, "browser.user_data_dir");
+  if (userDataDir !== undefined && !isAbsolute(userDataDir)) {
+    fail(`browser.user_data_dir must be an absolute path, got ${JSON.stringify(userDataDir)}`);
+  }
+
   const amazon = top.amazon === undefined ? null : { login: ref(table(top.amazon, "amazon", ["login"]).login, "amazon.login") };
   const forwarderTables = top.forwarders === undefined ? {} : table(top.forwarders, "forwarders", [], Object.keys(top.forwarders as Table));
   const forwarders: ForwarderProfile[] = [];
@@ -289,6 +296,7 @@ export function parseProfile(
     browser: {
       cdpUrl: optionalStr(browser.cdp_url, "browser.cdp_url", DEFAULT_CDP_URL).replace(/\/+$/, ""),
       chromium: optionalStr(browser.chromium, "browser.chromium", chromiumAt(process.platform, existsSync)),
+      ...(userDataDir === undefined ? {} : { userDataDir }),
     },
     amazon,
     forwarders,

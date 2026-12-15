@@ -300,6 +300,8 @@ export const PROTON_PASS: SecretsProvider = {
   id: "proton-pass",
   name: NAME,
   cli: PASS_CLI,
+  // The macOS bundle seen on the maintainer's Mac (15-12-2026); the Linux binary from memory.
+  app: { darwin: "Proton Pass.app", linux: "proton-pass" },
   refForm: REF_FORM,
   accounts: false,
 

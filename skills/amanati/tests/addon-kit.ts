@@ -11,7 +11,7 @@ export { startFakeU2g, type FakeU2g } from "./fake-usa2georgia.ts";
 export { fakeBin, ledgerFile, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 export { all, COLORS, loadPage, mountPage, PAGE, textOf, type Node } from "./page.ts";
 export { scene, withMonths } from "./scenes.ts";
-export { named, put, registry, stopWorlds, world, written, type World } from "./setup-world.ts";
+export { named, OP_OWN, opStored, put, registry, stopWorlds, world, written, type World } from "./setup-world.ts";
 export { lacking, type Loose } from "./specs.ts";
 
 // The core's modules, by the names api.ts does not offer.

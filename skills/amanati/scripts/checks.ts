@@ -18,7 +18,7 @@ import { CONFIG_FILE, himalaya } from "./mail-driver.ts";
 import type { ParcelSource } from "./parcel.ts";
 import { run } from "./proc.ts";
 import { himalayaConfig, type Mailbox, type Profile } from "./profile.ts";
-import { install, quitIt, upgrade } from "./machine.ts";
+import { ANOTHER_BROWSER, browserName, install, quitIt, upgrade } from "./machine.ts";
 import { PROVIDERS } from "./managers.ts";
 import { ensureMailboxes, ensureSignedIn } from "./secrets.ts";
 
@@ -65,9 +65,21 @@ export const versionIn = (printed: string): string => /\d+(\.\d+)+/.exec(printed
 
 export const installed = (program: string): boolean => Bun.which(program) !== null;
 
+// A program's fact when it is missing: doctor then names `setup.ts install`, which installs it.
+export const NOT_INSTALLED = "not installed";
+
+// What a mailbox runs: the mail search, and the reader of an invoice PDF.
+export const MAIL_PROGRAMS: readonly string[] = [HIMALAYA, PDFTOTEXT];
+
+// Every program the profile's parts run, bun aside: its manager's, and a mailbox's once there is one.
+export const programsOf = (profile: Profile): string[] => [
+  PROVIDERS[profile.secrets.manager].cli,
+  ...(profile.mailboxes.length ? MAIL_PROGRAMS : []),
+];
+
 async function program(name: string): Promise<Verdict> {
   if (!installed(name)) {
-    return { state: "fix", name, fact: "not installed", fix: install(name) };
+    return { state: "fix", name, fact: NOT_INSTALLED, fix: install(name) };
   }
 
   const said = await run([name, VERSION_FLAG[name] ?? "--version"]);
@@ -84,10 +96,9 @@ async function program(name: string): Promise<Verdict> {
 // manager's. A mailbox's programs are asked for once there is a mailbox.
 export async function programs(profile: Profile | null): Promise<Verdict[]> {
   const clis = MANAGERS.map((m) => PROVIDERS[m].cli);
-  const manager = profile ? [PROVIDERS[profile.secrets.manager].cli] : clis.filter(installed);
-  const mail = profile?.mailboxes.length ? [HIMALAYA, PDFTOTEXT] : [];
-  const found = await Promise.all([...manager, ...mail].map(program));
-  const none: Verdict[] = manager.length
+  const names = profile ? programsOf(profile) : clis.filter(installed);
+  const found = await Promise.all(names.map(program));
+  const none: Verdict[] = names.length
     ? []
     : [
         {
@@ -108,45 +119,50 @@ const BROWSER = "Chromium";
 // Asked only of a profile with a part that uses it: Amazon, and an add-on that says so,
 // are read through its debugging port (`needsPort`), and a mailbox's mail is printed as an invoice by its binary
 // alone. doctor never starts the browser: stopped is a note while its binary is there, since the
-// scripts start it.
+// scripts start it. A browser on a profile of its own (D14) is named as the user knows it; Chrome,
+// which refuses the port on its default profile only, takes it there, so no other state is new.
 export async function browser(
   profile: Profile,
   stateOf: typeof browserState = browserState,
   needsPort = profile.amazon !== null,
   platform: string = process.platform,
 ): Promise<Verdict | null> {
-  const { cdpUrl, chromium } = profile.browser;
+  const { cdpUrl, chromium, userDataDir } = profile.browser;
+  const own = userDataDir !== undefined;
+  const name = own ? browserName(chromium) : BROWSER;
+  const onOwn = own ? " on its own profile" : "";
+  const elsewhere = own ? ANOTHER_BROWSER : install("chromium");
   const port = new URL(cdpUrl).port;
   if (!needsPort) {
-    const missing: Verdict = { state: "fix", name: BROWSER, fact: `no binary at ${chromium}`, fix: install("chromium") };
+    const missing: Verdict = { state: "fix", name, fact: `no binary at ${chromium}`, fix: elsewhere };
     return profile.mailboxes.length === 0
       ? null
       : existsSync(chromium)
-        ? { state: "ok", name: BROWSER, fact: "its binary is there, to print mail as invoices" }
+        ? { state: "ok", name, fact: "its binary is there, to print mail as invoices" }
         : missing;
   }
 
-  const state = await stateOf(cdpUrl, chromium);
+  const state = await stateOf(profile.browser);
   if (state === "answers") {
-    return { state: "ok", name: BROWSER, fact: `answers on port ${port}` };
+    return { state: "ok", name, fact: own ? `answers on port ${port},${onOwn}` : `answers on port ${port}` };
   }
 
   if (state === "no-port") {
     return {
       state: "fix",
-      name: BROWSER,
-      fact: "running without its debugging port",
+      name,
+      fact: `${own ? `its window${onOwn} is ` : ""}running without its debugging port`,
       fix: `${quitIt(platform)}; the scripts start it with --remote-debugging-port=${port}`,
     };
   }
 
   return existsSync(chromium)
-    ? { state: "note", name: BROWSER, fact: `not running (the scripts start it, with port ${port})` }
+    ? { state: "note", name, fact: `not running (the scripts start it${onOwn}, with port ${port})` }
     : {
         state: "fix",
-        name: BROWSER,
+        name,
         fact: `nothing answers on port ${port} and there is no binary at ${chromium}`,
-        fix: install("chromium"),
+        fix: elsewhere,
       };
 }
 

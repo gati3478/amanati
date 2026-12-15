@@ -1,14 +1,14 @@
-// What a first Boxette dry run costs the user, counted on the stand-ins by a harness that knows only
-// setup's protocol (SKILL.md § Setting up): run a command; a stop names each answer it lacks under
-// its flag; put those to the user; run again with every flag. Runs are counted as the v5 plan's 3a
-// counted them: `show`, each `add forwarder`, the dry run. § The journey's budget: no question on
-// the happy path.
+// What a first Boxette dry run and a first mailbox cost the user, counted on the stand-ins by a
+// harness that knows only setup's protocol (SKILL.md § Setting up): run a command; a stop names each
+// answer it lacks under its flag; put those to the user; run again with every flag. Runs are counted
+// as the v5 plan's 3a counted them: `show`, each `add forwarder`, the dry run; a mailbox's, its own
+// `add mailbox` runs. § The journey's budget: no question on the happy path.
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { runScript, SKILL_ROOT } from "./harness.ts";
-import { named, registry, type Stored, stopWorlds, stored, type World, world } from "./setup-world.ts";
+import { ALL_MAIL, installable, named, put, registry, type Stored, stopWorlds, stored, type World, withApp, world } from "./setup-world.ts";
 import { listedParcel } from "./specs.ts";
 
 afterEach(stopWorlds);
@@ -17,21 +17,21 @@ afterEach(stopWorlds);
 const COUNTED_MS = 60_000;
 
 // What the user answers to each question put to them; nothing is passed unasked.
-const USER: Record<string, string> = { login: "1", earlier: "y" };
+const USER: Record<string, string> = { login: "1", earlier: "y", install: "y" };
 const FLAG = /^--([a-z-]+)$/gm;
 
-type Cost = { answers: string[]; rounds: number; runs: number; stop: string | null; dry: string | null };
+type Setup = { answers: string[]; rounds: number; runs: number; stop: string | null };
+type Cost = Setup & { dry: string | null };
 
-async function firstDryRun(w: World): Promise<Cost> {
-  const cost: Cost = { answers: [], rounds: 0, runs: 1, stop: null, dry: null };
-  await named(w, ["show"]);
-
+// One setup command, run until it goes through or stops with no question to put.
+async function byProtocol(w: World, argv: string[], forwarders?: string): Promise<Setup> {
+  const cost: Setup = { answers: [], rounds: 0, runs: 0, stop: null };
   const given: string[] = [];
   for (;;) {
     cost.runs++;
-    const r = await named(w, ["add", "forwarder", "boxette", ...given], registry(w, "none"));
+    const r = await named(w, [...argv, ...given], forwarders);
     if (r.code === 0) {
-      break;
+      return cost;
     }
 
     // A stop with no question, or one asking again what was answered (the answer refused), ends the count.
@@ -45,6 +45,15 @@ async function firstDryRun(w: World): Promise<Cost> {
       cost.answers.push(flag);
       given.push(`--${flag}`, USER[flag]);
     }
+  }
+}
+
+async function firstDryRun(w: World): Promise<Cost> {
+  await named(w, ["show"]);
+  const setup = await byProtocol(w, ["add", "forwarder", "boxette"], registry(w, "none"));
+  const cost: Cost = { ...setup, runs: setup.runs + 1, dry: null };
+  if (cost.stop !== null) {
+    return cost;
   }
 
   const spec = join(w.dir, "spec.json");
@@ -104,6 +113,19 @@ describe("a first Boxette dry run, by the protocol alone", () => {
   );
 
   test(
+    "with its manager's app installed and not its CLI: one answer, the yes that installs the CLI, in the same run",
+    async () => {
+      const w = world({ "pass-cli": null });
+      installable(w, ["pass-cli"]);
+      withApp(w, "proton-pass");
+      stored(w, BOXETTE);
+      const cost = await firstDryRun(w);
+      expect(cost).toMatchObject({ answers: ["install"], rounds: 1, runs: 4, stop: null });
+    },
+    COUNTED_MS,
+  );
+
+  test(
     "with parcels already at Boxette: one answer, to leave them out",
     async () => {
       const w = world();
@@ -111,6 +133,22 @@ describe("a first Boxette dry run, by the protocol alone", () => {
       w.parcels.push(listedParcel({ shipmentId: 9001, commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE" }));
       const cost = await firstDryRun(w);
       expect(cost).toMatchObject({ answers: ["earlier"], rounds: 1, runs: 4, stop: null });
+    },
+    COUNTED_MS,
+  );
+});
+
+// Phase 3e: a mailbox's app password is found as a forwarder's login is, so a stored one is no question.
+describe("a first mailbox, by the protocol alone", () => {
+  test(
+    "a Gmail address on a profile, its app password stored: no answer, one run",
+    async () => {
+      const w = world();
+      mkdirSync(dirname(w.profile), { recursive: true });
+      writeFileSync(w.profile, '[secrets]\nmanager = "proton-pass"\n');
+      put(w, "folders-gmail.json", ALL_MAIL);
+      stored(w, { vault: "Personal", title: "Gmail", urls: ["https://myaccount.google.com"], email: "someone@gmail.com" });
+      expect(await byProtocol(w, ["add", "mailbox", "someone@gmail.com"])).toEqual({ answers: [], rounds: 0, runs: 1, stop: null });
     },
     COUNTED_MS,
   );

@@ -2,8 +2,8 @@
 // the suite only fakes. Not a test the check runs: it is run by hand, in an account that holds
 // nothing real, on the machine `tests/live/linux.sh onepassword` opens (`op`, no 1Password app).
 //
-//   tests/live/linux.sh onepassword [--limit]   signed in at op's own prompts, by a person
-//   <a JSON line> | tests/live/linux.sh onepassword [--limit]
+//   tests/live/linux.sh onepassword [--limit | --move]   signed in at op's own prompts, by a person
+//   <a JSON line> | tests/live/linux.sh onepassword [--limit | --move]
 //       signed in from standard input: {"address", "email", "secretKey", "password"}; op takes
 //       the key from OP_SECRET_KEY and the password on its standard input when it has no terminal
 //
@@ -22,12 +22,15 @@
 // is everything after the sign-in, which needs the session in the environment a process starts
 // with (Bun hands a program it starts that one, not process.env as changed since).
 //
+// With --move it runs D19 alone instead (moveCheck, below).
+//
 // It prints what it saw, and with --report <file> writes it there too. The made-up login's values
 // are printed; of the app's login only lengths; never a token, a session, or the account's email,
 // Secret Key or password.
 
 import { appendFileSync } from "node:fs";
 import { type Field, keyring, type Secrets, type Use } from "../../scripts/credentials.ts";
+import { ONE_PASSWORD } from "../../scripts/manager-1password.ts";
 import { run } from "../../scripts/proc.ts";
 import { checkItem, ensureSignedIn, readSecret, credentialSource as sourceOf } from "../../scripts/secrets.ts";
 
@@ -257,7 +260,7 @@ async function start(): Promise<void> {
     process.exit(1);
   }
 
-  await child(["--signed-in", ...(args.includes("--limit") ? ["--limit"] : [])], session);
+  await child(["--signed-in", ...["--limit", "--move"].filter((a) => args.includes(a))], session);
 }
 
 async function main(): Promise<void> {
@@ -373,6 +376,71 @@ async function main(): Promise<void> {
   await child(["--no-session", own]);
 }
 
+// --- D19 alone (--move) ---------------------------------------------------------------------------
+
+// The scripts' own moveLogins in the account's own session, on two vaults of its own that it makes
+// and deletes: a made-up login moved into a vault that is absent, then a second of that title
+// refused before anything moves. Prints the made-up values, as the rest of this script does.
+const MOVED = "Amanati Check Moved";
+const idOf = (out: string): string => (JSON.parse(out || "{}") as { id?: string }).id ?? "";
+
+async function moveCheck(): Promise<void> {
+  say("\nD19: a login moved into a vault of its own, by the scripts' own moveLogins");
+  say(`  ensureSignedIn: ${await said(() => ensureSignedIn(OWN))}`);
+  for (const v of [VAULT, MOVED]) {
+    await run([OP, "item", "delete", MADE, "--vault", v]); // a run stopped before its end left them
+    await run([OP, "vault", "delete", v]);
+  }
+
+  say(`  vault create ${VAULT}: ${exited(await run([OP, "vault", "create", VAULT]))}`);
+  const create = () =>
+    run([
+      OP,
+      "item",
+      "create",
+      "--category",
+      "login",
+      "--title",
+      MADE,
+      "--vault",
+      VAULT,
+      "--url",
+      `https://www.${SITE}/sign-in`,
+      `username=${LOGIN}`,
+      `password=${PASSWORD}`,
+    ]);
+  say(`  item create ${MADE} in "${VAULT}": ${exited(await create())}`);
+  const before = idOf((await run(itemGet(MADE, VAULT))).out);
+  const ours = async () => (await ONE_PASSWORD.ownVaults!(OWN)).filter((v) => v.startsWith(VAULT));
+  say(`  our vaults before: ${(await ours()).join(", ")}`);
+
+  const told: string[] = [];
+  const t = Date.now();
+  const moving = await said(async () => (await ONE_PASSWORD.moveLogins!(OWN, [ref(VAULT, MADE)], MOVED, (r) => told.push(r)), "done"));
+  say(`  moveLogins into "${MOVED}", absent: ${moving} in ${((Date.now() - t) / 1000).toFixed(1)} s; told of ${told.join(", ") || "none"}`);
+  say(`  our vaults after: ${(await ours()).join(", ")}`);
+  const after = await run(itemGet(MADE, MOVED));
+  say(`  in "${MOVED}" by title: ${exited(after)}; its id changed: ${after.code === 0 && idOf(after.out) !== before}`);
+  say(`  left in "${VAULT}": ${exited(await run(itemGet(MADE, VAULT)))}`);
+  const moved = ONE_PASSWORD.refIn!(ref(VAULT, MADE), MOVED);
+  say(`  its password, read by the scripts at ${moved}: ${await said(() => readSecret(source(OWN, MOVED, MADE), "password", "amazon"))}`);
+
+  say(`  item create ${MADE} again in "${VAULT}": ${exited(await create())}`);
+  const clash = await said(async () => (await ONE_PASSWORD.moveLogins!(OWN, [ref(VAULT, MADE)], MOVED, () => {}), "moved"));
+  say(`  moveLogins of a title "${MOVED}" holds: ${clash}`);
+  say(`  still in "${VAULT}": ${exited(await run(itemGet(MADE, VAULT)))}`);
+
+  say("\ncleaning up");
+  for (const v of [VAULT, MOVED]) {
+    say(
+      `  ${v}: item delete ${exited(await run([OP, "item", "delete", MADE, "--vault", v]))}, vault delete ${exited(await run([OP, "vault", "delete", v]))}`,
+    );
+  }
+
+  say(`  our vaults left: ${(await ours()).join(", ") || "none"}`);
+  say(`\nsigned out: ${exited(await run([OP, "signout"]))}`);
+}
+
 const asToken = option("--as-token");
 const toLimit = option("--to-limit");
 const noSession = option("--no-session");
@@ -388,7 +456,7 @@ if (asToken) {
   say("\nno session in the environment");
   await withoutSession(noSession);
 } else if (args.includes("--signed-in")) {
-  await main();
+  await (args.includes("--move") ? moveCheck() : main());
 } else {
   await start();
 }

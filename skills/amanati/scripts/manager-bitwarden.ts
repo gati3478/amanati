@@ -152,6 +152,8 @@ export const BITWARDEN: SecretsProvider = {
   id: "bitwarden",
   name: NAME,
   cli: BW_CLI,
+  // Unseen: the macOS bundle from the maker's name, the Linux binary from memory.
+  app: { darwin: "Bitwarden.app", linux: "bitwarden" },
   refForm: REF_FORM,
   accounts: false,
 

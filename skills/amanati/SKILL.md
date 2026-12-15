@@ -32,9 +32,9 @@ Short, plain sentences. Script output is for you: tell the user what it means, n
 
 `bun $S/setup.ts show` prints the profile, a line a part, or says there is none. With none, set the skill up with the user before any job; `reference/setup.md` has every command and question.
 
-1. `setup.ts add forwarder <id>` begins the profile. It finds the password manager installed, or says how to install one, reads through the user's own unlocked session, finds the forwarder's login by its address, and asks about no token. A command that lacks answers stops and states each question under the `--<flag>` that answers it. Put each to the user in its own words, through your harness's question tool, then run the command again with every answer so far.
+1. `setup.ts add forwarder <id>` begins the profile. It finds the password manager by its program, else its app, and installs a missing program on one yes; it reads through the user's own unlocked session, finds the forwarder's login by its address, and asks about no token. A command that lacks answers stops and states each question under the `--<flag>` that answers it. Put each to the user in its own words, through your harness's question tool, then run the command again with every answer so far.
 2. Each part is proven before it is written (a sign-in, a mailbox read). A `FIX` line means nothing was written: relay it.
-3. `doctor.ts`, until no line says `FIX`: it names each missing program with the command that installs it.
+3. `doctor.ts`, until no line says `FIX`; `setup.ts install` installs the programs it names missing, on one yes.
 
 That is enough to file from an invoice PDF. `add mailbox <address>`, `add amazon` and `add secrets --token y` (a token of the scripts' own, which a locked session does not stop) come when the user wants them: never ask for them first. `setup.ts set <key> <value>` changes one answer later; `setup.ts remove forwarder|mailbox <name>` takes a part out. Setup takes no password: the user stores each login in the password manager's own app.
 

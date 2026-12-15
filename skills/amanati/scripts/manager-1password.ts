@@ -4,6 +4,7 @@
 // Read through the user's own session, which unlocks through the 1Password app (and names
 // `secrets.account` where the user has two), or, with `secrets.token_command` in the profile,
 // under a service account's token: it keeps no session, and every op call runs under it.
+// Setup's writes (D19) run in the user's own session: a vault made, logins moved into it.
 //
 // Seen in a trial account (op 2.42.0, a Linux container, 13-12-2026): the item's shape, the flags,
 // the reads under a session signed in by hand and under a token, and their refusals; the 1Password
@@ -148,10 +149,77 @@ async function findLogins(secrets: Secrets, sites: readonly string[]): Promise<s
   );
 }
 
+// --- setup's writes, in the user's own session (D19) ----------------------------------------------
+
+const refOf = (vault: string, title: string): string => `op://${vault}/${title}`;
+const parts = (ref: string): [vault: string, title: string] => {
+  const [vault, title] = ref.slice("op://".length).split("/");
+  return [vault, title];
+};
+const namesOf = (vaults: { name?: unknown }[]): string[] => vaults.flatMap((v) => (typeof v.name === "string" ? [v.name] : []));
+
+// The vaults the user's own session lists; one that will not answer is said with what to do.
+async function ownVaults(secrets: Secrets): Promise<string[]> {
+  const ran = await exec(secrets, VAULT_LIST);
+  if (ran.code !== 0 && OP_SIGNED_OUT.test(ran.err)) {
+    throw new CredentialError(`your own ${NAME} session is not signed in: ${OP_SIGN_IN}`, "signed-out");
+  }
+
+  if (ran.code !== 0 && OP_LOCKED.test(ran.err)) {
+    throw new CredentialError(`your own ${NAME} session is locked: ${OP_UNLOCK}`, "locked");
+  }
+
+  return namesOf(listed<{ name?: unknown }>(ran, "its vaults"));
+}
+
+// D19: each login of `refs` moved into `vault`, made where absent; every title checked first, so a
+// clash moves nothing. A reference names an item by its title whatever its kind, so any item of
+// that title in `vault` clashes. `item move` keeps the password and gives the login a new id
+// (seen 14-12-2026, op 2.42.0): its reference, by title, holds.
+async function moveLogins(secrets: Secrets, refs: readonly string[], vault: string, moved: (ref: string) => void): Promise<void> {
+  const exists = (await ownVaults(secrets)).includes(vault);
+  const items = [OP_CLI, "item", "list", "--format", "json", "--vault", vault];
+  const there = exists
+    ? listed<OpListed>(await exec(secrets, items), `the items in "${vault}"`).flatMap((i) => (typeof i.title === "string" ? [i.title] : []))
+    : [];
+  const titles = refs.map((r) => parts(r)[1]);
+  const held = titles.find((t) => there.includes(t));
+  if (held !== undefined) {
+    throw new CredentialError(`the vault "${vault}" already holds an item titled "${held}": rename one in ${NAME}, then run this again`);
+  }
+
+  const twice = titles.findIndex((t, i) => titles.indexOf(t) !== i);
+  if (twice !== -1) {
+    const first = refs[titles.indexOf(titles[twice])];
+    throw new CredentialError(
+      `"${first}" and "${refs[twice]}" would both be "${refOf(vault, titles[twice])}": rename one in ${NAME}, then run this again`,
+    );
+  }
+
+  if (!exists) {
+    const made = await exec(secrets, [OP_CLI, "vault", "create", vault]);
+    if (made.code !== 0) {
+      throw new CredentialError(`${NAME} made no vault "${vault}": ${firstLine(made.err) || `${OP_CLI} exited ${made.code}`}`);
+    }
+  }
+
+  for (const ref of refs) {
+    const [from, title] = parts(ref);
+    const ran = await exec(secrets, [OP_CLI, "item", "move", title, "--current-vault", from, "--destination-vault", vault]);
+    if (ran.code !== 0) {
+      throw new CredentialError(`${NAME} did not move "${ref}" into "${vault}": ${firstLine(ran.err) || `${OP_CLI} exited ${ran.code}`}`);
+    }
+
+    moved(ref);
+  }
+}
+
 export const ONE_PASSWORD: SecretsProvider = {
   id: "1password",
   name: NAME,
   cli: OP_CLI,
+  // Unseen: the macOS bundle from the maker's name, the Linux binary from memory.
+  app: { darwin: "1Password.app", linux: "1password" },
   refForm: REF_FORM,
   accounts: true,
 
@@ -210,6 +278,9 @@ export const ONE_PASSWORD: SecretsProvider = {
   // A service account's token is made in 1Password, not by setup.
   renewHelp: "make the service account a new token and put it where secrets.token_command reads it",
   tokenByHand: "the service account's token",
+  ownVaults,
+  refIn: (ref, vault) => refOf(vault, parts(ref)[1]),
+  moveLogins,
   tokenQuestion: () => ({
     ask: "Give the scripts a service account's token of their own?",
     why: "It reads only the vaults that account is given: every login must sit in one.",

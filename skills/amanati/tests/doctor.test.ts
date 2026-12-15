@@ -479,6 +479,39 @@ describe("a check alone", () => {
     ).toMatchObject({ fix: "quit it; the scripts start it with --remote-debugging-port=9000" });
   });
 
+  // D14: Chrome refuses the port only on its default profile, so a profile of its own adds no state.
+  test("a browser on a profile of its own is named as the user knows it, with that profile", async () => {
+    const app = join(tempDir(), "Google Chrome.app", "Contents", "MacOS");
+    mkdirSync(app, { recursive: true });
+    const chrome = join(app, "Google Chrome");
+    writeFileSync(chrome, "");
+    const own = (chromium: string): Profile =>
+      profile({ amazon: { login: "x/y" }, browser: { cdpUrl: "http://127.0.0.1:9000", chromium, userDataDir: "/data/amanati/browser" } });
+
+    expect(await browser(own(chrome), async () => "answers")).toEqual({
+      state: "ok",
+      name: "Google Chrome",
+      fact: "answers on port 9000, on its own profile",
+    });
+    expect(await browser(own(chrome), async () => "stopped")).toEqual({
+      state: "note",
+      name: "Google Chrome",
+      fact: "not running (the scripts start it on its own profile, with port 9000)",
+    });
+    expect(await browser(own("/usr/bin/brave-browser"), async () => "no-port", true, "darwin")).toEqual({
+      state: "fix",
+      name: "Brave",
+      fact: "its window on its own profile is running without its debugging port",
+      fix: "quit it (⌘Q); the scripts start it with --remote-debugging-port=9000",
+    });
+    expect(await browser(own("/nowhere/microsoft-edge"), async () => "stopped")).toEqual({
+      state: "fix",
+      name: "Microsoft Edge",
+      fact: "nothing answers on port 9000 and there is no binary at /nowhere/microsoft-edge",
+      fix: "`setup.ts add amazon --browser <path>` names the binary of one you have",
+    });
+  });
+
   test("the browser is asked about only when a part uses it: its port for an add-on or Amazon, its binary alone for mail", async () => {
     const never = async (): Promise<never> => {
       throw new Error("the port was asked");

@@ -19,20 +19,21 @@ Built and used on macOS. On Linux the tests pass, and nobody has filed from ther
 | Program | Needed | macOS | Linux |
 |---|---|---|---|
 | [Bun](https://bun.com) (built on 1.4) | always: it runs the scripts | `curl -fsSL https://bun.com/install \| bash` | the same |
-| A password manager's CLI: Proton Pass (`pass-cli`), 1Password (`op`) or Bitwarden (`bw`) | always: every sign-in is read from it | `brew install protonpass/tap/pass-cli`, `brew install 1password-cli`, or `brew install bitwarden-cli` | `curl -fsSL https://proton.me/download/pass-cli/install.sh \| bash`, 1Password's package for your distribution, or Bitwarden's release binary |
-| [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox: it reads your mail over IMAP | `brew install himalaya` | `cargo install himalaya` or its release binary; distributions carry an older one or none |
+| A password manager's CLI: Proton Pass (`pass-cli`), 1Password (`op`) or Bitwarden (`bw`) | always: every sign-in is read from it | `brew install proton-pass-cli`, `brew install 1password-cli`, or `brew install bitwarden-cli` | `curl -fsSL https://proton.me/download/pass-cli/install.sh \| bash`, 1Password's package for your distribution, or Bitwarden's release binary |
+| [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox: it reads your mail over IMAP | `brew install himalaya` | its release binary, which `setup.ts install` puts in `~/.local/bin`; distributions carry an older one or none |
 | `pdftotext` | with a mailbox: it reads an invoice PDF | `brew install poppler` | `poppler-utils` (apt, dnf), `poppler` (pacman) |
-| Chromium | with a mailbox, or for Amazon: below | chromium.org | `chromium` (apt, dnf, pacman) |
+| Chromium, or for Amazon Chrome, Brave or Edge | with a mailbox, or for Amazon: below | chromium.org; for Amazon with none of the four, `setup.ts add amazon` installs Google Chrome on one yes | `chromium` (apt, dnf, pacman) |
 | `secret-tool` | Linux only, and only for an access token: the keyring | not needed (Keychain) | `libsecret-tools` (apt), `libsecret` (dnf, pacman) |
 
 **Two of these cost money.** Proton Pass's CLI comes with a paid Pass plan (Plus, Family, Professional or a Proton bundle), not the free one. A Proton Mail address is read through Proton Mail Bridge, which needs a paid Proton Mail plan.
 
-**Chromium** does two jobs. With a mailbox, its binary prints an order's mail as the invoice a filing uploads: no window, no sign-in. For Amazon, the scripts start one on its own profile with a debugging port to read an order's page, and you sign in once. Any process on your machine can drive it through that port, as you: `reference/credentials.md` has the reasoning. Without Amazon set up, an Amazon order is read from its invoice like any shop's.
+**Chromium** does two jobs. With a mailbox, its binary prints an order's mail as the invoice a filing uploads: no window, no sign-in. For Amazon, `setup.ts add amazon` takes the first of Chrome, Brave, Edge and Chromium it finds, starts it on a profile of its own with a debugging port, and opens Amazon's sign-in there: you sign in once. Any process on your machine can drive that profile through the port, as you: `reference/credentials.md` has the reasoning. Without Amazon set up, an Amazon order is read from its invoice like any shop's.
 
-`doctor.ts` checks all of this and says how to install what is missing:
+`doctor.ts` checks all of this and says how to install what is missing; `setup.ts install` installs it, on one yes where no password is needed, and names one line to paste in a terminal where `sudo` is:
 
 ```sh
 bun <your clone>/skills/amanati/scripts/doctor.ts
+bun <your clone>/skills/amanati/scripts/setup.ts install
 ```
 
 ## Installing
@@ -73,7 +74,7 @@ At 300 GEL or more declared, a parcel pays 18 % VAT and a fee. The scripts hold 
 ## What breaks first
 
 - **A forwarder changes its site.** Camex's pages are parsed, and a page that no longer reads whole is refused, never half-read. Boxette's and USA2Georgia's are the unofficial APIs behind their sites.
-- **A sign-in that needs you.** A captcha, a second factor or an expired session stops a run until you finish it in the Chromium window.
+- **A sign-in that needs you.** A captcha, a second factor or an expired session stops a run until you finish it in the browser's window.
 - **An access token nearing its end.** `doctor.ts` counts its days and says how to renew.
 - **Your mail provider.** Order mail is found by subject and sender; a shop that mails under another name may need pointing at once (`reference/mail.md`).
 - **Linux.** The keyring, Chromium's place and the install hints are written from documentation.

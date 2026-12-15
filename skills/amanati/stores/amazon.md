@@ -1,6 +1,6 @@
 # Amazon
 
-Amazon has no order API and mails no invoice, so `scripts/amazon.ts` reads an order out of the browser: a tab of the debugging Chromium at the profile's `browser.cdp_url`, which holds the Amazon session; when no Chromium runs, the script starts it with the port. `scripts/browser.ts` drives the tab; `scripts/amazon-pages.ts` reads the order and tracking pages, `scripts/amazon-signin.ts` says which sign-in step a page is, and `scripts/amazon-order.ts` turns the page's order into a spec entry; all three are tested offline by `bun run check`.
+Amazon has no order API and mails no invoice, so `scripts/amazon.ts` reads an order out of the browser: a tab of the debugging browser at the profile's `browser.cdp_url`, which holds the Amazon session; when it does not run, the script starts it with the port. A profile made since 15-12-2026 names its own (`[browser] chromium` and `user_data_dir`: the first found of Chrome, Brave, Edge and Chromium, on a profile of its own); an older one, Chromium on its default profile. `scripts/browser.ts` drives the tab; `scripts/amazon-pages.ts` reads the order and tracking pages, `scripts/amazon-signin.ts` says which sign-in step a page is, and `scripts/amazon-order.ts` turns the page's order into a spec entry; all three are tested offline by `bun run check`.
 
 ```bash
 A="$S/amazon.ts"   # $S: the skill's scripts folder, as SKILL.md sets it

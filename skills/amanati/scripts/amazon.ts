@@ -224,7 +224,7 @@ async function order(profile: Profile, host: string, orderId: string, pdfPath: s
 
   const source = credentialSource(profile.secrets, profile.amazon.login, { sites: Object.keys(SITES) });
   const secret: Secret = (field) => readSecret(source, field, "amazon");
-  await ensureBrowser(profile.browser.cdpUrl, profile.browser.chromium);
+  await ensureBrowser(profile.browser);
   const tab = await openTab(profile.browser.cdpUrl);
   // After a hand-over the tab is where the user finishes the sign-in.
   return withTab(

@@ -18,6 +18,7 @@ import {
   mailConfig,
   manager,
   NO_BROWSER,
+  NOT_INSTALLED,
   notChecked,
   plugin,
   programs,
@@ -35,6 +36,8 @@ const ADD_FORWARDER = `\`setup.ts add forwarder <id>\` (<id>: ${orList(Object.ke
 const NO_PROFILE = /^no profile at /;
 
 const NO_MANAGER = "the password manager did not answer";
+// Said once, before the count, when a program is not installed.
+const INSTALLS = "`setup.ts install` installs what is not installed, on one yes.";
 // A profile no forwarder can be filed through is not set up, whatever else it holds.
 const NO_FORWARDER: Verdict = {
   state: "fix",
@@ -111,6 +114,10 @@ async function main(): Promise<void> {
     say((await added).flat());
     say(await shops);
     say(plugin(process.env));
+  }
+
+  if (all.some((v) => v.fact === NOT_INSTALLED)) {
+    console.log(INSTALLS);
   }
 
   const fixes = all.filter((v) => v.state === "fix").length;

@@ -1,4 +1,4 @@
-// vault-setup.ts — the only writes to a password manager or a keyring, for setup: a vault, an
+// vault-setup.ts — Proton Pass's writes and the keyring's, for setup: a vault, an
 // agent and its token, and the logins moved into that vault (D19). Each runs in the user's own Proton Pass session, since a
 // token is a viewer; a locked one stops here with how to unlock it, and nothing works around it.
 // A token goes from pass-cli's output to the keyring's standard input and is never printed.
@@ -162,5 +162,6 @@ export const PROTON_PASS_WRITES: Pick<
   tokenVaults: async (token: Token) => vaultNames((await run(VAULT_LIST, { env: tokenEnv(token) })).out),
   listLogins: (vault, token) => loginTitles(vault, tokenEnv(token)),
   refIn: (ref, vault) => `${vault}/${parts(ref)[1]}`,
-  moveLogins,
+  // Proton Pass's own session is one account's: the profile's secrets name none.
+  moveLogins: (_secrets, refs, vault, moved) => moveLogins(refs, vault, moved),
 };

@@ -5,9 +5,24 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { install } from "../scripts/machine.ts";
-import { EXPIRES, OP, TOKEN, calls, named, put, registry, stopWorlds, stored, world, written, type World } from "./setup-world.ts";
+import {
+  EXPIRES,
+  OP,
+  TOKEN,
+  calls,
+  installable,
+  named,
+  put,
+  registry,
+  stopWorlds,
+  stored,
+  withApp,
+  world,
+  written,
+  type World,
+} from "./setup-world.ts";
 
 afterEach(stopWorlds);
 
@@ -129,6 +144,126 @@ describe("add forwarder, with no profile", () => {
 
     expect(r.err.trim()).toBe("setup: no forwarder nowhere: boxette");
     expect(calls(w)).toEqual([]);
+  });
+});
+
+// Phase 3e: a manager's app installed and not its CLI is the manager, and its CLI one yes away.
+describe("add forwarder, with no profile and no manager's CLI installed", () => {
+  // The one command that installs pass-cli with no sudo: Homebrew's, or Proton's own installer.
+  const RUN = install("pass-cli");
+  const BOXETTE_LOGIN = { vault: "Personal", title: "Boxette", urls: ["https://boxette.ge"] };
+  const installers = (w: World): string[] => calls(w).filter((c) => /^(brew|curl|bash|tar) /.test(c));
+
+  function bare(): World {
+    const w = world({ "pass-cli": null });
+    installable(w, ["pass-cli"]);
+    stored(w, BOXETTE_LOGIN);
+    return w;
+  }
+
+  test("the manager whose app is installed is taken: the one question is the yes that runs the command shown, and nothing runs before it", async () => {
+    const w = bare();
+    withApp(w, "proton-pass");
+    const r = await named(w, ADD, registry(w, "none"));
+
+    expect(r.code).toBe(1);
+    expect(lacking(r.err)).toEqual(["install"]);
+    expect(r.err).toContain(
+      [
+        "--install",
+        "  The scripts need pass-cli: install it now?",
+        `    ${RUN}`,
+        "    y  it is installed now, with no password asked",
+        "    n  nothing is installed, and setup stops",
+      ].join("\n"),
+    );
+    expect(calls(w)).toEqual([]);
+    expect(existsSync(w.profile)).toBe(false);
+  });
+
+  test("on a yes the command runs, the CLI is there, and setup goes on in the same run", async () => {
+    const w = bare();
+    withApp(w, "proton-pass");
+    const r = await named(w, [...ADD, "--install", "y"], registry(w, "none"));
+
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(r.lines[0]).toBe("  ok   pass-cli: installed");
+    expect(installers(w).length).toBeGreaterThan(0);
+    expect(written(w)).toMatchObject({ secrets: OWN_SESSION, forwarders: { boxette: { login: "Personal/Boxette" } } });
+  });
+
+  test("on a no nothing runs and nothing is written: the stop names the command", async () => {
+    const w = bare();
+    withApp(w, "proton-pass");
+    const r = await named(w, [...ADD, "--install", "n"], registry(w, "none"));
+
+    expect(r.err.trim()).toBe(`setup: nothing installed: in a terminal run \`${RUN}\`, then run this again`);
+    expect(installers(w)).toEqual([]);
+    expect(existsSync(w.profile)).toBe(false);
+  });
+
+  test("with no app it is today's stop: the command that installs each manager's CLI, and nothing runs", async () => {
+    const w = bare();
+    const r = await named(w, [...ADD, "--install", "y"], registry(w, "none"));
+
+    expect(r.err.trim()).toBe(
+      `setup: no password manager's program is installed: ${install("pass-cli")}, or ${install("op")}, or ${install("bw")}`,
+    );
+    expect(installers(w)).toEqual([]);
+  });
+
+  test("with several apps the manager is asked first and alone, then the yes that installs its CLI", async () => {
+    const w = bare();
+    withApp(w, "proton-pass");
+    withApp(w, "1password");
+    expect(lacking((await named(w, ADD, registry(w, "none"))).err)).toEqual(["manager"]);
+
+    const next = await named(w, [...ADD, "--manager", "proton-pass"], registry(w, "none"));
+    expect(lacking(next.err)).toEqual(["install"]);
+
+    const done = await named(w, [...ADD, "--manager", "proton-pass", "--install", "y"], registry(w, "none"));
+    expect([done.err, done.code]).toEqual(["", 0]);
+    expect(written(w)).toMatchObject({ secrets: OWN_SESSION });
+  });
+
+  test("a CLI the command put in ~/.local/bin, off PATH, stops saying so", async () => {
+    const w = world({ "pass-cli": null });
+    installable(w, ["pass-cli"], join(w.dir, ".local", "bin"));
+    withApp(w, "proton-pass");
+    const r = await named(w, [...ADD, "--install", "y"], registry(w, "none"));
+
+    expect(r.err.trim()).toBe(
+      "setup: pass-cli is installed in ~/.local/bin, which is not on PATH: add that folder to PATH, then run this again",
+    );
+    expect(existsSync(w.profile)).toBe(false);
+  });
+
+  test("a command that fails stops with its last line of standard error", async () => {
+    const w = bare();
+    withApp(w, "proton-pass");
+    put(w, "install-fails", "");
+    const r = await named(w, [...ADD, "--install", "y"], registry(w, "none"));
+
+    expect(r.err.trim()).toBe("setup: pass-cli is still not installed: [ERROR] the download failed");
+    expect(existsSync(w.profile)).toBe(false);
+  });
+});
+
+describe("setup.ts install, with no profile", () => {
+  test("installs the CLI of the manager whose app is installed, on the one yes, and writes nothing", async () => {
+    const w = world({ "pass-cli": null });
+    installable(w, ["pass-cli"]);
+    withApp(w, "proton-pass");
+    expect(lacking((await named(w, ["install"])).err)).toEqual(["install"]);
+
+    const r = await named(w, ["install", "--install", "y"]);
+    expect([r.err, r.lines, r.code]).toEqual(["", ["  ok   pass-cli: installed"], 0]);
+    expect(existsSync(w.profile)).toBe(false);
+  });
+
+  test("with a manager's CLI installed, there is nothing to install", async () => {
+    const r = await named(world(), ["install"]);
+    expect([r.err, r.lines, r.code]).toEqual(["", ["Nothing to install: pass-cli is installed."], 0]);
   });
 });
 

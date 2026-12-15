@@ -155,6 +155,30 @@ describe("parseProfile", () => {
     expect(parseProfile(proton, FIXTURES).browser.chromium).toBe(chromiumAt(process.platform, existsSync));
   });
 
+  // D14: a new profile's browser runs on a folder of its own. A profile that names none reads as
+  // before, with no such field at all (tests/compat.test.ts holds the whole read).
+  test("[browser] user_data_dir: the browser's own profile, an absolute path; absent, no field", () => {
+    const own = parseProfile(
+      `${proton}\n[browser]\nchromium = "/usr/bin/brave-browser"\nuser_data_dir = "/data/amanati/browser"\n`,
+      FIXTURES,
+    );
+    expect(own.browser).toEqual({
+      cdpUrl: "http://127.0.0.1:9333",
+      chromium: "/usr/bin/brave-browser",
+      userDataDir: "/data/amanati/browser",
+    });
+    expect(Object.keys(parseProfile(proton, FIXTURES).browser)).toEqual(["cdpUrl", "chromium"]);
+    expect(Object.keys(parseProfile(`${proton}\n[browser]\nchromium = "/usr/bin/chromium"\n`, FIXTURES).browser)).toEqual([
+      "cdpUrl",
+      "chromium",
+    ]);
+    for (const relative of ["browser", "~/browser", "./browser"]) {
+      expect(() => parseProfile(`${proton}\n[browser]\nuser_data_dir = "${relative}"\n`, FIXTURES)).toThrow(
+        `browser.user_data_dir must be an absolute path, got "${relative}"`,
+      );
+    }
+  });
+
   test("1Password takes a token command too: a service account's", async () => {
     const op = await Bun.file(join(FIXTURES, "profile-1password.toml")).text();
     const command = ["secret-tool", "lookup", "service", "parcels"];

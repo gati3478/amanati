@@ -15,6 +15,8 @@ const NOT_A_KEY = "no.such-key";
 const ADDRESS_ALLOWED = ["dashboard.url"];
 // A forwarder's keys that say where its sign-in goes, whether or not a profile writes them.
 const SIGN_IN_KEYS = ["api", "site"];
+// Keys naming a path a program is started on that the fixture, in the first user's shape, does not write.
+const UNWRITTEN_PROGRAM_KEYS = ["browser.user_data_dir"];
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isAddress = (v: string): boolean => v.includes("://");
@@ -51,6 +53,7 @@ test("set writes no key that holds a command line, an address or a program, on a
       .filter(([, v]) => shaped(v))
       .map(([key]) => key),
     ...Object.keys(FORWARDER_TABLES).flatMap((id) => SIGN_IN_KEYS.map((key) => `forwarders.${id}.${key}`)),
+    ...UNWRITTEN_PROGRAM_KEYS,
   ];
   // The scan sees the kinds it is for: a command line, a program, a mail server's address.
   expect(dangerous).toEqual(
