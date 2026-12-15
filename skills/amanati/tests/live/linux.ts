@@ -10,12 +10,12 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ensureBrowser, launchDetached, launchHeadless } from "../../scripts/browser-launch.ts";
-import { openTab, printPage, withTab } from "../../scripts/browser.ts";
-import { programs as programChecks } from "../../scripts/checks.ts";
-import { chromiumAt } from "../../scripts/machine.ts";
-import { run } from "../../scripts/proc.ts";
-import { loadProfile, type Mailbox } from "../../scripts/profile.ts";
+import { ensureBrowser, launchDetached, launchHeadless } from "../../scripts/browser/browser-launch.ts";
+import { openTab, printPage, withTab } from "../../scripts/browser/browser.ts";
+import { programs as programChecks } from "../../scripts/setup/checks.ts";
+import { chromiumAt } from "../../scripts/setup/machine.ts";
+import { run } from "../../scripts/core/proc.ts";
+import { loadProfile, type Mailbox } from "../../scripts/core/profile.ts";
 import { runScript, SKILL_ROOT } from "../harness.ts";
 import { named, put, registry, stopWorlds, TOKEN, type World, world } from "../setup-world.ts";
 

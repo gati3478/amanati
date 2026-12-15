@@ -1,16 +1,16 @@
-// The dashboard's one writer (scripts/dashboard-write.ts), which dashboard.ts refresh and status.ts
+// The dashboard's one writer (scripts/dashboard/dashboard-write.ts), which dashboard.ts refresh and status.ts
 // share: it takes the reads a command already makes, and an add-on's part of the page starts at
 // once rather than after them.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Addon } from "../scripts/addon.ts";
-import { NO_EXTRAS } from "../scripts/dashboard-data.ts";
-import { handed, handOverLine, writeDashboard, type DashboardReads } from "../scripts/dashboard-write.ts";
-import type { ParcelSource } from "../scripts/parcel.ts";
-import { loadProfile } from "../scripts/profile.ts";
-import { readState } from "../scripts/state.ts";
+import type { Addon } from "../scripts/addon/addon.ts";
+import { NO_EXTRAS } from "../scripts/dashboard/dashboard-data.ts";
+import { handed, handOverLine, writeDashboard, type DashboardReads } from "../scripts/dashboard/dashboard-write.ts";
+import type { ParcelSource } from "../scripts/core/parcel.ts";
+import { loadProfile } from "../scripts/core/profile.ts";
+import { readState } from "../scripts/core/state.ts";
 import { tempDir } from "./harness.ts";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "profile-proton.toml");

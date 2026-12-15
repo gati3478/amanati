@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CredentialError, type Field, reasonFor, type Token, type Use, useProblem } from "../scripts/credentials.ts";
-import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
-import { fieldCommand as opFieldCommand, itemCommand as opItemCommand } from "../scripts/manager-1password.ts";
+import { CredentialError, type Field, reasonFor, type Token, type Use, useProblem } from "../scripts/managers/credentials.ts";
+import { FORWARDER_TABLES } from "../scripts/forwarders/forwarders.ts";
+import { fieldCommand as opFieldCommand, itemCommand as opItemCommand } from "../scripts/managers/manager-1password.ts";
 import {
   agentIn,
   fieldCommand as passFieldCommand,
@@ -11,9 +11,9 @@ import {
   tokenEnv,
   tokenIn,
   vaultNames,
-} from "../scripts/manager-proton-pass.ts";
-import { PROVIDERS } from "../scripts/managers.ts";
-import { secretFrom, credentialSource as sourceOf } from "../scripts/secrets.ts";
+} from "../scripts/managers/manager-proton-pass.ts";
+import { PROVIDERS } from "../scripts/managers/managers.ts";
+import { secretFrom, credentialSource as sourceOf } from "../scripts/managers/secrets.ts";
 import { passItem, SCRIPTS } from "./harness.ts";
 import { ADDON_ID } from "./addon-words.ts";
 
@@ -304,7 +304,7 @@ describe("a Proton Pass access token", () => {
   });
 
   test("credentials.ts names no forwarder and no add-on: a new one edits nothing here", () => {
-    const code = readFileSync(join(SCRIPTS, "credentials.ts"), "utf8").toLowerCase();
+    const code = readFileSync(join(SCRIPTS, "managers/credentials.ts"), "utf8").toLowerCase();
     const named = [...Object.entries(FORWARDER_TABLES).flatMap(([id, t]) => [id, t.name.toLowerCase()]), ADDON_ID];
     expect(named.filter((word) => code.includes(word))).toEqual([]);
   });
@@ -344,7 +344,7 @@ describe("where a token is kept", () => {
       bins.includes(bin);
 
   test("the macOS Keychain where `security` is, libsecret's secret-tool where it is not, and nowhere otherwise", async () => {
-    const { keyring } = await import("../scripts/credentials.ts");
+    const { keyring } = await import("../scripts/managers/credentials.ts");
     expect(keyring("parcels", PROVIDERS["proton-pass"], has("security", "secret-tool"))).toMatchObject({
       name: "the Keychain",
       read: ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"],

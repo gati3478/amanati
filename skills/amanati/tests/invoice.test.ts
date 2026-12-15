@@ -2,9 +2,9 @@
 // I = insurance, L = lifecycle, R = robustness) follow the 16-11-2026 scenario matrix.
 
 import { describe, expect, test } from "bun:test";
-import { allocate, declare } from "../scripts/invoice.ts";
-import { parseSpec } from "../scripts/order.ts";
-import { reachesLimit } from "../scripts/customs.ts";
+import { allocate, declare } from "../scripts/core/invoice.ts";
+import { parseSpec } from "../scripts/core/order.ts";
+import { reachesLimit } from "../scripts/core/customs.ts";
 import { balanced, balancedOrder, decl, declared, FIRST_USER, itemTax, L270, order, refuses, spec, type P } from "./specs.ts";
 
 describe("allocate", () => {

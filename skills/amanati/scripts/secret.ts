@@ -8,11 +8,11 @@
 // A locked manager is said on a line of its own first (LOCKED_MARK), which the mail driver reads
 // out of himalaya's failure.
 
-import { parseArgs, runMain, type Shape } from "./cli.ts";
-import { CredentialError, LOCKED_MARK } from "./credentials.ts";
-import { ParcelError } from "./errors.ts";
-import { loadProfile } from "./profile.ts";
-import { credentialSource, readSecret } from "./secrets.ts";
+import { parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { CredentialError, LOCKED_MARK } from "./managers/credentials.ts";
+import { ParcelError } from "./core/errors.ts";
+import { loadProfile } from "./core/profile.ts";
+import { credentialSource, readSecret } from "./managers/secrets.ts";
 
 const USAGE: Record<string, Shape> = { password: { args: ["mailbox"], flags: [] } };
 

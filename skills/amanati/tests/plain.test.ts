@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { plain, prose } from "../scripts/plain.ts";
+import { plain, prose } from "../scripts/core/plain.ts";
 
 test("plain drops quotes too; prose keeps quotes, drops backticks, backslashes and control characters", () => {
   expect(plain('a "b" `c`\n', 80)).toBe("a b c");

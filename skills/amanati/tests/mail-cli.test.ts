@@ -6,8 +6,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { isAbsolute, join } from "node:path";
 import { fakeBin, passItem, runScript, tempDir } from "./harness.ts";
 import { PRINTED, startFakeChromium } from "./fake-chromium.ts";
-import { LOCKED_MARK } from "../scripts/credentials.ts";
-import { READER_VERSION } from "../scripts/mail-orders.ts";
+import { LOCKED_MARK } from "../scripts/managers/credentials.ts";
+import { READER_VERSION } from "../scripts/mail/mail-orders.ts";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 const PERMISSIONS = 0o777;
@@ -280,7 +280,7 @@ describe("find", () => {
     const home = tempDir();
     writeFileSync(
       join(home, "profile.toml"),
-      readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+      `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[ledger]\npath = "ledger.jsonl"\n`,
     );
     const entry = {
       at: "2026-11-10T10:00:00Z",
@@ -308,7 +308,7 @@ describe("find", () => {
     const home = tempDir();
     writeFileSync(
       join(home, "profile.toml"),
-      readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+      `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[ledger]\npath = "ledger.jsonl"\n`,
     );
     const entry = {
       at: "2026-11-10T10:00:00Z",
@@ -335,7 +335,7 @@ describe("find", () => {
     const home = tempDir();
     writeFileSync(
       join(home, "profile.toml"),
-      readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+      `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[ledger]\npath = "ledger.jsonl"\n`,
     );
     const entry = {
       at: "2026-11-10T10:00:00Z",
@@ -368,7 +368,7 @@ describe("find", () => {
     const home = tempDir();
     writeFileSync(
       join(home, "profile.toml"),
-      readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+      `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[ledger]\npath = "ledger.jsonl"\n`,
     );
     writeFileSync(join(home, "ledger.jsonl"), "{not json\n");
     return join(home, "profile.toml");
@@ -646,7 +646,7 @@ test("find folds settled messages (filed, or from a dismissed sender), unless --
   const home = tempDir();
   writeFileSync(
     join(home, "profile.toml"),
-    readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8") + '\n[ledger]\npath = "ledger.jsonl"\n',
+    `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[ledger]\npath = "ledger.jsonl"\n`,
   );
   const filed = {
     at: "2026-11-10T10:00:00Z",
@@ -788,7 +788,7 @@ describe("inbox and archive", () => {
     expect(r.err).toBe("");
     expect(r.out.trim()).toBe("2 moved from bridge/INBOX to Archive");
     expect(r.calls.filter((c) => c.includes("message move"))).toEqual([
-      "-c " + join(r.dir, ".cache", "amanati", "himalaya.toml") + " -a bridge message move -f INBOX -t Archive 7 9",
+      `-c ${join(r.dir, ".cache", "amanati", "himalaya.toml")} -a bridge message move -f INBOX -t Archive 7 9`,
     ]);
   });
 

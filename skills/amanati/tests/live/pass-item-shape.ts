@@ -9,13 +9,13 @@
 // named for a url is an http(s) address, whether its host is the site the item is used for, and
 // whether a string anywhere in a mailbox's item equals that mailbox's login.
 
-import { type Purpose, reasonFor } from "../../scripts/credentials.ts";
-import { PASS_CLI, tokenEnv } from "../../scripts/manager-proton-pass.ts";
-import { FORWARDER_TABLES } from "../../scripts/forwarders.ts";
-import { SITES } from "../../scripts/amazon-pages.ts";
-import { run } from "../../scripts/proc.ts";
-import { loadProfile, type Profile } from "../../scripts/profile.ts";
-import { ensureSignedIn } from "../../scripts/secrets.ts";
+import { type Purpose, reasonFor } from "../../scripts/managers/credentials.ts";
+import { PASS_CLI, tokenEnv } from "../../scripts/managers/manager-proton-pass.ts";
+import { FORWARDER_TABLES } from "../../scripts/forwarders/forwarders.ts";
+import { SITES } from "../../scripts/amazon/amazon-pages.ts";
+import { run } from "../../scripts/core/proc.ts";
+import { loadProfile, type Profile } from "../../scripts/core/profile.ts";
+import { ensureSignedIn } from "../../scripts/managers/secrets.ts";
 
 type Item = { ref: string; purpose: Purpose; sites: string[]; mailboxLogin: string | null };
 

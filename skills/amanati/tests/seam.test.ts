@@ -1,15 +1,15 @@
-// The seam an add-on attaches at (scripts/addon.ts), with a made-up add-on: how one is found, the
+// The seam an add-on attaches at (scripts/addon/addon.ts), with a made-up add-on: how one is found, the
 // profile keys it owns, its source of status items, its stored part, and its rows on the dashboard.
 // The add-on's own tests, beside its skill, run every command through the real one.
 
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addonsIn } from "../scripts/addon-files.ts";
-import { buildDashboard, mergeExtras, NO_EXTRAS, type Extras } from "../scripts/dashboard-data.ts";
-import { parseProfile, type ProfilePart } from "../scripts/profile.ts";
-import { readState } from "../scripts/state.ts";
-import { DASHBOARD, MAIL, rank, storedItems, type Source } from "../scripts/status-items.ts";
+import { addonsIn } from "../scripts/addon/addon-files.ts";
+import { buildDashboard, mergeExtras, NO_EXTRAS, type Extras } from "../scripts/dashboard/dashboard-data.ts";
+import { parseProfile, type ProfilePart } from "../scripts/core/profile.ts";
+import { readState } from "../scripts/core/state.ts";
+import { DASHBOARD, MAIL, rank, storedItems, type Source } from "../scripts/core/status-items.ts";
 import { tempDir } from "./harness.ts";
 
 describe("finding add-ons", () => {
@@ -35,7 +35,10 @@ describe("an add-on's keys of the profile", () => {
     id: "notes",
     tables: ["notes"],
     forwarderKeys: ["colour"],
-    read: (written) => (seen.push(written), "read"),
+    read: (written) => {
+      seen.push(written);
+      return "read";
+    },
   });
 
   test("reach it as written, only its own, and what it reads is kept under its id", () => {

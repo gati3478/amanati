@@ -15,10 +15,10 @@
 import { mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Field, keyring, type Secrets, type Use } from "../../scripts/credentials.ts";
-import { PROVIDERS } from "../../scripts/managers.ts";
-import { run } from "../../scripts/proc.ts";
-import { checkItem, ensureSignedIn, readSecret, credentialSource as sourceOf } from "../../scripts/secrets.ts";
+import { type Field, keyring, type Secrets, type Use } from "../../scripts/managers/credentials.ts";
+import { PROVIDERS } from "../../scripts/managers/managers.ts";
+import { run } from "../../scripts/core/proc.ts";
+import { checkItem, ensureSignedIn, readSecret, credentialSource as sourceOf } from "../../scripts/managers/secrets.ts";
 import { runScript } from "../harness.ts";
 import { named, registry, stopWorlds, type World, world } from "../setup-world.ts";
 import { register } from "./bitwarden-account.ts";
@@ -233,7 +233,10 @@ for (const use of [
   { mailbox: "another@example.com" },
 ] satisfies Use[]) {
   console.log(
-    `  ${JSON.stringify(use)}: ${await said(async () => (await checkItem(source(TOKEN, MADE, use), "login", "amazon"), "its own"))}`,
+    `  ${JSON.stringify(use)}: ${await said(async () => {
+      await checkItem(source(TOKEN, MADE, use), "login", "amazon");
+      return "its own";
+    })}`,
   );
 }
 

@@ -36,7 +36,7 @@ export const HTML_TYPE = "text/html; charset=utf-8";
 // Rows as Google's export writes them: every cell quoted when it holds a comma, quote or newline.
 export function toCsv(rows: string[][]): string {
   const cell = (c: string): string => (/[",\n\r]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c);
-  return rows.map((r) => r.map(cell).join(",")).join("\n") + "\n";
+  return `${rows.map((r) => r.map(cell).join(",")).join("\n")}\n`;
 }
 
 // What every Page.printToPDF answers with.

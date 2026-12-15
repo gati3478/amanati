@@ -4,10 +4,10 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { OPEN_STATUS, type EditForm, type ListedParcel } from "../../scripts/boxette-rules.ts";
-import { planFiling } from "../../scripts/boxette-plan.ts";
-import { Refusal } from "../../scripts/errors.ts";
-import { parseSpec } from "../../scripts/order.ts";
+import { OPEN_STATUS, type EditForm, type ListedParcel } from "../../scripts/forwarders/boxette/boxette-rules.ts";
+import { planFiling } from "../../scripts/forwarders/boxette/boxette-plan.ts";
+import { Refusal } from "../../scripts/core/errors.ts";
+import { parseSpec } from "../../scripts/core/order.ts";
 import { at, FIRST_USER, SETTINGS } from "../specs.ts";
 
 export const ROOM = "BX5555";

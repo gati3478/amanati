@@ -5,14 +5,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sourcesFor, u2gOpener, u2gSource } from "../scripts/parcel-sources.ts";
-import { parseProfile } from "../scripts/profile.ts";
-import type { Usa2Georgia } from "../scripts/usa2georgia-client.ts";
-import { LISTS, parseFlights, parsePage, u2gView, type U2gParcel } from "../scripts/usa2georgia-rules.ts";
+import { sourcesFor, u2gOpener, u2gSource } from "../scripts/forwarders/parcel-sources.ts";
+import { parseProfile } from "../scripts/core/profile.ts";
+import type { Usa2Georgia } from "../scripts/forwarders/usa2georgia/usa2georgia-client.ts";
+import { LISTS, parseFlights, parsePage, u2gView, type U2gParcel } from "../scripts/forwarders/usa2georgia/usa2georgia-rules.ts";
 import { startFakeU2g, type FakeRow, type FakeShipment, type FakeU2g } from "./fake-usa2georgia.ts";
 import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./harness.ts";
-import { parcelItems, STAGE_AGE_DAYS } from "../scripts/status-items.ts";
-import { Usa2Georgia as Client } from "../scripts/usa2georgia-client.ts";
+import { parcelItems, STAGE_AGE_DAYS } from "../scripts/core/status-items.ts";
+import { Usa2Georgia as Client } from "../scripts/forwarders/usa2georgia/usa2georgia-client.ts";
 import { TOKEN } from "./fake-usa2georgia.ts";
 
 const USER = "user@example.test";
@@ -310,8 +310,14 @@ describe("the source", () => {
   const client = (parcels: U2gParcel[], calls: string[] = []) =>
     ({
       parcels: async () => parcels,
-      flights: async () => (calls.push("flights"), new Map([["H0000001", { left: "2026-11-18", eta: null }]])),
-      owes: async () => (calls.push("owes"), false),
+      flights: async () => {
+        calls.push("flights");
+        return new Map([["H0000001", { left: "2026-11-18", eta: null }]]);
+      },
+      owes: async () => {
+        calls.push("owes");
+        return false;
+      },
       roomCode: async () => "UG0000",
     }) as unknown as Usa2Georgia;
   const parcel = (over: Partial<U2gParcel>): U2gParcel => ({
@@ -388,8 +394,8 @@ describe("the client", () => {
     const r = await runScript(
       "-e",
       [
-        `import { Usa2Georgia } from "./scripts/usa2georgia-client.ts";
-       import { ParcelError } from "./scripts/errors.ts";
+        `import { Usa2Georgia } from "./scripts/forwarders/usa2georgia/usa2georgia-client.ts";
+       import { ParcelError } from "./scripts/core/errors.ts";
        const ug = new Usa2Georgia(${settings}, { manager: "proton-pass", token: null });
        try {
          const got = await ug.${call}();
@@ -527,8 +533,7 @@ describe("the client", () => {
   });
 
   test("a parcel in two lists, moved on between their reads, is refused", async () => {
-    let fake!: ReturnType<typeof startFakeU2g>;
-    fake = startFakeU2g(site({ awaiting: [{ packageId: 20000001 }], warehouse: [{ packageId: 20000001 }] }));
+    const fake = startFakeU2g(site({ awaiting: [{ packageId: 20000001 }], warehouse: [{ packageId: 20000001 }] }));
     stop = fake.stop;
     expect(await failure(signedIn(fake.url))).toBe(
       "USA2Georgia's lists changed while they were read (parcel 20000001 is in two): run it again",
@@ -549,7 +554,10 @@ describe("the client", () => {
       hostname: "127.0.0.1",
       fetch: () => new Response("", { status: 307, headers: { Location: `http://127.0.0.1:${stalled.port}/` } }),
     });
-    stop = () => (stalled.stop(true), elsewhere.stop(true));
+    stop = () => {
+      stalled.stop(true);
+      elsewhere.stop(true);
+    };
     expect(await failure(signedIn(`http://127.0.0.1:${stalled.port}/`, 200))).toBe(
       "USA2Georgia did not answer packages/awaiting within 0.2 s",
     );
@@ -560,7 +568,10 @@ describe("the client", () => {
     const slow = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
-      fetch: async () => (await Bun.sleep(400), Response.json({ success: true, data: {} })),
+      fetch: async () => {
+        await Bun.sleep(400);
+        return Response.json({ success: true, data: {} });
+      },
     });
     stop = () => slow.stop(true);
     const ug = signedIn(`http://127.0.0.1:${slow.port}/`, 100);
@@ -580,7 +591,10 @@ describe("the client", () => {
       hostname: "127.0.0.1",
       fetch: () => Response.json({ success: true, data: { packages: [], packageCount: 0 } }, { status: 203 }),
     });
-    stop = () => (page.stop(true), odd.stop(true));
+    stop = () => {
+      page.stop(true);
+      odd.stop(true);
+    };
     expect(await failure(signedIn(`http://127.0.0.1:${page.port}/`))).toBe("USA2Georgia's packages/awaiting: HTTP 502");
     expect(await failure(signedIn(`http://127.0.0.1:${odd.port}/`))).toBe("USA2Georgia's packages/awaiting: HTTP 203");
   });
@@ -638,7 +652,7 @@ describe("the command", () => {
     );
     const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") };
     if (ledger.length) {
-      writeFileSync(ledgerFile(dir), ledger.map((e) => JSON.stringify(e)).join("\n") + "\n");
+      writeFileSync(ledgerFile(dir), `${ledger.map((e) => JSON.stringify(e)).join("\n")}\n`);
     }
 
     const entry = (body: object) => {

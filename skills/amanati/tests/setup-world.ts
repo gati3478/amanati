@@ -6,8 +6,8 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Manager } from "../scripts/credentials.ts";
-import { PROVIDERS } from "../scripts/managers.ts";
+import type { Manager } from "../scripts/managers/credentials.ts";
+import { PROVIDERS } from "../scripts/managers/managers.ts";
 import { type FakeState, startFakeBoxette } from "./fake-boxette.ts";
 import { type FakeChromium, startFakeChromium } from "./fake-chromium.ts";
 import { fakeBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
@@ -391,8 +391,8 @@ export const registry = (w: World, roomCode?: "asked" | "read" | "none"): string
 
 // A named command as the command line makes it (`argv` after "setup.ts"), with no terminal.
 export async function named(w: World, argv: string[], forwarders = "{}") {
-  const script = `import { named } from ${JSON.stringify(join(SCRIPTS, "setup.ts"))};
-import { BOXETTE_TABLE } from ${JSON.stringify(join(SCRIPTS, "boxette-profile.ts"))};
+  const script = `import { named } from ${JSON.stringify(join(SCRIPTS, "setup/named.ts"))};
+import { BOXETTE_TABLE } from ${JSON.stringify(join(SCRIPTS, "forwarders/boxette/boxette-profile.ts"))};
 process.exit(await named(${JSON.stringify(argv)}, process.env, ${forwarders}));`;
   const r = await runScript("-e", [script], w.env);
   return { ...r, lines: r.out.trimEnd().split("\n") };

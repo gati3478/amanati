@@ -1,6 +1,6 @@
 # Boxette (boxette.ge)
 
-A forwarder for US shopping: a US warehouse address, then air freight to Tbilisi. Web app: https://profile1.boxette.ge (Next.js) over `https://api.boxette.ge/api/v1/`. No official API; `scripts/boxette-client.ts` wraps the web app's own (endpoints and auth in its header), `scripts/boxette-plan.ts` decides every filing, and the pure modules (`order`, `invoice`, `customs`, `track`, `boxette-rules`) hold the arithmetic and checks, tested offline by `bun run check` from the repo root.
+A forwarder for US shopping: a US warehouse address, then air freight to Tbilisi. Web app: https://profile1.boxette.ge (Next.js) over `https://api.boxette.ge/api/v1/`. No official API; `scripts/forwarders/boxette/boxette-client.ts` wraps the web app's own (endpoints and auth in its header), `scripts/forwarders/boxette/boxette-plan.ts` decides every filing, and the pure modules (`order`, `invoice`, `customs`, `track`, `boxette-rules`) hold the arithmetic and checks, tested offline by `bun run check` from the repo root.
 
 ## Account
 

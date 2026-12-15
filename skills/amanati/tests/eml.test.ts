@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { decodeWords, emailText, emailToHtml, pdfAttachments } from "../scripts/eml.ts";
+import { decodeWords, emailText, emailToHtml, pdfAttachments } from "../scripts/mail/eml.ts";
 
 const bytes = (s: string) => new TextEncoder().encode(s.replace(/\n/g, "\r\n"));
 const b64 = (s: string) => Buffer.from(s).toString("base64");

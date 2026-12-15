@@ -3,8 +3,8 @@
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cacheKey, readIdCache, writeIdCache, type IdCache } from "../scripts/mail-ids.ts";
-import { READER_VERSION } from "../scripts/mail-orders.ts";
+import { cacheKey, readIdCache, writeIdCache, type IdCache } from "../scripts/mail/mail-ids.ts";
+import { READER_VERSION } from "../scripts/mail/mail-orders.ts";
 import { tempDir } from "./harness.ts";
 
 const KEEP_FROM = "2026-01-01";

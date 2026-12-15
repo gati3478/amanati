@@ -2,9 +2,9 @@
 // refusals, and the check of an entry against the forwarder's view of its parcel.
 
 import { describe, expect, test } from "bun:test";
-import { arrivalEntries, ledgerAddRefusal, ledgerMismatches, parseLedgerInput } from "../scripts/ledger-entry.ts";
-import type { LedgerEntry } from "../scripts/ledger-format.ts";
-import type { ParcelView } from "../scripts/parcel.ts";
+import { arrivalEntries, ledgerAddRefusal, ledgerMismatches, parseLedgerInput } from "../scripts/ledger/ledger-entry.ts";
+import type { LedgerEntry } from "../scripts/ledger/ledger-format.ts";
+import type { ParcelView } from "../scripts/core/parcel.ts";
 
 const view = (over: Partial<ParcelView> = {}): ParcelView => ({
   forwarder: "boxette",

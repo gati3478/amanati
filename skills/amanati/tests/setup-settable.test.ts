@@ -6,7 +6,7 @@
 import { expect, test } from "bun:test";
 import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
+import { FORWARDER_TABLES } from "../scripts/forwarders/forwarders.ts";
 import { runScript, tempDir } from "./harness.ts";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "compat", "profile.toml");

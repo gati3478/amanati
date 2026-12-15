@@ -6,11 +6,11 @@
 //   ledger.ts check     a verdict per forwarder, then entries its list contradicts and live parcels the ledger lacks
 //   ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   stop status raising it
 
-import { parseArgs, runMain, type Shape } from "./cli.ts";
-import { dismiss } from "./dismiss.ts";
-import { checkLedger } from "./ledger-check.ts";
-import { sourcesFor } from "./parcel-sources.ts";
-import { loadProfile } from "./profile.ts";
+import { parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { dismiss } from "./ledger/dismiss.ts";
+import { checkLedger } from "./ledger/ledger-check.ts";
+import { sourcesFor } from "./forwarders/parcel-sources.ts";
+import { loadProfile } from "./core/profile.ts";
 
 const USAGE: Record<string, Shape> = {
   check: { args: [], flags: [] },

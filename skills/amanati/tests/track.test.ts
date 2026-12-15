@@ -2,7 +2,7 @@
 // I = insurance, L = lifecycle, R = robustness) follow the 16-11-2026 scenario matrix.
 
 import { describe, expect, test } from "bun:test";
-import { normalizeTrack, sameTrack } from "../scripts/track.ts";
+import { normalizeTrack, sameTrack } from "../scripts/core/track.ts";
 import { refuses } from "./specs.ts";
 
 describe("track codes (R5, L10)", () => {

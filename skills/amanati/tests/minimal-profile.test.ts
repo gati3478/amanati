@@ -16,7 +16,7 @@ const PASSWORD = secret("invented-password");
 const USER = "test@example.test";
 const TRACK = "1Z9990001999";
 
-let stops: (() => void)[] = [];
+const stops: (() => void)[] = [];
 afterEach(() => {
   stops.splice(0).forEach((s) => s());
 });

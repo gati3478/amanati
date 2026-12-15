@@ -1,4 +1,4 @@
-// The dashboard as one local file (scripts/dashboard-page.ts): the page's source, the look as the
+// The dashboard as one local file (scripts/dashboard/dashboard-page.ts): the page's source, the look as the
 // tokens its CSS names, the datasets inline, and the small `dash` of dashboard/local.js. Built
 // here and run whole in a stand-in document, scripts in the order a browser runs them.
 
@@ -6,10 +6,10 @@ import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { boxetteView, type ListedParcel } from "../scripts/boxette-rules.ts";
-import { buildDashboard, NO_EXTRAS, type DashboardInput } from "../scripts/dashboard-data.ts";
-import { GUARANTEED_TOKENS, localPage, readLook, type Look } from "../scripts/dashboard-page.ts";
-import type { LedgerEntry } from "../scripts/ledger-format.ts";
+import { boxetteView, type ListedParcel } from "../scripts/forwarders/boxette/boxette-rules.ts";
+import { buildDashboard, NO_EXTRAS, type DashboardInput } from "../scripts/dashboard/dashboard-data.ts";
+import { GUARANTEED_TOKENS, localPage, readLook, type Look } from "../scripts/dashboard/dashboard-page.ts";
+import type { LedgerEntry } from "../scripts/ledger/ledger-format.ts";
 import { SKILL_ROOT } from "./harness.ts";
 import { PAGE } from "./page.ts";
 

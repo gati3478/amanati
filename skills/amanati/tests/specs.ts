@@ -2,9 +2,15 @@
 // limits at a given NBG rate, and spec builders.
 
 import { expect } from "bun:test";
-import { boxetteRules, checkDeclaration, parseLimits, type BoxetteSettings, type Limits } from "../scripts/boxette-rules.ts";
-import { declare, type DeclarePolicy } from "../scripts/invoice.ts";
-import { parseSpec } from "../scripts/order.ts";
+import {
+  boxetteRules,
+  checkDeclaration,
+  parseLimits,
+  type BoxetteSettings,
+  type Limits,
+} from "../scripts/forwarders/boxette/boxette-rules.ts";
+import { declare, type DeclarePolicy } from "../scripts/core/invoice.ts";
+import { parseSpec } from "../scripts/core/order.ts";
 
 // What the first user's [declare] says: postage and what a gift card paid are left out.
 export const FIRST_USER: DeclarePolicy = { shipping: false, giftCards: false };

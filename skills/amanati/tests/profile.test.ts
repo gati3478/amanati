@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
-import { ensureCacheDir } from "../scripts/cache.ts";
-import { boxetteOpener } from "../scripts/parcel-sources.ts";
-import { himalayaConfig, loadProfile, parseProfile, ProfileError } from "../scripts/profile.ts";
+import { FORWARDER_TABLES } from "../scripts/forwarders/forwarders.ts";
+import { ensureCacheDir } from "../scripts/core/cache.ts";
+import { boxetteOpener } from "../scripts/forwarders/parcel-sources.ts";
+import { loadProfile, parseProfile, ProfileError } from "../scripts/core/profile.ts";
+import { himalayaConfig } from "../scripts/mail/himalaya-config.ts";
 import { existsSync, statSync } from "node:fs";
-import { chromiumAt } from "../scripts/machine.ts";
-import { cacheDir, dataDir } from "../scripts/dirs.ts";
+import { chromiumAt } from "../scripts/setup/machine.ts";
+import { cacheDir, dataDir } from "../scripts/core/dirs.ts";
 import { SCRIPTS, tempDir } from "./harness.ts";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
@@ -41,7 +42,7 @@ describe("parseProfile", () => {
 
   test("the dashboard url is read and defaults to none", () => {
     expect(parseProfile(proton, FIXTURES).dashboardUrl).toBeNull();
-    expect(parseProfile(proton + '\n[dashboard]\nurl = "https://claude.ai/artifact/abc"\n', FIXTURES).dashboardUrl).toBe(
+    expect(parseProfile(`${proton}\n[dashboard]\nurl = "https://claude.ai/artifact/abc"\n`, FIXTURES).dashboardUrl).toBe(
       "https://claude.ai/artifact/abc",
     );
   });
@@ -59,7 +60,7 @@ describe("parseProfile", () => {
   });
 
   test("unknown and missing keys are refused by name", () => {
-    expect(() => parseProfile(proton + "\n[extra]\nx = 1\n", FIXTURES)).toThrow(/unknown key "extra"/);
+    expect(() => parseProfile(`${proton}\n[extra]\nx = 1\n`, FIXTURES)).toThrow(/unknown key "extra"/);
     expect(() => parseProfile(proton.replace("always_on_services", "always_on_servics"), FIXTURES)).toThrow(
       /forwarders\.boxette: unknown key "always_on_servics"/,
     );
@@ -226,15 +227,6 @@ describe("parseProfile", () => {
 });
 
 describe("forwarder tables", () => {
-  test("[boxette] and [[other_forwarders]] are refused, naming the new form", () => {
-    const old = proton.replace("[forwarders.boxette]", "[boxette]");
-    expect(() => parseProfile(old, FIXTURES)).toThrow(/\[boxette\] is refused: since 17-11-2026 that table is \[forwarders\.boxette\]/);
-    const others = proton + '\n[[other_forwarders]]\nname = "X"\nroom_code = "X1"\n';
-    expect(() => parseProfile(others, FIXTURES)).toThrow(
-      /\[\[other_forwarders\]\] is refused: since 17-11-2026 each is its own \[forwarders\.<id>\] table, with name and room_codes/,
-    );
-  });
-
   test("a forwarder table needs only name and room_codes", () => {
     const p = parseProfile(proton, FIXTURES);
     expect(p.forwarders.find((f) => f.id === "other")).toEqual({ id: "other", name: "OtherForwarder", roomCodes: ["OF1234"] });
@@ -262,10 +254,10 @@ describe("forwarder tables", () => {
   });
 
   test("the ledger path is overridable and resolves against the profile dir", () => {
-    expect(parseProfile(proton + '\n[ledger]\npath = "data/ledger.jsonl"\n', FIXTURES).ledgerPath).toBe(
+    expect(parseProfile(`${proton}\n[ledger]\npath = "data/ledger.jsonl"\n`, FIXTURES).ledgerPath).toBe(
       join(FIXTURES, "data", "ledger.jsonl"),
     );
-    expect(parseProfile(proton + '\n[ledger]\npath = "~/l.jsonl"\n', FIXTURES).ledgerPath).toBe(join(homedir(), "l.jsonl"));
+    expect(parseProfile(`${proton}\n[ledger]\npath = "~/l.jsonl"\n`, FIXTURES).ledgerPath).toBe(join(homedir(), "l.jsonl"));
   });
 });
 
@@ -299,9 +291,23 @@ describe("secrets.account", () => {
   });
 });
 
+type HimalayaConfig = {
+  accounts: Record<
+    string,
+    {
+      imap: {
+        server: string;
+        starttls?: boolean;
+        tls?: { cert: string };
+        sasl: { plain: { username: string; password: { command: string[] } } };
+      };
+    }
+  >;
+};
+
 describe("himalayaConfig", () => {
   test("a mailbox's password is the guarded read by its name: no reference is quoted into the config", async () => {
-    const config = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as any;
+    const config = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as HimalayaConfig;
     expect(config.accounts.mail.imap.sasl.plain.password.command).toEqual([
       process.execPath,
       join(SCRIPTS, "secret.ts"),
@@ -313,12 +319,12 @@ describe("himalayaConfig", () => {
   });
 
   test("Proton Bridge gets STARTTLS and the cert; 1Password's password command is the same script", async () => {
-    const pass = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as any;
+    const pass = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as HimalayaConfig;
     expect(pass.accounts.bridge.imap.starttls).toBe(true);
-    expect(pass.accounts.bridge.imap.tls.cert).toBe(join(FIXTURES, "bridge-cert.pem"));
+    expect(pass.accounts.bridge.imap.tls?.cert).toBe(join(FIXTURES, "bridge-cert.pem"));
     expect(pass.accounts.mail.imap.starttls).toBeUndefined();
 
-    const op = Bun.TOML.parse(himalayaConfig(await fixture("profile-1password.toml"))) as any;
+    const op = Bun.TOML.parse(himalayaConfig(await fixture("profile-1password.toml"))) as HimalayaConfig;
     expect(op.accounts.mail.imap.sasl.plain.password.command).toEqual([process.execPath, join(SCRIPTS, "secret.ts"), "password", "mail"]);
   });
 

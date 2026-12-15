@@ -2,9 +2,9 @@
 // these counts). A fixed seed keeps a failure reproducible.
 
 import { expect, test } from "bun:test";
-import { boxetteRules, checkDeclaration } from "../scripts/boxette-rules.ts";
-import { allocate, declare } from "../scripts/invoice.ts";
-import { parseSpec, SpecError } from "../scripts/order.ts";
+import { boxetteRules, checkDeclaration, type CheckedDeclaration } from "../scripts/forwarders/boxette/boxette-rules.ts";
+import { allocate, declare } from "../scripts/core/invoice.ts";
+import { parseSpec, SpecError } from "../scripts/core/order.ts";
 import { FIRST_USER } from "./specs.ts";
 
 const CATEGORIES = new Set([16]);
@@ -41,7 +41,7 @@ test("declared lines add up, stay positive, and split orders add up to the whole
     };
     const spec = { invoice: null, orders: [{ ...money, lines }] };
 
-    let d;
+    let d: CheckedDeclaration;
     try {
       d = boxDeclare(spec);
     } catch (e) {
@@ -108,7 +108,7 @@ test("under any [declare], the lines add up to what it counts: postage and all t
     };
     const lines = prices.map((p) => ({ title: "x", categoryId: 16, qty: 1, description: "ა", price: p / 100 }));
 
-    let d;
+    let d: CheckedDeclaration;
     try {
       d = checkDeclaration(declare(parseSpec({ invoice: null, orders: [{ ...money, lines }] }), "USD", policy), boxetteRules(CATEGORIES));
     } catch (e) {
@@ -156,8 +156,8 @@ test("several orders: each order's lines come out as if it were declared alone",
   let compared = 0;
   for (let n = 0; n < 3_000; n++) {
     const orders = Array.from({ length: ri(2, 4) }, order);
-    let alone;
-    let box;
+    let alone: CheckedDeclaration[];
+    let box: CheckedDeclaration;
     try {
       const here = (o: ReturnType<typeof order>) => ({ ...o, lines: o.lines.map((l) => ({ ...l, otherParcel: false })) });
       alone = orders.map((o) => boxDeclare({ invoice: null, orders: [here(o)] }));

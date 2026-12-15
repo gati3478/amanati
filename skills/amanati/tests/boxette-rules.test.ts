@@ -2,7 +2,7 @@
 // I = insurance, L = lifecycle, R = robustness) follow the 16-11-2026 scenario matrix.
 
 import { describe, expect, test } from "bun:test";
-import { normalizeStored } from "../scripts/track.ts";
+import { normalizeStored } from "../scripts/core/track.ts";
 import {
   keptCents,
   boxetteRules,
@@ -14,9 +14,9 @@ import {
   parseParcels,
   parseTrackExists,
   resolveServices,
-} from "../scripts/boxette-rules.ts";
-import { declare } from "../scripts/invoice.ts";
-import { parseSpec } from "../scripts/order.ts";
+} from "../scripts/forwarders/boxette/boxette-rules.ts";
+import { declare } from "../scripts/core/invoice.ts";
+import { parseSpec } from "../scripts/core/order.ts";
 import { FIRST_USER, SERVICES, SETTINGS, rawLimits, L270, balanced, decl, listedParcel, refuses } from "./specs.ts";
 
 describe("services (C13, I4)", () => {
@@ -62,6 +62,13 @@ describe("limits", () => {
     refuses(() => parseLimits(rawLimits({ currentRateNationalBank: -2.5 }), SETTINGS), /currentRateNationalBank is -2.5/);
     refuses(() => parseLimits(rawLimits({ currentRateNationalBank: 2.59345 }), SETTINGS), /4 decimals/);
     refuses(() => parseLimits(rawLimits({ shipmentServices: { 113: SERVICES[113] } }), SETTINGS), /no longer offered/);
+  });
+
+  test("the service list is read whole though the profile requires no service: one missing stops the run", () => {
+    const none = { ...SETTINGS, alwaysOnServices: [], customsService: false };
+    expect(() => parseLimits(rawLimits(), none)).not.toThrow();
+    refuses(() => parseLimits(rawLimits({ shipmentServices: undefined }), none), /limits: shipmentServices is undefined — the API changed/);
+    refuses(() => parseLimits(rawLimits({ shipmentServices: null }), none), /limits: shipmentServices is null — the API changed/);
   });
 
   test("a limits error names the client's call, not an endpoint path", () => {

@@ -16,7 +16,7 @@ const camexTable = (url: string): string =>
   `\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\napi = "${url}"\n`;
 const NO_FORWARDER = "the profile has no forwarder with a list to read: nothing to check the ledger against";
 
-let stops: (() => void)[] = [];
+const stops: (() => void)[] = [];
 afterEach(() => {
   stops.splice(0).forEach((s) => s());
 });
@@ -55,7 +55,7 @@ function setup(
           .map((l) => JSON.parse(l))
       : [];
   };
-  const write = (entries: object[]): void => writeFileSync(ledgerFile(dir), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const write = (entries: object[]): void => writeFileSync(ledgerFile(dir), `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`);
 
   return { dir, ledger, write, run: (script: string, args: string[]) => runScript(script, args, env) };
 }

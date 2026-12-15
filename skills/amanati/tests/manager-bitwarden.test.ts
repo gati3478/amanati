@@ -6,8 +6,8 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BITWARDEN } from "../scripts/manager-bitwarden.ts";
-import { credentialSource, secretFrom } from "../scripts/secrets.ts";
+import { BITWARDEN } from "../scripts/managers/manager-bitwarden.ts";
+import { credentialSource, secretFrom } from "../scripts/managers/secrets.ts";
 import { fakeBin, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 
 const TITLE = "Store";
@@ -86,8 +86,8 @@ async function sealed(code: string, bins: Record<string, string>, env: Record<st
     fakeBin(dir, name, body);
   }
 
-  const script = `import { BITWARDEN } from ${JSON.stringify(join(SCRIPTS, "manager-bitwarden.ts"))};
-import { credentialSource, ensureSignedIn, readSecret } from ${JSON.stringify(join(SCRIPTS, "secrets.ts"))};
+  const script = `import { BITWARDEN } from ${JSON.stringify(join(SCRIPTS, "managers/manager-bitwarden.ts"))};
+import { credentialSource, ensureSignedIn, readSecret } from ${JSON.stringify(join(SCRIPTS, "managers/secrets.ts"))};
 try { ${code} } catch (e) { console.error(e.constructor.name + ": " + e.message); process.exit(1); }`;
   const ran = await runScript("-e", [script], { PATH: dir, HOME: dir, CALLS: join(dir, "calls"), ...env });
   const calls = existsSync(join(dir, "calls")) ? readFileSync(join(dir, "calls"), "utf8").trim().split("\n") : [];
@@ -344,7 +344,7 @@ describe("what setup and doctor say of it", () => {
   // Doctor offers a locked own session "a token that never locks"; a Bitwarden session locks, and
   // its fix already names the command.
   test("doctor's line for a locked own session ends at its fix, with no offer of a token that never locks", async () => {
-    const asked = `const { manager } = await import(${JSON.stringify(join(SCRIPTS, "checks.ts"))});
+    const asked = `const { manager } = await import(${JSON.stringify(join(SCRIPTS, "setup/checks.ts"))});
 console.log(JSON.stringify(await manager({ secrets: ${OWN} })));`;
     const r = await sealed(asked, { bw: bw([], "locked") });
     expect(r.err).toBe("");

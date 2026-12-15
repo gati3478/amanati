@@ -5,7 +5,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
+import { FORWARDER_TABLES } from "../scripts/forwarders/forwarders.ts";
 import { SKILL_ROOT } from "./harness.ts";
 import { named, stopWorlds, stored, world } from "./setup-world.ts";
 
@@ -120,12 +120,22 @@ test(`every forwarder's first stop fits a question tool: ${YES_OR_NO_MAX} yes-or
 test("no question of a named command names a key to press", () => {
   for (const script of [
     "setup.ts",
-    "setup-io.ts",
-    "vault-setup.ts",
-    "boxette-profile.ts",
-    "manager-proton-pass.ts",
-    "manager-1password.ts",
-    "manager-bitwarden.ts",
+    "setup/draft.ts",
+    "setup/install-step.ts",
+    "setup/secrets-step.ts",
+    "setup/login-step.ts",
+    "setup/rulings-step.ts",
+    "setup/forwarders-step.ts",
+    "setup/mailbox-step.ts",
+    "setup/amazon-step.ts",
+    "setup/addon-step.ts",
+    "setup/named.ts",
+    "setup/setup-io.ts",
+    "managers/vault-setup.ts",
+    "forwarders/boxette/boxette-profile.ts",
+    "managers/manager-proton-pass.ts",
+    "managers/manager-1password.ts",
+    "managers/manager-bitwarden.ts",
   ]) {
     const strings = [...read("scripts", script).matchAll(/(["`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((m) => m[2]);
     expect(
@@ -146,9 +156,14 @@ const NEVER_PRINTED: [RegExp, string][] = [
   [/GEL line|customs line|\(line \$\{|not in the ledger|additional insurance/, "a word docs/VOICE.md replaced"],
 ];
 
+const SCRIPTS_AT_LEAST = 80;
+
 test("no script prints a doc's path, a source file, an order to the agent, a table to edit or a word the glossary replaced", () => {
   const found: string[] = [];
-  for (const script of readdirSync(join(SKILL_ROOT, "scripts")).filter((f) => f.endsWith(".ts"))) {
+  const scripts = readdirSync(join(SKILL_ROOT, "scripts"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+  // Every module, its folders walked: a walk of the top alone would pass on the entry scripts.
+  expect(scripts.length).toBeGreaterThan(SCRIPTS_AT_LEAST);
+  for (const script of scripts) {
     read("scripts", script)
       .split("\n")
       .forEach((line, i) => {

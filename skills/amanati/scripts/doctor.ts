@@ -7,8 +7,8 @@
 //
 //   doctor.ts
 
-import { addons } from "./addon.ts";
-import { tbilisiTime } from "./calendar.ts";
+import { addons } from "./addon/addon.ts";
+import { tbilisiTime } from "./core/calendar.ts";
 import {
   amazon,
   browser,
@@ -25,11 +25,11 @@ import {
   render,
   tokenVerdict,
   type Verdict,
-} from "./checks.ts";
-import { orList, parseArgs, runMain, type Shape } from "./cli.ts";
-import { FORWARDER_TABLES } from "./forwarders.ts";
-import { sourcesFor } from "./parcel-sources.ts";
-import { loadProfile, ProfileError, type Profile } from "./profile.ts";
+} from "./setup/checks.ts";
+import { orList, parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { FORWARDER_TABLES } from "./forwarders/forwarders.ts";
+import { sourcesFor } from "./forwarders/parcel-sources.ts";
+import { loadProfile, ProfileError, type Profile } from "./core/profile.ts";
 
 const USAGE: Record<string, Shape> = { doctor: { args: [], flags: [] } };
 const ADD_FORWARDER = `\`setup.ts add forwarder <id>\` (<id>: ${orList(Object.keys(FORWARDER_TABLES))})`;

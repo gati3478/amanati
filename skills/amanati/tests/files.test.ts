@@ -2,8 +2,8 @@ import { expect, spyOn, test } from "bun:test";
 import * as crypto from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ParcelError } from "../scripts/errors.ts";
-import { writeOwnerOnly } from "../scripts/files.ts";
+import { ParcelError } from "../scripts/core/errors.ts";
+import { writeOwnerOnly } from "../scripts/core/files.ts";
 import { tempDir } from "./harness.ts";
 
 const mode = (path: string): number => statSync(path).mode & 0o777;

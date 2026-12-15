@@ -2,7 +2,7 @@
 // server that answers the HTTP endpoints and the handful of CDP commands browser.ts sends.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { BrowserError, NoBrowserError, openTab, printPage, withTab, type Tab } from "../scripts/browser.ts";
+import { BrowserError, NoBrowserError, openTab, printPage, withTab, type Tab } from "../scripts/browser/browser.ts";
 
 const LOOPBACK = "127.0.0.1";
 const TAB_ID = "TAB1";

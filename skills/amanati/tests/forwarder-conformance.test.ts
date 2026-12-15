@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
+import { FORWARDER_TABLES } from "../scripts/forwarders/forwarders.ts";
 import { type FakeState, startFakeBoxette, writes as boxetteWrites } from "./fake-boxette.ts";
 import { type FakeCamex, startFakeCamex, tabPage } from "./fake-camex.ts";
 import { type FakeRow, type FakeU2g, NEW_ID as U2G_NEW_ID, startFakeU2g, TOKEN as U2G_TOKEN } from "./fake-usa2georgia.ts";
@@ -167,7 +167,7 @@ test("every forwarder with a script has an adapter here", () => {
 });
 
 describe.each(Object.entries(ADAPTERS))("%s", (id, adapter) => {
-  let stops: (() => void)[] = [];
+  const stops: (() => void)[] = [];
   afterEach(() => {
     stops.splice(0).forEach((stop) => stop());
   });

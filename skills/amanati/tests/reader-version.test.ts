@@ -3,8 +3,8 @@
 // returns must bump the version: add the new version's digest here and leave the old one.
 
 import { expect, test } from "bun:test";
-import { parseBody } from "../scripts/mail-bodies.ts";
-import { READER_VERSION } from "../scripts/mail-orders.ts";
+import { parseBody } from "../scripts/mail/mail-bodies.ts";
+import { READER_VERSION } from "../scripts/mail/mail-orders.ts";
 
 const PINNED: Record<number, string> = { 5: "1c5c1af003549e2e" };
 

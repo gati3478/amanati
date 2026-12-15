@@ -3,10 +3,10 @@
 // the dozen lines that turn a tree into elements and the type's own `dash`.
 
 import { describe, expect, test } from "bun:test";
-import { boxetteView, type Limits, type ListedParcel } from "../scripts/boxette-rules.ts";
-import { buildDashboard, DATASETS, NO_EXTRAS, TODO_KINDS, type DashboardInput, type Extras } from "../scripts/dashboard-data.ts";
-import type { LedgerEntry } from "../scripts/ledger-format.ts";
-import type { ParcelView } from "../scripts/parcel.ts";
+import { boxetteView, type Limits, type ListedParcel } from "../scripts/forwarders/boxette/boxette-rules.ts";
+import { buildDashboard, DATASETS, NO_EXTRAS, TODO_KINDS, type DashboardInput, type Extras } from "../scripts/dashboard/dashboard-data.ts";
+import type { LedgerEntry } from "../scripts/ledger/ledger-format.ts";
+import type { ParcelView } from "../scripts/core/parcel.ts";
 import { all, COLORS, loadPage, textOf, type Node } from "./page.ts";
 
 const page = loadPage();

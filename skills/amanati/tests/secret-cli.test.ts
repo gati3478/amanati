@@ -5,8 +5,9 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOCKED_MARK } from "../scripts/credentials.ts";
-import { himalayaConfig, parseProfile } from "../scripts/profile.ts";
+import { LOCKED_MARK } from "../scripts/managers/credentials.ts";
+import { parseProfile } from "../scripts/core/profile.ts";
+import { himalayaConfig } from "../scripts/mail/himalaya-config.ts";
 import { fakeBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
@@ -125,7 +126,9 @@ describe("himalaya's password command", () => {
       ONE_PASSWORD,
       PROTON.replace('manager = "proton-pass"', 'manager = "proton-pass"\ntoken_command = ["print-token"]'),
     ]) {
-      const config = Bun.TOML.parse(himalayaConfig(parseProfile(text, FIXTURES))) as any;
+      const config = Bun.TOML.parse(himalayaConfig(parseProfile(text, FIXTURES))) as {
+        accounts: { mail: { imap: { sasl: { plain: { password: { command: string[] } } } } } };
+      };
       expect(config.accounts.mail.imap.sasl.plain.password.command).toEqual([
         process.execPath,
         join(SCRIPTS, "secret.ts"),

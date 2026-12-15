@@ -4,11 +4,11 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { ParcelError } from "../scripts/errors.ts";
-import { BODY_READS_AT_ONCE, readBodies, type BodyIo } from "../scripts/mail-bodies.ts";
-import type { Seen } from "../scripts/mail-search.ts";
-import { PassLocked } from "../scripts/mail-driver.ts";
-import type { Found } from "../scripts/mail-orders.ts";
+import { ParcelError } from "../scripts/core/errors.ts";
+import { BODY_READS_AT_ONCE, readBodies, type BodyIo } from "../scripts/mail/mail-bodies.ts";
+import type { Seen } from "../scripts/mail/mail-search.ts";
+import { PassLocked } from "../scripts/mail/mail-driver.ts";
+import type { Found } from "../scripts/mail/mail-orders.ts";
 import { tempDir } from "./harness.ts";
 
 describe("readBodies", () => {

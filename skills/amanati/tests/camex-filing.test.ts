@@ -6,11 +6,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { planCamexFiling, type CamexFacts } from "../scripts/camex-plan.ts";
-import { parseDeclForm, parseStored, parseTab, type StoredDeclaration } from "../scripts/camex-rules.ts";
-import { NotFiled } from "../scripts/errors.ts";
+import { planCamexFiling, type CamexFacts } from "../scripts/forwarders/camex/camex-plan.ts";
+import { parseDeclForm, parseStored, parseTab, type StoredDeclaration } from "../scripts/forwarders/camex/camex-rules.ts";
+import { NotFiled } from "../scripts/core/errors.ts";
 import { FIRST_USER } from "./specs.ts";
-import { parseSpec } from "../scripts/order.ts";
+import { parseSpec } from "../scripts/core/order.ts";
 import { DECL_FORM, startFakeCamex, tabPage, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
 import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./harness.ts";
 
@@ -451,7 +451,7 @@ describe("camex.ts create and update", () => {
     );
     const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), AMANATI_NBG_URL: `${fake.url}nbg` };
     if (ledger.length) {
-      writeFileSync(ledgerFile(dir), ledger.map((e) => JSON.stringify(e)).join("\n") + "\n");
+      writeFileSync(ledgerFile(dir), `${ledger.map((e) => JSON.stringify(e)).join("\n")}\n`);
     }
 
     writeFileSync(join(dir, "invoice.pdf"), "%PDF-1.4 an invoice");

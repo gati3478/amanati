@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { forwarderOf, shipToRefusal, type ForwarderProfile } from "../scripts/forwarder.ts";
+import { forwarderOf, shipToRefusal, type ForwarderProfile } from "../scripts/forwarders/forwarder.ts";
 
 // Two forwarders with warehouses in the same city: only the room code tells them apart.
 const PROFILES: ForwarderProfile[] = [

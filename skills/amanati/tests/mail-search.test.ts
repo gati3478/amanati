@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { recentOrderIds, type LedgerEntry } from "../scripts/ledger-format.ts";
-import type { Found } from "../scripts/mail-orders.ts";
+import { recentOrderIds, type LedgerEntry } from "../scripts/ledger/ledger-format.ts";
+import type { Found } from "../scripts/mail/mail-orders.ts";
 import {
   bodyQuery,
   listAll,
@@ -9,7 +9,7 @@ import {
   subjectMatches,
   windowQuery,
   type Envelope,
-} from "../scripts/mail-search.ts";
+} from "../scripts/mail/mail-search.ts";
 
 type Batch = Parameters<typeof mergeSeen>[0];
 const merge = (batches: Batch): Found[] => mergeSeen(batches).map((s) => s.message);
@@ -97,7 +97,14 @@ const page = (from: number, count: number): Envelope[] =>
 test("a listing is read page after page until a page comes back short", async () => {
   const asked: number[] = [];
   const pages = [page(0, 3), page(3, 3), page(6, 1)];
-  const all = await listAll(async (n) => (asked.push(n), pages[n - 1] ?? []), 3, 10);
+  const all = await listAll(
+    async (n) => {
+      asked.push(n);
+      return pages[n - 1] ?? [];
+    },
+    3,
+    10,
+  );
 
   expect(asked).toEqual([1, 2, 3]);
   expect(all.envelopes.map((e) => e.id)).toEqual(["0", "1", "2", "3", "4", "5", "6"]);
@@ -115,7 +122,14 @@ test("a listing that ends exactly on a page is whole: the empty page after it sa
 // A server or client that ignores the page number would answer page 1 for ever.
 test("a listing still full at its last allowed page is cut, and says so", async () => {
   const asked: number[] = [];
-  const all = await listAll(async (n) => (asked.push(n), page(0, 3)), 3, 4);
+  const all = await listAll(
+    async (n) => {
+      asked.push(n);
+      return page(0, 3);
+    },
+    3,
+    4,
+  );
 
   expect(asked).toEqual([1, 2, 3, 4]);
   expect(all.cut).toBe(true);

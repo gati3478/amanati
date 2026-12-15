@@ -10,7 +10,7 @@ async function sealed(code: string, bins: Record<string, string>) {
     fakeBin(dir, name, body);
   }
 
-  const script = `import { credentialSource, ensureMailboxes, ensureSignedIn, readSecret } from ${JSON.stringify(join(SCRIPTS, "secrets.ts"))};
+  const script = `import { credentialSource, ensureMailboxes, ensureSignedIn, readSecret } from ${JSON.stringify(join(SCRIPTS, "managers/secrets.ts"))};
 try { ${code} } catch (e) { console.error(e.constructor.name + ": " + e.message); process.exit(1); }`;
 
   const ran = await runScript("-e", [script], { PATH: dir, HOME: dir, MARK: join(dir, "unlocked"), CALLS: join(dir, "calls") });

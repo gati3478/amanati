@@ -4,7 +4,7 @@
 // setup.ts writes it.
 
 import { describe, expect, test } from "bun:test";
-import { install } from "../scripts/machine.ts";
+import { install } from "../scripts/setup/machine.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fakeBin, runScript, tempDir } from "./harness.ts";

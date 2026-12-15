@@ -770,15 +770,11 @@ describe("the ledger", () => {
     const t = await setup({ parcels: [parcel({ shipmentId: 7, trCode: "1Z1", declaredUsd: "20.00" })] });
     const line = { key: "a.com #1 /1", title: "x", qty: 1, paid: 2000, declared: 2000 };
     const base = { at: "2026-11-17T10:00:00Z", forwarder: "boxette", event: "create", currency: "USD", declared: 2000, lines: [line] };
-    writeFileSync(
-      ledgerFile(t.dir),
-      [
-        { ...base, parcel: 7, trackCode: "1Z1" },
-        { ...base, parcel: 9, trackCode: "1Z9" },
-      ]
-        .map((e) => JSON.stringify(e))
-        .join("\n") + "\n",
-    );
+    const entries = [
+      { ...base, parcel: 7, trackCode: "1Z1" },
+      { ...base, parcel: 9, trackCode: "1Z9" },
+    ];
+    writeFileSync(ledgerFile(t.dir), `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`);
 
     const r = await t.run(["ledger"]);
     expect(r.code).toBe(0);

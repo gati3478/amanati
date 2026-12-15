@@ -2,7 +2,7 @@
 // so (a run of zeros, or a counting pattern), and only a code's last four digits may be real.
 
 import { expect, test } from "bun:test";
-import { FORWARDERS } from "../scripts/forwarders.ts";
+import { FORWARDERS } from "../scripts/forwarders/forwarders.ts";
 
 const ORDER_AFTER_HASH = /#[A-Z]{0,4}-?\d{6,}\b/g; // a shop's order after # ("#M0000000001", "#MPR-0000001")
 // A forwarder's parcel id, after "parcel " or as the ledger names it ("boxette:"), for each

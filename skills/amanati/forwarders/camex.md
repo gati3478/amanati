@@ -1,6 +1,6 @@
 # Camex (camex.ge)
 
-A forwarder for shopping in the UK, Germany, Turkey, Greece and China: a warehouse address per origin, then freight to Tbilisi. The site, https://camex.ge, is server-rendered PHP with no API, official or otherwise: every address is `?module=<name>`, and the answers are HTML pages. `scripts/camex-client.ts` signs in, GETs the parcel tabs and holds the two writes of a filing; `scripts/camex-rules.ts` reads the pages; `scripts/camex-plan.ts` decides a filing; `scripts/camex.ts` is the command line. What is declared is `camex-rulings.md`.
+A forwarder for shopping in the UK, Germany, Turkey, Greece and China: a warehouse address per origin, then freight to Tbilisi. The site, https://camex.ge, is server-rendered PHP with no API, official or otherwise: every address is `?module=<name>`, and the answers are HTML pages. `scripts/forwarders/camex/camex-client.ts` signs in, GETs the parcel tabs and holds the two writes of a filing; `scripts/forwarders/camex/camex-rules.ts` reads the pages; `scripts/forwarders/camex/camex-plan.ts` decides a filing; `scripts/camex.ts` is the command line. What is declared is `camex-rulings.md`.
 
 Read on 19-11-2026: the pages signed in, and the site's public scripts (`js/custom.js`, `js/events.js`, `js/dmuploader.js`) for what each address does. Filing was built from the form and those scripts; the first declaration went through it on 20-11-2026 (§ Parcels, § Not known).
 
@@ -39,7 +39,7 @@ What Camex's list cannot say stays false or empty: held at customs, split flight
 
 ## The customs limit
 
-The site states neither the 300 GEL limit nor a rate. The limit is the law's (`reference/customs.md`); the rates are the National Bank's own, read from its public JSON by `scripts/nbg.ts`. Same-store parcels are summed in GEL, each at its own currency's rate, and only within one origin: the London and German warehouses fly separately, so their parcels never share a flight.
+The site states neither the 300 GEL limit nor a rate. The limit is the law's (`reference/customs.md`); the rates are the National Bank's own, read from its public JSON by `scripts/core/nbg.ts`. Same-store parcels are summed in GEL, each at its own currency's rate, and only within one origin: the London and German warehouses fly separately, so their parcels never share a flight.
 
 ## Filing
 

@@ -2,8 +2,8 @@
 // I = insurance, L = lifecycle, R = robustness) follow the 16-11-2026 scenario matrix.
 
 import { describe, expect, test } from "bun:test";
-import { nearLimitWarning, neighbourWarnings, reachesLimit, type Neighbour } from "../scripts/customs.ts";
-import { neighbours, type Parcel } from "../scripts/boxette-rules.ts";
+import { nearLimitWarning, neighbourWarnings, reachesLimit, type Neighbour } from "../scripts/core/customs.ts";
+import { neighbours, type Parcel } from "../scripts/forwarders/boxette/boxette-rules.ts";
 import { at, L270 } from "./specs.ts";
 import detentions from "./fixtures/detentions.json";
 
@@ -77,7 +77,7 @@ describe("same-store neighbours (C6–C9)", () => {
 
 describe("forwarder-neutral", () => {
   test("customs.ts imports nothing Boxette", async () => {
-    const text = await Bun.file(new URL("../scripts/customs.ts", import.meta.url)).text();
+    const text = await Bun.file(new URL("../scripts/core/customs.ts", import.meta.url)).text();
     const imports = text.split("\n").filter((l) => l.startsWith("import "));
     expect(imports.filter((l) => /boxette/i.test(l))).toEqual([]);
   });

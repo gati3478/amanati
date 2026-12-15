@@ -27,9 +27,9 @@
 // forwarders/boxette.md has the rules that fill it.
 
 import { dirname, extname, join } from "node:path";
-import { die, parseArgs, runMain, type Parsed, type Shape } from "./cli.ts";
-import { Boxette } from "./boxette-client.ts";
-import { BOXETTE_TABLE, boxetteRulings } from "./boxette-profile.ts";
+import { die, parseArgs, runMain, type Parsed, type Shape } from "./core/cli.ts";
+import type { Boxette } from "./forwarders/boxette/boxette-client.ts";
+import { BOXETTE_TABLE, boxetteRulings } from "./forwarders/boxette/boxette-profile.ts";
 import {
   BOXETTE_CURRENCY,
   BOXETTE_ID,
@@ -47,21 +47,37 @@ import {
   type InvoiceFile,
   type Limits,
   type ListedParcel,
-} from "./boxette-rules.ts";
-import { gel, rateOf } from "./customs.ts";
-import { addedParcel, planFiling, refuseFiledLines, refuseUnledgeredTwin, type FilingFacts, type FilingPlan } from "./boxette-plan.ts";
-import { AmbiguousWrite, ParcelError } from "./errors.ts";
-import { parseLedgerInput } from "./ledger-entry.ts";
-import { checkLedger } from "./ledger-check.ts";
-import { boxetteOpener, boxetteSource } from "./parcel-sources.ts";
-import { readDismissals } from "./ledger-store.ts";
-import { formatMinor } from "./money.ts";
-import { normalizeStored, trackSuffix } from "./track.ts";
-import { cacheDir } from "./dirs.ts";
-import { writePrivate } from "./cache.ts";
-import { backfill, type FilingPort, ledgerForChecks, now, printLines, readSpec, record as recordEntry, runFiling } from "./filing.ts";
-import { dismiss } from "./dismiss.ts";
-import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
+} from "./forwarders/boxette/boxette-rules.ts";
+import { gel, rateOf } from "./core/customs.ts";
+import {
+  addedParcel,
+  planFiling,
+  refuseFiledLines,
+  refuseUnledgeredTwin,
+  type FilingFacts,
+  type FilingPlan,
+} from "./forwarders/boxette/boxette-plan.ts";
+import { AmbiguousWrite, ParcelError } from "./core/errors.ts";
+import { parseLedgerInput } from "./ledger/ledger-entry.ts";
+import { checkLedger } from "./ledger/ledger-check.ts";
+import { boxetteOpener, boxetteSource } from "./forwarders/parcel-sources.ts";
+import { readDismissals } from "./ledger/ledger-store.ts";
+import { formatMinor } from "./core/money.ts";
+import { normalizeStored, trackSuffix } from "./core/track.ts";
+import { cacheDir } from "./core/dirs.ts";
+import { writePrivate } from "./core/cache.ts";
+import {
+  backfill,
+  type FilingPort,
+  ledgerForChecks,
+  now,
+  printLines,
+  readSpec,
+  record as recordEntry,
+  runFiling,
+} from "./forwarders/filing.ts";
+import { dismiss } from "./ledger/dismiss.ts";
+import { declarePolicy, loadProfile, type Profile } from "./core/profile.ts";
 
 // Shipped with the skill, read-only; a refresh goes to the cache, which wins when present.
 const CATEGORIES_FILE = "boxette-categories.json";
@@ -104,10 +120,12 @@ async function readInvoice(path: string | null): Promise<InvoiceFile> {
   return { ext: extname(path).slice(1).toLowerCase(), base64: Buffer.from(await file.arrayBuffer()).toString("base64") };
 }
 
-const elide = (p: any) =>
-  p?.invoiceFile?.fileContentInBase64
-    ? { ...p, invoiceFile: { ...p.invoiceFile, fileContentInBase64: `<${p.invoiceFile.fileContentInBase64.length} base64 chars>` } }
+const elide = (p: Record<string, unknown>) => {
+  const file = p?.invoiceFile as { fileContentInBase64?: string } | null | undefined;
+  return file?.fileContentInBase64
+    ? { ...p, invoiceFile: { ...file, fileContentInBase64: `<${file.fileContentInBase64.length} base64 chars>` } }
     : p;
+};
 
 // The approval view, what a yes approves (docs/VOICE.md): the parcel in a line (an update's by
 // its id), every line from the invoice to the declaration, the total against the 300 GEL limit,
@@ -541,7 +559,7 @@ async function main(): Promise<void> {
 
     case "categories": {
       if (flags.has("--refresh")) {
-        writePrivate(CATEGORIES_FILE, JSON.stringify(await bx.categories(), null, 1) + "\n");
+        writePrivate(CATEGORIES_FILE, `${JSON.stringify(await bx.categories(), null, 1)}\n`);
       }
 
       for (const c of await categories()) {

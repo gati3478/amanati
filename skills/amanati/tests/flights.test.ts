@@ -2,8 +2,8 @@
 // parcel views alone. Pure.
 
 import { describe, expect, test } from "bun:test";
-import { arrivalRecord, lanes, RECORD_MIN, RECORD_SIZE } from "../scripts/flights.ts";
-import type { ParcelView } from "../scripts/parcel.ts";
+import { arrivalRecord, lanes, RECORD_MIN, RECORD_SIZE } from "../scripts/dashboard/flights.ts";
+import type { ParcelView } from "../scripts/core/parcel.ts";
 import { lacking, type Loose } from "./specs.ts";
 
 const view = (id: number, over: Loose<ParcelView> = {}): ParcelView =>

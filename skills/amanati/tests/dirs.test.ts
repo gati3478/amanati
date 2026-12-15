@@ -3,13 +3,19 @@
 
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { cacheDir, configDir, dataDir } from "../scripts/dirs.ts";
-import { loadProfile, parseProfile } from "../scripts/profile.ts";
-import { tempDir } from "./harness.ts";
+import { cacheDir, configDir, dataDir, SKILL_DIR } from "../scripts/core/dirs.ts";
+import { loadProfile, parseProfile } from "../scripts/core/profile.ts";
+import { SKILL_ROOT, tempDir } from "./harness.ts";
 import { userInfo } from "node:os";
 
 const APP = "amanati";
 const FIXTURE = join(import.meta.dir, "fixtures", "profile-proton.toml");
+
+// Every path a script takes from where the code sits starts here, so a script moved to a folder
+// still finds the dashboard's files, the add-ons beside the skill and the password script.
+test("SKILL_DIR is the skill's own folder", () => {
+  expect(SKILL_DIR).toBe(SKILL_ROOT);
+});
 
 describe("XDG directories", () => {
   const cases = [
@@ -39,7 +45,7 @@ describe("the profile's defaults", () => {
     const text = await Bun.file(FIXTURE).text();
     const data = join(tempDir(), "data");
     expect(parseProfile(text, "/profile/dir", data).ledgerPath).toBe(join(data, "ledger.jsonl"));
-    expect(parseProfile(text + '\n[ledger]\npath = "x.jsonl"\n', "/profile/dir", data).ledgerPath).toBe("/profile/dir/x.jsonl");
+    expect(parseProfile(`${text}\n[ledger]\npath = "x.jsonl"\n`, "/profile/dir", data).ledgerPath).toBe("/profile/dir/x.jsonl");
   });
 
   test("a mailbox cert named without a folder sits beside the profile", async () => {

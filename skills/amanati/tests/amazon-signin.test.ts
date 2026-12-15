@@ -1,7 +1,7 @@
 // Offline tests for amazon-signin.ts: which sign-in step a page is.
 
 import { describe, expect, test } from "bun:test";
-import { signInStep, type Page } from "../scripts/amazon-signin.ts";
+import { signInStep, type Page } from "../scripts/amazon/amazon-signin.ts";
 
 const HOST = "amazon.com";
 const page = (path: string, visible: string[] = [], text = "", host = "www.amazon.com"): Page => ({ host, path, visible, text });

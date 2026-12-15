@@ -4,7 +4,7 @@
 // stand-in day (scenes.ts).
 
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
-import { buildDashboard, SCHEMA } from "../scripts/dashboard-data.ts";
+import { buildDashboard, SCHEMA } from "../scripts/dashboard/dashboard-data.ts";
 import { all, COLORS, loadPage, mountPage, textOf, type Node } from "./page.ts";
 import { scene } from "./scenes.ts";
 

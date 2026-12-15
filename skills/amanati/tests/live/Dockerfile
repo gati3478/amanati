@@ -1,5 +1,5 @@
 # The Linux machine the live checks run on (tests/live/linux.sh builds and starts it): bun, and each
-# program the scripts run, installed as scripts/machine.ts tells a Linux user to install it, so a
+# program the scripts run, installed as scripts/setup/machine.ts tells a Linux user to install it, so a
 # package it names wrongly fails this build. Debian, since the bun image is. No account of anyone's.
 #   himalaya            its maker's release binary (distributions carry an older one or none)
 #   chromium, poppler-utils, libsecret-tools   machine.ts's apt names

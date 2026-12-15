@@ -16,19 +16,34 @@
 // forwarders/usa2georgia-rulings.md says what is declared from it.
 
 import { extname } from "node:path";
-import { die, parseArgs, runMain, type Shape } from "./cli.ts";
-import { gel, rateOf, type Line300 } from "./customs.ts";
-import { AmbiguousWrite, ParcelError } from "./errors.ts";
-import { backfill, type FilingPort, ledgerForChecks, printLines, readEntry, refuseHeldLines, runFiling } from "./filing.ts";
-import { parseLedgerInput, type LedgerInput } from "./ledger-entry.ts";
-import { ledgerId, type LedgerEntry } from "./ledger-format.ts";
-import { formatMinor, formatMoney, type Currency } from "./money.ts";
-import { u2gOpener, u2gSource } from "./parcel-sources.ts";
-import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
-import { normalizeStored, sameTrack } from "./track.ts";
-import type { Usa2Georgia } from "./usa2georgia-client.ts";
-import { changesAgainst, commentAction, parcelComment, planU2gFiling, type U2gFacts, type U2gPlan } from "./usa2georgia-plan.ts";
-import { codeOf, U2G_ID, U2G_NAME, type Flight, type Read, type Stored, type U2gParcel } from "./usa2georgia-rules.ts";
+import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { gel, rateOf, type Line300 } from "./core/customs.ts";
+import { AmbiguousWrite, ParcelError } from "./core/errors.ts";
+import { backfill, type FilingPort, ledgerForChecks, printLines, readEntry, refuseHeldLines, runFiling } from "./forwarders/filing.ts";
+import { parseLedgerInput, type LedgerInput } from "./ledger/ledger-entry.ts";
+import { ledgerId, type LedgerEntry } from "./ledger/ledger-format.ts";
+import { formatMinor, formatMoney, type Currency } from "./core/money.ts";
+import { u2gOpener, u2gSource } from "./forwarders/parcel-sources.ts";
+import { declarePolicy, loadProfile, type Profile } from "./core/profile.ts";
+import { normalizeStored, sameTrack } from "./core/track.ts";
+import type { Usa2Georgia } from "./forwarders/usa2georgia/usa2georgia-client.ts";
+import {
+  changesAgainst,
+  commentAction,
+  parcelComment,
+  planU2gFiling,
+  type U2gFacts,
+  type U2gPlan,
+} from "./forwarders/usa2georgia/usa2georgia-plan.ts";
+import {
+  codeOf,
+  U2G_ID,
+  U2G_NAME,
+  type Flight,
+  type Read,
+  type Stored,
+  type U2gParcel,
+} from "./forwarders/usa2georgia/usa2georgia-rules.ts";
 
 const SCRIPT = "usa2georgia";
 

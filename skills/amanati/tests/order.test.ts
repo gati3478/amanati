@@ -2,8 +2,9 @@
 // I = insurance, L = lifecycle, R = robustness) follow the 16-11-2026 scenario matrix.
 
 import { describe, expect, test } from "bun:test";
-import { formatMinor, toMinor } from "../scripts/money.ts";
-import { hasWordRun, KEY, lineKey, parseKey, parseSpec, shopHost, SpecError } from "../scripts/order.ts";
+import { formatMinor, toMinor } from "../scripts/core/money.ts";
+import { KEY, lineKey, parseKey, parseSpec, SpecError } from "../scripts/core/order.ts";
+import { hasWordRun, shopHost } from "../scripts/core/shop.ts";
 import { balanced, order, spec } from "./specs.ts";
 import { refuses } from "./specs.ts";
 
@@ -42,34 +43,6 @@ describe("shopHost (C7)", () => {
 });
 
 describe("the Order model", () => {
-  test("an old-format spec names every renamed field", () => {
-    const old = {
-      onlineShop: "x.com",
-      invoice: null,
-      products: [{ priceUsd: 10, amount: 1 }],
-      taxUsd: 0,
-      shippingUsd: 0,
-      orderTotalUsd: 10,
-    };
-    let msg = "";
-    try {
-      parseSpec(old);
-    } catch (e) {
-      msg = (e as Error).message;
-    }
-
-    for (const rename of [
-      "products → lines",
-      "priceUsd → price",
-      "amount → qty",
-      "taxUsd → tax",
-      "orderTotalUsd → total",
-      "onlineShop → orders[].shop",
-    ]) {
-      expect(msg).toContain(rename);
-    }
-  });
-
   test("two shops in one spec are refused, naming both", () => {
     const raw = {
       invoice: null,

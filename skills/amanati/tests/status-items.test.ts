@@ -1,8 +1,8 @@
 // status-items.ts: what needs the user, from the forwarders' views, the ledger and the dismissals. Pure.
 
 import { describe, expect, test } from "bun:test";
-import type { LedgerEntry } from "../scripts/ledger-format.ts";
-import type { ParcelView } from "../scripts/parcel.ts";
+import type { LedgerEntry } from "../scripts/ledger/ledger-format.ts";
+import type { ParcelView } from "../scripts/core/parcel.ts";
 import { lacking } from "./specs.ts";
 import {
   itemLine,
@@ -10,11 +10,11 @@ import {
   nearLineItems,
   parcelItems,
   rank,
-  saysShipped,
   STAGE_AGE_DAYS,
   storedItems,
   type Item,
-} from "../scripts/status-items.ts";
+} from "../scripts/core/status-items.ts";
+import { saysShipped } from "../scripts/mail/mail-search.ts";
 
 const view = (id: number, over: Partial<ParcelView> = {}): ParcelView => ({
   forwarder: "boxette",

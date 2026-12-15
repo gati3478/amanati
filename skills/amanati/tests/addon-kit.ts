@@ -15,11 +15,11 @@ export { named, OP_OWN, opStored, put, registry, stopWorlds, world, written, typ
 export { lacking, type Loose } from "./specs.ts";
 
 // The core's modules, by the names api.ts does not offer.
-export { boxetteView, type Limits, type ListedParcel } from "../scripts/boxette-rules.ts";
-export { BrowserError } from "../scripts/browser.ts";
-export { amazon } from "../scripts/checks.ts";
-export { buildDashboard, DATASETS, leaksIn, type DashboardInput, type Secret } from "../scripts/dashboard-data.ts";
-export { withPanels } from "../scripts/dashboard-page.ts";
-export { parseProfile } from "../scripts/profile.ts";
-export { readState } from "../scripts/state.ts";
-export { DASHBOARD, itemLine, ledgerGaps, MAIL, rank, storedItems, type Source } from "../scripts/status-items.ts";
+export { boxetteView, type Limits, type ListedParcel } from "../scripts/forwarders/boxette/boxette-rules.ts";
+export { BrowserError } from "../scripts/browser/browser.ts";
+export { amazon } from "../scripts/setup/checks.ts";
+export { buildDashboard, DATASETS, leaksIn, type DashboardInput, type Secret } from "../scripts/dashboard/dashboard-data.ts";
+export { withPanels } from "../scripts/dashboard/dashboard-page.ts";
+export { parseProfile } from "../scripts/core/profile.ts";
+export { readState } from "../scripts/core/state.ts";
+export { DASHBOARD, itemLine, ledgerGaps, MAIL, rank, storedItems, type Source } from "../scripts/core/status-items.ts";

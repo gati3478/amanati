@@ -1,9 +1,9 @@
 // Offline tests for amazon-order.ts, on invented orders in the shape of amazon.com's order details page.
 
 import { describe, expect, test } from "bun:test";
-import { parseOrder as parseOn } from "../scripts/amazon-pages.ts";
-import { itemLine, orderOrWarning, toOrder } from "../scripts/amazon-order.ts";
-import { parseSpec } from "../scripts/order.ts";
+import { parseOrder as parseOn } from "../scripts/amazon/amazon-pages.ts";
+import { itemLine, orderOrWarning, toOrder } from "../scripts/amazon/amazon-order.ts";
+import { parseSpec } from "../scripts/core/order.ts";
 
 // Most pages here are amazon.com's.
 const parseOrder = (text: string, host = "amazon.com") => parseOn(text, host);

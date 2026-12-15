@@ -4,11 +4,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { browser, forwarder, pluginVerdicts, render, tokenVerdict, versionIn } from "../scripts/checks.ts";
-import { install, upgrade } from "../scripts/machine.ts";
-import { ParcelError } from "../scripts/errors.ts";
-import type { ParcelSource } from "../scripts/parcel.ts";
-import type { Profile } from "../scripts/profile.ts";
+import { browser, forwarder, pluginVerdicts, render, tokenVerdict, versionIn } from "../scripts/setup/checks.ts";
+import { install, upgrade } from "../scripts/setup/machine.ts";
+import { ParcelError } from "../scripts/core/errors.ts";
+import type { ParcelSource } from "../scripts/core/parcel.ts";
+import type { Profile } from "../scripts/core/profile.ts";
 import { startFakeBoxette, type FakeState } from "./fake-boxette.ts";
 import { startFakeChromium, type FakeChromium } from "./fake-chromium.ts";
 import { fakeBin, passItem, runScript, secret, tempDir } from "./harness.ts";
@@ -33,7 +33,7 @@ const amazonPage = (host: string, signedIn: boolean) => ({
   text: "",
 });
 
-let stops: (() => void)[] = [];
+const stops: (() => void)[] = [];
 afterEach(() => {
   stops.splice(0).forEach((stop) => stop());
 });

@@ -3,7 +3,7 @@
 // stand-in.
 
 import { expect, test } from "bun:test";
-import { nbgRates } from "../scripts/nbg.ts";
+import { nbgRates } from "../scripts/core/nbg.ts";
 import { runScript, SKILL_ROOT, tempDir } from "./harness.ts";
 
 const PRINT_NBG = "console.log(process.env.AMANATI_NBG_URL)";

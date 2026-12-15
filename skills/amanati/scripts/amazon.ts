@@ -34,18 +34,18 @@ import {
   type Shipment,
   type Totals,
   type TrackPage,
-} from "./amazon-pages.ts";
-import { clickExpression, focusExpression, PAGE_PROBE, signInStep, type Page } from "./amazon-signin.ts";
-import { itemLine, orderOrWarning, type SpecOrder } from "./amazon-order.ts";
-import { die, parseArgs, runMain, type Shape } from "./cli.ts";
-import { ParcelError } from "./errors.ts";
-import { BrowserError, openTab, withTab, type Tab } from "./browser.ts";
-import { ensureBrowser } from "./browser-launch.ts";
-import type { Field } from "./credentials.ts";
-import { formatMinor } from "./money.ts";
-import { loadProfile, type Profile } from "./profile.ts";
-import { credentialSource, readSecret } from "./secrets.ts";
-import { writeOwnerOnly } from "./files.ts";
+} from "./amazon/amazon-pages.ts";
+import { clickExpression, focusExpression, PAGE_PROBE, signInStep, type Page } from "./amazon/amazon-signin.ts";
+import { itemLine, orderOrWarning, type SpecOrder } from "./amazon/amazon-order.ts";
+import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { ParcelError } from "./core/errors.ts";
+import { BrowserError, openTab, withTab, type Tab } from "./browser/browser.ts";
+import { ensureBrowser } from "./browser/browser-launch.ts";
+import type { Field } from "./managers/credentials.ts";
+import { formatMinor } from "./core/money.ts";
+import { loadProfile, type Profile } from "./core/profile.ts";
+import { credentialSource, readSecret } from "./managers/secrets.ts";
+import { writeOwnerOnly } from "./core/files.ts";
 
 const EXIT_HAND_OVER = 2;
 

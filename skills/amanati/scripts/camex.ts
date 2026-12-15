@@ -16,12 +16,19 @@
 // says what is declared from it.
 
 import { basename } from "node:path";
-import type { Camex } from "./camex-client.ts";
-import { planCamexFiling, type CamexFacts, type CamexPlan } from "./camex-plan.ts";
-import { CAMEX_ID, CAMEX_NAME, camexView, type CamexParcel, type DeclForm, type StoredDeclaration } from "./camex-rules.ts";
-import { die, parseArgs, runMain, type Shape } from "./cli.ts";
-import { gel, rateOf, type Line300 } from "./customs.ts";
-import { AmbiguousWrite, ParcelError } from "./errors.ts";
+import type { Camex } from "./forwarders/camex/camex-client.ts";
+import { planCamexFiling, type CamexFacts, type CamexPlan } from "./forwarders/camex/camex-plan.ts";
+import {
+  CAMEX_ID,
+  CAMEX_NAME,
+  camexView,
+  type CamexParcel,
+  type DeclForm,
+  type StoredDeclaration,
+} from "./forwarders/camex/camex-rules.ts";
+import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { gel, rateOf, type Line300 } from "./core/customs.ts";
+import { AmbiguousWrite, ParcelError } from "./core/errors.ts";
 import {
   arrive,
   backfill,
@@ -33,13 +40,13 @@ import {
   record,
   refuseHeldLines,
   runFiling,
-} from "./filing.ts";
-import { parseLedgerInput, type LedgerInput } from "./ledger-entry.ts";
-import { ledgerId } from "./ledger-format.ts";
-import { formatMinor, formatMoney } from "./money.ts";
-import { camexOpener, camexSource } from "./parcel-sources.ts";
-import { declarePolicy, loadProfile, type Profile } from "./profile.ts";
-import { normalizeStored, sameTrack } from "./track.ts";
+} from "./forwarders/filing.ts";
+import { parseLedgerInput, type LedgerInput } from "./ledger/ledger-entry.ts";
+import { ledgerId } from "./ledger/ledger-format.ts";
+import { formatMinor, formatMoney } from "./core/money.ts";
+import { camexOpener, camexSource } from "./forwarders/parcel-sources.ts";
+import { declarePolicy, loadProfile, type Profile } from "./core/profile.ts";
+import { normalizeStored, sameTrack } from "./core/track.ts";
 
 const SCRIPT = "camex";
 

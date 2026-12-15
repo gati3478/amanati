@@ -3,11 +3,11 @@
 // on loopback in the sealed harness, its profile table, and NBG's rates.
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { camexView, parseTab, TABS, type CamexParcel } from "../scripts/camex-rules.ts";
-import { nbgRates, parseNbgRates } from "../scripts/nbg.ts";
-import { camexOpener, camexSource, sourcesFor } from "../scripts/parcel-sources.ts";
-import { parseProfile } from "../scripts/profile.ts";
-import type { Camex } from "../scripts/camex-client.ts";
+import { camexView, parseTab, TABS, type CamexParcel } from "../scripts/forwarders/camex/camex-rules.ts";
+import { nbgRates, parseNbgRates } from "../scripts/core/nbg.ts";
+import { camexOpener, camexSource, sourcesFor } from "../scripts/forwarders/parcel-sources.ts";
+import { parseProfile } from "../scripts/core/profile.ts";
+import type { Camex } from "../scripts/forwarders/camex/camex-client.ts";
 import { startFakeCamex, tabPage, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -579,8 +579,8 @@ describe("the client", () => {
     const r = await runScript(
       "-e",
       [
-        `import { Camex } from "./scripts/camex-client.ts";
-       import { ParcelError } from "./scripts/errors.ts";
+        `import { Camex } from "./scripts/forwarders/camex/camex-client.ts";
+       import { ParcelError } from "./scripts/core/errors.ts";
        const cx = new Camex(${settings}, { manager: "proton-pass", token: null }${timeoutMs === undefined ? "" : `, ${timeoutMs}`});
        try {
          const first = await cx.parcels();
@@ -716,7 +716,7 @@ describe("camex.ts", () => {
     );
     const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), AMANATI_NBG_URL: `${fake.url}nbg` };
     if (ledger.length) {
-      writeFileSync(ledgerFile(dir), ledger.map((e) => JSON.stringify(e)).join("\n") + "\n");
+      writeFileSync(ledgerFile(dir), `${ledger.map((e) => JSON.stringify(e)).join("\n")}\n`);
     }
 
     const entry = (body: object) => {

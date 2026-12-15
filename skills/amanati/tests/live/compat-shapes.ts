@@ -7,8 +7,8 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { configDir, dataDir } from "../../scripts/dirs.ts";
-import { FORWARDER_TABLES } from "../../scripts/forwarders.ts";
+import { configDir, dataDir } from "../../scripts/core/dirs.ts";
+import { FORWARDER_TABLES } from "../../scripts/forwarders/forwarders.ts";
 import { ledgerShapes, profileShapes, uncovered } from "../compat-shapes.ts";
 
 const FIXTURES = join(import.meta.dir, "..", "fixtures", "compat");

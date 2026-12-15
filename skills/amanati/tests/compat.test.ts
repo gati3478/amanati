@@ -8,10 +8,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FORWARDER_TABLES } from "../scripts/forwarders.ts";
-import { dismissals, latestEntries, recentOrderIds } from "../scripts/ledger-format.ts";
-import { boxetteOpener, camexOpener, u2gOpener } from "../scripts/parcel-sources.ts";
-import { parseProfile } from "../scripts/profile.ts";
+import { FORWARDER_TABLES } from "../scripts/forwarders/forwarders.ts";
+import { dismissals, latestEntries, recentOrderIds } from "../scripts/ledger/ledger-format.ts";
+import { boxetteOpener, camexOpener, u2gOpener } from "../scripts/forwarders/parcel-sources.ts";
+import { parseProfile } from "../scripts/core/profile.ts";
 import { ledgerShapes, profileShapes } from "./compat-shapes.ts";
 import { startFakeBoxette } from "./fake-boxette.ts";
 import { startFakeCamex } from "./fake-camex.ts";
@@ -102,7 +102,7 @@ describe("the commands on that profile and ledger", () => {
     receiveTcountryExpectedDate: null,
   });
 
-  let stops: (() => void)[] = [];
+  const stops: (() => void)[] = [];
   afterEach(() => {
     stops.splice(0).forEach((stop) => stop());
   });

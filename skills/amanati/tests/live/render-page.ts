@@ -17,12 +17,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { openTab } from "../../scripts/browser.ts";
-import { launchHeadless } from "../../scripts/browser-launch.ts";
-import { buildDashboard, NO_EXTRAS } from "../../scripts/dashboard-data.ts";
-import { addons } from "../../scripts/addon.ts";
-import { localPage, readLook, withPanels } from "../../scripts/dashboard-page.ts";
-import { chromiumAt } from "../../scripts/machine.ts";
+import { openTab } from "../../scripts/browser/browser.ts";
+import { launchHeadless } from "../../scripts/browser/browser-launch.ts";
+import { buildDashboard, NO_EXTRAS } from "../../scripts/dashboard/dashboard-data.ts";
+import { addons } from "../../scripts/addon/addon.ts";
+import { localPage, readLook, withPanels } from "../../scripts/dashboard/dashboard-page.ts";
+import { chromiumAt } from "../../scripts/setup/machine.ts";
 import { scene, SCENES, withMonths, type SceneName } from "../scenes.ts";
 
 const SHIPPED = join(import.meta.dir, "..", "..", "dashboard");

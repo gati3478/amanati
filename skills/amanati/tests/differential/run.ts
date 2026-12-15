@@ -30,7 +30,12 @@ const repo = (await Bun.$`git rev-parse --show-toplevel`.text()).trim();
 const tree = mkdtempSync(join(tmpdir(), "parcel-diff-"));
 try {
   await Bun.$`git -C ${repo} archive ${ref} | tar -x -C ${tree}`;
-  const base = (await import(ENTRY.map((entry) => join(tree, entry)).find(existsSync)!)) as {
+  const entry = ENTRY.map((at) => join(tree, at)).find(existsSync);
+  if (!entry) {
+    throw new Error(`${ref} holds no tests/differential/entry.ts: it is older than the differential`);
+  }
+
+  const base = (await import(entry)) as {
     fileOne: (raw: unknown, rate: number, facts?: Facts) => Filed;
   };
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { LIMITS, writes } from "./fake-boxette.ts";
-import { install } from "../scripts/machine.ts";
+import { install } from "../scripts/setup/machine.ts";
 import { fakeBin, passItem, runScript } from "./harness.ts";
 import {
   ALL_MAIL,
@@ -1145,6 +1145,49 @@ describe("an add that stops", () => {
     expect([r.err, r.code]).toEqual(["", 0]);
     expect(written(w).declare).toEqual({ shipping: true, gift_cards: false });
   });
+
+  test("for a typed answer and a yes-or-no one at once, it says how many of each, as a question tool asks them apart", async () => {
+    const listed = (shipmentId: number, commonStatusCode: string) => ({
+      shipmentId,
+      commonStatusCode,
+      onlineShop: "shop.example",
+      declaredUsd: "10.00",
+      isDeclared: true,
+      services: [],
+      trCode: null,
+      description: "",
+      shipmentTypeId: 3,
+      isPaid: null,
+      isDetainedAtCustoms: false,
+      commonStatusDate: null,
+      receiveTcountryExpectedDate: null,
+    });
+    const w = seeded(SECRETS + DECLARE);
+    w.account.office = null;
+    w.parcels.push(
+      listed(4, "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE"),
+      listed(5, "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY"),
+      listed(6, "COMMON_STATUS_DELIVERED"),
+    );
+    const asked = await named(w, ["add", "forwarder", "boxette", "--login", "Personal/Boxette", ...RULINGS], registry(w, "none"));
+    expect(asked.err.trim()).toBe(
+      [
+        "setup: add forwarder boxette needs 2 answers: 1 typed, 1 yes or no. Put each to the user, then run it again with every flag.",
+        "",
+        "--pickup-office-id",
+        "  Which Boxette office do you collect your parcels from?",
+        "      1  Office One  1 Example St",
+        "      2  Office Two  2 Example Ave",
+        "    One number.",
+        "",
+        "--earlier",
+        "  Boxette already has 2 parcels from before this setup. Leave them out of your to-dos?",
+        "    y  they stay on the dashboard and are never raised",
+        "    n  each is raised until you record or dismiss it",
+      ].join("\n"),
+    );
+    expect(text(w)).toBe(SECRETS + DECLARE);
+  });
 });
 
 describe("add mailbox", () => {
@@ -1822,7 +1865,7 @@ describe("setup.ts install", () => {
 
 describe("show, with a look named", () => {
   test("says the file the local page wears, for whoever makes the user's own page from it", async () => {
-    const r = await named(seeded(SECRETS + '\n[dashboard]\nlook = "gruvbox-hard"\n'), ["show"]);
+    const r = await named(seeded(`${SECRETS}\n[dashboard]\nlook = "gruvbox-hard"\n`), ["show"]);
     expect(r.lines.slice(-2)).toEqual([
       "dashboard: the local page; a page of the user's own is not made yet",
       expect.stringMatching(/^look: .*\/dashboard\/looks\/gruvbox-hard\.json$/),
@@ -1832,10 +1875,10 @@ describe("show, with a look named", () => {
 
 describe("remove", () => {
   test("a mailbox by its name: its table goes, every other byte stays", async () => {
-    const w = seeded(SECRETS + MAILBOX("one") + "\n# the second\n" + MAILBOX("two").trimStart() + DECLARE);
+    const w = seeded(`${SECRETS}${MAILBOX("one")}\n# the second\n${MAILBOX("two").trimStart()}${DECLARE}`);
     const r = await named(w, ["remove", "mailbox", "one"]);
     expect(r.err).toBe("");
-    expect(text(w)).toBe(SECRETS + "\n# the second\n" + MAILBOX("two").trimStart() + DECLARE);
+    expect(text(w)).toBe(`${SECRETS}\n# the second\n${MAILBOX("two").trimStart()}${DECLARE}`);
     expect(r.lines).toEqual([`mailbox one removed from ${w.profile}`]);
   });
 

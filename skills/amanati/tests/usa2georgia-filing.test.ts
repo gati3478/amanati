@@ -6,10 +6,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { NotFiled } from "../scripts/errors.ts";
+import { NotFiled } from "../scripts/core/errors.ts";
 import { FIRST_USER } from "./specs.ts";
-import { parseSpec } from "../scripts/order.ts";
-import { changesAgainst, commentAction, parcelComment, planU2gFiling, type U2gFacts } from "../scripts/usa2georgia-plan.ts";
+import { parseSpec } from "../scripts/core/order.ts";
+import {
+  changesAgainst,
+  commentAction,
+  parcelComment,
+  planU2gFiling,
+  type U2gFacts,
+} from "../scripts/forwarders/usa2georgia/usa2georgia-plan.ts";
 import {
   codeOf,
   parseCodes,
@@ -19,7 +25,7 @@ import {
   parseStored,
   type Stored,
   type U2gParcel,
-} from "../scripts/usa2georgia-rules.ts";
+} from "../scripts/forwarders/usa2georgia/usa2georgia-rules.ts";
 import { CODES, SHOPS, startFakeU2g, type FakeU2g } from "./fake-usa2georgia.ts";
 import { fakeBin, ledgerFile, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 
@@ -473,7 +479,7 @@ describe("the command", () => {
     writeFileSync(join(dir, "invoice.pdf"), "%PDF-1.4 a book");
     const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), AMANATI_NBG_URL: `${fake.url}nbg` };
     if (ledger.length) {
-      writeFileSync(ledgerFile(dir), ledger.map((e) => JSON.stringify(e)).join("\n") + "\n");
+      writeFileSync(ledgerFile(dir), `${ledger.map((e) => JSON.stringify(e)).join("\n")}\n`);
     }
 
     // The spec's invoice is the file of that name in the test's folder.

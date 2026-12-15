@@ -2,7 +2,17 @@
 // scripts run is installed. Doctor and setup say a hint from it beside what is missing.
 
 import { describe, expect, test } from "bun:test";
-import { appAt, BREWED_BROWSER, browserAt, browserName, chromiumAt, install, installPlan, quitIt, upgrade } from "../scripts/machine.ts";
+import {
+  appAt,
+  BREWED_BROWSER,
+  browserAt,
+  browserName,
+  chromiumAt,
+  install,
+  installPlan,
+  quitIt,
+  upgrade,
+} from "../scripts/setup/machine.ts";
 
 describe("where Chromium is", () => {
   const MAC = "/Applications/Chromium.app/Contents/MacOS/Chromium";

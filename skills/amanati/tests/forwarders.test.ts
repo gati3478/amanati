@@ -5,12 +5,13 @@
 
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { Secrets } from "../scripts/credentials.ts";
-import { FORWARDER_TABLES, FORWARDERS } from "../scripts/forwarders.ts";
-import { boxetteOpener, camexOpener, opener, OPENERS, sourcesFor, u2gOpener } from "../scripts/parcel-sources.ts";
-import type { ParcelSource } from "../scripts/parcel.ts";
-import { parseProfile } from "../scripts/profile.ts";
-import type { ForwarderTable, Table } from "../scripts/toml-check.ts";
+import type { Secrets } from "../scripts/managers/credentials.ts";
+import { FORWARDER_TABLES, FORWARDERS } from "../scripts/forwarders/forwarders.ts";
+import { boxetteOpener, camexOpener, opener, OPENERS, sourcesFor, u2gOpener } from "../scripts/forwarders/parcel-sources.ts";
+import type { ParcelSource } from "../scripts/core/parcel.ts";
+import { parseProfile } from "../scripts/core/profile.ts";
+import type { Table } from "../scripts/core/toml-check.ts";
+import type { ForwarderTable } from "../scripts/forwarders/forwarder-table.ts";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 const proton = await Bun.file(join(FIXTURES, "profile-proton.toml")).text();

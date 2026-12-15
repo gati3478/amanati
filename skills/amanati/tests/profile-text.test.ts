@@ -1,7 +1,7 @@
 // The profile as setup writes it: tables as text, appended, and one key set in place.
 
 import { describe, expect, test } from "bun:test";
-import { addToTable, append, setKey, setSecret, table } from "../scripts/profile-text.ts";
+import { addToTable, append, setKey, setSecret, table } from "../scripts/core/profile-text.ts";
 
 describe("table", () => {
   test("each value in TOML's form, a key with no value left out", () => {

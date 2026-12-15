@@ -5,8 +5,8 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Field, MANAGERS, type Manager, type Purpose, type Secrets, type Use } from "../scripts/credentials.ts";
-import { PROVIDERS } from "../scripts/managers.ts";
+import { type Field, MANAGERS, type Manager, type Purpose, type Secrets, type Use } from "../scripts/managers/credentials.ts";
+import { PROVIDERS } from "../scripts/managers/managers.ts";
 import { fakeBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 
 type Mode = "own" | "token";
@@ -473,12 +473,12 @@ for (const s of ${JSON.stringify(act.steps)}) {
       : "health" in act
         ? `await step("health", () => ensureSignedIn(secrets));`
         : "find" in act
-          ? `const { findLogins } = await import(${JSON.stringify(join(SCRIPTS, "secrets.ts"))});
+          ? `const { findLogins } = await import(${JSON.stringify(join(SCRIPTS, "managers/secrets.ts"))});
 await step("find", () => findLogins(secrets, ${JSON.stringify(act.find)}, ${JSON.stringify(SITE_PURPOSE)}));`
           : `await step("mailbox", () => ensureMailboxes(secrets, [{ user: ${JSON.stringify(act.mailbox)}, password: ${JSON.stringify(adapter.ref)} }]));`;
 
   const script = `import { appendFileSync, writeFileSync } from "node:fs";
-import { credentialSource, ensureMailboxes, ensureSignedIn, readSecret } from ${JSON.stringify(join(SCRIPTS, "secrets.ts"))};
+import { credentialSource, ensureMailboxes, ensureSignedIn, readSecret } from ${JSON.stringify(join(SCRIPTS, "managers/secrets.ts"))};
 const secrets = ${JSON.stringify(secrets)};
 const known = ${JSON.stringify(known(w))};
 async function step(name, act) {

@@ -29,10 +29,10 @@
 // Secret Key or password.
 
 import { appendFileSync } from "node:fs";
-import { type Field, keyring, type Secrets, type Use } from "../../scripts/credentials.ts";
-import { ONE_PASSWORD } from "../../scripts/manager-1password.ts";
-import { run } from "../../scripts/proc.ts";
-import { checkItem, ensureSignedIn, readSecret, credentialSource as sourceOf } from "../../scripts/secrets.ts";
+import { type Field, keyring, type Secrets, type Use } from "../../scripts/managers/credentials.ts";
+import { ONE_PASSWORD } from "../../scripts/managers/manager-1password.ts";
+import { run } from "../../scripts/core/proc.ts";
+import { checkItem, ensureSignedIn, readSecret, credentialSource as sourceOf } from "../../scripts/managers/secrets.ts";
 
 const OP = "op";
 const MANAGER = { id: "1password", name: "1Password" } as const;
@@ -210,7 +210,10 @@ async function underToken(name: string, own: string): Promise<void> {
   say(`  ensureSignedIn: ${await said(() => ensureSignedIn(secrets))}`);
   await readAll(secrets, VAULT, MADE, true);
   say(
-    `  the guard, another site: ${await said(async () => (await checkItem(source(secrets, VAULT, MADE, { sites: ["another.example"] }), "login", "amazon"), "its own"))}`,
+    `  the guard, another site: ${await said(async () => {
+      await checkItem(source(secrets, VAULT, MADE, { sites: ["another.example"] }), "login", "amazon");
+      return "its own";
+    })}`,
   );
   say(`  an item not there: ${await said(() => readSecret(source(secrets, VAULT, "no-such-item"), "password", "amazon"))}`);
   say(`  a vault not given it (${own}): ${await said(() => readSecret(source(secrets, own, BY_APP), "password", "amazon"))}`);
@@ -309,7 +312,10 @@ async function main(): Promise<void> {
     { mailbox: "another@example.com" },
   ] satisfies Use[]) {
     say(
-      `  ${JSON.stringify(use)}: ${await said(async () => (await checkItem(source(OWN, VAULT, MADE, use), "login", "amazon"), "its own"))}`,
+      `  ${JSON.stringify(use)}: ${await said(async () => {
+        await checkItem(source(OWN, VAULT, MADE, use), "login", "amazon");
+        return "its own";
+      })}`,
     );
   }
 
@@ -416,7 +422,10 @@ async function moveCheck(): Promise<void> {
 
   const told: string[] = [];
   const t = Date.now();
-  const moving = await said(async () => (await ONE_PASSWORD.moveLogins!(OWN, [ref(VAULT, MADE)], MOVED, (r) => told.push(r)), "done"));
+  const moving = await said(async () => {
+    await ONE_PASSWORD.moveLogins!(OWN, [ref(VAULT, MADE)], MOVED, (r) => told.push(r));
+    return "done";
+  });
   say(`  moveLogins into "${MOVED}", absent: ${moving} in ${((Date.now() - t) / 1000).toFixed(1)} s; told of ${told.join(", ") || "none"}`);
   say(`  our vaults after: ${(await ours()).join(", ")}`);
   const after = await run(itemGet(MADE, MOVED));
@@ -426,7 +435,10 @@ async function moveCheck(): Promise<void> {
   say(`  its password, read by the scripts at ${moved}: ${await said(() => readSecret(source(OWN, MOVED, MADE), "password", "amazon"))}`);
 
   say(`  item create ${MADE} again in "${VAULT}": ${exited(await create())}`);
-  const clash = await said(async () => (await ONE_PASSWORD.moveLogins!(OWN, [ref(VAULT, MADE)], MOVED, () => {}), "moved"));
+  const clash = await said(async () => {
+    await ONE_PASSWORD.moveLogins!(OWN, [ref(VAULT, MADE)], MOVED, () => {});
+    return "moved";
+  });
   say(`  moveLogins of a title "${MOVED}" holds: ${clash}`);
   say(`  still in "${VAULT}": ${exited(await run(itemGet(MADE, VAULT)))}`);
 

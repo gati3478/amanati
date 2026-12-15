@@ -1,6 +1,6 @@
 # USA2Georgia (usa2georgia.com)
 
-A forwarder for shopping in the USA, Turkey, China and Greece: a warehouse address per origin, then freight to Tbilisi. The site, https://usa2georgia.com, is a single-page web app over a JSON API at `https://core.usa2georgia.com/api/client/v1`. No official API is documented: use at your own risk. `scripts/usa2georgia-client.ts` signs in, reads, and holds a filing's four writes; `scripts/usa2georgia-rules.ts` reads the API's answers; `scripts/usa2georgia-plan.ts` decides a filing; `scripts/usa2georgia.ts` is the command line. What a filing declares is `usa2georgia-rulings.md`.
+A forwarder for shopping in the USA, Turkey, China and Greece: a warehouse address per origin, then freight to Tbilisi. The site, https://usa2georgia.com, is a single-page web app over a JSON API at `https://core.usa2georgia.com/api/client/v1`. No official API is documented: use at your own risk. `scripts/forwarders/usa2georgia/usa2georgia-client.ts` signs in, reads, and holds a filing's four writes; `scripts/forwarders/usa2georgia/usa2georgia-rules.ts` reads the API's answers; `scripts/forwarders/usa2georgia/usa2georgia-plan.ts` decides a filing; `scripts/usa2georgia.ts` is the command line. What a filing declares is `usa2georgia-rulings.md`.
 
 Read on 19-11-2026: the API signed in, reads only, and the web app's public script for what each address does and sends. Rows marked "seen" below were answered live; everything about a write comes from the script alone. One real filing has been sent since (21-11-2026); § Not known says what it showed.
 
@@ -38,7 +38,7 @@ More is known about one parcel than its row says. `GET packages/<id>/declaration
 
 ## The customs limit
 
-The site states neither the 300 GEL limit nor a rate. The limit is the law's (`reference/customs.md`), the rates the National Bank's (`scripts/nbg.ts`), as for Camex. Same-store parcels are summed only within one warehouse.
+The site states neither the 300 GEL limit nor a rate. The limit is the law's (`reference/customs.md`), the rates the National Bank's (`scripts/core/nbg.ts`), as for Camex. Same-store parcels are summed only within one warehouse.
 
 ## Filing
 

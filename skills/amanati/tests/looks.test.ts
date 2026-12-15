@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readLook, type Palette } from "../scripts/dashboard-page.ts";
+import { readLook, type Palette } from "../scripts/dashboard/dashboard-page.ts";
 import { SKILL_ROOT } from "./harness.ts";
 
 const DASHBOARD = join(SKILL_ROOT, "dashboard");

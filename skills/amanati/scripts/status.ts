@@ -8,23 +8,23 @@
 //   status.ts --json     {items, sources}, and handOver: the moment of a dashboard to hand over
 
 import { basename, join } from "node:path";
-import { addons, type Addon } from "./addon.ts";
-import { ensureCacheDir } from "./cache.ts";
-import { DAY_MS, tbilisiTime } from "./calendar.ts";
-import { die, parseArgs, runMain, type Shape } from "./cli.ts";
-import { DASHBOARD_FOLDER, handOverLine, readsOf, writeDashboard, type Written } from "./dashboard-write.ts";
-import { readDismissals, readLedger } from "./ledger-store.ts";
-import { sourcesFor } from "./parcel-sources.ts";
-import { stillUnfiled } from "./mail-orders.ts";
-import { loadProfile, type Profile } from "./profile.ts";
-import { tokenDaysLeft, tokenVerdict } from "./checks.ts";
-import { readState } from "./state.ts";
+import { addons, type Addon } from "./addon/addon.ts";
+import { ensureCacheDir } from "./core/cache.ts";
+import { DAY_MS, tbilisiTime } from "./core/calendar.ts";
+import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { DASHBOARD_FOLDER, handOverLine, readsOf, writeDashboard, type Written } from "./dashboard/dashboard-write.ts";
+import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
+import { sourcesFor } from "./forwarders/parcel-sources.ts";
+import { stillUnfiled } from "./mail/mail-orders.ts";
+import { MAIL_WINDOW_DAYS } from "./mail/mail-search.ts";
+import { loadProfile, type Profile } from "./core/profile.ts";
+import { tokenDaysLeft, tokenVerdict } from "./setup/checks.ts";
+import { readState } from "./core/state.ts";
 import {
   DASHBOARD,
   itemLine,
   ledgerGaps,
   MAIL,
-  MAIL_WINDOW_DAYS,
   nearLineItems,
   OLD,
   parcelItems,
@@ -32,7 +32,7 @@ import {
   STAGE_AGE_DAYS,
   storedItems,
   type Source,
-} from "./status-items.ts";
+} from "./core/status-items.ts";
 
 const USAGE: Record<string, Shape> = { status: { args: [], flags: ["--all", "--json"] } };
 

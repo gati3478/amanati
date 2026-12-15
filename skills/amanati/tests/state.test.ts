@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readState, saveState } from "../scripts/state.ts";
+import { readState, saveState } from "../scripts/core/state.ts";
 import { tempDir } from "./harness.ts";
 
 const at = "2026-11-17T12:00:00.000Z";

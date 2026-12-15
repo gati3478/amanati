@@ -3,8 +3,8 @@
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { backOn, HandOver, signIn, waitForSignIn } from "../scripts/amazon.ts";
-import { PAGE_PROBE, type Page } from "../scripts/amazon-signin.ts";
-import type { Field } from "../scripts/credentials.ts";
+import { PAGE_PROBE, type Page } from "../scripts/amazon/amazon-signin.ts";
+import type { Field } from "../scripts/managers/credentials.ts";
 
 const HOST = "amazon.com";
 const SITE = "www.amazon.com";

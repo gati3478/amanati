@@ -8,14 +8,14 @@ Do it in this order. The read side is useful alone: Camex joined on it first, an
 
 | File | What it holds | Layer |
 |---|---|---|
-| `scripts/<id>-profile.ts` | Its `ForwarderTable` (`scripts/toml-check.ts`): the name and site, the keys of `[forwarders.<id>]`, the defaults setup writes, the questions setup asks, how its room code is known (`asked`, `read` from the account, or `none`) | domain |
-| `scripts/<id>-rules.ts` | Pure: its statuses mapped to the shared stages, a listed parcel as a `ParcelView` (`scripts/parcel.ts`) | domain |
-| `scripts/<id>-client.ts` | The only file that talks to its site: sign in, list parcels, later write one. Takes its address from the profile, so a test points it at a stand-in | driver |
+| `scripts/forwarders/<id>/<id>-profile.ts` | Its `ForwarderTable` (`scripts/forwarders/forwarder-table.ts`): the name and site, the keys of `[forwarders.<id>]`, the defaults setup writes, the questions setup asks, how its room code is known (`asked`, `read` from the account, or `none`) | domain |
+| `scripts/forwarders/<id>/<id>-rules.ts` | Pure: its statuses mapped to the shared stages, a listed parcel as a `ParcelView` (`scripts/core/parcel.ts`) | domain |
+| `scripts/forwarders/<id>/<id>-client.ts` | The only file that talks to its site: sign in, list parcels, later write one. Takes its address from the profile, so a test points it at a stand-in | driver |
 
 Then, in shared files:
 
-- `scripts/forwarders.ts`: its line in `FORWARDERS`, its id and its table. Setup, `show`, `set` and `remove` now know it, its credential is asked for under its name, and the tests' client and leak rules hold it.
-- `scripts/parcel-sources.ts`: a `ParcelSource` for it, and its opener's line in `OPENERS`, in the same place as in `FORWARDERS`. `status`, the dashboard, the ledger check and any add-on now show its parcels. The opener reads its table and keeps its settings: its command asks the opener for its client, and nothing else holds them.
+- `scripts/forwarders/forwarders.ts`: its line in `FORWARDERS`, its id and its table. Setup, `show`, `set` and `remove` now know it, its credential is asked for under its name, and the tests' client and leak rules hold it.
+- `scripts/forwarders/parcel-sources.ts`: a `ParcelSource` for it, and its opener's line in `OPENERS`, in the same place as in `FORWARDERS`. `status`, the dashboard, the ledger check and any add-on now show its parcels. The opener reads its table and keeps its settings: its command asks the opener for its client, and nothing else holds them.
 
 A question in its table is a ruling of the user's (a paid service on every parcel, a customs option), never a default of the plugin's: anything that changes what is paid or declared is asked. Its words, and those of everything its command prints, follow `docs/VOICE.md`; `tests/voice.test.ts` holds its table to them. A setting the account itself already holds (where its parcels are collected) is a question marked `account`: its `ParcelSource` answers it in `account()`, setup reads it after the sign-in, and the user is asked only when the account holds none.
 
@@ -29,10 +29,10 @@ Rules all three hold to:
 
 | File | What it holds | Layer |
 |---|---|---|
-| `scripts/<id>-plan.ts` | Pure: a spec and its declaration turned into what the site is sent, with its own form rules (what it requires of a description, a category, a price) | domain |
+| `scripts/forwarders/<id>/<id>-plan.ts` | Pure: a spec and its declaration turned into what the site is sent, with its own form rules (what it requires of a description, a category, a price) | domain |
 | `scripts/<id>.ts` | The command. Five verbs carry one name at every forwarder: `list` (`--all` adds the delivered), `create`, `update`, `ledger-add`, and `categories`, whatever the site calls what a spec's `categoryId` names. Each write is a preview without `--yes`. A verb only this site has (a `delete`, a comment) keeps a name of its own in this script | command |
 
-`create` and `update` are `runFiling` (`scripts/filing.ts`) over the forwarder's own five parts, a `FilingPort`: `facts` fetches what the plan needs, `plan` is the pure decision, `guard` refuses a line filed before, `preview` prints the approval view, `send` writes. The runner owns the rest: the spec, the dry run, the ledger's entry, an add-on's part. `scripts/camex.ts` is the one to copy, `scripts/usa2georgia.ts` where the site adds a parcel and declares it in two writes, and `scripts/boxette.ts` where the site's live list decides what is filed already or a create may come back with no id. `ledger-add` is `backfill` in the same file, at every forwarder. The plan uses what every forwarder shares: the address gate (`scripts/forwarder.ts`: the ship-to address must carry this forwarder's room code), the declaration (`scripts/invoice.ts`) and the customs warnings (`scripts/customs.ts`). There is no shared way to send, by decision: three forwarders write too differently for one, and each `send` holds its own sequence.
+`create` and `update` are `runFiling` (`scripts/forwarders/filing.ts`) over the forwarder's own five parts, a `FilingPort`: `facts` fetches what the plan needs, `plan` is the pure decision, `guard` refuses a line filed before, `preview` prints the approval view, `send` writes. The runner owns the rest: the spec, the dry run, the ledger's entry, an add-on's part. `scripts/camex.ts` is the one to copy, `scripts/usa2georgia.ts` where the site adds a parcel and declares it in two writes, and `scripts/boxette.ts` where the site's live list decides what is filed already or a create may come back with no id. `ledger-add` is `backfill` in the same file, at every forwarder. The plan uses what every forwarder shares: the address gate (`scripts/forwarders/forwarder.ts`: the ship-to address must carry this forwarder's room code), the declaration (`scripts/core/invoice.ts`) and the customs warnings (`scripts/core/customs.ts`). There is no shared way to send, by decision: three forwarders write too differently for one, and each `send` holds its own sequence.
 
 - **Nothing is sent without `--yes`**, and a dry run prints exactly what would be sent.
 - **A write whose answer is unclear is never repeated blind:** the command reads the list to learn whether it landed (`reference/filing.md`, the guard against filing twice).

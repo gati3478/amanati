@@ -17,38 +17,39 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { openTab, printPage, withTab } from "./browser.ts";
-import { launchHeadless } from "./browser-launch.ts";
-import { die, parseArgs, runMain, type Shape } from "./cli.ts";
-import { emailToHtml, pdfAttachments } from "./eml.ts";
-import { OWNER_FILE, writeOwnerOnly } from "./files.ts";
-import { run } from "./proc.ts";
-import { markFound } from "./mail-orders.ts";
+import { openTab, printPage, withTab } from "./browser/browser.ts";
+import { launchHeadless } from "./browser/browser-launch.ts";
+import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { emailToHtml, pdfAttachments } from "./mail/eml.ts";
+import { OWNER_FILE, writeOwnerOnly } from "./core/files.ts";
+import { run } from "./core/proc.ts";
+import { markFound } from "./mail/mail-orders.ts";
 import {
   bodyQuery,
   checkSince,
   daysBefore,
   type Envelope,
   listAll,
+  MAIL_WINDOW_DAYS,
   MAX_PAGES,
   merge,
   ORDER_MAIL_WINDOW_DAYS,
   PAGE_SIZE,
   subjectMatches,
   windowQuery,
-} from "./mail-search.ts";
-import { parseBody, readBodies } from "./mail-bodies.ts";
-import { saveState } from "./state.ts";
-import { ParcelError } from "./errors.ts";
-import { DAY_MS } from "./calendar.ts";
-import { MAIL_WINDOW_DAYS } from "./status-items.ts";
-import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger-format.ts";
-import { readDismissals, readLedger } from "./ledger-store.ts";
-import { writePrivate } from "./cache.ts";
-import { CONFIG_FILE, himalaya } from "./mail-driver.ts";
-import { himalayaConfig, loadProfile, type Mailbox, type Profile } from "./profile.ts";
-import { install } from "./machine.ts";
-import { ensureMailboxes, ensureSignedIn, mailboxItem } from "./secrets.ts";
+} from "./mail/mail-search.ts";
+import { parseBody, readBodies } from "./mail/mail-bodies.ts";
+import { saveState } from "./core/state.ts";
+import { ParcelError } from "./core/errors.ts";
+import { DAY_MS } from "./core/calendar.ts";
+import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger/ledger-format.ts";
+import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
+import { writePrivate } from "./core/cache.ts";
+import { CONFIG_FILE, himalaya } from "./mail/mail-driver.ts";
+import { loadProfile, type Mailbox, type Profile } from "./core/profile.ts";
+import { himalayaConfig } from "./mail/himalaya-config.ts";
+import { install } from "./setup/machine.ts";
+import { ensureMailboxes, ensureSignedIn, mailboxItem } from "./managers/secrets.ts";
 
 const OUTPUT_EXCERPT = 200; // of a tool output quoted in an error
 const MESSAGE_ID = /^\d+$/; // an IMAP UID, as himalaya prints it

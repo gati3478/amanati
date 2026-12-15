@@ -1,6 +1,6 @@
 # Credentials
 
-Credentials come from the profile's password manager, Proton Pass, 1Password or Bitwarden (`secrets.manager`), read by `scripts/secrets.ts` (the command lines and their parsing are `scripts/credentials.ts`). An item is named in the manager's form: Proton Pass `<vault>/<item title>`, 1Password `op://<vault>/<item>`, Bitwarden the login's title alone. No script prints a password, and nothing logs what it types.
+Credentials come from the profile's password manager, Proton Pass, 1Password or Bitwarden (`secrets.manager`), read by `scripts/managers/secrets.ts` (the command lines and their parsing are `scripts/managers/credentials.ts`). An item is named in the manager's form: Proton Pass `<vault>/<item title>`, 1Password `op://<vault>/<item>`, Bitwarden the login's title alone. No script prints a password, and nothing logs what it types.
 
 ## Whose login an item is
 

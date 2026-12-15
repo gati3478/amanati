@@ -1,10 +1,10 @@
 #!/bin/sh
 # Before a turn ends: the parcel dashboard a script of this session wrote is handed to the user's
-# own page, or that page is made, as the skill's harness/claude-code.md says. scripts/dashboard-write.ts
+# own page, or that page is made, as the skill's harness/claude-code.md says. scripts/dashboard/dashboard-write.ts
 # leaves `amanati/dashboard/hand-over` in the cache while one is owed: the export's moment, its data
 # file, and `update` or `make`. The turn is held once (stop_hook_active ends a second hold), and only
 # in a session whose transcript holds that moment, as the script that wrote it printed it: another
-# session is never held for this one's dashboard. It looks where the scripts write (scripts/dirs.ts):
+# session is never held for this one's dashboard. It looks where the scripts write (scripts/core/dirs.ts):
 # XDG_CACHE_HOME, a relative one ignored, else ~/.cache. The shell's own commands, and grep.
 
 input=$(cat)

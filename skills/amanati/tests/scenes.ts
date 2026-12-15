@@ -2,11 +2,11 @@
 // parcel, and with none. Every shop, order and code here is made up. The page's tests run its
 // views on the rows the export builds from these, and tests/live/render-page.ts draws them.
 
-import type { Line300 } from "../scripts/customs.ts";
-import { tbilisiDay } from "../scripts/calendar.ts";
-import { NO_EXTRAS, type DashboardInput, type Extras } from "../scripts/dashboard-data.ts";
-import type { LedgerEntry } from "../scripts/ledger-format.ts";
-import type { ParcelView } from "../scripts/parcel.ts";
+import type { Line300 } from "../scripts/core/customs.ts";
+import { tbilisiDay } from "../scripts/core/calendar.ts";
+import { NO_EXTRAS, type DashboardInput, type Extras } from "../scripts/dashboard/dashboard-data.ts";
+import type { LedgerEntry } from "../scripts/ledger/ledger-format.ts";
+import type { ParcelView } from "../scripts/core/parcel.ts";
 
 export const SCENES = ["busy", "one", "empty"] as const;
 export type SceneName = (typeof SCENES)[number];

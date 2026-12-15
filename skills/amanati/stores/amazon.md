@@ -1,6 +1,6 @@
 # Amazon
 
-Amazon has no order API and mails no invoice, so `scripts/amazon.ts` reads an order out of the browser: a tab of the debugging browser at the profile's `browser.cdp_url`, which holds the Amazon session; when it does not run, the script starts it with the port. A profile made since 15-12-2026 names its own (`[browser] chromium` and `user_data_dir`: the first found of Chrome, Brave, Edge and Chromium, on a profile of its own); an older one, Chromium on its default profile. `scripts/browser.ts` drives the tab; `scripts/amazon-pages.ts` reads the order and tracking pages, `scripts/amazon-signin.ts` says which sign-in step a page is, and `scripts/amazon-order.ts` turns the page's order into a spec entry; all three are tested offline by `bun run check`.
+Amazon has no order API and mails no invoice, so `scripts/amazon.ts` reads an order out of the browser: a tab of the debugging browser at the profile's `browser.cdp_url`, which holds the Amazon session; when it does not run, the script starts it with the port. A profile made since 15-12-2026 names its own (`[browser] chromium` and `user_data_dir`: the first found of Chrome, Brave, Edge and Chromium, on a profile of its own); an older one, Chromium on its default profile. `scripts/browser/browser.ts` drives the tab; `scripts/amazon/amazon-pages.ts` reads the order and tracking pages, `scripts/amazon/amazon-signin.ts` says which sign-in step a page is, and `scripts/amazon/amazon-order.ts` turns the page's order into a spec entry; all three are tested offline by `bun run check`.
 
 ```bash
 A="$S/amazon.ts"   # $S: the skill's scripts folder, as SKILL.md sets it
@@ -13,7 +13,7 @@ bun $A order <orderId> --pdf <scratch>/amazon-<orderId>.pdf --json
 
 | Field | Meaning |
 |---|---|
-| `orderDate`, `shipTo` | The date as `YYYY-MM-DD`; the address lines as printed. Line 2 carries the forwarder's room code, which says whose parcel it is (`scripts/forwarder.ts`). |
+| `orderDate`, `shipTo` | The date as `YYYY-MM-DD`; the address lines as printed. Line 2 carries the forwarder's room code, which says whose parcel it is (`scripts/forwarders/forwarder.ts`). |
 | `totals` | Integer cents: `items`, `shipping`, `shippingDiscount` (free shipping, positive), `tax`, `grandTotal`, and `other` — summary rows the script has no name for (a gift card, a promotion), signed as printed. The rows must add up to the grand total or the run stops. |
 | `items[]` | `title`, `soldBy`, `priceCents` (the unit's price, as printed under the title), `qty` (the number on the item's picture, 1 when there is none) and `shipmentIndex` into `shipments`. |
 | `shipments[]` | `status` as Amazon words it; `trackingId` from the shipment's "Track package" page, `null` until there is one; `sharedWith`, the other orders Amazon packed into the same box under that tracking id (the page's "N orders in this package"), `[]` for a box of this order alone. A box with `sharedWith` is one parcel: read each listed order too, and file all their lines in one spec. |

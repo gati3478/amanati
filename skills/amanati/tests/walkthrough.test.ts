@@ -5,7 +5,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseProfile } from "../scripts/profile.ts";
+import { parseProfile } from "../scripts/core/profile.ts";
 import { runScript, SKILL_ROOT } from "./harness.ts";
 import { ALL_MAIL, mailItem, named, put, registry, stopWorlds, stored, world } from "./setup-world.ts";
 

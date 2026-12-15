@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": { "includes": ["**/*.ts"] },
+  "assist": { "enabled": false },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 140 },
+  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always", "trailingCommas": "all", "arrowParentheses": "always" } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      // Rules turned on are errors: the preset makes some a warning or a note, which `biome ci` lets pass.
+      "correctness": { "noEmptyCharacterClassInRegex": "error", "noUnusedFunctionParameters": "error" },
+      "complexity": {
+        "noCommaOperator": "error",
+        "noUselessEscapeInRegex": "error",
+        "useMathMinMax": "error",
+        // A regex over aligned or indented output matches its run of spaces as it looks.
+        "noAdjacentSpacesInRegex": "off"
+      },
+      "style": {
+        "useConst": "error",
+        "useImportType": "error",
+        "useTemplate": "error",
+        // Each `!` stands for what the code guarantees (a key just set, a step reached only once a profile is saved, a flag the
+        // command requires, a method its own provider has), or in a test for the assertion itself: a check in its place never fires.
+        "noNonNullAssertion": "off"
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noImplicitAnyLet": "error",
+        "noThenProperty": "error",
+        // Assignments read where they are made: a `??=` that memoises or makes a stand-in's container on its first write, a
+        // destructuring, the seeded PRNG's step.
+        "noAssignInExpressions": "off",
+        // Control characters are named on purpose: plain.ts strips them from what sites and mail send, and tests look for them.
+        "noControlCharactersInRegex": "off",
+        // `${VAR}` in a shell line, or in a test's sample of one, is for the shell or the harness to expand, not JavaScript.
+        "noTemplateCurlyInString": "off",
+        // forEach ignores its callback's value: `(x) => set.add(x)` reads as plainly as a block.
+        "useIterableCallbackReturn": "off"
+      }
+    }
+  }
+}

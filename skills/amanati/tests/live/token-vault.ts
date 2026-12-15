@@ -8,13 +8,13 @@
 //
 //   bun tests/live/token-vault.ts [a vault the token is not granted]
 
-import { PASS_CLI, tokenEnv, VAULT_LIST, vaultNames } from "../../scripts/manager-proton-pass.ts";
-import { PROVIDERS } from "../../scripts/managers.ts";
-import { run } from "../../scripts/proc.ts";
-import { loadProfile } from "../../scripts/profile.ts";
-import { ensureSignedIn } from "../../scripts/secrets.ts";
+import { PASS_CLI, tokenEnv, VAULT_LIST, vaultNames } from "../../scripts/managers/manager-proton-pass.ts";
+import { PROVIDERS } from "../../scripts/managers/managers.ts";
+import { run } from "../../scripts/core/proc.ts";
+import { loadProfile } from "../../scripts/core/profile.ts";
+import { ensureSignedIn } from "../../scripts/managers/secrets.ts";
 
-const SETUP_DEFAULT = "Amanati"; // setup.ts's DEFAULT_VAULT
+const SETUP_DEFAULT = "Amanati"; // setup/secrets-step.ts's DEFAULT_VAULT
 const MADE_UP = "amanati-check-no-such-vault";
 
 const firstLine = (text: string): string => text.trim().split("\n")[0] ?? "";

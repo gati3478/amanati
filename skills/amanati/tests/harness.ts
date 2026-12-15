@@ -4,7 +4,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { dataDir } from "../scripts/dirs.ts";
+import { dataDir } from "../scripts/core/dirs.ts";
 
 export const SKILL_ROOT = dirname(import.meta.dir);
 export const SCRIPTS = join(SKILL_ROOT, "scripts");

@@ -2,8 +2,8 @@
 // and the check that keeps identity out of them.
 
 import { describe, expect, test } from "bun:test";
-import { boxetteView, type Limits, type ListedParcel } from "../scripts/boxette-rules.ts";
-import type { ParcelView } from "../scripts/parcel.ts";
+import { boxetteView, type Limits, type ListedParcel } from "../scripts/forwarders/boxette/boxette-rules.ts";
+import type { ParcelView } from "../scripts/core/parcel.ts";
 import type { Loose } from "./specs.ts";
 import {
   buildDashboard as whole,
@@ -16,8 +16,8 @@ import {
   type DashboardInput,
   type Extras,
   type Secret,
-} from "../scripts/dashboard-data.ts";
-import type { LedgerEntry } from "../scripts/ledger-format.ts";
+} from "../scripts/dashboard/dashboard-data.ts";
+import type { LedgerEntry } from "../scripts/ledger/ledger-format.ts";
 
 const EXPECTED = "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE";
 const WAREHOUSE = "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK";

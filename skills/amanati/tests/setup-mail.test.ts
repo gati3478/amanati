@@ -14,7 +14,7 @@ import {
   mailboxName,
   serverFrom,
   type Listed,
-} from "../scripts/setup-mail.ts";
+} from "../scripts/setup/setup-mail.ts";
 
 // The autoconfig format as Thunderbird's database serves it (read 25-11-2026 for two providers).
 const config = (imap: string): string => `<clientConfig version="1.1">

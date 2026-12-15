@@ -75,7 +75,10 @@ describe("dashboard.ts refresh", () => {
   test("the page wears the shipped look, or the one the profile names: a shipped one by name, the user's own by its path", async () => {
     const t = await setup();
     const out = join(t.dir, "out");
-    const page = async (): Promise<string> => (await t.run(["refresh", "--out", out]), readFileSync(join(out, "dashboard.html"), "utf8"));
+    const page = async (): Promise<string> => {
+      await t.run(["refresh", "--out", out]);
+      return readFileSync(join(out, "dashboard.html"), "utf8");
+    };
     const profile = join(t.dir, "profile.toml");
     const plain = readFileSync(profile, "utf8");
     expect(await page()).toContain("--color-bg:#ffffff");
@@ -124,7 +127,7 @@ describe("without an add-on", () => {
     const t = await setup();
     writeFileSync(
       t.env.AMANATI_PROFILE,
-      readFileSync(t.env.AMANATI_PROFILE, "utf8") + '\n[dashboard]\nurl = "https://claude.ai/artifact/abc"\n',
+      `${readFileSync(t.env.AMANATI_PROFILE, "utf8")}\n[dashboard]\nurl = "https://claude.ai/artifact/abc"\n`,
     );
     const out = join(t.dir, "out");
     const r = await t.run(["refresh", "--out", out]);

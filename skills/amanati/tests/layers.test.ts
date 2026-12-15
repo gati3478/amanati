@@ -1,103 +1,116 @@
 // The layer rule over the import graph: domain modules (pure) import only domain modules; drivers
 // (network, browser, password manager, files) and the profile import domain modules, drivers and
-// the profile; commands import anything, entry points included only through cli.ts, addon.ts,
-// filing.ts, dismiss.ts, ledger-check.ts, checks.ts, setup-io.ts and dashboard-write.ts, the command helpers. No cycle anywhere. A module missing from LAYER fails by name, so a new
-// file is placed on purpose. The graph is the compiler's own, every folder under scripts/ walked:
-// type-only, re-exported and dynamic imports all count, and a module is named by its path there
-// ("boxette-client", "forwarders/boxette/client"). Each rule also runs on a planted tree of nested
-// folders, where it must find exactly the edge planted for it.
+// the profile; commands import anything, another command only if HELPERS names it. No cycle
+// anywhere. A module missing from LAYER fails by name, so a new file is placed on purpose. The
+// graph is the compiler's own, every folder under scripts/ walked: type-only, re-exported and
+// dynamic imports all count, and a module is named by its path there ("core/order",
+// "forwarders/boxette/boxette-client"). Each rule also runs on a planted tree of nested folders,
+// where it must find exactly the edge planted for it.
 
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { FORWARDERS } from "../scripts/forwarders.ts";
+import { FORWARDERS } from "../scripts/forwarders/forwarders.ts";
 import { SCRIPTS, SKILL_ROOT, tempDir } from "./harness.ts";
 
 type Layer = "domain" | "config" | "driver" | "command";
 
 const LAYER: Record<string, Layer> = {
-  "amazon-pages": "domain",
-  "amazon-signin": "domain",
-  "amazon-order": "domain",
-  "boxette-plan": "domain",
-  "boxette-profile": "domain",
-  "boxette-rules": "domain",
-  "camex-plan": "domain",
-  "camex-profile": "domain",
-  "camex-rules": "domain",
-  "usa2georgia-plan": "domain",
-  "usa2georgia-profile": "domain",
-  "usa2georgia-rules": "domain",
-  customs: "domain",
-  "dashboard-data": "domain",
-  flights: "domain",
-  "dashboard-page": "domain",
-  eml: "domain",
-  errors: "domain",
-  forwarder: "domain",
-  forwarders: "domain",
-  invoice: "domain",
-  "ledger-entry": "domain",
-  money: "domain",
-  order: "domain",
-  parcel: "domain",
-  "toml-check": "domain",
-  rulings: "domain",
-  track: "domain",
-  "status-items": "domain",
-  "mail-orders": "domain",
-  "mail-search": "domain",
-  plain: "domain",
-  calendar: "domain",
-  credentials: "domain",
-  "ledger-format": "domain",
-  profile: "config",
-  "parcel-sources": "config",
-  "boxette-client": "driver",
-  "camex-client": "driver",
-  "usa2georgia-client": "driver",
-  nbg: "driver",
-  browser: "driver",
-  "browser-launch": "driver",
-  cache: "driver",
-  dirs: "driver",
-  files: "driver",
-  "ledger-store": "driver",
-  "mail-driver": "driver",
+  "amazon/amazon-pages": "domain",
+  "amazon/amazon-signin": "domain",
+  "amazon/amazon-order": "domain",
+  "forwarders/boxette/boxette-plan": "domain",
+  "forwarders/boxette/boxette-profile": "domain",
+  "forwarders/boxette/boxette-rules": "domain",
+  "forwarders/camex/camex-plan": "domain",
+  "forwarders/camex/camex-profile": "domain",
+  "forwarders/camex/camex-rules": "domain",
+  "forwarders/usa2georgia/usa2georgia-plan": "domain",
+  "forwarders/usa2georgia/usa2georgia-profile": "domain",
+  "forwarders/usa2georgia/usa2georgia-rules": "domain",
+  "core/customs": "domain",
+  "dashboard/dashboard-data": "domain",
+  "dashboard/flights": "domain",
+  "dashboard/dashboard-page": "domain",
+  "mail/eml": "domain",
+  "core/errors": "domain",
+  "forwarders/forwarder": "domain",
+  "forwarders/forwarders": "domain",
+  "forwarders/forwarder-table": "domain",
+  "core/invoice": "domain",
+  "ledger/ledger-entry": "domain",
+  "core/money": "domain",
+  "core/order": "domain",
+  "core/shop": "domain",
+  "core/parcel": "domain",
+  "core/toml-check": "domain",
+  "forwarders/rulings": "domain",
+  "core/track": "domain",
+  "core/status-items": "domain",
+  "mail/mail-orders": "domain",
+  "mail/mail-search": "domain",
+  "core/plain": "domain",
+  "core/calendar": "domain",
+  "managers/credentials": "domain",
+  "ledger/ledger-format": "domain",
+  "core/profile": "config",
+  "mail/himalaya-config": "config",
+  "forwarders/parcel-sources": "config",
+  "forwarders/boxette/boxette-client": "driver",
+  "forwarders/camex/camex-client": "driver",
+  "forwarders/usa2georgia/usa2georgia-client": "driver",
+  "core/nbg": "driver",
+  "browser/browser": "driver",
+  "browser/browser-launch": "driver",
+  "core/cache": "driver",
+  "core/dirs": "driver",
+  "core/files": "driver",
+  "ledger/ledger-store": "driver",
+  "mail/mail-driver": "driver",
   secret: "command",
-  secrets: "driver",
-  "addon-files": "driver",
-  proc: "driver",
-  state: "driver",
-  "mail-ids": "driver",
-  "mail-bodies": "driver",
+  "managers/secrets": "driver",
+  "addon/addon-files": "driver",
+  "core/proc": "driver",
+  "core/state": "driver",
+  "mail/mail-ids": "driver",
+  "mail/mail-bodies": "driver",
   amazon: "command",
   boxette: "command",
   camex: "command",
   usa2georgia: "command",
-  cli: "command",
+  "core/cli": "command",
   dashboard: "command",
-  "dashboard-write": "command",
+  "dashboard/dashboard-write": "command",
   mail: "command",
-  addon: "command",
+  "addon/addon": "command",
   "addon/api": "command",
-  filing: "command",
-  dismiss: "command",
+  "forwarders/filing": "command",
+  "ledger/dismiss": "command",
   status: "command",
-  checks: "command",
+  "setup/checks": "command",
   doctor: "command",
   setup: "command",
+  "setup/draft": "command",
+  "setup/install-step": "command",
+  "setup/secrets-step": "command",
+  "setup/login-step": "command",
+  "setup/rulings-step": "command",
+  "setup/forwarders-step": "command",
+  "setup/mailbox-step": "command",
+  "setup/amazon-step": "command",
+  "setup/addon-step": "command",
+  "setup/named": "command",
   ledger: "command",
-  "ledger-check": "command",
-  "setup-mail": "domain",
-  machine: "domain",
-  "profile-text": "domain",
-  "setup-io": "command",
-  "vault-setup": "driver",
-  "manager-proton-pass": "driver",
-  "manager-1password": "driver",
-  "manager-bitwarden": "driver",
-  managers: "driver",
+  "ledger/ledger-check": "command",
+  "setup/setup-mail": "domain",
+  "setup/machine": "domain",
+  "core/profile-text": "domain",
+  "setup/setup-io": "command",
+  "managers/vault-setup": "driver",
+  "managers/manager-proton-pass": "driver",
+  "managers/manager-1password": "driver",
+  "managers/manager-bitwarden": "driver",
+  "managers/managers": "driver",
 };
 
 // Who may import whom.
@@ -109,12 +122,33 @@ const MAY: Record<Layer, Layer[]> = {
 };
 
 // Commands that only help other commands; every other command is an entry point no one imports.
-const HELPERS = new Set(["cli", "addon", "filing", "dismiss", "ledger-check", "checks", "setup-io", "dashboard-write"]);
+const HELPERS = new Set([
+  "core/cli",
+  "addon/addon",
+  "forwarders/filing",
+  "ledger/dismiss",
+  "ledger/ledger-check",
+  "setup/checks",
+  "setup/setup-io",
+  "setup/draft",
+  "setup/install-step",
+  "setup/secrets-step",
+  "setup/login-step",
+  "setup/rulings-step",
+  "setup/forwarders-step",
+  "setup/mailbox-step",
+  "setup/amazon-step",
+  "setup/addon-step",
+  "setup/named",
+  "dashboard/dashboard-write",
+]);
 
 // A forwarder's client is reached through its own command and the parcel sources, so no other
 // command can read or write a forwarder around the ParcelSource seam.
 // Read from the registry: a forwarder named there has its client held with no line here.
-const CLIENT_USERS: Record<string, string[]> = Object.fromEntries(FORWARDERS.map(({ id }) => [`${id}-client`, [id, "parcel-sources"]]));
+const CLIENT_USERS: Record<string, string[]> = Object.fromEntries(
+  FORWARDERS.map(({ id }) => [`forwarders/${id}/${id}-client`, [id, "forwarders/parcel-sources"]]),
+);
 
 // The edges scripts/ held on 10-12-2026. A reader that went blind (a folder it does not walk, a
 // changed line of the compiler's output) finds fewer: lower it only when imports were cut on purpose.
@@ -348,7 +382,12 @@ describe("the rules, on scripts/", () => {
 // Each password manager is one module behind one protocol, registered in managers.ts: code
 // anywhere else asks the provider and never names a manager, and only secrets.ts reads an item.
 describe("the password managers, on scripts/", () => {
-  const OWN = new Set(["manager-proton-pass.ts", "manager-1password.ts", "manager-bitwarden.ts", "managers.ts"]);
+  const OWN = new Set([
+    "managers/manager-proton-pass.ts",
+    "managers/manager-1password.ts",
+    "managers/manager-bitwarden.ts",
+    "managers/managers.ts",
+  ]);
   // The id union and the id list: the two places credentials.ts names each manager.
   const ID_LIST = new Set([
     'export type Manager = "proton-pass" | "1password" | "bitwarden";',
@@ -364,7 +403,7 @@ describe("the password managers, on scripts/", () => {
         readFileSync(join(SCRIPTS, f), "utf8")
           .split("\n")
           .flatMap((line, i) =>
-            pattern.test(line) && !(f === "credentials.ts" && ID_LIST.has(line)) ? [`${f}:${i + 1}: ${line.trim()}`] : [],
+            pattern.test(line) && !(f === "managers/credentials.ts" && ID_LIST.has(line)) ? [`${f}:${i + 1}: ${line.trim()}`] : [],
           ),
       );
 
@@ -373,6 +412,6 @@ describe("the password managers, on scripts/", () => {
   });
 
   test("no file but secrets.ts reads an item through a provider", () => {
-    expect(lines(READS, (f) => f === "secrets.ts")).toEqual([]);
+    expect(lines(READS, (f) => f === "managers/secrets.ts")).toEqual([]);
   });
 });

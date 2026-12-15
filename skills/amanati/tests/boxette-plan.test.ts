@@ -2,10 +2,10 @@
 // keeps the wording boxette.ts printed before the plan was a module of its own.
 
 import { describe, expect, test } from "bun:test";
-import { OPEN_STATUS } from "../scripts/boxette-rules.ts";
-import { Refusal } from "../scripts/errors.ts";
-import { parseSpec } from "../scripts/order.ts";
-import { planFiling, type FilingFacts } from "../scripts/boxette-plan.ts";
+import { OPEN_STATUS } from "../scripts/forwarders/boxette/boxette-rules.ts";
+import { Refusal } from "../scripts/core/errors.ts";
+import { parseSpec } from "../scripts/core/order.ts";
+import { planFiling, type FilingFacts } from "../scripts/forwarders/boxette/boxette-plan.ts";
 import { CATEGORIES, FIRST_USER, SETTINGS, L270, order, spec } from "./specs.ts";
 
 const ROOM = "GE0000";

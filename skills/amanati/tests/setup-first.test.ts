@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { install } from "../scripts/machine.ts";
+import { install } from "../scripts/setup/machine.ts";
 import {
   EXPIRES,
   OP,

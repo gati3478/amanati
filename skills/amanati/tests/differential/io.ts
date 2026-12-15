@@ -9,7 +9,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dataDir } from "../../scripts/dirs.ts";
+import { dataDir } from "../../scripts/core/dirs.ts";
 import { startFakeBoxette } from "../fake-boxette.ts";
 import { startFakeCamex, type FakeParcel } from "../fake-camex.ts";
 import { startFakeU2g, type FakeU2g } from "../fake-usa2georgia.ts";

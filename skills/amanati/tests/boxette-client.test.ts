@@ -34,8 +34,8 @@ async function withClient(
   const r = await runScript(
     "-e",
     [
-      `import { Boxette } from "./scripts/boxette-client.ts";
-     import { AmbiguousWrite, ParcelError } from "./scripts/errors.ts";
+      `import { Boxette } from "./scripts/forwarders/boxette/boxette-client.ts";
+     import { AmbiguousWrite, ParcelError } from "./scripts/core/errors.ts";
      const bx = new Boxette(${settings}, { manager: "proton-pass", token: null }${timeoutMs === undefined ? "" : `, ${timeoutMs}`});
      try {
        console.log(JSON.stringify(await (async () => { ${code} })()));
@@ -149,7 +149,7 @@ describe("Boxette client", () => {
     const holders = readdirSync(SCRIPTS, { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".ts"))
       .filter((f) => /["`](shipment|common|dictionary)\//.test(readFileSync(join(SCRIPTS, f), "utf8")));
-    expect(holders).toEqual(["boxette-client.ts"]);
+    expect(holders).toEqual(["forwarders/boxette/boxette-client.ts"]);
   });
 });
 

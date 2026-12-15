@@ -10,12 +10,12 @@
 // FAKE_INSURED (true or false) gives the port a ruling of its own, `insured`, true by default.
 
 import { existsSync, readFileSync } from "node:fs";
-import { die, runMain } from "../scripts/cli.ts";
-import { NotFiled, ParcelError } from "../scripts/errors.ts";
-import { type AddonMoments, type FilingPort, runFiling } from "../scripts/filing.ts";
-import type { LedgerDraft } from "../scripts/ledger-format.ts";
-import type { Spec } from "../scripts/order.ts";
-import { loadProfile } from "../scripts/profile.ts";
+import { die, runMain } from "../scripts/core/cli.ts";
+import { NotFiled, ParcelError } from "../scripts/core/errors.ts";
+import { type AddonMoments, type FilingPort, runFiling } from "../scripts/forwarders/filing.ts";
+import type { LedgerDraft } from "../scripts/ledger/ledger-format.ts";
+import type { Spec } from "../scripts/core/order.ts";
+import { loadProfile } from "../scripts/core/profile.ts";
 
 const SCRIPT = "parcelo";
 const NEW_ID = 7;

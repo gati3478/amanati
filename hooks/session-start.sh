@@ -3,7 +3,7 @@
 # forwarder (setup stopped part way). Another when bun is missing, since no script runs without
 # it. Silent otherwise. A shell script using only the shell's own commands, so a machine without
 # bun, or with an empty PATH, still gets its lines. It looks where setup.ts writes
-# (scripts/dirs.ts): AMANATI_PROFILE, else the XDG config folder, a relative one ignored.
+# (scripts/core/dirs.ts): AMANATI_PROFILE, else the XDG config folder, a relative one ignored.
 
 case "${XDG_CONFIG_HOME:-}" in
   /*) config="$XDG_CONFIG_HOME" ;;

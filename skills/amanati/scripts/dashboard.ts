@@ -19,15 +19,15 @@
 // the add-ons the profile sets up, which a deploy writes to the user's own page.
 
 import { join, resolve } from "node:path";
-import { addons } from "./addon.ts";
-import { ensureCacheDir } from "./cache.ts";
-import { die, parseArgs, runMain, type Shape } from "./cli.ts";
-import { DATASETS, STALE_HOURS } from "./dashboard-data.ts";
-import { withPanels } from "./dashboard-page.ts";
-import { DASHBOARD_FOLDER, handed, handOverLine, readsOf, shipped, writeDashboard } from "./dashboard-write.ts";
-import { writeOwnerOnly } from "./files.ts";
-import { loadProfile } from "./profile.ts";
-import { sourcesFor } from "./parcel-sources.ts";
+import { addons } from "./addon/addon.ts";
+import { ensureCacheDir } from "./core/cache.ts";
+import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { DATASETS, STALE_HOURS } from "./dashboard/dashboard-data.ts";
+import { withPanels } from "./dashboard/dashboard-page.ts";
+import { DASHBOARD_FOLDER, handed, handOverLine, readsOf, shipped, writeDashboard } from "./dashboard/dashboard-write.ts";
+import { writeOwnerOnly } from "./core/files.ts";
+import { loadProfile } from "./core/profile.ts";
+import { sourcesFor } from "./forwarders/parcel-sources.ts";
 
 const SOURCE_FILE = "dashboard-page.html";
 

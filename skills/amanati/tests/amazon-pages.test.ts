@@ -12,10 +12,10 @@ import {
   parseOrder as parseOn,
   readTrackPage,
   withTracking,
-} from "../scripts/amazon-pages.ts";
-import { orderOrWarning, toOrder } from "../scripts/amazon-order.ts";
-import { clickExpression } from "../scripts/amazon-signin.ts";
-import { parseSpec } from "../scripts/order.ts";
+} from "../scripts/amazon/amazon-pages.ts";
+import { orderOrWarning, toOrder } from "../scripts/amazon/amazon-order.ts";
+import { clickExpression } from "../scripts/amazon/amazon-signin.ts";
+import { parseSpec } from "../scripts/core/order.ts";
 
 // Most pages here are amazon.com's.
 const parseOrder = (text: string, host = "amazon.com") => parseOn(text, host);
@@ -317,7 +317,7 @@ describe("Amazon's other sites", () => {
     );
     refuses(() => parseOrder(GB_PROMOTION.replace("Dispatch to", "Sent to"), "amazon.de"), /no "Ship to" or "Dispatch to" line/);
     refuses(
-      () => parseOrder(GB_PROMOTION.replace(/Dispatch to\n[^]*?Payment method/, "Dispatch to\nPayment method"), "amazon.de"),
+      () => parseOrder(GB_PROMOTION.replace(/Dispatch to\n[\s\S]*?Payment method/, "Dispatch to\nPayment method"), "amazon.de"),
       /no address between "Dispatch to" and "Payment method"/,
     );
     refuses(

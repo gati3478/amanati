@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CliError, parseArgs, type Shape } from "../scripts/cli.ts";
+import { CliError, parseArgs, type Shape } from "../scripts/core/cli.ts";
 import { runScript, tempDir } from "./harness.ts";
 
 const USAGE: Record<string, Shape> = {
@@ -102,7 +102,7 @@ describe("runMain", () => {
     runScript(
       "-e",
       [
-        `import { runMain } from "./scripts/cli.ts"; import { ParcelError } from "./scripts/errors.ts";
+        `import { runMain } from "./scripts/core/cli.ts"; import { ParcelError } from "./scripts/core/errors.ts";
      await runMain("x", async () => { throw ${thrown}; });`,
       ],
       { PATH: "", HOME: tempDir() },

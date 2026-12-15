@@ -1,5 +1,5 @@
 // local.js — `dash` as far as the page uses it, for the dashboard written as one local file
-// (scripts/dashboard-page.ts). The claude.ai page type brings its own; this one has every dataset
+// (scripts/dashboard/dashboard-page.ts). The claude.ai page type brings its own; this one has every dataset
 // at once, from the export inlined beside it, so it knows no loading, no failure and no filter.
 window.localDash = (answer, colors) => {
   const loaders = {};

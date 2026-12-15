@@ -3,9 +3,9 @@
 import { describe, expect, test } from "bun:test";
 import { appendFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ParcelError } from "../scripts/errors.ts";
-import { dismissals, latestEntries, type Dismissal, type LedgerEntry } from "../scripts/ledger-format.ts";
-import { appendEntry, readDismissals, readLedger } from "../scripts/ledger-store.ts";
+import { ParcelError } from "../scripts/core/errors.ts";
+import { dismissals, latestEntries, type Dismissal, type LedgerEntry } from "../scripts/ledger/ledger-format.ts";
+import { appendEntry, readDismissals, readLedger } from "../scripts/ledger/ledger-store.ts";
 import { tempDir } from "./harness.ts";
 
 const entry = (over: Partial<LedgerEntry>): LedgerEntry => ({

@@ -1,7 +1,7 @@
 // boxetteView: a parcel from Boxette's list as the forwarder-neutral view sync and the dashboard read.
 
 import { expect, test } from "bun:test";
-import { boxetteView, type ListedParcel } from "../scripts/boxette-rules.ts";
+import { boxetteView, type ListedParcel } from "../scripts/forwarders/boxette/boxette-rules.ts";
 
 const listed = (over: Partial<ListedParcel>): ListedParcel => ({
   shipmentId: 4,
@@ -80,7 +80,7 @@ test("ready for pick-up, held, undeclared, paid", () => {
 });
 
 test("the customs line merges the sources' rates; none, or two different limits, is said plainly", async () => {
-  const { mergeLines } = await import("../scripts/parcel-sources.ts");
+  const { mergeLines } = await import("../scripts/forwarders/parcel-sources.ts");
   expect(
     mergeLines([
       { limitGel: 300, rates: { USD: 2.7 } },

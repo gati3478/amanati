@@ -4,8 +4,8 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { buildDashboard } from "../scripts/dashboard-data.ts";
-import { PANEL_SLOT, withPanels } from "../scripts/dashboard-page.ts";
+import { buildDashboard } from "../scripts/dashboard/dashboard-data.ts";
+import { PANEL_SLOT, withPanels } from "../scripts/dashboard/dashboard-page.ts";
 import { loadPage, mountPage, PAGE } from "./page.ts";
 import { scene } from "./scenes.ts";
 

@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BrowserError, NoBrowserError } from "../scripts/browser.ts";
+import { BrowserError, NoBrowserError } from "../scripts/browser/browser.ts";
 import {
   browserState,
   debuggingArgs,
@@ -15,7 +15,7 @@ import {
   isUsersChromium,
   launchDetached,
   launchHeadless,
-} from "../scripts/browser-launch.ts";
+} from "../scripts/browser/browser-launch.ts";
 import { fakeBin, SCRIPTS, tempDir } from "./harness.ts";
 
 test("launchDetached finds a bare binary name on PATH, as spawn does", () => {
@@ -96,7 +96,7 @@ ${WRITES_PORT}`;
     const dir = tempDir();
     fakeBin(dir, "chromium", RECORDS_PID);
     const pidFile = join(dir, "pid");
-    const script = `import { launchHeadless } from ${JSON.stringify(join(SCRIPTS, "browser-launch.ts"))};
+    const script = `import { launchHeadless } from ${JSON.stringify(join(SCRIPTS, "browser/browser-launch.ts"))};
 await launchHeadless(${JSON.stringify(join(dir, "chromium"))}, 2000);
 console.log("up");
 ${ending === "exit" ? "process.exit(0);" : "await new Promise(() => {});"}`;
