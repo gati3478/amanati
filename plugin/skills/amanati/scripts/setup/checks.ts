@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { ordersUrl, SITES } from "../amazon/amazon-pages.ts";
 import { PAGE_PROBE, signInStep, type Page } from "../amazon/amazon-signin.ts";
+import { openPage } from "../amazon/amazon-tab.ts";
 import { openTab, withTab } from "../browser/browser.ts";
 import { browserState } from "../browser/browser-launch.ts";
 import { writePrivate } from "../core/cache.ts";
@@ -269,8 +270,9 @@ export function mailbox(config: string, m: Mailbox, secrets: Secrets): Promise<V
 
 // --- Amazon, in the debugging browser ------------------------------------------------------------
 
-// Each mapped Amazon site's order list, in one tab of the script's own. Signed out is a note: an
-// order read signs in by itself, with the profile's login.
+// Each mapped Amazon site's order list, in one tab of the script's own, opened as an order read
+// opens it (past /nojavascript). Signed out is a note: an order read signs in by itself, with the
+// profile's login.
 export async function amazon(profile: Profile): Promise<Verdict[]> {
   if (!profile.amazon) {
     return [];
@@ -282,7 +284,7 @@ export async function amazon(profile: Profile): Promise<Verdict[]> {
     for (const host of Object.keys(SITES)) {
       verdicts.push(
         await attempt(host, async () => {
-          await tab.navigate(ordersUrl(host));
+          await openPage(tab, ordersUrl(host), host);
           return signInStep(await tab.evaluate<Page>(PAGE_PROBE), host).kind;
         }),
       );

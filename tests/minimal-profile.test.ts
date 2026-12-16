@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { startFakeBoxette, writes } from "./fake-boxette.ts";
 import { startFakeCamex } from "./fake-camex.ts";
 import { startFakeChromium } from "./fake-chromium.ts";
+import { ORDER_LINKS, PAGE_TEXT, TRACK_LINKS } from "../plugin/skills/amanati/scripts/amazon/amazon-pages.ts";
+import { PAGE_PROBE } from "../plugin/skills/amanati/scripts/amazon/amazon-signin.ts";
 import { startFakeU2g } from "./fake-usa2georgia.ts";
 import { fakeBin, passItem, runScript, secret, tempDir } from "./harness.ts";
 import { ADDON_PREVIEW, ADDON_RECORDS, ADDON_SAYS, ADDON_TABLE } from "./addon-words.ts";
@@ -263,6 +265,34 @@ describe("a part the profile lacks", () => {
     ]);
     expect(r.out).toBe("");
     expect([t.called(), existsSync(himalaya)]).toEqual([[], false]);
+  });
+
+  // A fresh browser folder (16-12-2026): Amazon answers the order page with /nojavascript until its
+  // home page's script has set its cookie, and no sign-in is asked for on the way.
+  test("amazon.ts order on a fresh browser folder: past /nojavascript by the home page, the order read", async () => {
+    const t = minimal();
+    const ORDER = "222-0000000-0000002";
+    const page = readFileSync(join(import.meta.dir, "fixtures", "amazon-order-unshipped.txt"), "utf8");
+    const opened = (): string[] => t.chromium.sent.filter((s) => s.method === "Page.navigate").map((s) => String(s.params.url));
+    const homeSeen = (): boolean => opened().includes("https://www.amazon.com/");
+    t.chromium.evaluate = (expression) => {
+      const asked = new URL(opened().at(-1) ?? "about:blank").pathname;
+      const path = asked === "/" || homeSeen() ? asked : "/nojavascript";
+      const answers: Record<string, unknown> = {
+        "location.pathname": path,
+        "document.cookie": homeSeen() ? "session-id=1; rxc=AB" : "session-id=1",
+        [PAGE_PROBE]: { host: "www.amazon.com", path, visible: [], text: "" },
+        [PAGE_TEXT]: path === "/nojavascript" ? "JavaScript is disabled" : page,
+        [TRACK_LINKS]: [],
+        [ORDER_LINKS]: [],
+      };
+      return answers[expression];
+    };
+
+    const r = await t.run("amazon.ts", ["order", ORDER, "--json"]);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out).orderId).toBe(ORDER);
+    expect(opened().map((u) => new URL(u).pathname)).toEqual(["/your-orders/order-details", "/", "/your-orders/order-details"]);
   });
 
   test("amazon.ts order with no [amazon]: one line with the command that adds it, no browser and no password manager", async () => {

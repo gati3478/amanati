@@ -36,6 +36,7 @@ import {
   type TrackPage,
 } from "./amazon/amazon-pages.ts";
 import { clickExpression, focusExpression, PAGE_PROBE, signInStep, type Page } from "./amazon/amazon-signin.ts";
+import { openPage } from "./amazon/amazon-tab.ts";
 import { itemLine, orderOrWarning, type SpecOrder } from "./amazon/amazon-order.ts";
 import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { ParcelError } from "./core/errors.ts";
@@ -148,7 +149,7 @@ async function signInOrWait(tab: Tab, host: string, secret: Secret): Promise<boo
 }
 
 async function read(tab: Tab, url: string, host: string, secret: Secret): Promise<string> {
-  await tab.navigate(url);
+  await openPage(tab, url, host);
   if (await signInOrWait(tab, host, secret)) {
     await backOn(tab, url, host);
   }

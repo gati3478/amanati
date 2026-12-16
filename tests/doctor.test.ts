@@ -43,6 +43,9 @@ type Options = {
   env?: Record<string, string>;
   secrets?: string;
   signedOut?: string[];
+  // Sites that answer /nojavascript until their home page is opened; `alwaysNoScript`, whatever is opened.
+  noScript?: string[];
+  alwaysNoScript?: string[];
   browser?: boolean;
   binary?: boolean;
   api?: string;
@@ -82,8 +85,18 @@ async function setup(o: Options = {}) {
     }
 
     navigated = String(chromium.sent.findLast((s) => s.method === "Page.navigate")?.params.url ?? "");
-    const host = new URL(navigated).hostname.replace(/^www\./, "");
-    return amazonPage(host, !(o.signedOut ?? []).includes(host));
+    const at = new URL(navigated);
+    const host = at.hostname.replace(/^www\./, "");
+    const homeSeen = chromium.sent.some((s) => s.method === "Page.navigate" && s.params.url === `https://www.${host}/`);
+    const noScript = at.pathname !== "/" && ((o.alwaysNoScript ?? []).includes(host) || ((o.noScript ?? []).includes(host) && !homeSeen));
+    const page = noScript
+      ? { host: `www.${host}`, path: "/nojavascript", visible: [], text: "" }
+      : amazonPage(host, !(o.signedOut ?? []).includes(host));
+    if (expression === "document.cookie") {
+      return homeSeen ? "session-id=1; rxc=AB" : "session-id=1";
+    }
+
+    return expression === "location.pathname" ? page.path : page;
   };
 
   const dir = tempDir();
@@ -215,6 +228,22 @@ describe("doctor.ts", () => {
     const gone = `case "$*" in --version) echo "Proton Pass CLI 9.8.7";; "vault list"*) echo '{"vaults":[]}';; *Boxette*) echo "Error: no such item" >&2; exit 1;; *"--item-title Boxette "*) echo '${passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://boxette.ge"] })}';; *"--item-title Mail "*) echo '${passItem({ email: "someone@example.test", password: PASSWORD })}';; *"--item-title Second "*) echo '${passItem({ username: "other@example.test", password: PASSWORD })}';; *) exit 1;; esac`;
     const t = await setup({ bins: { "pass-cli": gone }, cachedToken: true });
     expect(line(t.lines, "Boxette")).toBe("  FIX  Boxette: could not read the login from Proton Pass Test/Boxette: Error: no such item");
+    expect(t.code).toBe(1);
+  });
+
+  // A fresh browser folder: Amazon answers /nojavascript until its home page has set its cookies,
+  // a page with no sign-in on it that is no sign-in either.
+  test("a site answering /nojavascript is read past its home page: signed out is said, never signed in", async () => {
+    const t = await setup({ noScript: ["amazon.de"], signedOut: ["amazon.de"] });
+    expect(line(t.lines, "amazon.de")).toBe("  --   amazon.de: signed out (the next order read signs in by itself)");
+    expect(t.code).toBe(0);
+  });
+
+  test("a site answering /nojavascript after its home page too is a fix that says what to do", async () => {
+    const t = await setup({ alwaysNoScript: ["amazon.es"] });
+    expect(line(t.lines, "amazon.es")).toBe(
+      "  FIX  amazon.es: amazon.es answers /your-orders/orders with /nojavascript even after its home page: open https://www.amazon.es in the browser once, then run this again",
+    );
     expect(t.code).toBe(1);
   });
 

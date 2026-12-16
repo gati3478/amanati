@@ -19,6 +19,7 @@ const LAYER: Record<string, Layer> = {
   "amazon/amazon-pages": "domain",
   "amazon/amazon-signin": "domain",
   "amazon/amazon-order": "domain",
+  "amazon/amazon-tab": "driver",
   "forwarders/boxette/boxette-plan": "domain",
   "forwarders/boxette/boxette-profile": "domain",
   "forwarders/boxette/boxette-rules": "domain",

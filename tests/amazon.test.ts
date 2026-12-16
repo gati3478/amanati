@@ -3,6 +3,8 @@
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { backOn, HandOver, signIn, waitForSignIn } from "../plugin/skills/amanati/scripts/amazon.ts";
+import { openPage } from "../plugin/skills/amanati/scripts/amazon/amazon-tab.ts";
+import { OrderError } from "../plugin/skills/amanati/scripts/amazon/amazon-pages.ts";
 import { PAGE_PROBE, type Page } from "../plugin/skills/amanati/scripts/amazon/amazon-signin.ts";
 import type { Field } from "../plugin/skills/amanati/scripts/managers/credentials.ts";
 
@@ -161,5 +163,70 @@ describe("backOn: the page asked for, after a sign-in", () => {
     expect(failure).toBeInstanceOf(HandOver);
     expect(failure.message).toContain("Amazon asked to sign in again right after a sign-in");
     expect(t.seen).toEqual(["navigate", "front"]);
+  });
+});
+
+// A fresh browser folder holds none of the cookies Amazon's home page sets by script, and Amazon
+// answers an account page with /nojavascript until it does (16-12-2026, the order page, twice redirected).
+describe("openPage: an Amazon page, past a fresh folder's /nojavascript", () => {
+  const ORDER_URL = "https://www.amazon.com/your-orders/order-details?orderID=111-0000000-0000001";
+  const HOME = "https://www.amazon.com/";
+  // Each navigation lands on the next of `paths`, the last kept. The home page's script sets its
+  // cookie `cookieAfter` polls after the home page loads; never, when null.
+  const tabOn = (paths: string[], cookieAfter: number | null = 0) => {
+    const went: string[] = [];
+    let at = "";
+    let polls = 0;
+    const naps: number[] = [];
+    return {
+      went,
+      naps,
+      wait: { waitMs: 1_000, pollMs: 250, sleep: async (ms: number) => void naps.push(ms) },
+      tab: {
+        navigate: async (url: string) => {
+          went.push(url);
+          at = paths[Math.min(went.length, paths.length) - 1]!;
+        },
+        evaluate: async <T>(expression: string): Promise<T> => {
+          if (expression === "document.cookie") {
+            const set = went.includes(HOME) && cookieAfter !== null && polls++ >= cookieAfter;
+            return (set ? "session-id=1; rxc=AB" : "session-id=1") as T;
+          }
+
+          expect(expression).toBe("location.pathname");
+          return at as T;
+        },
+      },
+    };
+  };
+
+  test("a page that opens is opened once", async () => {
+    const t = tabOn(["/your-orders/order-details"]);
+    await openPage(t.tab, ORDER_URL, "amazon.com", t.wait);
+    expect(t.went).toEqual([ORDER_URL]);
+    expect(t.naps).toEqual([]);
+  });
+
+  test("/nojavascript: the site's home page, until its script has set its cookie, then the page again", async () => {
+    const t = tabOn(["/nojavascript", "/", "/ap/signin"], 2);
+    await openPage(t.tab, ORDER_URL, "amazon.com", t.wait);
+    expect(t.went).toEqual([ORDER_URL, HOME, ORDER_URL]);
+    expect(t.naps).toEqual([250, 250]);
+  });
+
+  test("the cookie never comes: the page is tried again once the wait runs out", async () => {
+    const t = tabOn(["/nojavascript", "/", "/ap/signin"], null);
+    await openPage(t.tab, ORDER_URL, "amazon.com", t.wait);
+    expect(t.went).toEqual([ORDER_URL, HOME, ORDER_URL]);
+    expect(t.naps).toEqual([250, 250, 250, 250]);
+  });
+
+  test("/nojavascript again after the home page: stopped, saying what to do", async () => {
+    const t = tabOn(["/nojavascript", "/", "/nojavascript"]);
+    const failure = await openPage(t.tab, ORDER_URL, "amazon.com", t.wait).catch((e) => e);
+    expect(failure).toBeInstanceOf(OrderError);
+    expect(failure.message).toBe(
+      "amazon.com answers /your-orders/order-details with /nojavascript even after its home page: open https://www.amazon.com in the browser once, then run this again",
+    );
   });
 });

@@ -2,6 +2,7 @@
 
 What each release changes for a user, newest first. Before 4.15.3, the public history's commit messages say it.
 
+- **5.0.2**, 16-12-2026: On a browser folder new to Amazon, an order read and `doctor.ts` get past Amazon's answer that JavaScript is off by opening its home page first; before, the read failed and doctor said you were signed in. Nothing to do.
 - **5.0.1**, 16-12-2026: When your profile gives the browser a folder of its own, a browser answering on its port from another profile is refused, and `doctor.ts` says so; before, both took it for their own. If doctor says so, quit that browser.
 - **5.0.0**, 16-12-2026: Old command names are refused, each naming its replacement: `boxette.ts dismiss` and `ledger` are `ledger.ts dismiss` and `check`; Camex's `types` and `arrived` are `categories` and `ledger-move`; USA2Georgia's `codes` is `categories`. With more than one forwarder, `ledger.ts dismiss` takes a parcel as `<forwarder>:<id>`, the form `status` prints. Status and the dashboard list forwarders in your profile's order. What you do: update, restart open sessions, rewrite any saved note or prompt that names an old command, and order your profile's forwarder tables as you want them listed.
 - **4.16.0**, 16-12-2026: Antigravity (`agy`) installs the plugin from its folder's address and pi from the repository, each with a gate that asks you before any `--yes` runs. The README gives opencode the same gate as four rules, and no longer lists Hermes or OpenClaw, which never ran it. Nothing changes under Claude Code.
