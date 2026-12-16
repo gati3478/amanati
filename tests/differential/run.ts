@@ -1,6 +1,6 @@
 // run.ts — files the same generated orders through this tree and through <ref>'s, and fails on
 // any difference in what would be declared or sent. Run after any change to the pure modules:
-//   bun skills/amanati/tests/differential/run.ts u0-baseline [--n 40000]
+//   bun tests/differential/run.ts u0-baseline [--n 40000]
 
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -90,7 +90,7 @@ export async function launchHeadless(binary: string, timeoutMs: number = LAUNCH_
   while (Date.now() < deadline) {
     // A fresh handle each pass: one made before the file existed keeps reading it as empty.
     const portFile = Bun.file(join(profile, PORT_FILE));
-    const port = (await portFile.exists()) ? (await portFile.text()).split("\n")[0].trim() : "";
+    const port = (await portFile.exists()) ? (await portFile.text()).split("\n")[0]!.trim() : "";
     if (port) {
       return { base: `http://127.0.0.1:${port}`, stop };
     }
@@ -156,7 +156,7 @@ export function isUsersChromium(args: string, chromium: string, launcher = false
     return true;
   }
 
-  const program = args.split(" ")[0];
+  const program = args.split(" ")[0]!;
   return launcher && program.startsWith("/") && basename(program) === basename(chromium) && !args.includes(CHILD_PROCESS);
 }
 

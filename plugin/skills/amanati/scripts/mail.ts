@@ -203,7 +203,7 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   }
 
   // status reads the stored unfiled orders as the whole picture, so only a whole search is stored.
-  const failed = settled.flatMap((s, i) => (s.status === "rejected" ? [{ search: searches[i], reason: s.reason }] : []));
+  const failed = settled.flatMap((s, i) => (s.status === "rejected" ? [{ search: searches[i]!, reason: s.reason }] : []));
   const windowStart = new Date(Date.now() - MAIL_WINDOW_DAYS * DAY_MS).toISOString().slice(0, 10);
   // No folder listing one message in a month is a query himalaya read as something else, as its
   // 2-to-3 change did on 27-11-2026: stored, it would say no order waits.
@@ -260,7 +260,7 @@ async function invoice(profile: Profile, account: string, mailbox: string, id: s
   const base = join(dir, `${account}-${id}`.replace(/[^\w.-]/g, "_"));
   const attached = pdfAttachments(raw);
   if (attached.length) {
-    writeOwnerOnly(`${base}.pdf`, attached[0]);
+    writeOwnerOnly(`${base}.pdf`, attached[0]!);
   } else {
     writeOwnerOnly(`${base}.eml`, raw);
     await pdf(profile, `${base}.eml`, `${base}.pdf`, true);
@@ -378,15 +378,15 @@ async function main(): Promise<void> {
   if (cmd === "find") {
     await find(profile, opts.get("--since")!, opts.get("--account") ?? null, flags.has("--all"));
   } else if (cmd === "eml") {
-    await eml(profile, pos[0], pos[1], pos[2], pos[3]);
+    await eml(profile, pos[0]!, pos[1]!, pos[2]!, pos[3]!);
   } else if (cmd === "invoice") {
-    await invoice(profile, pos[0], pos[1], pos[2], pos[3]);
+    await invoice(profile, pos[0]!, pos[1]!, pos[2]!, pos[3]!);
   } else if (cmd === "inbox") {
-    await inbox(profile, pos[0], pos[1]);
+    await inbox(profile, pos[0]!, pos[1]!);
   } else if (cmd === "archive") {
-    await archive(profile, pos[0], pos[1]);
+    await archive(profile, pos[0]!, pos[1]!);
   } else {
-    await pdf(profile, pos[0], pos[1]);
+    await pdf(profile, pos[0]!, pos[1]!);
   }
 }
 

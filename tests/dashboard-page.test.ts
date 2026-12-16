@@ -80,7 +80,7 @@ const data = (over: Partial<DashboardInput> = {}) => {
   });
   return Object.fromEntries(DATASETS.map((id) => [id, d[id].rows])) as Record<(typeof DATASETS)[number], Record<string, unknown>[]>;
 };
-const summaryOf = (d: ReturnType<typeof data>) => views.summary(d.parcels, d.todo, d.flights)[0];
+const summaryOf = (d: ReturnType<typeof data>) => views.summary(d.parcels, d.todo, d.flights)[0]!;
 const classed = (tree: Node[], cls: string) =>
   all(tree).filter((n) =>
     String(n.attrs.class ?? "")
@@ -102,17 +102,17 @@ describe("the page and the data agree on names", () => {
       summary: Object.keys(summaryOf(d)),
     };
     const marks = [...page.html.matchAll(/data-source="([^"]+)"(?: data-field="([^"]+)")?/g)].map((m) => ({
-      sources: m[1].split(" "),
+      sources: m[1]!.split(" "),
       field: m[2],
     }));
     expect(marks.length).toBeGreaterThan(10);
     expect(
-      marks.filter((m) => m.sources.some((s) => !(s in columns)) || (m.field !== undefined && !columns[m.sources[0]].includes(m.field))),
+      marks.filter((m) => m.sources.some((s) => !(s in columns)) || (m.field !== undefined && !columns[m.sources[0]!]!.includes(m.field))),
     ).toEqual([]);
   });
 
   test("every drawing the script registers has its element, and every such element a drawing", () => {
-    const inHtml = [...new Set([...page.html.matchAll(/data-draw="([\w-]+)"/g)].map((m) => m[1]))].sort();
+    const inHtml = [...new Set([...page.html.matchAll(/data-draw="([\w-]+)"/g)].map((m) => m[1]!))].sort();
     expect([...new Set(page.declared.drawings)].sort()).toEqual(inHtml);
   });
 });
@@ -269,12 +269,12 @@ describe("the parcels", () => {
     const open = all(groups).filter((n) => n.tag === "details" && String(n.attrs.class).includes("pd-parcel"));
     expect(open).toHaveLength(1);
     expect(
-      all(open[0])
+      all(open[0]!)
         .filter((n) => n.tag === "th")
         .map((n) => textOf(n)),
     ).toEqual(["Item", "Qty", "Paid $", "Budgeted in", "State"]);
     expect(
-      all(open[0])
+      all(open[0]!)
         .filter((n) => n.tag === "tr")
         .slice(1)
         .map((n) =>
@@ -286,7 +286,7 @@ describe("the parcels", () => {
       ["Umbrella", "1", "80.00", "Dec 2026", "💰"],
       ["Bag", "2", "40.00", "not budgeted", "—"],
     ]);
-    expect(textOf(classed([open[0]], "pd-id"))).toBe("Boxette parcel 1");
+    expect(textOf(classed([open[0]!], "pd-id"))).toBe("Boxette parcel 1");
     expect(classed(groups, "pd-parcel").map((n) => n.tag)).toEqual(["details", "div", "div", "div", "div"]);
   });
 
@@ -305,9 +305,9 @@ describe("the parcels", () => {
     const odd = data({ parcels: [parcel({ commonStatusCode: "COMMON_STATUS_SOMETHING_NEW" }), flying(2, "2026-11-12")] });
     const tree = views.parcels(odd.parcels, [], [], COLORS, word);
     expect(heads(tree)).toEqual(["Elsewhere · 1", "In the air · 1"]);
-    expect(textOf(classed(tree, "pd-row")[0])).toBe("BoxetteMoMA …2075something_new300.00 ₾");
+    expect(textOf(classed(tree, "pd-row")[0]!)).toBe("BoxetteMoMA …2075something_new300.00 ₾");
     expect(
-      all(classed(tree, "pd-row")[0])
+      all(classed(tree, "pd-row")[0]!)
         .filter((n) => n.attrs["data-field"] === "stage")
         .map((n) => `${textOf(n)}@${n.attrs["data-where"]}`),
     ).toEqual(["something_new@ref=boxette:1"]);
@@ -316,15 +316,15 @@ describe("the parcels", () => {
   test("orders not shipped are the last group, closed until opened: the order and its mail's day, each marked to its row", () => {
     const ordered = all(groups).filter((n) => n.tag === "details" && String(n.attrs.class).includes("pd-ordered"));
     expect(ordered).toHaveLength(1);
-    expect(ordered[0].attrs.open).toBeUndefined();
+    expect(ordered[0]!.attrs.open).toBeUndefined();
     expect(
-      all(ordered[0])
+      all(ordered[0]!)
         .filter((n) => n.tag === "li")
         .map((n) => textOf(n)),
     ).toEqual(["brandname.com #1001mail of 12 Nov", "brandname.com #1002mail of 12 Nov"]);
     // Four live parcels the ledger lacks come before them in the list.
     expect(
-      all(ordered[0])
+      all(ordered[0]!)
         .filter((n) => n.attrs["data-source"] === "todo")
         .map((n) => `${n.attrs["data-field"]}@${n.attrs["data-row"]}`),
     ).toEqual(["label@4", "detail@4", "label@5", "detail@5"]);
@@ -357,8 +357,8 @@ describe("customs", () => {
   test("the meter: the parcel's share of a scale just past the line, the line ticked, its group's sum behind it", () => {
     const near = views.customs(data({ parcels: [parcel({ declaredUsd: "115.00" })] }).parcels, limits, word);
     // 287.50 of a scale that ends at 315 (the line and 5 %); the tick at 300.
-    expect(classed(near, "pd-fill")[0].attrs.style).toEqual({ width: "91.27%" });
-    expect(classed(near, "pd-tick")[0].attrs.style).toEqual({ left: "95.24%" });
+    expect(classed(near, "pd-fill")[0]!.attrs.style).toEqual({ width: "91.27%" });
+    expect(classed(near, "pd-tick")[0]!.attrs.style).toEqual({ left: "95.24%" });
     expect(classed(near, "pd-ghost")).toEqual([]);
     const group = views.customs(
       data({
@@ -371,8 +371,8 @@ describe("customs", () => {
       word,
     );
     // 175 and 325 of a scale that ends at 341.25.
-    expect(classed(group, "pd-fill")[0].attrs.style).toEqual({ width: "51.28%" });
-    expect(classed(group, "pd-ghost")[0].attrs.style).toEqual({ width: "95.24%" });
+    expect(classed(group, "pd-fill")[0]!.attrs.style).toEqual({ width: "51.28%" });
+    expect(classed(group, "pd-ghost")[0]!.attrs.style).toEqual({ width: "95.24%" });
     // A group far past the line: the scale ends at one and a half lines.
     const far = views.customs(
       data({
@@ -384,8 +384,8 @@ describe("customs", () => {
       limits,
       word,
     );
-    expect(classed(far, "pd-ghost")[0].attrs.style).toEqual({ width: "100%" });
-    expect(classed(far, "pd-tick")[0].attrs.style).toEqual({ left: "66.67%" });
+    expect(classed(far, "pd-ghost")[0]!.attrs.style).toEqual({ width: "100%" });
+    expect(classed(far, "pd-tick")[0]!.attrs.style).toEqual({ left: "66.67%" });
   });
 
   test("nothing at or near the line is no rows; marks name the parcel", () => {
@@ -425,7 +425,7 @@ describe("the page stays inside the type's rules", () => {
   test("it uses only the tokens the type guarantees", () => {
     const allowed =
       /^--(color-(fg|fg-muted|bg|panel|border-line|ok|warn|bad)|font-anthropic-(sans|serif)|cds-(font-size-(caption|body|heading|title)|font-weight-medium|gap-(xs|sm|md|lg|xl)|pad-(xs|sm|md|lg|xl)|radius|chart-(muted|status-critical|grid|axis|reference)|text-secondary))$/;
-    const used = [...new Set([...page.html.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))];
+    const used = [...new Set([...page.html.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]!))];
     expect(used.filter((t) => !allowed.test(t))).toEqual([]);
   });
 });
@@ -480,8 +480,8 @@ describe("the timeline", () => {
   test("a lane unfolds onto its parcels, each with its value, each marked by its parcel's ref", () => {
     const flights = classed(tree(), "pd-flight");
     expect(flights.map((f) => f.children.map((c) => (c as Exclude<Node, string>).tag))).toEqual([["details"], ["details"], ["details"]]);
-    expect(classed([flights[0]], "pd-cargo").map((c) => textOf(c))).toEqual(["MoMA …2075300.00 ₾", "MoMA …2075300.00 ₾"]);
-    const marks = all(classed([flights[0]], "pd-cargo"))
+    expect(classed([flights[0]!], "pd-cargo").map((c) => textOf(c))).toEqual(["MoMA …2075300.00 ₾", "MoMA …2075300.00 ₾"]);
+    const marks = all(classed([flights[0]!], "pd-cargo"))
       .filter((n) => n.attrs["data-field"])
       .map((n) => `${n.attrs["data-source"]}.${n.attrs["data-field"]}@${n.attrs["data-where"]}`);
     expect(marks).toEqual([
@@ -501,12 +501,12 @@ describe("the timeline", () => {
         .filter((n) => n.attrs["data-field"] === "forwarder")
         .map((n) => textOf(n)),
     ).toEqual(["Boxette"]);
-    expect(texts(classed(tree([d.flights[0], { ...d.flights[0], lane: "boxette||2026-11-12|2026-11-23" }]), "pd-note"))).toEqual(notes);
+    expect(texts(classed(tree([d.flights[0]!, { ...d.flights[0]!, lane: "boxette||2026-11-12|2026-11-23" }]), "pd-note"))).toEqual(notes);
   });
 
   test("every state in words; a window's days within a month, across two, or one day", () => {
     const lane = d.flights[0];
-    const says = (over: Record<string, unknown>) => lanesOf([{ ...lane, ...over }])[0].slice(2);
+    const says = (over: Record<string, unknown>) => lanesOf([{ ...lane, ...over }])[0]!.slice(2);
     expect([
       says({ state: "ahead" }),
       says({ state: "likely" }),
@@ -536,16 +536,16 @@ describe("the timeline", () => {
     expect(texts(ticks)).toEqual(["9 Nov", "16 Nov"]);
     expect(ticks.map(style)).toEqual([{ left: "28.95%" }, { left: "65.79%" }]);
     expect(texts(today)).toEqual(["today"]);
-    expect(style(today[0])).toEqual({ left: "71.05%" });
+    expect(style(today[0]!)).toEqual({ left: "71.05%" });
     // Two weeks at least: one flight of the 10th expected on the 21st, today the 17th, runs 9 to 22 Nov.
-    expect(views.axis([d.flights[0]], word).ticks.map(style)).toEqual([{ left: "3.57%" }, { left: "53.57%" }]);
+    expect(views.axis([d.flights[0]!], word).ticks.map(style)).toEqual([{ left: "3.57%" }, { left: "53.57%" }]);
     // No further back than three weeks before today (27 Oct): a flight older than that starts at the
     // edge, with no take-off drawn, and its day is still printed.
     const old = [{ ...d.flights[0], flew: "2026-10-01" }];
     expect(texts(views.axis(old, word).ticks)[0]).toBe("2 Nov");
     expect(classed(tree(old), "pd-takeoff")).toEqual([]);
     expect(classed(tree(old), "pd-flown").map(style)).toEqual([{ left: "0%", width: "79.63%" }]);
-    expect(lanesOf(old)[0][1]).toBe("2 parcels · flew 1 Oct");
+    expect(lanesOf(old)[0]![1]).toBe("2 parcels · flew 1 Oct");
     // A bar that starts before the axis is cut at its edge, not shifted: 27 Oct to 21 Nov is 26 days.
     const early = [{ ...d.flights[0], flew: "2026-10-10", earliest: "2026-10-26", expected: "2026-11-20" }];
     expect(classed(tree(early), "pd-window").map(style)).toEqual([{ left: "0%", width: "94.23%" }]);
@@ -595,7 +595,7 @@ describe("the timeline", () => {
   // A mark's class styles a 10 px shape: on the page's own markup it would shrink a section (seen 29-11-2026: `pd-head`).
   test("no class of the drawing is one the page's markup uses", () => {
     const markup = page.html.replace(/<style>[\s\S]*?<\/style>/, "").replace(/<script>[\s\S]*<\/script>/, "");
-    const used = new Set([...markup.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(" ")));
+    const used = new Set([...markup.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1]!.split(" ")));
     const drawn = new Set(
       classed(tree(), "pd-track").flatMap((t) =>
         (t as { children: Node[] }).children.flatMap((c) => String((c as Exclude<Node, string>).attrs.class).split(" ")),

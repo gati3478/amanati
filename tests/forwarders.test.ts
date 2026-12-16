@@ -37,7 +37,7 @@ describe("the registry", () => {
 
   test("every forwarder in it is opened by one opener, of its own table, and no opener is of another", () => {
     expect(OPENERS.map((o) => o.id)).toEqual(FORWARDERS.map((f) => f.id));
-    OPENERS.forEach((o, i) => expect(o.table).toBe(FORWARDERS[i].table));
+    OPENERS.forEach((o, i) => expect(o.table).toBe(FORWARDERS[i]!.table));
   });
 });
 
@@ -56,13 +56,13 @@ describe("a profile's forwarders", () => {
   // Setup reads such an answer off the account and asks it only where the account holds none.
   test("an answer a table says the account holds is one its source gives, under a key the table requires; a table that says none has a source that gives none", () => {
     for (const source of sourcesFor(three)) {
-      const table = FORWARDER_TABLES[source.forwarder];
+      const table = FORWARDER_TABLES[source.forwarder]!;
       const held = table.questions.filter((q) => "account" in q).map((q) => q.key);
       expect([source.forwarder, typeof source.account]).toEqual([source.forwarder, held.length ? "function" : "undefined"]);
       expect(held.filter((key) => !table.required.includes(key))).toEqual([]);
     }
 
-    expect(FORWARDER_TABLES.boxette.questions.filter((q) => "account" in q).map((q) => q.key)).toEqual(["pickup_office_id"]);
+    expect(FORWARDER_TABLES.boxette!.questions.filter((q) => "account" in q).map((q) => q.key)).toEqual(["pickup_office_id"]);
   });
 
   test("the profile hands out no forwarder's settings", () => {
@@ -128,7 +128,7 @@ describe("a new forwarder", () => {
       [...OPENERS, parceloOpener],
     );
     expect(sourcesFor(p).map((s) => s.forwarder)).toEqual(["boxette", "parcelo"]);
-    expect((await sourcesFor(p)[1].line()).limitGel).toBe(7);
+    expect((await sourcesFor(p)[1]!.line()).limitGel).toBe(7);
     expect(parceloOpener.client(p)?.settings.depot).toBe(7);
     expect(parceloOpener.client(p)?.secrets).toEqual(p.secrets);
     // Another forwarder's opener finds nothing of this one's.

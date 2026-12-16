@@ -140,7 +140,7 @@ describe("lanes", () => {
   test("another forwarder's record is not this one's: without one, the expected day alone, no likely day", () => {
     const [l] = lanes([...landed(RECORD, "camex"), flying(1)], TODAY);
     expect(l).toMatchObject({ earliest: "2026-11-30", likely: null, expected: "2026-11-30", state: "due", basis: null, inside: null });
-    expect(lanes([flying(1, { eta: TODAY })], TODAY)[0].state).toBe("due-today");
+    expect(lanes([flying(1, { eta: TODAY })], TODAY)[0]!.state).toBe("due-today");
   });
 
   test("no expected day: open, counting the days since the flight; no flight day either: unknown", () => {

@@ -24,7 +24,7 @@ export function toOrder(host: string, page: OrderPage): { order: SpecOrder; unre
   // The tax the printed prices already hold: none where they are before tax, so the items must add
   // up to the subtotal; where they include VAT, anything from none of the order's VAT to all of it.
   // A quantity read as 1 falls short of the subtotal and stops here, unless prices include VAT and
-  // the missed units cost less than the VAT in all the prices: then it passes as tax (DESIGN.md § The seam, Limits).
+  // the missed units cost less than the VAT in all the prices: then it passes as tax (docs/DECISIONS.md § The seam, Limits).
   const inPrices = sum - t.items;
   if (!pricesIncludeTax && inPrices !== 0) {
     fail(`order page: the items, each price × quantity, add up to ${formatMinor(sum)}, but Item(s) Subtotal is ${formatMinor(t.items)}`);

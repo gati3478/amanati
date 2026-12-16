@@ -4,7 +4,7 @@
 // no forwarder: a scene is made up, as of now. It needs a real Chromium, which the check does not,
 // so it is run by hand:
 //
-//   bun skills/amanati/tests/live/render-page.ts --out <dir> [--scene busy|one|empty] [--look <name|file>]
+//   bun tests/live/render-page.ts --out <dir> [--scene busy|one|empty] [--look <name|file>]
 //       [--page <file>] [--months] [--chromium <binary>]
 //   --scene: one scene; every scene when left out
 //   --look: a shipped look by name (plain, gruvbox-hard) or a look file; plain when left out

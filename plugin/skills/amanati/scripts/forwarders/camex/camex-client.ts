@@ -67,7 +67,7 @@ export class Camex {
     const password = await readSecret(source, "password", { forwarder: CAMEX_ID });
     const res = await this.reach(LOGIN, { method: "POST", body: new URLSearchParams({ username, password, submited: "1" }) });
     // Each name once, at the last value it was set to, as a browser keeps it.
-    const pairs = res.headers.getSetCookie().map((c) => c.split(";")[0]);
+    const pairs = res.headers.getSetCookie().map((c) => c.split(";")[0]!);
     const byName = new Map(pairs.map((p) => [p.split("=")[0], p]));
     // Signed in is the redirect to the profile; anything else is the form again. The page is not
     // quoted: it may echo the login.

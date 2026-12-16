@@ -25,7 +25,7 @@ const SEED_KEY = /totp/i;
 
 function itemsOf(profile: Profile): Item[] {
   const forwarders = profile.scripted.map(
-    (s): Item => ({ ref: s.login, purpose: { forwarder: s.id }, sites: [FORWARDER_TABLES[s.id].site], mailboxLogin: null }),
+    (s): Item => ({ ref: s.login, purpose: { forwarder: s.id }, sites: [FORWARDER_TABLES[s.id]!.site], mailboxLogin: null }),
   );
   const amazon: Item[] = profile.amazon
     ? [{ ref: profile.amazon.login, purpose: "amazon", sites: Object.keys(SITES), mailboxLogin: null }]

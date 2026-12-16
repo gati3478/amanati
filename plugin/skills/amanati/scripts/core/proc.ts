@@ -8,7 +8,7 @@ import { ParcelError } from "./errors.ts";
 // A program that is not installed is one line, never a stack.
 export async function run(argv: string[], options: { stdin?: string; env?: Record<string, string> } = {}): Promise<Ran> {
   const PATH = options.env?.PATH ?? process.env.PATH;
-  if (!Bun.which(argv[0], PATH === undefined ? {} : { PATH })) {
+  if (!Bun.which(argv[0]!, PATH === undefined ? {} : { PATH })) {
     throw new ParcelError(`${argv[0]} is not installed`);
   }
 

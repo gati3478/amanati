@@ -10,8 +10,8 @@ export type Listed = { name: string; attributes: string[] };
 
 export function addressParts(address: string): { local: string; domain: string } | null {
   const parts = address.trim().split("@");
-  return parts.length === 2 && parts[0] && /^[^.\s]+(\.[^.\s]+)+$/.test(parts[1])
-    ? { local: parts[0], domain: parts[1].toLowerCase() }
+  return parts.length === 2 && parts[0] && /^[^.\s]+(\.[^.\s]+)+$/.test(parts[1]!)
+    ? { local: parts[0], domain: parts[1]!.toLowerCase() }
     : null;
 }
 
@@ -25,7 +25,7 @@ export const BRIDGE = { imap: "imap://127.0.0.1:1143", starttls: true } as const
 
 const HOST = /^[a-z0-9.-]+$/i;
 const PORT = /^\d{1,5}$/;
-const tag = (xml: string, name: string): string => new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)?.[1].trim() ?? "";
+const tag = (xml: string, name: string): string => new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)?.[1]?.trim() ?? "";
 
 function server(host: string, port: string, starttls: boolean, user: string): Server | null {
   return HOST.test(host) && PORT.test(port) ? { imap: `${starttls ? "imap" : "imaps"}://${host}:${port}`, starttls, user } : null;
@@ -37,7 +37,7 @@ const OAUTH = "OAuth2";
 // Whether the IMAP server an autoconfig answer names states OAuth2 as its only sign-in: no password,
 // an app password included, opens such a mailbox (Outlook.com since 16-09-2024).
 export function oauthOnly(xml: string): boolean {
-  const ways = [...(imapBlock(xml) ?? "").matchAll(/<authentication>([^<]*)<\/authentication>/g)].map((m) => m[1].trim());
+  const ways = [...(imapBlock(xml) ?? "").matchAll(/<authentication>([^<]*)<\/authentication>/g)].map((m) => m[1]!.trim());
   return ways.length > 0 && ways.every((w) => w === OAUTH);
 }
 
@@ -85,14 +85,14 @@ export function appPasswordOf(server: Pick<Server, "imap">): { page: string | nu
 export function serverFrom(typed: string, address: string): Server | null {
   const [where = "", mode] = typed.trim().split(/\s+/);
   const [host, port = ""] = where.split(":");
-  return server(host, port, mode?.toLowerCase() === "starttls", address);
+  return server(host!, port, mode?.toLowerCase() === "starttls", address);
 }
 
 // The first label of the domain, as a himalaya account name; a second mailbox there is numbered.
 export function mailboxName(domain: string, taken: string[]): string {
   const base =
     domain
-      .split(".")[0]
+      .split(".")[0]!
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, "") || "mail";
   for (let n = 1; ; n++) {

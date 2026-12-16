@@ -92,7 +92,7 @@ export async function writeDashboard(
     ...of("room code", [...rooms.flat(), ...profile.forwarders.flatMap((f) => f.roomCodes)]),
     ...of(
       "mailbox login",
-      profile.mailboxes.map((m) => m.user.split("@")[0]),
+      profile.mailboxes.map((m) => m.user.split("@")[0]!),
     ),
   ]);
   if (leaks.length) {
@@ -128,7 +128,7 @@ export function handed(at: string): "handed" | "newer" | "none" {
   const path = handOverPath();
   let left: string;
   try {
-    left = readFileSync(path, "utf8").split("\n")[0];
+    left = readFileSync(path, "utf8").split("\n")[0]!;
   } catch {
     return "none";
   }

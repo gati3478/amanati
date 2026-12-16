@@ -69,14 +69,14 @@ export async function forwardersStep(io: Io, d: Draft, registry: Registry): Prom
 
         const line = t.questions.some((q) => "choices" in q) ? await source.line() : null;
         const held = t.questions.some((q) => "account" in q) ? await source.account!() : {};
-        const open = t.questions.filter((q) => "account" in q && held[q.key].own === null);
+        const open = t.questions.filter((q) => "account" in q && held[q.key]!.own === null);
         const ledger = d.profile!.ledgerPath;
         const earlier = ledgerGaps(views, readLedger(ledger), readDismissals(ledger))
           .filter((i) => i.text === NOT_IN_LEDGER)
           .map((i) => i.of!.parcel);
         io.needs([
           ...t.questions.filter((q) => "choices" in q && asked(q)).map((q) => put(q, line)),
-          ...open.map((q): [string, string] => [flagOf(q.key), oneText(q.ask, held[q.key].choices)]),
+          ...open.map((q): [string, string] => [flagOf(q.key), oneText(q.ask, held[q.key]!.choices)]),
           ...(earlier.length ? [earlierAsk(t, earlier.length)] : []),
         ]);
         const counted = declare.length ? await answers(io, declare) : null;

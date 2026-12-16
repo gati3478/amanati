@@ -1,0 +1,33 @@
+# Camex: what its site serves
+
+For the maintainer: every address the site's own scripts call, and what no run has shown. The agent reads `plugin/skills/amanati/forwarders/camex.md`, which a job needs whole; this is not in an installed copy.
+
+## Every address the site's scripts call
+
+The skill requests only the rows marked ✓. The rest are listed so that none is called by accident: several change something with a plain GET.
+
+| Address | Does |
+|---|---|
+| ✓ `POST ?module=login` | signs in |
+| ✓ `GET ?module=profile&t=<n>` | reads a parcel tab, and the declaration form every tab carries |
+| `GET ?module=profile&c=<cc>` | reads an origin's warehouse address (not requested: read once, by hand) |
+| ✓ `GET ?module=predeclare&id=<id>` | reads a parcel's declaration as JSON, for a parcel not yet handed over and only with the header `X-Requested-With: XMLHttpRequest` (without it: `Error!`): `country_id`, `id`, `track`, `is_pre`, `shop`, `comment`, `shen` (the price), `invoice_ccy`, `item_count`, `package_type_id`, `user_id_card`, `invoice_file`, `receipt_file` |
+| ✓ `GET ?module=check_invoice&id=<id>` | reads whether an invoice is on file (`invoice == 1`), with the same header; Germany (`country_id` 2) requires one |
+| `GET ?module=office&act=get&id=<flight>`, `GET ?module=tnt&act=get…`, `GET ?module=getbalance` | read a flight's pick-up office, a courier note, the balance |
+| ✓ `POST ?module=predeclare` | **writes** a declaration, new or edited: answers `1` done, `2` the track code exists. Only `create` and `update` with `--yes` |
+| `GET ?module=predeclare_delete&id=<id>` | **deletes** a declaration |
+| ✓ `POST ?module=upload` | **writes** a parcel's invoice file (jpg, png, bmp, gif, pdf). Only after a declaration sent with `--yes` |
+| `?module=upload_receipt` | **writes** a receipt file, Germany's "proof of purchase" |
+| `?module=office&act=set`, `?module=tnt&act=set` | **write** a flight's pick-up office, a courier order |
+| `POST ?module=pay`, `POST ?module=balance`, the bank forms | **pay** freight from the balance, top the balance up |
+| `POST ?module=calc` | reads a freight estimate as HTML |
+
+## Not known
+
+- What the upload answers: the stand-in shapes it after the site's own script, and `check_invoice` is the check. The first declaration, on 20-11-2026, was taken (`1`) and gave the pre-declared row above. The first `create` to reach its upload ran on 08-12-2026: `check_invoice` answered 1 after it, and the parcel was listed once, expected, with its amount. The upload's own body is still unread: the script trusts `check_invoice`, not that body.
+- ~~Whether a pre-declared parcel keeps its id~~ Seen 21-11-2026: it does not. Received, it took an id of the received series (583322 → 2339899) with the declaration carried over, in a classed row that keeps the advance shape: the track code as plain text, the id only in the declaration link. `status` then offers the pair by its track code, and `camex.ts ledger-move <advance> <new id>` moves the advance id's ledger lines onto the new id and closes the advance, a preview until `--yes`; nothing is sent to Camex.
+- Whether Germany's "proof of purchase" (`upload_receipt`) is ever needed beside the invoice: the four parcels declared by hand have none.
+- A comment's longest length. An edit in the warehouse is taken (21-11-2026: type and comment changed, invoice replaced); one in transit is not sent.
+- What a refused sign-in answers; a `to-be-paid` or `needs-to-declared` row outside the history; a parcel Camex registered itself in tab 6 or 1. The stand-in (`tests/fake-camex.ts`) shapes those after the captured rows and says so.
+- Whether the history ever shows more than its latest parcels. An older parcel cannot be given a ledger entry through `camex.ts`.
+- A currency other than EUR, GBP and USD (a Turkish or Chinese parcel): it is listed without a declared value, and `status` says its value cannot be read.

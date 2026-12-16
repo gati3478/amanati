@@ -12,7 +12,9 @@ const WORKFLOW = readFileSync(join(ROOT, ".github", "workflows", "check.yml"), "
 test("every action is pinned by a commit, its tag beside it", () => {
   const uses = [...WORKFLOW.matchAll(/uses:\s*(\S+)(.*)/g)];
   expect(uses.length).toBeGreaterThan(0);
-  expect(uses.filter(([, ref, rest]) => !/@[0-9a-f]{40}$/.test(ref) || !/#\s*v\d+\.\d+\.\d+/.test(rest)).map(([line]) => line)).toEqual([]);
+  expect(uses.filter(([, ref, rest]) => !/@[0-9a-f]{40}$/.test(ref!) || !/#\s*v\d+\.\d+\.\d+/.test(rest!)).map(([line]) => line)).toEqual(
+    [],
+  );
 });
 
 test("CI takes Bun's version from .bun-version, and it is this one", () => {

@@ -39,8 +39,8 @@ function describe(cmd: string, s: Shape): string {
 // `old`: a renamed command's earlier names, each with the name it now has. One is still taken, as
 // that command; usage does not list it, and a refusal names the command as it was typed.
 export function parseArgs(usage: Record<string, Shape>, argv: string[], script: string, old: Record<string, string> = {}): Parsed {
-  const [typed, ...rest] = argv;
-  const cmd = Object.hasOwn(old, typed) ? old[typed] : typed;
+  const [typed = "", ...rest] = argv;
+  const cmd = Object.hasOwn(old, typed) ? old[typed]! : typed;
   const shape = usage[cmd];
   if (!shape) {
     throw new CliError(
@@ -54,13 +54,13 @@ export function parseArgs(usage: Record<string, Shape>, argv: string[], script: 
   const flags = new Set<string>();
   const opts = new Map<string, string>();
   for (let i = 0; i < rest.length; i++) {
-    const a = rest[i];
+    const a = rest[i]!;
     if (shape.options && a in shape.options) {
       if (rest[i + 1] === undefined) {
         throw new CliError(`${a} needs a value`);
       }
 
-      opts.set(a, rest[++i]);
+      opts.set(a, rest[++i]!);
     } else if (shape.flags.includes(a)) {
       flags.add(a);
     } else if (a.startsWith("-")) {

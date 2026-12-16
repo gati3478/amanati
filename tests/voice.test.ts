@@ -6,10 +6,12 @@ import { afterEach, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FORWARDER_TABLES } from "../plugin/skills/amanati/scripts/forwarders/forwarders.ts";
-import { SKILL_ROOT } from "./harness.ts";
+import { REPO_ROOT, SKILL_ROOT } from "./harness.ts";
 import { named, stopWorlds, stored, world } from "./setup-world.ts";
 
 const read = (...path: string[]): string => readFileSync(join(SKILL_ROOT, ...path), "utf8");
+// The maintainer's docs sit at the repository's top.
+const inRepo = (...path: string[]): string => readFileSync(join(REPO_ROOT, ...path), "utf8");
 const words = (text: string): number => text.trim().split(/\s+/).length;
 
 const VOICE = "docs/VOICE.md";
@@ -31,7 +33,7 @@ function section(page: string, heading: string): string | null {
 }
 
 test(`${VOICE} is ${VOICE_WORDS_MAX} words at most, with its rules, its glossary and ${PAIRS} before-and-after pairs`, () => {
-  const page = read(VOICE);
+  const page = inRepo(VOICE);
   expect(words(page)).toBeLessThanOrEqual(VOICE_WORDS_MAX);
   expect(section(page, "## Rules")).not.toBeNull();
   expect(section(page, "## One word per thing")).not.toBeNull();
@@ -42,7 +44,7 @@ test(`${VOICE} is ${VOICE_WORDS_MAX} words at most, with its rules, its glossary
 
 // Phase 3e's onboarding rule, with pairs from a first run: a found login said, a missing program offered.
 test(`${VOICE} has the onboarding rule, and pairs from a first run`, () => {
-  const page = read(VOICE);
+  const page = inRepo(VOICE);
   expect(section(page, "## Rules")).toMatch(/^\d\. \*\*Onboarding names the thing, the action and what follows\.\*\*/m);
   const pairs = section(page, "## Before and after") ?? "";
   expect(pairs).toContain("found by its address");
@@ -59,7 +61,7 @@ test(`SKILL.md says how to talk to the user, in ${TALKING_WORDS_MAX} words at mo
 });
 
 test("the guide to adding a forwarder sends its questions to the voice page", () => {
-  expect(read("docs", "ADDING-A-FORWARDER.md")).toContain(`\`${VOICE}\``);
+  expect(inRepo("docs", "ADDING-A-FORWARDER.md")).toContain(`\`${VOICE}\``);
 });
 
 // --- setup's questions ---------------------------------------------------------------------------
@@ -89,7 +91,7 @@ test("a forwarder's question is one line ending in ?, and its why and what each 
 // A stop as printed: its first line, and each question under its flag.
 function stop(err: string): { first: string; questions: string[] } {
   const [first, ...questions] = err.trim().split(/\n\n(?=--)/);
-  return { first, questions };
+  return { first: first!, questions };
 }
 
 const yesOrNo = (question: string): boolean => /\n {4}y {2}/.test(question) && /\n {4}n {2}/.test(question);
@@ -98,7 +100,7 @@ test(`every forwarder's first stop fits a question tool: ${YES_OR_NO_MAX} yes-or
   for (const id of Object.keys(FORWARDER_TABLES)) {
     const w = world();
     // Two logins at its address, so the stop holds a pick beside the forwarder's own questions.
-    const at = `https://${FORWARDER_TABLES[id].site}`;
+    const at = `https://${FORWARDER_TABLES[id]!.site}`;
     stored(w, { vault: "Personal", title: id, urls: [at] }, { vault: "Shared", title: id, urls: [at] });
     // The real registry: a first stop is before any sign-in, so no forwarder's site is reached.
     const r = await named(w, ["add", "forwarder", id], "undefined");
@@ -137,7 +139,7 @@ test("no question of a named command names a key to press", () => {
     "managers/manager-1password.ts",
     "managers/manager-bitwarden.ts",
   ]) {
-    const strings = [...read("scripts", script).matchAll(/(["`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((m) => m[2]);
+    const strings = [...read("scripts", script).matchAll(/(["`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((m) => m[2]!);
     expect(
       strings.filter((s) => KEY_PRESS.test(s)),
       script,
@@ -184,8 +186,8 @@ test("no script prints a doc's path, a source file, an order to the agent, a tab
 const DRY_RUN_LINES_MAX = 10;
 
 test(`the walk-through's dry run is ${DRY_RUN_LINES_MAX} lines at most: what a yes approves, not the request`, () => {
-  const dryRun = [...read("docs", "WALKTHROUGH.md").matchAll(/```console\n([\s\S]*?)```/g)]
-    .map((m) => m[1].trimEnd().split("\n"))
+  const dryRun = [...inRepo("docs", "WALKTHROUGH.md").matchAll(/```console\n([\s\S]*?)```/g)]
+    .map((m) => m[1]!.trimEnd().split("\n"))
     .find((b) => b.at(-1)?.startsWith("nothing sent"));
   expect(dryRun).toBeDefined();
   // Less its `$` line, and the rulings a new profile was given (D17): said once, before the declaration.

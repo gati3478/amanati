@@ -92,7 +92,7 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
   }
 
   // Declared in the invoice's own money: every order of the box must share it.
-  const currency = spec.orders[0].currency;
+  const currency = spec.orders[0]!.currency;
   if (!form.currencies.includes(currency)) {
     refuse(`${f.own.name}'s form takes ${form.currencies.join(", ")}, not ${currency}`);
   }
@@ -192,8 +192,8 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
     uploads: spec.invoice !== null,
     warnings,
     changes: stored
-      ? SHOWN.filter((k) => !same(k, String(stored[k]), fields[FIELD_OF[k]]!)).map(
-          (k) => `${FIELD_OF[k]}: ${JSON.stringify(stored[k])} → ${JSON.stringify(fields[FIELD_OF[k]])}`,
+      ? SHOWN.filter((k) => !same(k, String(stored[k]), fields[FIELD_OF[k]!]!)).map(
+          (k) => `${FIELD_OF[k]}: ${JSON.stringify(stored[k])} → ${JSON.stringify(fields[FIELD_OF[k]!])}`,
         )
       : null,
     ledger: {

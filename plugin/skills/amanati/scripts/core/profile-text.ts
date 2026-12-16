@@ -90,7 +90,7 @@ export function removeTable(text: string, header: string, own?: string): string 
   const ends = (start: number): number => {
     const next = lines.findIndex((l, i) => i > start && HEADER.test(l));
     let end = next < 0 ? lines.length : next;
-    while (end > start + 1 && BLANK_OR_COMMENT.test(lines[end - 1])) {
+    while (end > start + 1 && BLANK_OR_COMMENT.test(lines[end - 1]!)) {
       end--;
     }
 
@@ -104,7 +104,7 @@ export function removeTable(text: string, header: string, own?: string): string 
   }
 
   let from = start;
-  while (from > 0 && lines[from - 1].trim() === "") {
+  while (from > 0 && lines[from - 1]!.trim() === "") {
     from--;
   }
 

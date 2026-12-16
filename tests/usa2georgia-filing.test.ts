@@ -302,7 +302,7 @@ describe("a filing's plan", () => {
     refused(
       raw(),
       "USA2Georgia lists no shop named books.example (it has books.example.ca): declare this parcel at its site, then `ledger-add`",
-      { shops: [SHOPS[1]] },
+      { shops: [SHOPS[1]!] },
     );
     refused(raw(), "USA2Georgia lists no shop named books.example: declare this parcel at its site", { shops: [] });
     expect(plan(raw(), { shops: [{ id: 7, name: "Books.Example" }] }).body).toMatchObject({ shipper: 7, shipperName: "Books.Example" });
@@ -396,7 +396,7 @@ describe("a filing's plan", () => {
       { code: "4901", unitPrice: 3900, unitCount: 1 },
       { code: "0902", unitPrice: 900, unitCount: 2 },
     ];
-    expect(changesAgainst({ shop: "books.example", items: [two[1], two[0]] }, { ...body, items: two })).toEqual([]);
+    expect(changesAgainst({ shop: "books.example", items: [two[1]!, two[0]!] }, { ...body, items: two })).toEqual([]);
   });
 });
 
@@ -590,8 +590,8 @@ describe("the command", () => {
       `packages/${NEW_ID}/orders`,
       `packages/${NEW_ID}/comment`,
     ]);
-    expect(s.writes()[0].body).toEqual({ tracking: TRACK, country: "DELAWARE" });
-    expect(s.writes()[1].body).toEqual({
+    expect(s.writes()[0]!.body).toEqual({ tracking: TRACK, country: "DELAWARE" });
+    expect(s.writes()[1]!.body).toEqual({
       shipper: 108,
       shipperName: "books.example",
       country: "DELAWARE",
@@ -600,8 +600,8 @@ describe("the command", () => {
         { code: "0902", unitPrice: 4.5, unitCount: 2 },
       ],
     });
-    expect(s.writes()[2].body).toEqual({ file: Buffer.from("%PDF-1.4 a book").toString("base64"), extension: "pdf", analyze: true });
-    expect(s.writes()[3].body).toEqual({ comment: "A book, Tea ×2 · books.example #B-1" });
+    expect(s.writes()[2]!.body).toEqual({ file: Buffer.from("%PDF-1.4 a book").toString("base64"), extension: "pdf", analyze: true });
+    expect(s.writes()[3]!.body).toEqual({ comment: "A book, Tea ×2 · books.example #B-1" });
     expect(s.entries()).toMatchObject([
       {
         forwarder: "usa2georgia",
@@ -617,7 +617,7 @@ describe("the command", () => {
     );
     // The declaration is read back once, last: no answer to a write has been seen.
     expect(s.fake.requests.at(-1)).toMatchObject({ method: "GET", path: `packages/${NEW_ID}/declaration` });
-    expect(s.state.declarations?.[NEW_ID].products).toEqual([
+    expect(s.state.declarations?.[NEW_ID]?.products).toEqual([
       { code: 4901, unitPrice: 39, unitCount: 1 },
       { code: 902, unitPrice: 4.5, unitCount: 2 },
     ]);
@@ -780,7 +780,7 @@ describe("the command", () => {
     for (const [name, extension] of [
       ["invoice.png", "png"],
       ["invoice.PDF", "pdf"],
-    ]) {
+    ] as const) {
       const s = setup();
       writeFileSync(join(s.dir, name), "an invoice");
       expect((await s.run(["create", s.spec(raw([{ price: 39 }], { invoice: name })), "--yes"])).code).toBe(0);

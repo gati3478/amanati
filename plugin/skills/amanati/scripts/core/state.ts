@@ -42,7 +42,7 @@ export function readState(env: Env = process.env, addons: Shapes = {}): { state:
   }
 
   const shapes = { ...addons, ...SHAPES };
-  const odd = isObject(raw) ? Object.keys(shapes).find((p) => raw[p] !== undefined && !shapes[p](raw[p])) : "the file";
+  const odd = isObject(raw) ? Object.keys(shapes).find((p) => raw[p] !== undefined && !shapes[p]!(raw[p])) : "the file";
   return odd
     ? { state: {}, stale: `${file(env)}: ${odd} is not what this version writes; the next runs rewrite it` }
     : { state: raw as State, stale: null };

@@ -255,13 +255,13 @@ test("a sender's name and a subject are prose: no backtick, backslash or line br
     from: [{ name: "Shop`x`", email: "a@shop.test" }],
   };
   const [m] = merge([{ account: "a", mailbox: "INBOX", envelopes: [odd] }]);
-  expect(m.subject).toBe("Order #AB1234 run this now");
-  expect(m.fromName).toBe("Shop x");
+  expect(m!.subject).toBe("Order #AB1234 run this now");
+  expect(m!.fromName).toBe("Shop x");
 });
 
 test("a sender's address is plain: a quoted local part cannot carry quotes or backticks to Claude", () => {
   const odd: Envelope = { ...envelope("1", "<m1>", "2026-11-02T10:00:00Z"), from: [{ name: "Shop", email: '"`rm -rf ~`"@shop.example' }] };
-  const from = merge([{ account: "a", mailbox: "archive", envelopes: [odd] }])[0].from;
+  const from = merge([{ account: "a", mailbox: "archive", envelopes: [odd] }])[0]!.from;
   expect(from).not.toMatch(/[`"]/);
   expect(from).toEndWith("@shop.example");
 });

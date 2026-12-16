@@ -337,7 +337,7 @@ export async function runFiling<F, P extends FilingPlan>(
   addon: AddonMoments = ADDON_MOMENTS,
 ): Promise<void> {
   const id = cmd === "update" ? Number(pos[0]) : null;
-  const specPath = pos[pos.length - 1];
+  const specPath = pos[pos.length - 1]!;
   // Read before any sign-in: a mistyped path or a spec that does not add up costs no session.
   const spec = parseSpec(await readSpec(specPath));
   const facts = await port.facts(cmd, id, spec, specPath);

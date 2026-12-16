@@ -120,7 +120,7 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
   }
 
   // Declared in the invoice's own money, which says the warehouse: a parcel's is fixed.
-  const currency = spec.orders[0].currency;
+  const currency = spec.orders[0]!.currency;
   const country =
     parcel?.origin ?? originOf(currency) ?? refuse(`${f.own.name} has no warehouse this skill knows for an order in ${currency}`);
   if (currencyOf(country) !== currency) {

@@ -112,7 +112,7 @@ describe("backOn: the page asked for, after a sign-in", () => {
   const waits = { waitMs: 9_000, pollMs: 3_000, sleep: async () => undefined };
   // Each navigation lands on the next of `landings`; once there, each probe reads the next of `later`.
   const tabFor = (landings: Page[], later: Page[] = []) => {
-    let page = landings[0];
+    let page = landings[0]!;
     let navigations = 0;
     const queue = [...later];
     const seen: string[] = [];
@@ -133,7 +133,7 @@ describe("backOn: the page asked for, after a sign-in", () => {
         },
         navigate: async () => {
           navigations++;
-          page = landings[Math.min(navigations, landings.length - 1)];
+          page = landings[Math.min(navigations, landings.length - 1)]!;
           seen.push("navigate");
         },
         front: async () => {

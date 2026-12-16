@@ -60,7 +60,7 @@ describe("a tab's parcels", () => {
   });
 
   test("each tab is its stage", () => {
-    expect(TABS.map(({ tab }) => [tab, read([{ id: 20000001, tab }], tab)[0].stage])).toEqual([
+    expect(TABS.map(({ tab }) => [tab, read([{ id: 20000001, tab }], tab)[0]!.stage])).toEqual([
       [6, "expected"],
       [1, "warehouse"],
       [2, "transit"],
@@ -70,7 +70,7 @@ describe("a tab's parcels", () => {
   });
 
   test("amounts: one decimal, two, none; an empty or zero amount is no declaration", () => {
-    const declared = (amount: string) => read([{ id: 20000001, tab: 2, amount }], 2)[0].declared;
+    const declared = (amount: string) => read([{ id: 20000001, tab: 2, amount }], 2)[0]!.declared;
     expect(["37.2", "44.99", "95", "", "0"].map(declared)).toEqual([3720, 4499, 9500, null, null]);
   });
 
@@ -129,7 +129,7 @@ describe("a tab's parcels", () => {
 
   // A flight's day is when it left, so it dates a parcel only once the parcel is on it.
   test("a parcel still waiting carries no day, whatever its box is called", () => {
-    expect([6, 1, 2, 3].map((tab) => read([{ id: 20000001, tab, flight: "DE 14.11.2026" }], tab)[0].day)).toEqual([
+    expect([6, 1, 2, 3].map((tab) => read([{ id: 20000001, tab, flight: "DE 14.11.2026" }], tab)[0]!.day)).toEqual([
       null,
       null,
       "2026-11-14",
@@ -138,12 +138,12 @@ describe("a tab's parcels", () => {
   });
 
   test("a shop's name is read as text: PHP's apostrophe, an ampersand, doubled spaces", () => {
-    expect(read([{ id: 20000001, tab: 2, shop: "Smith&#039;s  &amp; Sons" }], 2)[0].shop).toBe("Smith's & Sons");
+    expect(read([{ id: 20000001, tab: 2, shop: "Smith&#039;s  &amp; Sons" }], 2)[0]!.shop).toBe("Smith's & Sons");
   });
 
   test("a link written with &amp; is still the parcel's link", () => {
     const page = tabPage(site([{ id: 20000001, tab: 2 }]), 2).replace("module=tracking&order_id", "module=tracking&amp;order_id");
-    expect(parseTab(page, 2)[0].id).toBe(20000001);
+    expect(parseTab(page, 2)[0]!.id).toBe(20000001);
   });
 
   test("an empty tab is no parcels", () => {
@@ -188,7 +188,7 @@ describe("a tab's parcels", () => {
         day: null,
       },
     ]);
-    expect(camexView(rows[0])).toMatchObject({ notDeclared: false, freightPaid: null, origin: "" });
+    expect(camexView(rows[0]!)).toMatchObject({ notDeclared: false, freightPaid: null, origin: "" });
   });
 });
 
@@ -268,7 +268,7 @@ describe("a tab that does not read whole is refused, never returned short", () =
       { id: 20000001, tab: 1 },
     ];
     const [p, q] = read(parcels, 1);
-    expect([p.id, p.stage, p.track, p.shop, p.declared, p.currency, p.state, p.billed]).toEqual([
+    expect([p!.id, p!.stage, p!.track, p!.shop, p!.declared, p!.currency, p!.state, p!.billed]).toEqual([
       20000002,
       "warehouse",
       "UK0000000002",
@@ -278,7 +278,7 @@ describe("a tab that does not read whole is refused, never returned short", () =
       "to-be-paid",
       true,
     ]);
-    expect(q.id).toBe(20000001);
+    expect(q!.id).toBe(20000001);
     const page = tabPage(site(parcels), 1);
     expect(() => parseTab(page.replace('id="declare" data-id="20000002"', 'id="declare"'), 1)).toThrow(
       /a parcel without its tracking link/,
@@ -293,7 +293,7 @@ describe("a tab that does not read whole is refused, never returned short", () =
 });
 
 describe("a parcel as every forwarder's view", () => {
-  const view = (over: Partial<FakeParcel>) => camexView(read([{ id: 20000001, tab: 2, ...over }], over.tab ?? 2)[0]);
+  const view = (over: Partial<FakeParcel>) => camexView(read([{ id: 20000001, tab: 2, ...over }], over.tab ?? 2)[0]!);
 
   test("the view: forwarder, stage, value, and what Camex cannot say left false", () => {
     expect(view({ track: "LA000000001NL", shop: "books.example", flight: "DE 14.11.2026" })).toEqual({
@@ -488,12 +488,12 @@ describe("NBG's rates", () => {
     try {
       expect(await nbgRates(url)).toEqual({ GBP: 3.5, EUR: 3.1, USD: 2.7 });
       expect(seen).toEqual([
-        { search: seen[0].search, cookie: null },
-        { search: seen[0].search, cookie: "TSPD_101_R0=abc; other=1" },
+        { search: seen[0]!.search, cookie: null },
+        { search: seen[0]!.search, cookie: "TSPD_101_R0=abc; other=1" },
       ]);
       // The whole list is asked for, with no query: on 07-12-2026 NBG answered an empty list to
       // one order of `currencies=` and the full one to every other.
-      expect(seen[0].search).toBe("");
+      expect(seen[0]!.search).toBe("");
 
       lets = false;
       seen.length = 0;
@@ -619,7 +619,7 @@ describe("the client", () => {
       "POST ?module=login&lang=en",
       ...[6, 1, 2, 3, 7, 6, 1, 2, 3, 7].map((t) => `GET ?module=profile&lang=en&t=${t}`),
     ]);
-    expect(r.requests[0].body).toBe(`username=${encodeURIComponent(USER)}&password=${PASSWORD}&submited=1`);
+    expect(r.requests[0]!.body).toBe(`username=${encodeURIComponent(USER)}&password=${PASSWORD}&submited=1`);
   });
 
   // A browser keeps the last value a name is set to; sending both, the session reads as ended.

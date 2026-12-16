@@ -76,4 +76,3 @@ bun $S/boxette.ts create spec.json                         # 4 a preview; on the
 - `reference/commands.md` — every other command, failures by message, where the user's files are.
 - `reference/ledger.md` — the ledger's entries. `reference/customs.md` — the law. `reference/credentials.md` — the password manager, a token, the browser.
 - `stores/amazon.md`, `stores/etsy.md` — reading an order where mail does not carry it.
-- `docs/DESIGN.md` — each feature's intent, decisions and limits; `docs/MAINTAINING.md` — the checks a change runs.

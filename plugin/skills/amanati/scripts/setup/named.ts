@@ -37,7 +37,7 @@ function shown(d: Draft): string[] {
     `secrets: ${p.secrets.manager}, ${p.secrets.token ? `a token of the scripts' own${p.tokenExpires ? `, ending ${p.tokenExpires}` : ""}` : "the user's own session"}`,
     ...(p.declare ? [`declare: shipping ${yesNo(p.declare.shipping)}, gift cards ${yesNo(p.declare.giftCards)}`] : []),
     ...p.forwarders.map(
-      (f) => `forwarder ${f.id}: ${f.name}${raw.forwarders?.[f.id]?.login ? `, login ${raw.forwarders[f.id].login}` : ""}`,
+      (f) => `forwarder ${f.id}: ${f.name}${raw.forwarders?.[f.id]?.login ? `, login ${raw.forwarders[f.id]!.login}` : ""}`,
     ),
     ...p.mailboxes.map((m) => `mailbox ${m.name}: ${m.imap}, searches ${m.search.join(", ")}, archives ${m.archive ?? "nothing"}`),
     `amazon: ${p.amazon ? `login ${p.amazon.login}` : "none"}`,
@@ -136,7 +136,7 @@ async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boo
 
   // An answer the account holds is one of the forwarder's own list, as when it was first asked.
   if (source && id && d.registry[id]?.questions.some((q) => q.key === name && "account" in q)) {
-    const { choices } = (await source.account!())[name];
+    const { choices } = (await source.account!())[name]!;
     if (!choices.some((c) => c.id === typed)) {
       throw new ParcelError(`${key} takes one of: ${choices.map((c) => `${c.id} ${c.label}`).join(", ")}; not ${value}`);
     }
@@ -320,9 +320,9 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
     if (verb === "show") {
       shown(d).forEach(io.say);
     } else if (verb === "set") {
-      return (await setOne(io, d, kind, name)) ? 0 : 1;
+      return (await setOne(io, d, kind!, name!)) ? 0 : 1;
     } else {
-      removeOne(io, d, kind, name);
+      removeOne(io, d, kind!, name!);
     }
 
     return 0;
@@ -344,7 +344,7 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
       console.error(
         e.given === null
           ? `setup: ${words.join(" ")} needs ${n === 1 ? "an answer. Put the question" : `${n} answers: ${split}. Put each`} to the user, then run it again with every flag.\n\n${stated}`
-          : `setup: --${e.lacking[0][0]} ${JSON.stringify(e.given)} is no answer to:\n\n${stated}`,
+          : `setup: --${e.lacking[0]![0]} ${JSON.stringify(e.given)} is no answer to:\n\n${stated}`,
       );
       return 1;
     }

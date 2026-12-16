@@ -63,7 +63,7 @@ export async function readBodies(
   };
   const worker = async (): Promise<void> => {
     while (!stopped && next < toRead.length) {
-      const { message, messageId } = toRead[next++];
+      const { message, messageId } = toRead[next++]!;
 
       let raw: Uint8Array;
       try {

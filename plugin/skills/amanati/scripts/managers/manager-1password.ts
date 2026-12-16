@@ -50,9 +50,10 @@ const TOTP_FIELD = "totp" satisfies Field;
 const OP_LIMITED = /\(429\)|too many requests/i;
 const OP_WAIT = "it allows a service account so many reads an hour; wait, then run this again";
 
+// A ref here has passed refProblem, at the profile's load and again in secrets.ts: two parts.
 const select = (ref: string): string[] => {
   const [vault, item] = ref.slice("op://".length).split("/");
-  return [OP_CLI, "item", "get", item, "--vault", vault];
+  return [OP_CLI, "item", "get", item!, "--vault", vault!];
 };
 // The user's account, where they have more than one; a service account's token is one account's.
 const account = (secrets: Secrets): string[] => (secrets.account && !secrets.token ? ["--account", secrets.account] : []);
@@ -154,7 +155,7 @@ async function findLogins(secrets: Secrets, sites: readonly string[]): Promise<s
 const refOf = (vault: string, title: string): string => `op://${vault}/${title}`;
 const parts = (ref: string): [vault: string, title: string] => {
   const [vault, title] = ref.slice("op://".length).split("/");
-  return [vault, title];
+  return [vault!, title!];
 };
 const namesOf = (vaults: { name?: unknown }[]): string[] => vaults.flatMap((v) => (typeof v.name === "string" ? [v.name] : []));
 
@@ -190,9 +191,9 @@ async function moveLogins(secrets: Secrets, refs: readonly string[], vault: stri
 
   const twice = titles.findIndex((t, i) => titles.indexOf(t) !== i);
   if (twice !== -1) {
-    const first = refs[titles.indexOf(titles[twice])];
+    const first = refs[titles.indexOf(titles[twice]!)];
     throw new CredentialError(
-      `"${first}" and "${refs[twice]}" would both be "${refOf(vault, titles[twice])}": rename one in ${NAME}, then run this again`,
+      `"${first}" and "${refs[twice]}" would both be "${refOf(vault, titles[twice]!)}": rename one in ${NAME}, then run this again`,
     );
   }
 

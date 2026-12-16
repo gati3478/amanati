@@ -184,8 +184,8 @@ export function unfiledItem(u: UnfiledOrder): Item {
     hint: `"${subject}": ${how}`,
     since: u.date.slice(0, ISO_DAY_LENGTH),
   });
-  if (!isMailRelay(host)) {
-    const order = `${siteOf(host)} #${id}`;
+  if (!isMailRelay(host!)) {
+    const order = `${siteOf(host!)} #${id}`;
     return item(order, `file it${when}, or \`ledger.ts dismiss "${order}" --reason …\``);
   }
 

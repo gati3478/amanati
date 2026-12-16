@@ -74,7 +74,7 @@ const landed = (day: (n: number) => string): ParcelView[] =>
 export const monthsFrom = (at: string): Extras["months"] => {
   const [year, month] = tbilisiDay(at).split("-").map(Number);
   return Array.from({ length: 12 }, (_, n) => {
-    const m = new Date(Date.UTC(year, month - 1 + n, 1));
+    const m = new Date(Date.UTC(year!, month! - 1 + n, 1));
     const imports = n === 0 ? 8091.93 : n === 1 ? 3088.36 : 1009.94 + (n % 3) * 180;
     const [vat, freight] = [n === 0 ? 370.44 : 113.23, n === 0 ? 1074.65 : 135.15 + (n % 4) * 60];
     return {
@@ -173,7 +173,7 @@ export function scene(name: SceneName, at: string, extras: Extras = NO_EXTRAS): 
   const mailed = (order: string, subject: string, ago: number) => ({
     order,
     from: `orders@${order.split(" #")[0]}`,
-    fromName: order.split(" #")[0],
+    fromName: order.split(" #")[0]!,
     subject,
     date: `${day(-ago)}T09:00:00Z`,
     account: "main",

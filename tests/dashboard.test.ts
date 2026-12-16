@@ -174,13 +174,13 @@ describe("nothing identifying is written", () => {
 
   test("the account's room code, read from the forwarder, and a mailbox's address are looked for too", async () => {
     const t = await setup();
-    const login = /^user = "([^"]+@[^"]+)"/m.exec(readFileSync(t.env.AMANATI_PROFILE, "utf8"))![1];
+    const login = /^user = "([^"]+@[^"]+)"/m.exec(readFileSync(t.env.AMANATI_PROFILE, "utf8"))![1]!;
     writeFileSync(ledgerFile(t.dir), entry(`Umbrella for room BX5555, ${login}`));
     const r = await t.run(args(t));
     expect(r.code).toBe(1);
     expect(r.err).toContain("lines row 1 title: a room code; lines row 1 title: a mailbox login; lines row 1 title: an email address");
 
-    writeFileSync(ledgerFile(t.dir), entry(`Umbrella for ${login.split("@")[0].toUpperCase()}`));
+    writeFileSync(ledgerFile(t.dir), entry(`Umbrella for ${login.split("@")[0]!.toUpperCase()}`));
     expect((await t.run(args(t))).err).toContain("lines row 1 title: a mailbox login");
     expect(r.err).not.toContain("BX5555");
   });

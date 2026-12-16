@@ -19,7 +19,7 @@ export const EXPIRES = "2027-11-25";
 
 // A login of every site asked about, as an item that exists; a mailbox's carries its login.
 export const ITEM = passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://boxette.ge", "https://www.amazon.com"] });
-export const mailItem = (...logins: string[]): string => passItem({ email: logins[0], username: logins[1], password: PASSWORD });
+export const mailItem = (email: string, username?: string): string => passItem({ email, username, password: PASSWORD });
 
 // The logins a token's vault holds unless a test says otherwise, by the id a listing gives each:
 // Boxette's and Amazon's each at its own site, the mailbox's at none.
@@ -306,7 +306,7 @@ ${putting("himalaya", "$d")}`,
 export function withApp(w: World, manager: Manager): void {
   const { app } = PROVIDERS[manager];
   if (process.platform === "darwin") {
-    mkdirSync(join(w.env.AMANATI_APPLICATIONS, app.darwin), { recursive: true });
+    mkdirSync(join(w.env.AMANATI_APPLICATIONS!, app.darwin), { recursive: true });
   } else {
     fakeBin(w.dir, app.linux, "exit 0");
   }
@@ -322,7 +322,7 @@ const BROWSERS: Record<string, { darwin: string; linux: string }> = {
 };
 
 export const browserIn = (w: World, name: string): string =>
-  process.platform === "darwin" ? join(w.env.AMANATI_APPLICATIONS, BROWSERS[name].darwin) : join(w.dir, BROWSERS[name].linux);
+  process.platform === "darwin" ? join(w.env.AMANATI_APPLICATIONS!, BROWSERS[name]!.darwin) : join(w.dir, BROWSERS[name]!.linux);
 
 // `name` installed: a stub of its binary where setup looks for it, executable unless `mode` says
 // otherwise. Its path.
@@ -379,7 +379,7 @@ export function opStored(w: World, ...logins: Stored[]): void {
     writeFileSync(join(at, "fields"), JSON.stringify(fields));
   });
 }
-export const calls = (w: World): string[] => (existsSync(w.env.CALLS) ? readFileSync(w.env.CALLS, "utf8").trim().split("\n") : []);
+export const calls = (w: World): string[] => (existsSync(w.env.CALLS!) ? readFileSync(w.env.CALLS!, "utf8").trim().split("\n") : []);
 export const written = (w: World): Record<string, unknown> => Bun.TOML.parse(readFileSync(w.profile, "utf8")) as Record<string, unknown>;
 
 // The forwarders asked about: none, or Boxette answering at the stand-in, with its room code

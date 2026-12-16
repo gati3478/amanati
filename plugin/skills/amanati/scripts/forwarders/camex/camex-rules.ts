@@ -75,8 +75,8 @@ const flightDay = (flight: string): string | null => {
 // "Nov 3, 2026" → 2026-11-03, the day a history row was handed over.
 const handedOver = (cell: string): string | null => {
   const m = /\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\b/.exec(cell);
-  const month = m ? MONTHS.indexOf(m[1]) : -1;
-  return m && month >= 0 ? `${m[3]}-${pad(String(month + 1))}-${pad(m[2])}` : null;
+  const month = m ? MONTHS.indexOf(m[1]!) : -1;
+  return m && month >= 0 ? `${m[3]}-${pad(String(month + 1))}-${pad(m[2]!)}` : null;
 };
 
 // "39" → 3900, "37.2" → 3720; an empty or zero amount is no declaration.
@@ -113,7 +113,7 @@ function preDeclared(box: string, tab: number): CamexParcel[] {
 
   const rows = [...box.matchAll(ROW)];
   return rows.map((row, n) => {
-    if (row[1].trim() !== "") {
+    if (row[1]!.trim() !== "") {
       fail(tab, `a parcel row of class "${row[1]}" among parcels declared in advance`);
     }
 
@@ -124,9 +124,9 @@ function preDeclared(box: string, tab: number): CamexParcel[] {
     return {
       id: Number(id[1]),
       stage: "expected",
-      track: text(cell[1]) || null,
-      shop: text(cell[2]) || null,
-      declared: currency ? minor(cell[3], tab) : null,
+      track: text(cell[1]!) || null,
+      shop: text(cell[2]!) || null,
+      declared: currency ? minor(cell[3]!, tab) : null,
       currency,
       state: PRE_DECLARED,
       billed: false,
@@ -154,13 +154,13 @@ export function parseTab(html: string, tab: number): CamexParcel[] {
     }
 
     const flight = FLIGHT.exec(box) ?? fail(tab, "a flight without a name");
-    const origin = flight[1];
+    const origin = flight[1]!;
     // History adds "(სავარაუდო … 04/11/26)" after the name: the name is what precedes it.
-    const name = text(flight[2]).replace(/\s*\(.*$/, "");
+    const name = text(flight[2]!).replace(/\s*\(.*$/, "");
     const rows = [...box.matchAll(ROW)];
     rows.forEach((row, n) => {
-      const state = (STATES as readonly string[]).includes(row[1].trim())
-        ? (row[1].trim() as RowState)
+      const state = (STATES as readonly string[]).includes(row[1]!.trim())
+        ? (row[1]!.trim() as RowState)
         : fail(tab, `a parcel row of class "${row[1]}"`);
       const body = box.slice(row.index, rows[n + 1]?.index);
       // A parcel declared in advance keeps its row's shape once received (seen 21-11-2026, tab 1):
@@ -179,12 +179,12 @@ export function parseTab(html: string, tab: number): CamexParcel[] {
       parcels.push({
         id: Number(id),
         stage,
-        track: text(link?.[2] ?? plain![1]) || null,
-        shop: text(shop[1]) || null,
-        declared: currency ? minor(shop[2], tab) : null,
+        track: text(link?.[2] ?? plain![1]!) || null,
+        shop: text(shop[1]!) || null,
+        declared: currency ? minor(shop[2]!, tab) : null,
         currency,
         state,
-        billed: freight !== null && /[1-9]/.test(freight[1]),
+        billed: freight !== null && /[1-9]/.test(freight[1]!),
         flight: name,
         origin,
         // A dated flight's day is when it left: a parcel still waiting for it has no day yet.
@@ -256,7 +256,7 @@ const formFail = (what: string): never => {
 
 const options = (form: string, select: string): [string, string][] => {
   const body = new RegExp(`<select[^>]*\\bname="${select}"[^>]*>([\\s\\S]*?)</select>`).exec(form)?.[1] ?? formFail(`no ${select} list`);
-  return [...body.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)/g)].map((m) => [m[1], text(m[2])]);
+  return [...body.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)/g)].map((m) => [m[1]!, text(m[2]!)]);
 };
 
 // The form is read on every filing and must be the one this file knows: a field added or gone
@@ -264,7 +264,7 @@ const options = (form: string, select: string): [string, string][] => {
 export function parseDeclForm(html: string): DeclForm {
   const form = /<form id="decl"[^>]*>([\s\S]*?)<\/form>/.exec(html)?.[1] ?? formFail("no form");
   const names = [...form.matchAll(/<(?:input|select|textarea)\b[^>]*\bname="([^"]+)"/g)]
-    .map((m) => m[1])
+    .map((m) => m[1]!)
     .filter((n) => !NOT_SENT.includes(n));
   if ([...names].sort().join() !== [...DECL_FIELDS].sort().join()) {
     // a field named twice is a change too

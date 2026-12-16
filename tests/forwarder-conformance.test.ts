@@ -3,7 +3,7 @@
 // entry, an unclear write is never sent again blind, and no run prints a secret. Each forwarder
 // gives an adapter: its stand-in under a common set of faults, and a filing it accepts. Everything
 // goes through the command scripts, so the suite holds across a rewrite of what is behind them.
-//   CONFORMANCE_WHY=1 bun test skills/amanati/tests/forwarder-conformance.test.ts
+//   CONFORMANCE_WHY=1 bun test tests/forwarder-conformance.test.ts
 // A new forwarder adds its adapter here; the first test fails until it does.
 
 import { afterEach, describe, expect, test } from "bun:test";

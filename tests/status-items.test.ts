@@ -53,7 +53,7 @@ describe("ledgerGaps", () => {
       "parcel 2 (moma.org): no order on record — `boxette.ts ledger-add` its lines, or `ledger.ts dismiss boxette:2 --reason …`",
     ]);
     // The hint names the parcel's own forwarder: its command records the lines, its key dismisses it.
-    expect(itemLine(ledgerGaps([view(7, { forwarder: "usa2georgia" })], new Map(), [])[0])).toContain(
+    expect(itemLine(ledgerGaps([view(7, { forwarder: "usa2georgia" })], new Map(), [])[0]!)).toContain(
       "`usa2georgia.ts ledger-add` its lines, or `ledger.ts dismiss usa2georgia:7 --reason …`",
     );
     expect(items[0]).toMatchObject({
@@ -210,7 +210,7 @@ describe("near the line", () => {
     const near = nearLineItems([view(1, { stage: "expected", declared: 10_800, since: "2026-11-12" })], line);
     expect(near.map((i) => i.kind)).toEqual(["near-line"]);
     expect(near[0]).toMatchObject({ name: "a.com", since: "2026-11-12", of: { forwarder: "boxette", parcel: 1 } });
-    expect(itemLine(near[0])).toStartWith("a.com: 291.60 GEL today is within");
+    expect(itemLine(near[0]!)).toStartWith("a.com: 291.60 GEL today is within");
     const pair = nearLineItems(
       [
         view(2, { stage: "expected", declared: 6_000, splitFlights: false }),
@@ -315,7 +315,7 @@ describe("what reaches status is current and plain", () => {
         ],
       },
     };
-    expect(itemLine(storedItems(state, now).items[0])).toBe(
+    expect(itemLine(storedItems(state, now).items[0]!)).toBe(
       'Brand Name #1234 (via squarespace.info): shipped, not filed — "Order shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #1234" --reason …`',
     );
   });
@@ -336,7 +336,7 @@ describe("what reaches status is current and plain", () => {
       now,
     ).items;
     expect(items.map((i) => i.name)).toEqual(["marketplace.com #77", "shop.co.uk #88", "shop.example #99"]);
-    expect(items[0].hint).toBe('"Order shipped": file it, or `ledger.ts dismiss "marketplace.com #77" --reason …`');
+    expect(items[0]!.hint).toBe('"Order shipped": file it, or `ledger.ts dismiss "marketplace.com #77" --reason …`');
   });
 
   test("a shop on a store platform is named by its own host there, so two such shops sharing an order number stay two", () => {
@@ -353,7 +353,7 @@ describe("what reaches status is current and plain", () => {
       now,
     ).items;
     expect(items.map((i) => i.name)).toEqual(["small-press.myshopify.com #1001", "zine-shop.myshopify.com #1001"]);
-    expect(items[0].hint).toBe('"Order shipped": file it, or `ledger.ts dismiss "small-press.myshopify.com #1001" --reason …`');
+    expect(items[0]!.hint).toBe('"Order shipped": file it, or `ledger.ts dismiss "small-press.myshopify.com #1001" --reason …`');
   });
 
   test("a relayed order is named once, without the relay's own words in the shop's name", () => {
@@ -372,7 +372,7 @@ describe("what reaches status is current and plain", () => {
         ],
       },
     };
-    expect(itemLine(storedItems(state, now).items[0])).toBe(
+    expect(itemLine(storedItems(state, now).items[0]!)).toBe(
       'Brand Name #PD1 (via getpurpledot.com): shipped, not filed — "Your pre-order has shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #PD1" --reason …`',
     );
   });
@@ -384,7 +384,7 @@ describe("what reaches status is current and plain", () => {
         unfiled: [{ order: "a.com #9", from: "o@a.com", fromName: "", subject: "z".repeat(300), date: fresh, account: "gmail" }],
       },
     };
-    expect(storedItems(state, now).items[0].hint).toStartWith(`"${"z".repeat(79)}…": `);
+    expect(storedItems(state, now).items[0]!.hint).toStartWith(`"${"z".repeat(79)}…": `);
   });
 
   test("a line is the name, the fact, then the hint; a part an item lacks is left out", () => {

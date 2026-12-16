@@ -172,7 +172,7 @@ export function moneyCents(printed: string, what: string, currency: Currency = "
     fail(`${what}: ${JSON.stringify(printed)} is not an amount like ${CURRENCY_SYMBOL[currency]}12.34`);
   }
 
-  const cents = Number(m[3].replace(/,/g, "")) * CENTS + Number(m[4]);
+  const cents = Number(m[3]!.replace(/,/g, "")) * CENTS + Number(m[4]);
   return m[1] && cents ? -cents : cents;
 }
 
@@ -192,13 +192,13 @@ function orderDate(text: string): string {
     fail('order page: no "Order placed <Month D, YYYY>" or "<D Month YYYY>"');
   }
 
-  const named = g.month ?? g.gbMonth;
+  const named = g.month ?? g.gbMonth!;
   const month = MONTHS.indexOf(named) + 1;
   if (!month) {
     fail(`order page: unknown month ${named}`);
   }
 
-  return `${g.year}-${String(month).padStart(2, "0")}-${(g.day ?? g.gbDay).padStart(2, "0")}`;
+  return `${g.year}-${String(month).padStart(2, "0")}-${(g.day ?? g.gbDay!).padStart(2, "0")}`;
 }
 
 // The label/value rows under "Order Summary", and the index of the first line after them.
@@ -209,8 +209,8 @@ function readTotals(lines: string[], from: number, currency: Currency): { totals
 
   let at = from;
   while (lines[at]?.endsWith(":") && MONEY.test(lines[at + 1] ?? "")) {
-    const label = lines[at];
-    const cents = moneyCents(lines[at + 1], label, currency);
+    const label = lines[at]!;
+    const cents = moneyCents(lines[at + 1]!, label, currency);
     const field = SUMMARY_FIELD[label.toLowerCase()];
     const row = field ?? label.toLowerCase();
     if (seen.has(row)) {
@@ -289,7 +289,7 @@ function readShipments(body: string[], currency: Currency): { items: Item[]; shi
   };
 
   for (let i = 0; i < body.length; i++) {
-    const sold = SOLD_BY.exec(body[i]);
+    const sold = SOLD_BY.exec(body[i]!);
     if (!sold) {
       continue;
     }
@@ -299,7 +299,7 @@ function readShipments(body: string[], currency: Currency): { items: Item[]; shi
       fail(`order page: "${body[i]}" has no title line above it`);
     }
 
-    const badge = titleAt - 1 >= consumed && QUANTITY_BADGE.test(body[titleAt - 1]) ? Number(body[titleAt - 1]) : 1;
+    const badge = titleAt - 1 >= consumed && QUANTITY_BADGE.test(body[titleAt - 1]!) ? Number(body[titleAt - 1]) : 1;
     const qty = badge >= MIN_BADGE ? badge : 1;
     between(body.slice(consumed, qty > 1 ? titleAt - 1 : titleAt));
 
@@ -308,15 +308,15 @@ function readShipments(body: string[], currency: Currency): { items: Item[]; shi
       priceAt++;
     }
 
-    const title = body[titleAt];
+    const title = body[titleAt]!;
     if (!MONEY.test(body[priceAt] ?? "")) {
       fail(`order page: no price under "${title}", found ${JSON.stringify(body[priceAt] ?? null)}`);
     }
 
     items.push({
       title,
-      soldBy: sold[1],
-      priceCents: moneyCents(body[priceAt], title, currency),
+      soldBy: sold[1]!,
+      priceCents: moneyCents(body[priceAt]!, title, currency),
       qty,
       shipmentIndex: shipments.length - 1,
     });
@@ -368,7 +368,7 @@ export function parseOrder(text: string, host: string): OrderPage {
   const { totals, end } = readTotals(lines, indexAfter(lines, [SUMMARY], paymentAt + 1) + 1, currency);
   const { items, shipments } = readShipments(lines.slice(end), currency);
 
-  return { orderId: id[1], orderDate: orderDate(flat), shipTo, totals, items, shipments };
+  return { orderId: id[1]!, orderDate: orderDate(flat), shipTo, totals, items, shipments };
 }
 
 // --- tracking ----------------------------------------------------------------------------------
@@ -396,7 +396,7 @@ export function readTrackPage(text: string, links: string[] = []): TrackPage {
     return { trackingId, orders: [] };
   }
 
-  const listed = [...text.slice(count.index).matchAll(PACKAGE_ORDER)].map((m) => m[1]);
+  const listed = [...text.slice(count.index).matchAll(PACKAGE_ORDER)].map((m) => m[1]!);
   const linked = links.flatMap((l) => LINKED_ORDER.exec(l)?.[1] ?? []);
   const orders = [...new Set([...listed, ...linked])];
   if (orders.length !== Number(count[1])) {

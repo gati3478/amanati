@@ -204,7 +204,7 @@ describe("Amazon's other sites", () => {
         shop: "amazon.de",
         orderId: de.orderId,
         currency: "EUR",
-        lines: [{ line: 1, title: de.items[0].title, qty: 1, price: 72.99 }],
+        lines: [{ line: 1, title: de.items[0]!.title, qty: 1, price: 72.99 }],
         discount: 0,
         tax: 0,
         shipping: 0,
@@ -246,7 +246,7 @@ describe("Amazon's other sites", () => {
       order: { currency: "EUR", discount: 0, tax: 1.97, shipping: 2.43, total: 87.03 },
     });
     const closed = GB_OTHER_RATE.replace("Condition: Used - Mint\n", "Condition: Used - Mint\nReturn window closed on 29 October 2026\n");
-    expect(parseOrder(closed, "amazon.es").items[0].priceCents).toBe(8562);
+    expect(parseOrder(closed, "amazon.es").items[0]!.priceCents).toBe(8562);
   });
 
   // Seen 20-11-2026 on a dispatched amazon.es order: the open return window is worded "Return or
@@ -254,7 +254,7 @@ describe("Amazon's other sites", () => {
   test("amazon.es words an open return window 'Return or Withdraw: Eligible until …'", () => {
     const open = GB_OTHER_RATE.replace("Condition: Used - Mint\n", "Return or Withdraw: Eligible until 6 February 2027\n");
     expect(open).not.toBe(GB_OTHER_RATE);
-    expect(parseOrder(open, "amazon.es").items[0].priceCents).toBe(8562);
+    expect(parseOrder(open, "amazon.es").items[0]!.priceCents).toBe(8562);
   });
 
   test("five items of one collected shipment, each closed return window skipped", () => {

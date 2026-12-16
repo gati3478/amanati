@@ -241,7 +241,7 @@ async function capped<T, R>(items: readonly T[], cap: number, each: (item: T) =>
   const worker = async (): Promise<void> => {
     while (next < items.length) {
       const at = next++;
-      answers[at] = await each(items[at]);
+      answers[at] = await each(items[at]!);
     }
   };
 

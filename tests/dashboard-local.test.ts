@@ -106,7 +106,7 @@ describe("the local page", () => {
   // An item's title is a shop's text: it is data in a script, never markup.
   test("text from outside cannot close the script it is carried in, and is shown as written", () => {
     const title = `Umbrella</script><img src=x onerror=alert(1)><!--`;
-    const html = built(exported({ ledger: new Map([["boxette:1", { ...moma, lines: [{ ...moma.lines[0], title }] }]]) }));
+    const html = built(exported({ ledger: new Map([["boxette:1", { ...moma, lines: [{ ...moma.lines[0]!, title }] }]]) }));
     expect(html).not.toContain("</script><img");
     expect(html.match(/<\/script>/g)!.length).toBe(html.match(/<script>/g)!.length);
     const page = open(html);
@@ -154,8 +154,8 @@ describe("with no add-on that budgets", () => {
 
   test("a budget an add-on read brings the columns back", () => {
     const d = exported();
-    d.lines.rows[0].month = "2026-12";
-    d.limits.rows[0].budget = true;
+    d.lines.rows[0]!.month = "2026-12";
+    d.limits.rows[0]!.budget = true;
     const page = open(built(d));
     expect(page.text(".pd-parcel th")).toEqual(["Item", "Qty", "Paid $", "Budgeted in", "State"]);
     expect(page.text(".pd-parcel td")).toEqual(["Umbrella", "1", "80.00", "Dec 2026", "planned"]);
@@ -267,7 +267,7 @@ describe("the look", () => {
 
   test("every token the type guarantees is filled, light and, under a dark theme, dark; the series colours follow the theme too", () => {
     const html = built();
-    const light = /:root\{([^}]*)\}/.exec(html)![1];
+    const light = /:root\{([^}]*)\}/.exec(html)![1]!;
     const dark = /@media \(prefers-color-scheme: dark\)\{:root:not\(\[data-theme="light"\]\)\{([^}]*)\}\}/.exec(html)![1];
     // The same palette when the reader switches to dark against a light system.
     expect(/:root\[data-theme="dark"\]\{([^}]*)\}/.exec(html)![1]).toBe(dark);
@@ -284,7 +284,7 @@ describe("the look", () => {
   });
 
   test("every token the page's CSS names is one the local page fills", () => {
-    const used = [...new Set([...source.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))];
+    const used = [...new Set([...source.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]!))];
     expect(used.length).toBeGreaterThan(10);
     expect(used.filter((t) => !(GUARANTEED_TOKENS as readonly string[]).includes(t))).toEqual([]);
   });

@@ -211,7 +211,7 @@ describe("parseProfile", () => {
 
   test("a cert under ~ resolves against the home directory", () => {
     const p = parseProfile(proton.replace('cert = "bridge-cert.pem"', 'cert = "~/certs/bridge.pem"'), FIXTURES);
-    expect(p.mailboxes[1].cert).toBe(join(homedir(), "certs", "bridge.pem"));
+    expect(p.mailboxes[1]!.cert).toBe(join(homedir(), "certs", "bridge.pem"));
   });
 
   test("a relative cert resolves against the profile dir, whatever the cwd", async () => {
@@ -219,7 +219,7 @@ describe("parseProfile", () => {
     process.chdir(tempDir());
     try {
       const p = await loadProfile({ AMANATI_PROFILE: join(FIXTURES, "profile-proton.toml") });
-      expect(p.mailboxes[1].cert).toBe(join(FIXTURES, "bridge-cert.pem"));
+      expect(p.mailboxes[1]!.cert).toBe(join(FIXTURES, "bridge-cert.pem"));
     } finally {
       process.chdir(before);
     }
@@ -308,24 +308,24 @@ type HimalayaConfig = {
 describe("himalayaConfig", () => {
   test("a mailbox's password is the guarded read by its name: no reference is quoted into the config", async () => {
     const config = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as HimalayaConfig;
-    expect(config.accounts.mail.imap.sasl.plain.password.command).toEqual([
+    expect(config.accounts.mail!.imap.sasl.plain.password.command).toEqual([
       process.execPath,
       join(SCRIPTS, "secret.ts"),
       "password",
       "mail",
     ]);
-    expect(config.accounts.mail.imap.server).toBe("imaps://imap.example.test:993");
-    expect(config.accounts.mail.imap.sasl.plain.username).toBe("someone@example.test");
+    expect(config.accounts.mail!.imap.server).toBe("imaps://imap.example.test:993");
+    expect(config.accounts.mail!.imap.sasl.plain.username).toBe("someone@example.test");
   });
 
   test("Proton Bridge gets STARTTLS and the cert; 1Password's password command is the same script", async () => {
     const pass = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as HimalayaConfig;
-    expect(pass.accounts.bridge.imap.starttls).toBe(true);
-    expect(pass.accounts.bridge.imap.tls?.cert).toBe(join(FIXTURES, "bridge-cert.pem"));
-    expect(pass.accounts.mail.imap.starttls).toBeUndefined();
+    expect(pass.accounts.bridge!.imap.starttls).toBe(true);
+    expect(pass.accounts.bridge!.imap.tls?.cert).toBe(join(FIXTURES, "bridge-cert.pem"));
+    expect(pass.accounts.mail!.imap.starttls).toBeUndefined();
 
     const op = Bun.TOML.parse(himalayaConfig(await fixture("profile-1password.toml"))) as HimalayaConfig;
-    expect(op.accounts.mail.imap.sasl.plain.password.command).toEqual([process.execPath, join(SCRIPTS, "secret.ts"), "password", "mail"]);
+    expect(op.accounts.mail!.imap.sasl.plain.password.command).toEqual([process.execPath, join(SCRIPTS, "secret.ts"), "password", "mail"]);
   });
 
   test("every refusal is a ProfileError", () => {

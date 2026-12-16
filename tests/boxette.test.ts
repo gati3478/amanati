@@ -111,7 +111,8 @@ function printedEntry(err: string): string {
   const lines = err.split("\n");
   const at = lines.findIndex((l) => l.includes("save the next line as entry.json"));
   expect(at).toBeGreaterThanOrEqual(0);
-  return lines[at + 1];
+  expect(lines.length).toBeGreaterThan(at + 1);
+  return lines[at + 1]!;
 }
 
 const parcel = (over: Record<string, unknown>) => ({
@@ -205,8 +206,8 @@ describe("create", () => {
     const r = await t.run(["create", t.spec(), "--yes"]);
     expect(r.code).toBe(0);
     const [sent] = writes(t.fake.requests);
-    expect(sent.path).toBe("shipment/create-shipment");
-    expect(sent.body).toMatchObject({
+    expect(sent!.path).toBe("shipment/create-shipment");
+    expect(sent!.body).toMatchObject({
       fromCountryId: 2,
       deliveryFromFcountryTypeId: 1,
       departIdPreDelivery: 4,
@@ -311,7 +312,7 @@ describe("update and delete", () => {
     const r = await t.run(["update", "13", big, "--yes"]);
     expect(r.err).toBe("");
     expect(r.code).toBe(0);
-    expect((writes(t.fake.requests)[0].body as Record<string, unknown>).invoiceFile).toEqual(stored);
+    expect((writes(t.fake.requests)[0]!.body as Record<string, unknown>).invoiceFile).toEqual(stored);
   });
 
   test("a parcel with 208 and no stored invoice is refused before the dry run, not by Boxette", async () => {
@@ -1482,7 +1483,7 @@ test("a profile with no always-on services files with only what the parcel needs
   const t = await setup({ profile: (toml) => toml.replace("[113, 39, 203, 209]", "[]") });
   const r = await t.run(["create", t.spec(), "--yes"]);
   expect(r.code).toBe(0);
-  expect(writes(t.fake.requests)[0].body).toMatchObject({ shipmentServiceIds: [] });
+  expect(writes(t.fake.requests)[0]!.body).toMatchObject({ shipmentServiceIds: [] });
 });
 
 test("postage the profile declares reaches the command's preview: its own column, and in what is sent", async () => {

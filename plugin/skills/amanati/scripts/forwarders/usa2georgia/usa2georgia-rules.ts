@@ -132,8 +132,8 @@ const pad = (n: number | string): string => String(n).padStart(2, "0");
 // "November 18, 2026" → 2026-11-18; a month it does not know is no day.
 const DAY = /([A-Z][a-z]+) (\d{1,2}), (\d{4})/;
 const dayOf = (m: RegExpExecArray | null): string | null => {
-  const month = m ? MONTHS.indexOf(m[1]) : -1;
-  return m && month >= 0 ? `${m[3]}-${pad(month + 1)}-${pad(m[2])}` : null;
+  const month = m ? MONTHS.indexOf(m[1]!) : -1;
+  return m && month >= 0 ? `${m[3]}-${pad(month + 1)}-${pad(m[2]!)}` : null;
 };
 
 // A flight in the air says when it is expected in Tbilisi, in its comment: "Expected Arrival: December 2,

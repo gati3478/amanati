@@ -2,7 +2,7 @@
 // both where the scripts do and prints counts, and a shape the fixtures lack by its field names and
 // types: never a value. Run by the maintainer, never by an agent, after a release that changed
 // either file's format and before one that will:
-//   bun skills/amanati/tests/live/compat-shapes.ts [another profile fixture ...]
+//   bun tests/live/compat-shapes.ts [another profile fixture ...]
 // An add-on's profile keys are its own fixture's to cover: name that file to count them in.
 
 import { existsSync, readFileSync } from "node:fs";

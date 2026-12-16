@@ -111,7 +111,7 @@ test("the README and the manifests say nothing of an add-on or its sheet", async
 // may, each with why: a new one is added here by name, never by a wider pattern.
 const OF_THE_SHEET = /spending|planner|\bsheets?\b/i;
 const MAY_NAME_THE_SHEET: Record<string, string> = {
-  "plugin/skills/amanati/docs/DESIGN.md": "dated decisions, kept as they were written",
+  "docs/DECISIONS.md": "dated decisions, kept as they were written",
   "plugin/skills/amanati/forwarders/usa2georgia-rulings.md": "dated rulings, kept as they were written",
   "tests/leaks.test.ts": "this rule's own words",
   "tests/addon-words.ts": "the first add-on's id and file names, said once for the tests that hold the core silent without it",

@@ -66,7 +66,7 @@ export function secret(value: string): string {
 
 // What `pass-cli item view --output json` prints for a login, in the shape credentials.ts reads
 // (seen 26-11-2026). A fake pass-cli echoes it in single quotes.
-export function passItem(login: { email?: string; username?: string; password?: string; urls?: string[] }): string {
+export function passItem(login: { email?: string; username?: string | undefined; password?: string; urls?: string[] }): string {
   const content = {
     title: "an item",
     note: "",

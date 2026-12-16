@@ -40,7 +40,7 @@ async function main(): Promise<void> {
   };
   const { cmd, pos, opts } = parseArgs(usage, process.argv.slice(2), import.meta.path);
   if (cmd === "handed") {
-    const done = handed(pos[0]);
+    const done = handed(pos[0]!);
     if (done === "newer") {
       console.log("a later dashboard waits to be handed over: its line names its moment");
     }

@@ -16,10 +16,10 @@ import { programs as programChecks } from "../../plugin/skills/amanati/scripts/s
 import { chromiumAt } from "../../plugin/skills/amanati/scripts/setup/machine.ts";
 import { run } from "../../plugin/skills/amanati/scripts/core/proc.ts";
 import { loadProfile, type Mailbox } from "../../plugin/skills/amanati/scripts/core/profile.ts";
-import { runScript, SKILL_ROOT } from "../harness.ts";
+import { REPO_ROOT, runScript } from "../harness.ts";
 import { named, put, registry, stopWorlds, TOKEN, type World, world } from "../setup-world.ts";
 
-const DOCS = join(SKILL_ROOT, "docs");
+const DOCS = join(REPO_ROOT, "docs");
 const VAULT = "Parcels";
 const KEYRING_ITEM = ["secret-tool", "lookup", "service", "parcels", "account", "proton-pass-token"];
 const MAIL_PROGRAMS = ["himalaya", "pdftotext"];
@@ -110,7 +110,7 @@ async function token(w: World): Promise<void> {
   const profile = existsSync(w.profile) ? readFileSync(w.profile, "utf8") : "";
   const keys = /\[secrets\]\n((?:.+\n?)*)/
     .exec(profile)?.[1]
-    .trimEnd()
+    ?.trimEnd()
     .split("\n")
     .map((l) => l.split(" = ")[0]);
   console.log(`the profile's [secrets] has: ${keys?.join(", ") ?? "NOTHING WRITTEN"}`);

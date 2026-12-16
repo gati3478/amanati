@@ -82,10 +82,10 @@ function parsePart(raw: string): Part {
 function param(value: string | undefined, name: string): string | null {
   const m = new RegExp(`;\\s*${name}\\s*=\\s*(?:"([^"]*)"|([^;\\s]+))`, "i").exec(value ?? "");
 
-  return m ? (m[1] ?? m[2]) : null;
+  return m ? (m[1] ?? m[2]!) : null;
 }
 
-const mediaType = (part: Part): string => (part.headers.get("content-type") ?? "text/plain").split(";")[0].trim().toLowerCase();
+const mediaType = (part: Part): string => (part.headers.get("content-type") ?? "text/plain").split(";")[0]!.trim().toLowerCase();
 
 // Real mail nests a few levels (mixed > related > alternative); a hostile one can nest thousands,
 // each level re-splitting the rest of the message. Parts below this depth are ignored.
@@ -234,7 +234,7 @@ function htmlText(html: string): string {
       continue;
     }
 
-    const name = TAG_NAME.exec(html.slice(open, open + TAG_NAME_LOOKAHEAD))?.[1].toLowerCase() ?? "";
+    const name = TAG_NAME.exec(html.slice(open, open + TAG_NAME_LOOKAHEAD))?.[1]?.toLowerCase() ?? "";
     const end = html.indexOf(">", open);
     if (end < 0) {
       return out;

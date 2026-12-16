@@ -1,4 +1,4 @@
-// flights.ts — the dashboard's timeline (docs/DESIGN.md § The dashboard): the parcels in the air
+// flights.ts — the dashboard's timeline (docs/DECISIONS.md § The dashboard): the parcels in the air
 // as flights, each with the day its forwarder expects it in Tbilisi where one is given, and a
 // window around that day from how the forwarder's own landed parcels kept it. Nothing is
 // invented: a forwarder that gives no expected day gets no window and no day. Pure.
@@ -43,7 +43,7 @@ export type Lane = {
 const serial = (day: string): number => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
 const dayOf = (n: number): string => new Date(n * DAY_MS).toISOString().slice(0, ISO_DAY_LENGTH);
 const shift = (day: string, days: number): string => dayOf(serial(day) + days);
-const at = (sorted: number[], p: number): number => sorted[Math.round((sorted.length - 1) * p)];
+const at = (sorted: number[], p: number): number => sorted[Math.round((sorted.length - 1) * p)]!;
 
 // A parcel in the air: in transit and not landed (a Boxette parcel at its Tbilisi office has).
 export const inAir = (v: ParcelView): boolean => v.stage === "transit" && !v.landed;
@@ -81,7 +81,7 @@ export function lanes(views: ParcelView[], today: string): Lane[] {
     return records.get(forwarder)!;
   };
 
-  const groups = new Map<string, ParcelView[]>();
+  const groups = new Map<string, [ParcelView, ...ParcelView[]]>();
   for (const v of views.filter(inAir)) {
     groups.set(laneKey(v), [...(groups.get(laneKey(v)) ?? []), v]);
   }

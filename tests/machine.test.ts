@@ -13,6 +13,9 @@ import {
   quitIt,
   upgrade,
 } from "../plugin/skills/amanati/scripts/setup/machine.ts";
+import { MANAGERS } from "../plugin/skills/amanati/scripts/managers/credentials.ts";
+import { PROVIDERS } from "../plugin/skills/amanati/scripts/managers/managers.ts";
+import { MAIL_PROGRAMS } from "../plugin/skills/amanati/scripts/setup/checks.ts";
 
 describe("where Chromium is", () => {
   const MAC = "/Applications/Chromium.app/Contents/MacOS/Chromium";
@@ -120,6 +123,27 @@ describe("how a program is installed", () => {
   });
 
   // Each command as its maker's own install page gave it on 11-12-2026.
+  // install() is only ever asked about these: a new manager's program without its line fails here,
+  // not in a user's setup.
+  test("every program a registry names has its line on both systems", () => {
+    const programs = [
+      ...MANAGERS.map((m) => PROVIDERS[m].cli),
+      ...MAIL_PROGRAMS,
+      "chromium",
+      BREWED_BROWSER,
+      "secret-tool",
+      "bun",
+      "curl",
+      "jq",
+    ];
+    expect(programs.length).toBeGreaterThanOrEqual(10);
+    for (const os of ["darwin", "linux"]) {
+      for (const p of programs) {
+        expect(install(p, os).length).toBeGreaterThan(0);
+      }
+    }
+  });
+
   test("bun and the password managers' programs: the command itself, never a description of one", () => {
     expect(install("bun", "linux")).toBe("curl -fsSL https://bun.com/install | bash");
     expect(install("bun", "darwin")).toBe(install("bun", "linux"));

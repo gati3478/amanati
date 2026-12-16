@@ -50,7 +50,7 @@ describe("the profile's defaults", () => {
 
   test("a mailbox cert named without a folder sits beside the profile", async () => {
     const text = (await Bun.file(FIXTURE).text()).replace(/^(user = .*)$/m, '$1\ncert = "bridge-cert.pem"');
-    expect(parseProfile(text, "/profile/dir").mailboxes[0].cert).toBe("/profile/dir/bridge-cert.pem");
+    expect(parseProfile(text, "/profile/dir").mailboxes[0]!.cert).toBe("/profile/dir/bridge-cert.pem");
   });
 });
 

@@ -99,7 +99,7 @@ function titled(listing: string, title: string): BwItem[] {
 // failed, said in a line.
 const only = (logins: BwItem[]): Ran =>
   logins.length === 1
-    ? { code: 0, out: JSON.stringify(kept(logins[0])), err: "" }
+    ? { code: 0, out: JSON.stringify(kept(logins[0]!)), err: "" }
     : { code: 1, out: "", err: logins.length ? severalLogins(logins.length) : NO_SUCH_LOGIN };
 
 function hostsOf(login: BwItem["login"]): string[] {

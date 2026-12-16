@@ -28,7 +28,7 @@ export const DELIVERED = "COMMON_STATUS_DELIVERED";
 // "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK" -> "RECEIVED_AT_THE_INSTOCK".
 export const stage = (status: string): string => status.replace(/^COMMON_STATUS_(STATUS_)?/, "");
 
-export const STATUS: Record<string, readonly string[]> = {
+export const STATUS = {
   expected: [OPEN_STATUS],
   warehouse: [
     "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
@@ -37,7 +37,7 @@ export const STATUS: Record<string, readonly string[]> = {
   ],
   transit: ["COMMON_STATUS_SHIPPED_FROM_FCOUNTRY", "COMMON_STATUS_RECEIVED_OUTSTOCK"],
   arrived: ["COMMON_STATUS_READY_FOR_PICKUP", "COMMON_STATUS_DELIVERY_REQUEST", "COMMON_STATUS_TRANSFERRED_TO_NATIONAL_CARRIER", DELIVERED],
-};
+} satisfies Record<string, readonly string[]>;
 
 // The profile's [forwarders.boxette], and the ledger's forwarder for Boxette's parcels.
 export const BOXETTE_ID = "boxette";
@@ -538,7 +538,7 @@ export function pastPhrases(
 
     for (const raw of (p.description ?? "").split(/,|\n/)) {
       const phrase = raw
-        .split(/\s+[-/]\s+/)[0]
+        .split(/\s+[-/]\s+/)[0]!
         .replace(/^\d+\s*x?\s*/i, "")
         .trim();
       if (!GEORGIAN.test(phrase)) {

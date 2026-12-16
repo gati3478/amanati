@@ -284,5 +284,5 @@ export function addedParcel(before: ListedParcel[], after: ListedParcel[], track
     return trackCode ? sameTrack(code, trackCode) : code === null;
   };
   const added = after.filter((p) => !known.has(p.shipmentId) && p.commonStatusCode === OPEN_STATUS && ours(p));
-  return added.length === 1 ? added[0].shipmentId : null;
+  return added.length === 1 ? added[0]!.shipmentId : null;
 }

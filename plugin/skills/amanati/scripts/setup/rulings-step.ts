@@ -38,7 +38,7 @@ export async function answers(
     } else if ("yes" in q) {
       out[q.key] = unasked ? unasked.value : await yes(io, ...put(q, line));
     } else {
-      const { own, choices } = held[q.key];
+      const { own, choices } = held[q.key]!;
       out[q.key] = own ?? (await io.one(flagOf(q.key), q.ask, choices));
       if (own !== null) {
         io.say(`  ok   ${q.account}: ${choices.find((c) => c.id === own)!.label}, the account's own`);

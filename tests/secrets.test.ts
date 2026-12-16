@@ -387,7 +387,7 @@ describe("a 1Password service account", () => {
   const opBin = (refused: string): string => `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
 if [ "$OP_SERVICE_ACCOUNT_TOKEN" != "${TOKEN}" ]; then echo "${refused}" >&2; exit 1; fi
 case "$1" in item) case "$*" in *--otp*) echo 123456;; *) echo '{"urls":[{"href":"https://shop.test"}],"fields":[{"id":"username","purpose":"USERNAME","value":"me@example.test"},{"id":"password","purpose":"PASSWORD","value":"invented-secret"}]}';; esac;; vault) echo '[{"name":"Parcels"}]';; *) echo by-label;; esac`;
-  const OP_BIN = opBin(REFUSED[1]);
+  const OP_BIN = opBin(REFUSED[1]!);
   // 1Password's own words for a service account past its hourly reads (its rate-limits page, read 10-12-2026).
   const LIMITED = `echo "op $*" >> "$CALLS"; echo "[ERROR] (429) Too Many Requests: You've reached the maximum number of this type of requests this service account is allowed to make. Please retry in 59 minutes or try other requests." >&2; exit 1`;
   const PRINTS = `echo print-token >> "$CALLS"; echo "${TOKEN}"`;

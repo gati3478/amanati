@@ -258,7 +258,7 @@ async function ledgerAdd(parcels: CamexParcel[], profile: Profile, input: Ledger
 
 async function main(): Promise<void> {
   const { cmd, typed, pos, flags } = parseArgs(USAGE, process.argv.slice(2), import.meta.path, OLD_NAMES);
-  if (cmd === "update" && !/^\d+$/.test(pos[0])) {
+  if (cmd === "update" && !/^\d+$/.test(pos[0]!)) {
     die(`update: id must be a number, got ${pos[0]}`);
   }
 
@@ -279,7 +279,7 @@ async function main(): Promise<void> {
   }
 
   // Read before the sign-in: a mistyped path or a malformed entry costs no sign-in.
-  const input = cmd === "ledger-add" ? parseLedgerInput(await readEntry(pos[0]), pos[0]) : null;
+  const input = cmd === "ledger-add" ? parseLedgerInput(await readEntry(pos[0]!), pos[0]!) : null;
   const parcels = await cx.parcels();
   if (cmd === "ledger-move") {
     const p =

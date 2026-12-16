@@ -194,7 +194,7 @@ export function tabPage(state: FakeCamex, tab: number): string {
           <div class="arrival-box ${n ? "arrival-box2" : ""}">
             <div class="branch-row">
               <div class="col-lg-6 lg-pl-0 col-xs-12">
-                <div class="countrys${rows[0].origin ?? "eu"}">
+                <div class="countrys${rows[0]!.origin ?? "eu"}">
                   <span>${flight}${tab === 7 ? "   (სავარაუდო ჩამოსვლის თარიღი 04/01/26) " : ` <a href="#offices-modal" id="offices" data-id="${flight}"><img src="img/pencil.png">Pick-up office location</a>`}</span>
                 </div>
               </div>

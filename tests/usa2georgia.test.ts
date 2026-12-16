@@ -66,7 +66,7 @@ describe("a list's page", () => {
   test("each list is its stage", () => {
     const page = (path: string) =>
       parsePage(path === "awaiting" || path === "warehouse" ? flat([ROW]) : grouped([{ hawb: "H0000001", packages: [ROW] }]), path);
-    expect(LISTS.map(({ path }) => [path, page(path).parcels[0].stage])).toEqual([
+    expect(LISTS.map(({ path }) => [path, page(path).parcels[0]!.stage])).toEqual([
       ["awaiting", "expected"],
       ["warehouse", "warehouse"],
       ["in-transit", "transit"],
@@ -95,13 +95,13 @@ describe("a list's page", () => {
   });
 
   test("prices: two decimals, one, none, a number; null, empty or zero is no declaration", () => {
-    const read = (price: unknown) => parsePage(flat([{ ...ROW, price }]), "awaiting").parcels[0];
+    const read = (price: unknown) => parsePage(flat([{ ...ROW, price }]), "awaiting").parcels[0]!;
     expect(["46.98", "109.8", "95", 12.5, "0.29", "1.15"].map((p) => read(p).declared)).toEqual([4698, 10980, 9500, 1250, 29, 115]);
     expect([null, "", "0", "0.00", undefined].map((p) => [read(p).priced, read(p).declared])).toEqual(Array(5).fill([false, null]));
   });
 
   test("Greece's parcels are in euros; a warehouse whose money this skill holds no rate for leaves the parcel listed, priced and without a value", () => {
-    const read = (country: string) => parsePage(flat([{ ...ROW, country }]), "awaiting").parcels[0];
+    const read = (country: string) => parsePage(flat([{ ...ROW, country }]), "awaiting").parcels[0]!;
     expect([read("GREECE").currency, read("GREECE").declared]).toEqual(["EUR", 3900]);
     expect(["TURKEY", "CHINA", "ELSEWHERE"].map((c) => [read(c).origin, read(c).priced, read(c).declared, read(c).currency])).toEqual([
       ["TURKEY", true, null, null],
@@ -362,7 +362,7 @@ describe("the source", () => {
 
   test("an arrived parcel's freight is paid when the account owes nothing", async () => {
     const paid = async (owes: boolean) =>
-      (await u2gSource({ ...client([parcel({ stage: "arrived" })]), owes: async () => owes } as unknown as Usa2Georgia).parcels())[0]
+      (await u2gSource({ ...client([parcel({ stage: "arrived" })]), owes: async () => owes } as unknown as Usa2Georgia).parcels())[0]!
         .freightPaid;
     expect([await paid(false), await paid(true)]).toEqual([true, null]);
   });
@@ -452,7 +452,7 @@ describe("the client", () => {
   test("a list longer than a page is read to its end, by the list's own unit", async () => {
     const rows: FakeRow[] = Array.from({ length: 205 }, (_, i) => ({ packageId: 20000001 + i }));
     // Two parcels to a flight: the offset counts flights, not parcels.
-    const flights = shipments(1001, 101).map((s) => ({ ...s, packages: [...s.packages, { packageId: s.packages[0].packageId + 1000 }] }));
+    const flights = shipments(1001, 101).map((s) => ({ ...s, packages: [...s.packages, { packageId: s.packages[0]!.packageId + 1000 }] }));
     const r = await withClient(site({ awaiting: rows, inTransit: flights }));
     expect(r.ids!.length).toBe(407);
     expect(r.requests.map((q) => q.path).filter((p) => /awaiting|in-transit/.test(p))).toEqual([

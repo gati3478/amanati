@@ -36,7 +36,7 @@ type Word = (key: string, fill?: Record<string, unknown>) => string;
 
 // `html`: another page than the shipped one, as an add-on's panel makes it (dashboard-page.ts, withPanels).
 export function loadPage(html: string = readFileSync(PAGE, "utf8")): Page {
-  const script = /<script>([\s\S]*)<\/script>/.exec(html)![1];
+  const script = /<script>([\s\S]*)<\/script>/.exec(html)![1]!;
   const declared = { loaders: [] as string[], calcs: [] as string[], drawings: [] as string[] };
   const dash = {
     colors: COLORS,
@@ -50,7 +50,7 @@ export function loadPage(html: string = readFileSync(PAGE, "utf8")): Page {
   // The script touches the document only inside its drawings, which no test here runs.
   new Function("dash", "window", "document", script)(dash, window, undefined);
 
-  const words = new Map([...html.matchAll(/data-word="([\w-]+)">([^<]*)</g)].map((m) => [m[1], m[2].replace(/&amp;/g, "&")]));
+  const words = new Map([...html.matchAll(/data-word="([\w-]+)">([^<]*)</g)].map((m) => [m[1], m[2]!.replace(/&amp;/g, "&")]));
   const word: Word = (key, fill = {}) =>
     (words.get(key) ?? key).replace(/\{(\w+)\}/g, (all, name: string) => (name in fill ? String(fill[name]) : all));
   return { html, views: window.pd!, word, declared };
@@ -97,7 +97,7 @@ export function mountPage(
 
     return {
       status: "ok",
-      data: calcs[id] ? calcs[id].fn(...calcs[id].inputs.map((i) => data(i).data)) : loaders[id].fn({ answer: datasets }).data,
+      data: calcs[id] ? calcs[id].fn(...calcs[id].inputs.map((i) => data(i).data)) : loaders[id]!.fn({ answer: datasets }).data,
     };
   };
   const dash = {
@@ -112,7 +112,7 @@ export function mountPage(
     onData: (f: () => void) => ons.push(f),
     draw: (name: string, f: (el: Element) => void) => draws.push([name, f]),
   };
-  new Function("dash", "window", "document", /<script>([\s\S]*)<\/script>/.exec(html)![1])(dash, window, document);
+  new Function("dash", "window", "document", /<script>([\s\S]*)<\/script>/.exec(html)![1]!)(dash, window, document);
   ons.forEach((f) => f());
   for (const [name, f] of draws) {
     document.querySelectorAll(`[data-draw="${name}"]`).forEach((el) => {

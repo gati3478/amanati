@@ -58,7 +58,7 @@ const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "gov"]);
 // A host many shops sit under, which names none of them: a store platform, or a bare suffix ("co.uk").
 export function isSharedByShops(host: string): boolean {
   const labels = host.split(".");
-  return STORE_PLATFORMS.includes(host) || (labels.length === 2 && SECOND_LEVEL.has(labels[0]));
+  return STORE_PLATFORMS.includes(host) || (labels.length === 2 && SECOND_LEVEL.has(labels[0]!));
 }
 
 // Amazon's brand, whichever of its hosts: its ids are unique across its stores and senders.
@@ -78,15 +78,15 @@ export function shopBrand(raw: string | null | undefined): string {
 
   const labels = host.split(".");
   if (labels.length === 1) {
-    return labels[0];
+    return labels[0]!;
   }
 
   const named = labels.slice(0, -1);
-  if (named.length > 1 && SECOND_LEVEL.has(named[named.length - 1])) {
+  if (named.length > 1 && SECOND_LEVEL.has(named[named.length - 1]!)) {
     named.pop();
   }
 
-  return named[named.length - 1];
+  return named[named.length - 1]!;
 }
 
 // A shop's own site from any of its hosts: "etsy.com" for account.etsy.com, "shop.co.uk" for
@@ -99,6 +99,6 @@ export function siteOf(host: string): string {
     return labels.slice(-store.split(".").length - 1).join(".");
   }
 
-  const keep = labels.length > 2 && SECOND_LEVEL.has(labels[labels.length - 2]) ? 3 : 2;
+  const keep = labels.length > 2 && SECOND_LEVEL.has(labels[labels.length - 2]!) ? 3 : 2;
   return labels.slice(-keep).join(".");
 }

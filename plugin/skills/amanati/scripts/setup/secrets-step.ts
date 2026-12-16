@@ -54,7 +54,7 @@ async function askedTokenVault(d: Draft): Promise<string> {
     );
   }
 
-  return reads[0];
+  return reads[0]!;
 }
 
 export const tokenVault = (d: Draft): Promise<string> => (d.tokenVault ??= askedTokenVault(d));
@@ -139,7 +139,7 @@ const retarget = (text: string, from: string, to: string): string =>
     .split("\n")
     .map((line) => {
       const m = /^(\s*)(login|password)\s*=\s*(.+)$/.exec(line);
-      return m && literalValue(m[3]) === from ? `${m[1]}${keyLine(m[2], to)}` : line;
+      return m && literalValue(m[3]!) === from ? `${m[1]}${keyLine(m[2]!, to)}` : line;
     })
     .join("\n");
 

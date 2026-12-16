@@ -25,7 +25,7 @@ describe("toOrder: the Order model from the page", () => {
     parseSpec({
       invoice: "/x/a.pdf",
       orders: [{ ...o, lines: o.lines.map((l) => ({ ...l, categoryId: 3, description: "x" })) }],
-    }).orders[0];
+    }).orders[0]!;
 
   test("the order's lines and totals pass parseSpec unchanged", () => {
     const { order, unresolved } = toOrder("amazon.com", parseOrder(TWO_SHIPMENTS));
@@ -75,14 +75,14 @@ describe("toOrder: the Order model from the page", () => {
 
   test("a word joiner or soft hyphen after a title is dropped too", () => {
     const joined = QUANTITY.replace(/\u200B+/, "\u2060\u00AD");
-    expect(parseOrder(joined).items[0].title).toBe("Polishing Cloth");
+    expect(parseOrder(joined).items[0]!.title).toBe("Polishing Cloth");
   });
 
   // Review 17-11-2026, M5: the summary showed $9.00 beside a subtotal holding $18.00.
   test("an item's summary line shows its line total and quantity", () => {
     const [cloth, bulb] = parseOrder(QUANTITY).items;
-    expect(itemLine(cloth)).toBe("      18.00  Polishing Cloth ×2 at 9.00 (sold by Example Store)");
-    expect(itemLine(bulb)).toBe("       5.00  Desk Lamp Bulb (sold by Example Store)");
+    expect(itemLine(cloth!)).toBe("      18.00  Polishing Cloth ×2 at 9.00 (sold by Example Store)");
+    expect(itemLine(bulb!)).toBe("       5.00  Desk Lamp Bulb (sold by Example Store)");
   });
 
   test("a numeric title with no badge stays a title", () => {

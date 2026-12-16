@@ -69,11 +69,11 @@ const siteAddress = (site: string): string => `https://${site}`;
 function noneFound(manager: string, where: string, s: Sought): string {
   if (s.mailbox) {
     const make = s.mailbox.page ? `make an app password at ${s.mailbox.page} and ` : "";
-    return `${manager} holds no password for ${s.what}${where}: ${make}store it there with the address ${siteAddress(s.sites[0])} and the user name ${s.mailbox.user}, then run this again`;
+    return `${manager} holds no password for ${s.what}${where}: ${make}store it there with the address ${siteAddress(s.sites[0]!)} and the user name ${s.mailbox.user}, then run this again`;
   }
 
   const address =
-    s.sites.length === 1 ? `the address ${siteAddress(s.sites[0])}` : `the address you sign in at (${orList(s.sites.map(siteAddress))})`;
+    s.sites.length === 1 ? `the address ${siteAddress(s.sites[0]!)}` : `the address you sign in at (${orList(s.sites.map(siteAddress))})`;
   return `${manager} holds no login at ${orList([...s.sites])}${where}: store yours there with ${address}, then run this again`;
 }
 
@@ -95,7 +95,7 @@ export async function foundLogin(io: Io, d: Draft, s: Sought): Promise<Found | n
   const found = s.mailbox ? await mailboxLogins(secrets, s.mailbox.user, atSites) : atSites;
   if (found.length === 1 && given === undefined) {
     io.say(`  ok   ${s.what}: login ${found[0]}, found by its address`);
-    return { login: found[0] };
+    return { login: found[0]! };
   }
 
   if (!found.length) {
@@ -120,4 +120,4 @@ export async function foundLogin(io: Io, d: Draft, s: Sought): Promise<Found | n
 export const loginPick = (f: Found | null): [string, string][] => (f && "found" in f ? [["login", oneText(f.question, f.choices)]] : []);
 // The login: the one found, the one picked, or the reference given.
 export const loginOf = async (io: Io, d: Draft, f: Found | null, about: [string, string, string?]): Promise<string> =>
-  f === null ? loginFor(io, d, about) : "login" in f ? f.login : f.found[(await io.one("login", f.question, f.choices)) - 1];
+  f === null ? loginFor(io, d, about) : "login" in f ? f.login : f.found[(await io.one("login", f.question, f.choices)) - 1]!;

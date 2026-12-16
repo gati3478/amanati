@@ -37,8 +37,8 @@ const HAS_DIGIT = /\d/;
 export function orderIdsIn(subject: string): string[] {
   const ids = [...subject.matchAll(AMAZON_ORDER)].map((m) => m[0]);
   for (const m of subject.matchAll(HASH_ORDER)) {
-    if (HAS_DIGIT.test(m[1]) && !ids.includes(m[1])) {
-      ids.push(m[1]);
+    if (HAS_DIGIT.test(m[1]!) && !ids.includes(m[1]!)) {
+      ids.push(m[1]!);
     }
   }
 
@@ -92,8 +92,8 @@ export function orderIdsInBody(text: string, senderHost: string): string[] {
   // `end`: where the id ends in the text.
   const named = (re: RegExp, isId: (id: string, end: number) => boolean): { at: number; id: string }[] =>
     [...text.matchAll(re)]
-      .filter((m) => m[1].length <= ORDER_ID_MAX && isId(m[1], m.index + m[0].length))
-      .map((m) => ({ at: m.index, id: m[1] }));
+      .filter((m) => m[1]!.length <= ORDER_ID_MAX && isId(m[1]!, m.index + m[0].length))
+      .map((m) => ({ at: m.index, id: m[1]! }));
   const bareEnd = (end: number): boolean => {
     BARE_END.lastIndex = end;
     return BARE_END.test(text);
@@ -194,13 +194,13 @@ export function markFound(
   const messages = found.map((f, i): Marked => {
     const inSubject = orderIdsIn(f.subject);
     const orders = inSubject.length ? inSubject : f.bodyOrders;
-    const settled = fromSilenced(hosts[i]) || (orders.length > 0 && orders.every((o) => parcelsFor(f, o).length > 0 || isSilenced(f, o)));
+    const settled = fromSilenced(hosts[i]!) || (orders.length > 0 && orders.every((o) => parcelsFor(f, o).length > 0 || isSilenced(f, o)));
     return { ...f, orders, filed: [...new Set(orders.flatMap((o) => parcelsFor(f, o)))], settled };
   });
 
   const unfiled = new Map<string, UnfiledOrder>();
   for (const [i, m] of messages.entries()) {
-    const host = hosts[i];
+    const host = hosts[i]!;
     if (fromSilenced(host)) {
       continue;
     }

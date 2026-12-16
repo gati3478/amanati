@@ -40,7 +40,7 @@ async function main(): Promise<void> {
     }
 
     case "dismiss": {
-      await dismiss(profile, pos[0], opts.get("--reason")!, flags.has("--yes"));
+      await dismiss(profile, pos[0]!, opts.get("--reason")!, flags.has("--yes"));
       break;
     }
   }

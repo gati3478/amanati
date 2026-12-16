@@ -3,7 +3,7 @@
 // request the stand-in records, or the ledger it leaves. run.ts compares the pure Boxette plan over
 // many specs; this compares the I/O of all three forwarders' create and update, dry run and --yes.
 // A Boxette dry run is run with --body, so the request it would send is compared too.
-//   bun skills/amanati/tests/differential/io.ts v5-p3e-baseline [--n 40]
+//   bun tests/differential/io.ts v5-p3e-baseline [--n 40]
 // It prints how many runs of each kind ended in which exit code; IO_WHY=1 adds a refusal's last line.
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
@@ -33,7 +33,7 @@ const repo = (await Bun.$`git rev-parse --show-toplevel`.text()).trim();
 let seed = 20261210;
 const rnd = (): number => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
 const ri = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1));
-const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
 
 type Line = { title: string; qty: number; price: number; categoryId: number; description?: string; otherParcel?: boolean };
 
@@ -195,7 +195,7 @@ const normal = (text: string, dir: string): string =>
     .replace(/-{2,}[\w-]*(?:[Bb]oundary|formdata)[\w-]*/g, "<boundary>");
 
 async function run(scripts: string, s: Scenario): Promise<Outcome> {
-  const forwarder = FORWARDERS[s.forwarder];
+  const forwarder = FORWARDERS[s.forwarder]!;
   const world = forwarder.world(s.seeded);
   const dir = mkdtempSync(join(tmpdir(), "parcel-io-"));
   try {

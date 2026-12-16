@@ -139,5 +139,5 @@ export function mergeLines(lines: Line300[]): Line300 {
     throw new ParcelError(`the forwarders disagree on the customs limit: ${limits.join(", ")} GEL`);
   }
 
-  return { limitGel: limits[0], rates: Object.assign({}, ...[...lines].reverse().map((l) => l.rates)) };
+  return { limitGel: limits[0]!, rates: Object.assign({}, ...[...lines].reverse().map((l) => l.rates)) };
 }

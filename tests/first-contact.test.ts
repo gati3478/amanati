@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { runScript, SKILL_ROOT } from "./harness.ts";
+import { REPO_ROOT, runScript } from "./harness.ts";
 import { ALL_MAIL, installable, named, put, registry, type Stored, stopWorlds, stored, type World, withApp, world } from "./setup-world.ts";
 import { listedParcel } from "./specs.ts";
 
@@ -35,7 +35,7 @@ async function byProtocol(w: World, argv: string[], forwarders?: string): Promis
     }
 
     // A stop with no question, or one asking again what was answered (the answer refused), ends the count.
-    const lacking = [...r.err.matchAll(FLAG)].map((m) => m[1]);
+    const lacking = [...r.err.matchAll(FLAG)].map((m) => m[1]!);
     if (!lacking.length || lacking.some((f) => given.includes(`--${f}`))) {
       return { ...cost, stop: r.err.trim() };
     }
@@ -43,7 +43,8 @@ async function byProtocol(w: World, argv: string[], forwarders?: string): Promis
     cost.rounds++;
     for (const flag of lacking) {
       cost.answers.push(flag);
-      given.push(`--${flag}`, USER[flag]);
+      expect(Object.keys(USER)).toContain(flag);
+      given.push(`--${flag}`, USER[flag]!);
     }
   }
 }
@@ -57,7 +58,7 @@ async function firstDryRun(w: World): Promise<Cost> {
   }
 
   const spec = join(w.dir, "spec.json");
-  writeFileSync(spec, readFileSync(join(SKILL_ROOT, "docs", "sample-spec.json"), "utf8"));
+  writeFileSync(spec, readFileSync(join(REPO_ROOT, "docs", "sample-spec.json"), "utf8"));
   writeFileSync(join(w.dir, "invoice.pdf"), "%PDF-1.4 stand-in");
   cost.runs++;
   const dry = await runScript("boxette.ts", ["create", spec], w.env);

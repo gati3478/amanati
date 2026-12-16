@@ -293,7 +293,7 @@ async function main(): Promise<void> {
   const { pos, flags, opts } = parseArgs(USAGE, process.argv.slice(2), import.meta.path);
 
   const host = checkHost(opts.get("--host") ?? DEFAULT_HOST);
-  const orderId = checkOrderId(pos[0]);
+  const orderId = checkOrderId(pos[0]!);
   const pdfPath = opts.get("--pdf");
   if (pdfPath !== undefined && !pdfPath.toLowerCase().endsWith(PDF_EXTENSION)) {
     die(`--pdf must name a ${PDF_EXTENSION} file, got ${pdfPath}`);

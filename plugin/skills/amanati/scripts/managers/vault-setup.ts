@@ -21,7 +21,7 @@ import { ISO_DAY_LENGTH } from "../core/calendar.ts";
 import { run } from "../core/proc.ts";
 
 const UNLOCK = "run `pass-cli session unlock` in a terminal, then run this again";
-const firstLine = (text: string): string => text.trim().split("\n")[0];
+const firstLine = (text: string): string => text.trim().split("\n")[0]!;
 
 // The vaults the user's own session lists; a session that will not answer is said with what to do.
 export async function ownVaults(): Promise<string[]> {
@@ -104,7 +104,7 @@ export async function moveLogins(refs: readonly string[], vault: string, moved: 
 
   const twice = titles.findIndex((t, i) => titles.indexOf(t) !== i);
   if (twice !== -1) {
-    const first = refs[titles.indexOf(titles[twice])];
+    const first = refs[titles.indexOf(titles[twice]!)];
     throw new CredentialError(
       `"${first}" and "${refs[twice]}" would both be "${vault}/${titles[twice]}": rename one in Proton Pass, then run this again`,
     );

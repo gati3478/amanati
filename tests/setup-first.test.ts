@@ -43,7 +43,7 @@ const SERVICES = ["--always-on-services", "113 209"];
 const OWN_SESSION = { manager: "proton-pass" };
 
 // The flags a stop names, in the order it names them.
-const lacking = (err: string): string[] => [...err.matchAll(/^--([a-z-]+)$/gm)].map((m) => m[1]);
+const lacking = (err: string): string[] => [...err.matchAll(/^--([a-z-]+)$/gm)].map((m) => m[1]!);
 const proofs = (w: World): string[] => calls(w).filter((c) => c.startsWith("pass-cli vault list"));
 
 function seeded(text: string): World {
@@ -270,7 +270,7 @@ describe("setup.ts install, with no profile", () => {
 // ONB-9: every profile was written office 1, whichever office the account collects from.
 describe("add forwarder boxette, its pick-up office", () => {
   const ALL = [...ADD, ...FIRST_STOP, ...SERVICES];
-  const office = (w: World): unknown => (written(w).forwarders as Record<string, Record<string, unknown>>).boxette.pickup_office_id;
+  const office = (w: World): unknown => (written(w).forwarders as Record<string, Record<string, unknown>>).boxette!.pickup_office_id;
 
   test("is the one the account itself collects from: read, said and written, never asked", async () => {
     const w = world();

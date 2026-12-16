@@ -539,18 +539,18 @@ describe("camex.ts create and update", () => {
       `filed: 20000100  expected  ${TRACK}  games.example  £37.20`,
     ]);
     const [declared, uploaded] = s.writes();
-    expect([declared.query, Object.fromEntries(new URLSearchParams(declared.body))]).toEqual([
+    expect([declared!.query, Object.fromEntries(new URLSearchParams(declared!.body))]).toEqual([
       "?module=predeclare",
       { tracking: TRACK, shop: "games.example", product_type: "23", price: "37.20", currency: "GBP", quantity: "1", comment: KA, id: "" },
     ]);
-    expect(uploaded.query).toBe("?module=upload");
+    expect(uploaded!.query).toBe("?module=upload");
     for (const part of [
       `name="tracking"\r\n\r\n${TRACK}\r\n`,
       'name="package_id"\r\n\r\n20000100\r\n',
       'name="file"; filename="invoice.pdf"',
       "%PDF-1.4 an invoice",
     ]) {
-      expect(uploaded.body).toContain(part);
+      expect(uploaded!.body).toContain(part);
     }
     expect(s.writes().length).toBe(2);
     expect(s.entries()).toMatchObject([
@@ -720,7 +720,7 @@ describe("camex.ts create and update", () => {
     expect(r.out).toContain('--- changes against the declaration as Camex has it:\n  price: "37.2" → "30.00"\n');
     expect(s.writes()).toEqual([]);
     const done = await s.run(["update", "20000001", path, "--yes"]);
-    expect(Object.fromEntries(new URLSearchParams(s.writes()[0].body))).toEqual({
+    expect(Object.fromEntries(new URLSearchParams(s.writes()[0]!.body))).toEqual({
       shop: "games.example",
       product_type: "23",
       price: "30.00",

@@ -182,14 +182,14 @@ function graphOf(project: string, root: string): Graph {
       continue;
     }
 
-    const from = resolve(cwd, via[3]);
+    const from = resolve(cwd, via[3]!);
     if (!file || !under(from)) {
       continue;
     }
 
     if (under(file)) {
       modules.get(key(from))?.push(key(file));
-    } else if (via[2].startsWith(".")) {
+    } else if (via[2]!.startsWith(".")) {
       outside.push(`${key(from)} → ${via[2]}`);
     }
   }
@@ -201,9 +201,13 @@ const edges = (g: Graph): number => [...g.modules.values()].reduce((n, tos) => n
 
 const unplaced = (g: Graph, layers: Record<string, Layer>): string[] => [...g.modules.keys()].filter((m) => !(m in layers));
 
+// An edge from or to a module with no layer is a hole too.
+const allowed = (from: Layer | undefined, to: Layer | undefined): boolean =>
+  from !== undefined && to !== undefined && MAY[from].includes(to);
+
 const holes = (g: Graph, layers: Record<string, Layer>): string[] =>
   [...g.modules].flatMap(([from, tos]) =>
-    tos.filter((to) => !MAY[layers[from]]?.includes(layers[to])).map((to) => `${from} (${layers[from]}) → ${to} (${layers[to]})`),
+    tos.filter((to) => !allowed(layers[from], layers[to])).map((to) => `${from} (${layers[from]}) → ${to} (${layers[to]})`),
   );
 
 const entryImports = (g: Graph, layers: Record<string, Layer>, helpers: Set<string>): string[] =>
@@ -237,7 +241,7 @@ const unheldClients = (g: Graph, users: Record<string, string[]>): string[] =>
   [...g.modules.keys()].filter((m) => basename(m).endsWith("-client") && !(m in users));
 
 const strayClients = (g: Graph, users: Record<string, string[]>): string[] =>
-  [...g.modules].flatMap(([from, tos]) => tos.filter((to) => to in users && !users[to].includes(from)).map((to) => `${from} → ${to}`));
+  [...g.modules].flatMap(([from, tos]) => tos.filter((to) => to in users && !users[to]!.includes(from)).map((to) => `${from} → ${to}`));
 
 // A filing ends at the ledger: the spending sheet is an add-on's (addon.ts), a skill of its own
 // that the public plugin leaves out. So no script here is the sheet's, and none reaches outside

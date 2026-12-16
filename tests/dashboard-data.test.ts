@@ -80,7 +80,10 @@ function input(over: Partial<DashboardInput> = {}): DashboardInput {
 // Most tests here are about one row's kind, label and words: its tier has tests of its own.
 const buildDashboard = (i: DashboardInput): ReturnType<typeof whole> => {
   const d = whole(i);
-  return { ...d, todo: { ...d.todo, rows: d.todo.rows.map((r) => ({ kind: r.kind, label: r.label, text: r.text })) } };
+  return {
+    ...d,
+    todo: { ...d.todo, rows: d.todo.rows.map((r) => ({ kind: r.kind ?? null, label: r.label ?? null, text: r.text ?? null })) },
+  };
 };
 
 const rowOf = (rows: Record<string, unknown>[], id: number) => rows.find((r) => r.parcel === id)!;
@@ -407,12 +410,12 @@ describe("review 17-11-2026", () => {
 
   // As boxette-rules.ts parcelCents reads it, the filing code's one rule.
   test("a parcel with isDeclared absent has no value", () => {
-    const row = buildDashboard(input({ parcels: [parcel({ isDeclared: undefined, declaredUsd: "40.00" })] })).parcels.rows[0];
+    const row = buildDashboard(input({ parcels: [parcel({ isDeclared: undefined, declaredUsd: "40.00" })] })).parcels.rows[0]!;
     expect(row.declaredGel).toBeNull();
   });
 
   test("a non-numeric declared amount has no value, not NaN", () => {
-    const row = buildDashboard(input({ parcels: [parcel({ declaredUsd: "abc" })] })).parcels.rows[0];
+    const row = buildDashboard(input({ parcels: [parcel({ declaredUsd: "abc" })] })).parcels.rows[0]!;
     expect(row.declaredGel).toBeNull();
   });
 
@@ -525,7 +528,7 @@ describe("what needs the user: status's whole list", () => {
 
   test("order mail with no parcel is a to-do naming the order and its mail's day, never its subject; one filed or dismissed since is not", () => {
     const mail = { at: "2026-11-17T17:00:00Z", unfiled: [order("1001"), order("1002"), order("1003")] };
-    const filed: LedgerEntry = { ...moma, parcel: 7, lines: [{ ...moma.lines[0], key: "brandname.com #1002 /1" }] };
+    const filed: LedgerEntry = { ...moma, parcel: 7, lines: [{ ...moma.lines[0]!, key: "brandname.com #1002 /1" }] };
     const d = buildDashboard(
       input({
         mail,
@@ -628,7 +631,7 @@ describe("two forwarders", () => {
           forwarder: "camex",
           parcel: 100,
           currency: "EUR" as const,
-          lines: [{ ...moma.lines[0], key: "shop.de #D1 /1", title: "Lampe" }],
+          lines: [{ ...moma.lines[0]!, key: "shop.de #D1 /1", title: "Lampe" }],
         },
       ],
     ]);
@@ -681,7 +684,7 @@ describe("flights", () => {
         today: "2026-11-17",
       },
     ]);
-    expect(rows("2026-11-17T21:00:00Z")[0].today).toBe("2026-11-18");
+    expect(rows("2026-11-17T21:00:00Z")[0]!.today).toBe("2026-11-18");
   });
 
   test("a forwarder's hue is its place in the profile; one the profile does not name comes after", () => {
@@ -728,7 +731,7 @@ describe("what a newer page reads", () => {
   const all = (over: Partial<DashboardInput>) => whole(input(over));
 
   test("the limits row says which shape the export has, so an older page can say it is older than its data", () => {
-    expect(all({}).limits.rows[0].schema).toBe(SCHEMA);
+    expect(all({}).limits.rows[0]!.schema).toBe(SCHEMA);
     expect(SCHEMA).toBe(2);
   });
 
@@ -749,7 +752,7 @@ describe("what a newer page reads", () => {
       commonStatusCode: "COMMON_STATUS_RECEIVED_OUTSTOCK",
       commonStatusDate: { date: "2026-11-16 08:00:00" },
     });
-    const row = all({ parcels: [office] }).parcels.rows[0];
+    const row = all({ parcels: [office] }).parcels.rows[0]!;
     expect([row.place, row.lane, row.landsFrom, row.landsBy, row.arrival, row.arrivalDays]).toEqual([
       "transit",
       null,
@@ -762,7 +765,7 @@ describe("what a newer page reads", () => {
 
   test("a parcel ready to pick up is past landing: it says no day and no arrival", () => {
     const ready = parcel({ shipmentId: 5, commonStatusCode: READY, readyForPickupDate: { date: "2026-11-16 08:00:00" } });
-    const row = all({ parcels: [ready] }).parcels.rows[0];
+    const row = all({ parcels: [ready] }).parcels.rows[0]!;
     expect([row.place, row.landsFrom, row.landsBy, row.arrival]).toEqual(["tbilisi", null, null, null]);
   });
 
@@ -884,7 +887,7 @@ describe("nothing identifying leaves in the file", () => {
 
   test("in an item's title, in another case, with a space or hyphens inside", () => {
     const titled = (code: string) =>
-      hits({ ledger: new Map([["boxette:1", { ...moma, lines: [{ ...moma.lines[0], title: `Umbrella ${code}` }] }]]) });
+      hits({ ledger: new Map([["boxette:1", { ...moma, lines: [{ ...moma.lines[0]!, title: `Umbrella ${code}` }] }]]) });
     expect(titled(`${TRACK.toLowerCase().slice(0, 6)} ${TRACK.toLowerCase().slice(6)}`)).toEqual([
       "lines row 1 title: a full track code (…2075)",
     ]);

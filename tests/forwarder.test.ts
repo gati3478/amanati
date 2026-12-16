@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { forwarderOf, shipToRefusal, type ForwarderProfile } from "../plugin/skills/amanati/scripts/forwarders/forwarder.ts";
 
 // Two forwarders with warehouses in the same city: only the room code tells them apart.
-const PROFILES: ForwarderProfile[] = [
+const PROFILES: [ForwarderProfile, ...ForwarderProfile[]] = [
   { id: "northbox", name: "northbox", roomCodes: ["QX4521"] },
   { id: "seaparcel", name: "seaparcel", roomCodes: ["SP-778", "SP-779"] },
 ];

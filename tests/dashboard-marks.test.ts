@@ -1,4 +1,4 @@
-// The dashboard's marks (docs/DESIGN.md § The dashboard, ruled 12-12-2026): a status is a shape and
+// The dashboard's marks (docs/DECISIONS.md § The dashboard, ruled 12-12-2026): a status is a shape and
 // a word, never a colour alone; a chart colour means one forwarder and nothing else; a row says
 // what differs between rows, in the page's words. Run on the rows the export builds from a
 // stand-in day (scenes.ts).
@@ -21,7 +21,7 @@ const rows = (id: keyof typeof busy) => busy[id].rows as Record<string, unknown>
 type El = Exclude<Node, string>;
 const cls = (n: El): string => String(n.attrs.class ?? "");
 const having = (tree: Node | Node[], name: string): El[] => all(tree).filter((n) => cls(n).split(" ").includes(name));
-const one = (tree: Node | Node[], name: string): El => having(tree, name)[0];
+const one = (tree: Node | Node[], name: string): El => having(tree, name)[0]!;
 const summary = views.summary(rows("parcels"), rows("todo"), rows("flights"))[0];
 
 describe("to do", () => {
@@ -52,7 +52,7 @@ describe("to do", () => {
 
   test("rows of an export older than the detail still draw, saying all they said", () => {
     const old = rows("todo").map(({ detail: _, mark: __, ref: ___, ...r }) => r);
-    const li = (views.todo(old, word) as El[])[0];
+    const li = (views.todo(old, word) as El[])[0]!;
     expect(textOf(one(li, "pd-text"))).toBe("held at customs");
     expect(having(li, "pd-mark")).toEqual([]);
   });
@@ -162,7 +162,7 @@ describe("the journey", () => {
 
 describe("one meaning a colour", () => {
   const lanes = views.flights(rows("flights"), rows("parcels"), COLORS, word);
-  const track = (n: number): El => having(lanes, "pd-track")[n];
+  const track = (n: number): El => having(lanes, "pd-track")[n]!;
   const style = (el: El): Record<string, string> => (el.attrs.style ?? {}) as Record<string, string>;
 
   test("a lane is its forwarder's colour by its place in the profile, round the colours the look gives: none is drawn muted", () => {
@@ -177,7 +177,7 @@ describe("one meaning a colour", () => {
     expect(having(late, "pd-late").length).toBe(1);
     expect(style(one(late, "pd-late")).background).toBeUndefined();
     expect(style(one(late, "pd-plane")).background).toBeUndefined();
-    const arrival = having(lanes, "pd-lane-arrival")[0];
+    const arrival = having(lanes, "pd-lane-arrival")[0]!;
     expect(textOf(arrival)).toBe("+2 d late");
     expect(style(arrival).color).toBeUndefined();
     expect(page.html).toMatch(/\.pd-late\s*\{[^}]*background:\s*var\(--color-fg\)/);
@@ -191,15 +191,15 @@ describe("one meaning a colour", () => {
   });
 
   test("a status colour is only ever a mark's or a glyph's, and the verdict's count", () => {
-    const css = /<style>([\s\S]*?)<\/style>/.exec(page.html)![1];
-    const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2]]);
+    const css = /<style>([\s\S]*?)<\/style>/.exec(page.html)![1]!;
+    const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m): [string, string] => [m[1]!.trim(), m[2]!]);
     const coloured = rules.filter(([, body]) => /--color-(warn|bad|ok)/.test(body)).map(([selector]) => selector);
     expect(coloured.filter((s) => !/\.pd-mark\[|\.pd-glyph|\.pd-verdict b|\.pd-here/.test(s))).toEqual([]);
   });
 });
 
 describe("no meaning by colour alone", () => {
-  const css = /<style>([\s\S]*?)<\/style>/.exec(page.html)![1];
+  const css = /<style>([\s\S]*?)<\/style>/.exec(page.html)![1]!;
   const shape = (mark: string): string =>
     (new RegExp(`\\.pd-mark\\[data-mark="${mark}"\\]\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "")
       .replace(/var\(--color-[\w-]+\)/g, "")

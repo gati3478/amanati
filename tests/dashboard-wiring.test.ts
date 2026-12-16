@@ -186,7 +186,7 @@ describe("the timeline", () => {
   test("a flight in the air: the section and its lane", () => {
     const page = mountPage(exported({ parcels: [flying(1), flying(2), parcel({ shipmentId: 3 })] }));
     expect(page.text("#flights h2")).toEqual(["Flights · 1"]);
-    expect(page.text("#flights .pd-lane-cap")).toEqual([`2 parcels · flew ${page.text("#flights .pd-lane-cap")[0].split("flew ")[1]}`]);
+    expect(page.text("#flights .pd-lane-cap")).toEqual([`2 parcels · flew ${page.text("#flights .pd-lane-cap")[0]!.split("flew ")[1]}`]);
     // Unfolded: the flight's parcels, each with its value.
     expect(page.text("#flights .pd-cargo")).toEqual(["MoMA …2075300.00 ₾", "MoMA …2075300.00 ₾"]);
   });

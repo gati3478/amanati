@@ -189,7 +189,7 @@ test("allocate stays within a cent of the exact share and sums exactly", () => {
 
     const total = ri(0, 200_000);
     const shares = allocate(total, weights);
-    shares.forEach((x, i) => expect(Math.abs(x - (total * weights[i]) / sum)).toBeLessThan(1));
+    shares.forEach((x, i) => expect(Math.abs(x - (total * weights[i]!) / sum)).toBeLessThan(1));
     expect(shares.reduce((a, b) => a + b, 0)).toBe(total);
   }
 });

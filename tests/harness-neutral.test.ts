@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SKILL_ROOT } from "./harness.ts";
 
-// The prose a harness loads: SKILL.md and what it points to. docs/ is the maintainer's.
+// The prose a harness loads: SKILL.md and what it points to.
 const FOLDERS = ["forwarders", "stores", "reference"];
 const PROSE = [
   "SKILL.md",

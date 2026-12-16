@@ -90,8 +90,8 @@ test("what mail says is data: an odd sender becomes 'unknown sender', and a subj
     },
   ];
   const { unfiled } = markFound(found, new Map(), []);
-  expect(unfiled[0].order).toBe("unknown-sender #EVIL99");
-  expect(unfiled[0].subject).not.toMatch(/[`"\n\u0007]/);
+  expect(unfiled[0]!.order).toBe("unknown-sender #EVIL99");
+  expect(unfiled[0]!.subject).not.toMatch(/[`"\n\u0007]/);
 });
 
 test("an id another shop also uses is not that shop's order: the mail must name the shop filed", () => {
@@ -242,7 +242,7 @@ test("a brand inside another word does not name the shop: apple.com is not pinea
     filedAt("apple.com #W1234567 /1"),
     [],
   );
-  expect(messages[0].settled).toBe(false);
+  expect(messages[0]!.settled).toBe(false);
   expect(unfiled.map((u) => u.order)).toEqual(["pineapplestore.com #W1234567"]);
 });
 
@@ -293,7 +293,7 @@ test("a relayed mail whose display name starts the shop's brand names the shop, 
 test("a display name under three characters, not a prefix of the brand, or from a shop's own host names nothing", () => {
   const ledger = filedAt("zebshop.example #OD1001 /1");
   const settled = (from: string, name: string) =>
-    markFound([mail("1", from, name, "Order #OD1001 shipped")], ledger, []).messages[0].settled;
+    markFound([mail("1", from, name, "Order #OD1001 shipped")], ledger, []).messages[0]!.settled;
   expect(settled("store+9@t.shopifyemail.com", "ZE")).toBe(false);
   expect(settled("store+9@t.shopifyemail.com", "Zex")).toBe(false);
   expect(settled("orders@other.example", "ZEB")).toBe(false);
@@ -302,7 +302,7 @@ test("a display name under three characters, not a prefix of the brand, or from 
 // Review 17-11-2026, M1: a leading filler word alone is no brand's start.
 test("a relay display name's leading filler word names no shop", () => {
   const settled = (name: string, key: string) =>
-    markFound([mail("1", "store+9@t.shopifyemail.com", name, "Order #1042 shipped")], filedAt(key), []).messages[0].settled;
+    markFound([mail("1", "store+9@t.shopifyemail.com", name, "Order #1042 shipped")], filedAt(key), []).messages[0]!.settled;
   expect(settled("The Ordinary", "thebookshop.com #1042 /1")).toBe(false);
   expect(settled("Shop Nike", "shopdisney.com #1042 /1")).toBe(false);
   expect(settled("The Book Shop", "thebookshop.com #1042 /1")).toBe(true);
@@ -319,7 +319,7 @@ test("a dismissal under a store's myshopify.com host silences its relayed mail",
 test("a platform shop's own mail is silenced by a dismissal under the name status shows", () => {
   const own = mail("1", "orders@mail.small-press.myshopify.com", "", "Order #1001 shipped");
   const [raised] = markFound([own], new Map(), []).unfiled;
-  const shown = unfiledItem(raised).name!;
+  const shown = unfiledItem(raised!).name!;
   expect(shown).toBe("small-press.myshopify.com #1001");
   expect(markFound([own], new Map(), [{ at: "x", event: "not-filed", order: shown, reason: "x" }]).unfiled).toEqual([]);
   expect(
@@ -540,7 +540,7 @@ describe("a dismissal that names a sender", () => {
   // dismissal by the name shown silenced nothing.
   test("a dismissed host silences its subdomains at any depth: never the host above it, one beside it, or one that only ends in its letters", () => {
     const settled = (shop: string, from: string) =>
-      markFound([mail("1", from, "", "Order #A0001 receipt")], new Map(), [{ at: "x", event: "not-filed", shop, reason: "r" }]).messages[0]
+      markFound([mail("1", from, "", "Order #A0001 receipt")], new Map(), [{ at: "x", event: "not-filed", shop, reason: "r" }]).messages[0]!
         .settled;
     expect(["a@shop.test", "a@email.shop.test", "a@eu.email.shop.test"].map((from) => settled("shop.test", from))).toEqual([
       true,
@@ -610,9 +610,9 @@ describe("orders named only by a body", () => {
 
       const key = `shop.test #${id} /1`;
       const dismissal: Dismissal = { at: "x", event: "not-filed", order: `shop.test #${id}`, reason: "r" };
-      expect(stillUnfiled(new Map(), [])(unfiled[0])).toBe(true);
-      expect(stillUnfiled(filedAt(key), [])(unfiled[0])).toBe(false);
-      expect(stillUnfiled(new Map(), [dismissal])(unfiled[0])).toBe(false);
+      expect(stillUnfiled(new Map(), [])(unfiled[0]!)).toBe(true);
+      expect(stillUnfiled(filedAt(key), [])(unfiled[0]!)).toBe(false);
+      expect(stillUnfiled(new Map(), [dismissal])(unfiled[0]!)).toBe(false);
     }
   });
 
@@ -672,7 +672,7 @@ test("an order named by several mails is kept once, as its newest mail", () => {
 test("a display name with an accent names the shop spelt without it, and Sendcloud is a relay", () => {
   const ledger = filedAt("banzai-editions.com #M0000000007 /1");
   const settled = (from: string, name: string, subject: string) =>
-    markFound([mail("1", from, name, subject)], ledger, []).messages[0].settled;
+    markFound([mail("1", from, name, subject)], ledger, []).messages[0]!.settled;
   expect(settled("store+9@t.shopifyemail.com", "Banzaï Editions", "Order #M0000000007 confirmed")).toBe(true);
   expect(settled("no-reply@sendcloud.com", "BANZAI Editions", "Ihre Bestellung #M0000000007 wurde versandt")).toBe(true);
   expect(settled("no-reply@sendcloud.com", "Banzaï", "Ihre Bestellung #M0000000007 wurde versandt")).toBe(true);

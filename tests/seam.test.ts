@@ -19,7 +19,7 @@ describe("finding add-ons", () => {
       ["b-skill", "parcel-addon.ts", "b"],
       ["a-skill", "parcel-addon.ts", "a"],
       ["c-skill", "addon.ts", "c"],
-    ]) {
+    ] as const) {
       mkdirSync(join(skills, folder));
       writeFileSync(join(skills, folder, file), `export default { id: ${JSON.stringify(id)} };\n`);
     }
@@ -173,20 +173,20 @@ describe("an add-on's part of the dashboard", () => {
 
   test("its shop name labels the parcel, its months are the months, and its rows follow the forwarders' own, each in its tier", () => {
     const d = buildDashboard(input(notes));
-    expect(d.parcels.rows[0].label).toBe("Example …4321");
+    expect(d.parcels.rows[0]!.label).toBe("Example …4321");
     expect(d.months.rows).toEqual(notes.months);
     expect(d.todo.rows.map((r) => [r.kind, r.tier, r.label, r.text])).toEqual([
       ["answer", "you", "Example …4321", "which month?"],
       ["ledger-gap", "yes", "Example …4321", "no order on record"],
       ["stale", "yes", null, "Order mail has never been searched"],
     ]);
-    expect(d.todo.meta[1].value).toBe("the forwarders' parcel lists, the ledger, the last mail search, Notes");
-    expect(d.lines.meta[1].value).toBe("the ledger, Notes");
+    expect(d.todo.meta[1]!.value).toBe("the forwarders' parcel lists, the ledger, the last mail search, Notes");
+    expect(d.lines.meta[1]!.value).toBe("the ledger, Notes");
   });
 
   test("without one: the shop's host, no month, only the forwarders' rows", () => {
     const d = buildDashboard(input(NO_EXTRAS));
-    expect(d.parcels.rows[0].label).toBe("store.example.org …4321");
+    expect(d.parcels.rows[0]!.label).toBe("store.example.org …4321");
     expect(d.months).toEqual({
       rows: [],
       meta: [

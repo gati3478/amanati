@@ -53,7 +53,7 @@ export function parseLedgerInput(raw: Record<string, unknown>, path: string): Le
 
   const twice = lines.findIndex((l, i) => lines.findIndex((x) => x.key === l.key) < i);
   if (twice >= 0) {
-    fail(`lines[${twice}]: ${lines[twice].key} is listed twice: one order line is in a parcel once`);
+    fail(`lines[${twice}]: ${lines[twice]!.key} is listed twice: one order line is in a parcel once`);
   }
 
   const fromFiling = lines.every((l) => l.declared !== null);

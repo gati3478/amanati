@@ -3,7 +3,7 @@
 // made up, and this file holds what today's code reads out of them, as golden files. A refactor
 // that changes a golden file changes what that install reads: it is a decision, never a side effect.
 // tests/live/compat-shapes.ts says whether the fixtures still cover the real files' shapes.
-//   COMPAT_WRITE=1 bun test skills/amanati/tests/compat.test.ts   writes the golden files anew
+//   COMPAT_WRITE=1 bun test tests/compat.test.ts   writes the golden files anew
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

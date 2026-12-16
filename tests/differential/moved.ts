@@ -5,7 +5,7 @@
 // wrapping; the import graph holds no cycle. It lists what may change in a move without changing
 // what runs: exports added or dropped, imports, and the comments that stand apart (a file's header,
 // a section's title). Exit 1 on a changed statement or a cycle.
-//   bun skills/amanati/tests/differential/moved.ts <ref> [--under <folder>]… [--differentials <baseline>]
+//   bun tests/differential/moved.ts <ref> [--under <folder>]… [--differentials <baseline>]
 // --under is a folder from the repository's top, read on each side that holds it; by default every
 // skill's scripts, under skills/ or plugin/skills/. A side that reads no statement fails: a folder
 // misnamed would prove nothing. --differentials runs run.ts and io.ts against the baseline after,
@@ -80,7 +80,7 @@ const shownPath = (top: string, file: string): string => {
 // Comments and blank lines from `i` on: their end.
 function skipTrivia(text: string, i: number): number {
   for (;;) {
-    while (i < text.length && /\s/.test(text[i])) {
+    while (i < text.length && /\s/.test(text[i]!)) {
       i++;
     }
 
@@ -147,7 +147,7 @@ async function parse(top: string, label: string): Promise<Parsed> {
   const api = new API({ cwd: dir });
   const parsed: Parsed = { code: [], imports: [], comments: [], edges: new Map() };
   try {
-    const project = (await api.updateSnapshot({ openProjects: [config] })).getProjects()[0];
+    const project = (await api.updateSnapshot({ openProjects: [config] })).getProjects()[0]!;
     for (const file of files) {
       const sf = await project.program.getSourceFile(file);
       if (!sf) {
@@ -168,12 +168,12 @@ async function parse(top: string, label: string): Promise<Parsed> {
 
       for (let n = 0; n <= statements.length; n++) {
         const st = statements[n];
-        const from = n === 0 ? 0 : statements[n - 1].end;
+        const from = n === 0 ? 0 : statements[n - 1]!.end;
         const start = st ? skipTrivia(text, st.pos) : text.length;
         const { trail, apart, own } = splitTrivia(n === 0 ? `\n${text.slice(0, start)}` : text.slice(from, start));
         close(trail);
         for (const p of [...apart, ...(st ? [] : [own])].filter((c) => c !== "")) {
-          parsed.comments.push({ file: at, key: p, shown: p.split("\n")[0], exported: false });
+          parsed.comments.push({ file: at, key: p, shown: p.split("\n")[0]!, exported: false });
         }
 
         if (!st) {
@@ -198,7 +198,7 @@ async function parse(top: string, label: string): Promise<Parsed> {
           }
         } else {
           const exported = EXPORTED.test(code);
-          const unit = { file: at, key: `${own}\n${code.replace(EXPORTED, "")}`, shown: code.split("\n")[0], exported };
+          const unit = { file: at, key: `${own}\n${code.replace(EXPORTED, "")}`, shown: code.split("\n")[0]!, exported };
           parsed.code.push(unit);
           last = unit;
         }

@@ -148,7 +148,7 @@ export interface SecretsProvider {
 
 // --- reading what a manager printed --------------------------------------------------------------
 
-export const firstLine = (text: string): string => text.trim().split("\n")[0];
+export const firstLine = (text: string): string => text.trim().split("\n")[0]!;
 
 export const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 export const texts = (v: unknown): string[] => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);

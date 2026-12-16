@@ -33,3 +33,12 @@ test("no test file a release carries sits in the plugin's folder", async () => {
   const tests = carried.filter((f) => (inside === "" || f.startsWith(`${inside}/`)) && /(^|\/)tests\/|\.test\.ts$/.test(f));
   expect(tests).toEqual([]);
 });
+
+// The maintainer's docs (decisions, the checks, the guide to a fourth forwarder) are read in the
+// repository, never by an agent running an installed copy.
+test("no maintainer doc a release carries sits in the plugin's folder", async () => {
+  const carried = await releaseFiles(root);
+  const inside = relative(root, folder);
+  expect(carried.filter((f) => (inside === "" || f.startsWith(`${inside}/`)) && /(^|\/)docs\//.test(f))).toEqual([]);
+  expect(carried.filter((f) => f.startsWith("docs/")).length).toBeGreaterThan(3);
+});

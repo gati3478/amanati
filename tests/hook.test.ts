@@ -37,7 +37,7 @@ function profileAt(home: string, toml: string): void {
 // Where setup.ts looks, said by setup.ts itself.
 async function setupLooksAt(env: Record<string, string>): Promise<string> {
   const r = await runScript("setup.ts", ["show"], { PATH: "/nonexistent", ...env });
-  return /^setup: no profile at (.*): begin with/.exec(r.err.trim())![1];
+  return /^setup: no profile at (.*): begin with/.exec(r.err.trim())![1]!;
 }
 
 describe("the session-start hook", () => {

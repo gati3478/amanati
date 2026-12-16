@@ -57,7 +57,7 @@ export function allocate(totalCents: number, weights: number[]): number[] {
       break;
     }
 
-    shares[i]++;
+    shares[i]!++;
   }
 
   return shares;
@@ -123,7 +123,7 @@ function orderLines(order: Order, at: string, currency: Currency, policy: Declar
   }
 
   const discountShares = allocate(discount, printed);
-  const net = printed.map((c, i) => c - discountShares[i]);
+  const net = printed.map((c, i) => c - discountShares[i]!);
   const netSum = items - discount;
   const declaredTax = policy.shipping
     ? tax
@@ -135,7 +135,7 @@ function orderLines(order: Order, at: string, currency: Currency, policy: Declar
   const taxShares = declaredTax ? allocate(declaredTax, net) : net.map(() => 0);
   const postage = policy.shipping ? shipping : 0;
   const shippingShares = postage ? allocate(postage, net) : net.map(() => 0);
-  const gross = net.map((c, i) => c + taxShares[i] + shippingShares[i]);
+  const gross = net.map((c, i) => c + taxShares[i]! + shippingShares[i]!);
   const grossSum = netSum + declaredTax + postage;
   const offCredit = policy.giftCards ? 0 : credit;
   if (offCredit >= grossSum) {
@@ -153,13 +153,13 @@ function orderLines(order: Order, at: string, currency: Currency, policy: Declar
     qty: l.qty,
     categoryId: Number.isInteger(l.categoryId) ? (l.categoryId as number) : null,
     description: typeof l.description === "string" ? l.description.trim() : null,
-    printed: printed[i],
-    discount: discountShares[i],
-    paid: net[i],
-    tax: taxShares[i],
-    shipping: shippingShares[i],
-    credit: creditShares[i],
-    declared: gross[i] - creditShares[i],
+    printed: printed[i]!,
+    discount: discountShares[i]!,
+    paid: net[i]!,
+    tax: taxShares[i]!,
+    shipping: shippingShares[i]!,
+    credit: creditShares[i]!,
+    declared: gross[i]! - creditShares[i]!,
     otherParcel: l.otherParcel === true,
   }));
 

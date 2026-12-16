@@ -133,7 +133,7 @@ describe("a filing", () => {
     expect(r.ledger).toHaveLength(1);
     expect(r.ledger[0]).toMatchObject({ forwarder: "parcelo", parcel: 7, event: "create", declared: 2500, currency: "USD" });
     // Stamped to the second, as a filing's entry always was.
-    expect(r.ledger[0].at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    expect(r.ledger[0]!.at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   });
 
   test("of an update records it under the parcel's own id", async () => {

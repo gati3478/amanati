@@ -2,7 +2,7 @@
 
 A forwarder for shopping in the UK, Germany, Turkey, Greece and China: a warehouse address per origin, then freight to Tbilisi. The site, https://camex.ge, is server-rendered PHP with no API, official or otherwise: every address is `?module=<name>`, and the answers are HTML pages. `scripts/forwarders/camex/camex-client.ts` signs in, GETs the parcel tabs and holds the two writes of a filing; `scripts/forwarders/camex/camex-rules.ts` reads the pages; `scripts/forwarders/camex/camex-plan.ts` decides a filing; `scripts/camex.ts` is the command line. What is declared is `camex-rulings.md`.
 
-Read on 19-11-2026: the pages signed in, and the site's public scripts (`js/custom.js`, `js/events.js`, `js/dmuploader.js`) for what each address does. Filing was built from the form and those scripts; the first declaration went through it on 20-11-2026 (§ Parcels, § Not known).
+Read on 19-11-2026: the pages signed in, and the site's public scripts (`js/custom.js`, `js/events.js`, `js/dmuploader.js`) for what each address does. Filing was built from the form and those scripts; the first declaration went through it on 20-11-2026 (§ Parcels).
 
 ## Account
 
@@ -76,33 +76,3 @@ bun $S/camex.ts ledger-add <entry.json> [--yes]   # which order lines a parcel d
 ```
 
 `ledger-add` takes `{ "parcel": <id>, "lines": [{ "key": "shop #order /1", "title": "…", "qty": 1, "paid": 39.00 }] }`, previews the entry with Camex's track code, currency and declared total, and appends only with `--yes`. It reads its file before signing in, and refuses a parcel the tabs do not show, one not declared yet (whatever amount its row prints), a key listed twice, and a line another parcel already holds. `status`, the dashboard and any add-on then treat the parcel like any other.
-
-## Every address the site's scripts call
-
-The skill requests only the rows marked ✓. The rest are listed so that none is called by accident: several change something with a plain GET.
-
-| Address | Does |
-|---|---|
-| ✓ `POST ?module=login` | signs in |
-| ✓ `GET ?module=profile&t=<n>` | reads a parcel tab, and the declaration form every tab carries |
-| `GET ?module=profile&c=<cc>` | reads an origin's warehouse address (not requested: read once, by hand) |
-| ✓ `GET ?module=predeclare&id=<id>` | reads a parcel's declaration as JSON, for a parcel not yet handed over and only with the header `X-Requested-With: XMLHttpRequest` (without it: `Error!`): `country_id`, `id`, `track`, `is_pre`, `shop`, `comment`, `shen` (the price), `invoice_ccy`, `item_count`, `package_type_id`, `user_id_card`, `invoice_file`, `receipt_file` |
-| ✓ `GET ?module=check_invoice&id=<id>` | reads whether an invoice is on file (`invoice == 1`), with the same header; Germany (`country_id` 2) requires one |
-| `GET ?module=office&act=get&id=<flight>`, `GET ?module=tnt&act=get…`, `GET ?module=getbalance` | read a flight's pick-up office, a courier note, the balance |
-| ✓ `POST ?module=predeclare` | **writes** a declaration, new or edited: answers `1` done, `2` the track code exists. Only `create` and `update` with `--yes` |
-| `GET ?module=predeclare_delete&id=<id>` | **deletes** a declaration |
-| ✓ `POST ?module=upload` | **writes** a parcel's invoice file (jpg, png, bmp, gif, pdf). Only after a declaration sent with `--yes` |
-| `?module=upload_receipt` | **writes** a receipt file, Germany's "proof of purchase" |
-| `?module=office&act=set`, `?module=tnt&act=set` | **write** a flight's pick-up office, a courier order |
-| `POST ?module=pay`, `POST ?module=balance`, the bank forms | **pay** freight from the balance, top the balance up |
-| `POST ?module=calc` | reads a freight estimate as HTML |
-
-## Not known
-
-- What the upload answers: the stand-in shapes it after the site's own script, and `check_invoice` is the check. The first declaration, on 20-11-2026, was taken (`1`) and gave the pre-declared row above. The first `create` to reach its upload ran on 08-12-2026: `check_invoice` answered 1 after it, and the parcel was listed once, expected, with its amount. The upload's own body is still unread: the script trusts `check_invoice`, not that body.
-- ~~Whether a pre-declared parcel keeps its id~~ Seen 21-11-2026: it does not. Received, it took an id of the received series (583322 → 2339899) with the declaration carried over, in a classed row that keeps the advance shape: the track code as plain text, the id only in the declaration link. `status` then offers the pair by its track code, and `camex.ts ledger-move <advance> <new id>` moves the advance id's ledger lines onto the new id and closes the advance, a preview until `--yes`; nothing is sent to Camex.
-- Whether Germany's "proof of purchase" (`upload_receipt`) is ever needed beside the invoice: the four parcels declared by hand have none.
-- A comment's longest length. An edit in the warehouse is taken (21-11-2026: type and comment changed, invoice replaced); one in transit is not sent.
-- What a refused sign-in answers; a `to-be-paid` or `needs-to-declared` row outside the history; a parcel Camex registered itself in tab 6 or 1. The stand-in (`tests/fake-camex.ts`) shapes those after the captured rows and says so.
-- Whether the history ever shows more than its latest parcels. An older parcel cannot be given a ledger entry through `camex.ts`.
-- A currency other than EUR, GBP and USD (a Turkish or Chinese parcel): it is listed without a declared value, and `status` says its value cannot be read.

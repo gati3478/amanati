@@ -52,7 +52,7 @@ async function refresh(mail: boolean, on: Addon[]): Promise<void> {
   for (const argv of runs) {
     const child = Bun.spawn([process.execPath, ...argv], { stdout: "ignore", stderr: "inherit" });
     if ((await child.exited) !== 0) {
-      console.error(`status: ${basename(argv[0])} ${argv[1]} failed; its items are as last stored`);
+      console.error(`status: ${basename(argv[0]!)} ${argv[1]} failed; its items are as last stored`);
     }
   }
 }

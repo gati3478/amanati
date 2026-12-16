@@ -44,7 +44,7 @@ export const parse = (d: Draft, text: string): Profile =>
   parseProfile(text, dirname(d.path), dataDir(d.env), d.registry, cacheDir(d.env), d.addons);
 // A check's verdict, said; true when it is ok.
 export function said(io: Io, v: Verdict): boolean {
-  io.say(render([v])[0]);
+  io.say(render([v])[0]!);
   return v.state === "ok";
 }
 

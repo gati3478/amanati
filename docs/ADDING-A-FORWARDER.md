@@ -40,9 +40,10 @@ Rules all three hold to:
 
 ## 3. Its prose
 
-- `forwarders/<id>.md`: its account, its address, the spec fields it adds, what its commands print. `forwarders/<id>-rulings.md`: what was learnt from its site and its support, dated.
+- `forwarders/<id>.md`: its account, its address, the spec fields it adds, what its commands print. `forwarders/<id>-rulings.md`: what was learnt from its site and its support, dated. Both are read whole when a job reaches the forwarder, so each stays under 2,500 words.
+- `docs/forwarders/<id>.md`, for the maintainer: every address its site's own scripts call, and what no run has shown.
 - `SKILL.md`: its row in the table, its name in the description. `reference/filing.md`: its differences.
-- `docs/DESIGN.md`: the decisions, as they are made.
+- `docs/DECISIONS.md`: the decisions, as they are made.
 
 ## 4. Its tests
 

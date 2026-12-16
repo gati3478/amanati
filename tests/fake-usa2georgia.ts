@@ -151,7 +151,7 @@ export function startFakeU2g(state: FakeU2g): {
       const target = parcelPath ? every().find((r) => r.packageId === Number(parcelPath[1])) : undefined;
       if (req.method === "POST") {
         const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-        requests[requests.length - 1].body = body;
+        requests[requests.length - 1]!.body = body;
         wrote = true;
         const broken = state.break?.path === path ? state.break : null;
         const page = new Response("<html>Bad Gateway</html>", { status: broken?.status ?? 502 });

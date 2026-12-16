@@ -6,22 +6,22 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseProfile } from "../plugin/skills/amanati/scripts/core/profile.ts";
-import { runScript, SKILL_ROOT } from "./harness.ts";
+import { REPO_ROOT, runScript } from "./harness.ts";
 import { ALL_MAIL, mailItem, named, put, registry, stopWorlds, stored, world } from "./setup-world.ts";
 
 afterEach(stopWorlds);
 
-const DOCS = join(SKILL_ROOT, "docs");
+const DOCS = join(REPO_ROOT, "docs");
 const PROFILE = "~/.config/amanati/profile.toml";
 const API = "https://api.boxette.ge/api/v1/";
 
 // Each ```console block: a `$ bun $S/<script> <arguments>` line, then what it prints.
 function steps(page: string): { script: string; argv: string[]; printed: string[] }[] {
   return [...page.matchAll(/```console\n([\s\S]*?)```/g)].map(([, block]) => {
-    const [command, ...printed] = block.trimEnd().split("\n");
-    const [, script, rest] = /^\$ bun \$S\/([\w-]+\.ts)(.*)$/.exec(command) ?? [];
+    const [command, ...printed] = block!.trimEnd().split("\n");
+    const [, script, rest] = /^\$ bun \$S\/([\w-]+\.ts)(.*)$/.exec(command!) ?? [];
     expect(script, `not a command of the skill's: ${command}`).toBeDefined();
-    return { script, argv: [...rest.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]), printed };
+    return { script: script!, argv: [...rest!.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!), printed };
   });
 }
 

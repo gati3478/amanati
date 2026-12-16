@@ -52,7 +52,7 @@ describe("the Order model", () => {
   });
 
   test("line defaults to position and must be distinct", () => {
-    expect(parseSpec(balanced([{ price: 1 }, { price: 2 }], {})).orders[0].lines.map((l) => l.line)).toEqual([1, 2]);
+    expect(parseSpec(balanced([{ price: 1 }, { price: 2 }], {})).orders[0]!.lines.map((l) => l.line)).toEqual([1, 2]);
     expect(
       parseSpec(
         balanced(
@@ -62,7 +62,7 @@ describe("the Order model", () => {
           ],
           {},
         ),
-      ).orders[0].lines.map((l) => l.line),
+      ).orders[0]!.lines.map((l) => l.line),
     ).toEqual([3, 5]);
     expect(() =>
       parseSpec(
@@ -84,8 +84,8 @@ describe("the Order model", () => {
   });
 
   test("money is read as printed into minor units", () => {
-    const o = parseSpec(spec([{ price: 19.99 }], { tax: 1.6, shipping: 5, total: 26.59 })).orders[0];
-    expect([o.lines[0].price, o.tax, o.shipping, o.discount, o.credit, o.total]).toEqual([1999, 160, 500, 0, 0, 2659]);
+    const o = parseSpec(spec([{ price: 19.99 }], { tax: 1.6, shipping: 5, total: 26.59 })).orders[0]!;
+    expect([o.lines[0]!.price, o.tax, o.shipping, o.discount, o.credit, o.total]).toEqual([1999, 160, 500, 0, 0, 2659]);
   });
 
   test("orderIds are unique within a spec", () => {
@@ -95,7 +95,7 @@ describe("the Order model", () => {
 
   test("currency must be USD, EUR or GBP", () => {
     expect(() => parseSpec(spec([{ price: 10 }], { total: 10, currency: "JPY" }))).toThrow(/currency must be USD, EUR or GBP/);
-    expect(parseSpec(spec([{ price: 10 }], { total: 10, currency: "GBP" })).orders[0].currency).toBe("GBP");
+    expect(parseSpec(spec([{ price: 10 }], { total: 10, currency: "GBP" })).orders[0]!.currency).toBe("GBP");
   });
 
   test("a title and an orderId are required", () => {
@@ -139,8 +139,8 @@ describe("the Order model", () => {
     const o = parseSpec({
       invoice: null,
       orders: [{ ...order([{ price: 1 }, { price: 1 }, { price: 1 }], { total: 3 }, "7000000"), shop: "www.ScentShelf.com" }],
-    }).orders[0];
-    expect(lineKey(o, o.lines[2])).toBe("scentshelf.com #7000000 /3");
+    }).orders[0]!;
+    expect(lineKey(o, o.lines[2]!)).toBe("scentshelf.com #7000000 /3");
   });
 
   test("malformed specs fail with SpecError, never a TypeError", () => {

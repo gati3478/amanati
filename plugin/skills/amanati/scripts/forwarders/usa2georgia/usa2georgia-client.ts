@@ -230,7 +230,7 @@ export class Usa2Georgia {
     return Array.isArray(files) ? files.length : 0;
   }
 
-  // A write's `data`. No answer to one has been seen (forwarders/usa2georgia.md § Not known), so
+  // A write's `data`. No answer to one has been seen (docs/forwarders/usa2georgia.md § Not known), so
   // only two are taken as clear: a 2xx saying success as every read does, and a 4xx carrying the
   // API's own refusal. Anything else may or may not have been applied.
   private async send(path: string, body: unknown, what: string, timeoutMs = this.timeoutMs): Promise<unknown> {

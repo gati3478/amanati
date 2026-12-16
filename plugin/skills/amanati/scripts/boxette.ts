@@ -213,7 +213,7 @@ const USAGE: Record<string, Shape> = {
 
 function parse(argv: string[]): Parsed {
   const parsed = parseArgs(USAGE, argv, import.meta.path);
-  if (["show", "update", "delete"].includes(parsed.cmd) && !/^\d+$/.test(parsed.pos[0])) {
+  if (["show", "update", "delete"].includes(parsed.cmd) && !/^\d+$/.test(parsed.pos[0]!)) {
     die(`${parsed.cmd}: shipmentId must be a number, got ${parsed.pos[0]}`);
   }
 
@@ -506,7 +506,7 @@ async function main(): Promise<void> {
           ? all
           : status === IN_FLIGHT
             ? all.filter((s) => s.commonStatusCode !== DELIVERED)
-            : all.filter((s) => STATUS[status].includes(s.commonStatusCode));
+            : all.filter((s) => STATUS[status as keyof typeof STATUS].includes(s.commonStatusCode));
       if (flags.has("--json")) {
         console.log(JSON.stringify(rows, null, 1));
         break;
@@ -537,7 +537,7 @@ async function main(): Promise<void> {
     }
 
     case "check-track": {
-      console.log((await bx.trackExists(pos[0])) ? "exists" : "new");
+      console.log((await bx.trackExists(pos[0]!)) ? "exists" : "new");
       break;
     }
 
@@ -580,17 +580,17 @@ async function main(): Promise<void> {
     }
 
     case "delete": {
-      await remove(bx, profile, pos[0], flags.has("--yes"));
+      await remove(bx, profile, pos[0]!, flags.has("--yes"));
       break;
     }
 
     case "dismiss": {
-      await dismiss(profile, pos[0], opts.get("--reason")!, flags.has("--yes"));
+      await dismiss(profile, pos[0]!, opts.get("--reason")!, flags.has("--yes"));
       break;
     }
 
     case "ledger-add": {
-      await ledgerAdd(bx, profile, pos[0], flags.has("--yes"));
+      await ledgerAdd(bx, profile, pos[0]!, flags.has("--yes"));
       break;
     }
 

@@ -51,12 +51,12 @@ export function flagsOf(argv: string[]): { words: string[]; flags: Map<string, s
   const words: string[] = [];
   const flags = new Map<string, string>();
   for (let i = 0; i < argv.length; i++) {
-    if (!argv[i].startsWith("--")) {
-      words.push(argv[i]);
+    if (!argv[i]!.startsWith("--")) {
+      words.push(argv[i]!);
     } else if (argv[i + 1] === undefined) {
       throw new ParcelError(`${argv[i]} needs a value`);
     } else {
-      flags.set(argv[i].slice(2), argv[++i]);
+      flags.set(argv[i]!.slice(2), argv[++i]!);
     }
   }
 

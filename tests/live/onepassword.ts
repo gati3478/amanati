@@ -164,8 +164,8 @@ async function signIn(): Promise<[string, string] | null> {
     return null;
   }
 
-  hidden.push(exported[2]);
-  return [exported[1], exported[2]];
+  hidden.push(exported[2]!);
+  return [exported[1]!, exported[2]!];
 }
 
 // A service account read-only on the vault, its token straight into the keyring.

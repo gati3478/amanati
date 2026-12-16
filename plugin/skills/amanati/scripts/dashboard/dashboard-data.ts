@@ -1,4 +1,4 @@
-// dashboard-data.ts — the parcel dashboard's seven datasets (docs/DESIGN.md § The dashboard):
+// dashboard-data.ts — the parcel dashboard's seven datasets (docs/DECISIONS.md § The dashboard):
 // parcels on their way, their ledger lines, parcel money per month (an add-on's), what needs the user,
 // the customs line, the rates in use, and the flights in the air; and the check that keeps
 // identity out of them. Pure.
@@ -226,7 +226,7 @@ export function buildDashboard(i: DashboardInput): Datasets {
   const parcels = live.map((p) => {
     // Same-store parcels customs could sum with this one: on a flight it may take (flightGroups),
     // waiting, declared, and not all kept on separate flights. Of several flights, the fullest.
-    const self = neighboursOf([p])[0];
+    const self = neighboursOf([p])[0]!;
     const othersOn = (g: ParcelView[]) =>
       self.waiting && p.declared !== null
         ? neighboursOf(g).filter(

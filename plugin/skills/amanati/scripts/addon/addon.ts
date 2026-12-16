@@ -42,7 +42,7 @@ export type Addon = ProfilePart & {
     has(profile: Profile): boolean;
     never: string;
     refresh: string;
-    command: string[];
+    command: [string, ...string[]];
     shape(stored: unknown): boolean;
     texts(stored: unknown): string[];
   };

@@ -15,6 +15,11 @@ describe("parseArgs", () => {
     expect(() => parse(["lst"])).toThrow(/usage: x\.ts list .*\| create <spec\.json>/);
   });
 
+  test("no command at all lists every command, as an unknown one does", () => {
+    expect(() => parse([])).toThrow(/^usage: x\.ts list .*\| create <spec\.json>/);
+    expect(() => parseArgs(USAGE, [], "x.ts", { ls: "list" })).toThrow(/^usage: x\.ts list /);
+  });
+
   test("usage names each option's value, and brackets only what may be left out", () => {
     const usage = (() => {
       try {

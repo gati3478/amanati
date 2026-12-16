@@ -20,7 +20,7 @@ const CHROMIUM: Record<Os, string[]> = {
 // The profile's default for [browser] chromium: the first place that holds one, else the first.
 export function chromiumAt(platform: string, exists: (path: string) => boolean): string {
   const places = CHROMIUM[osOf(platform)];
-  return places.find(exists) ?? places[0];
+  return places.find(exists) ?? places[0]!;
 }
 
 // A new profile's browser (D14), first found first, by the name a user knows it by: on macOS its
@@ -133,7 +133,8 @@ const INSTALL: Record<string, string | Record<Os, string>> = {
 };
 
 export function install(program: string, platform: string = process.platform): string {
-  const how = INSTALL[program];
+  // Every program a registry names has its line: tests/machine.test.ts holds them to it.
+  const how = INSTALL[program]!;
   return typeof how === "string" ? how : how[osOf(platform)];
 }
 

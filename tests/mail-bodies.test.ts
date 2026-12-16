@@ -36,7 +36,7 @@ describe("readBodies", () => {
     const bodies: Record<string, string> = { "1": "boom", "2": "A0002" };
     const read = async (m: Found) => {
       reads.push(m.id);
-      return text(bodies[m.id]);
+      return text(bodies[m.id]!);
     };
     const env = fresh();
     const first = await readBodies(own, [seen("1", "<parse-1@x>"), seen("2", "<parse-2@x>")], SINCE, io(read), env);
@@ -117,7 +117,7 @@ describe("readBodies", () => {
 
     const b = await readBodies(own, [seen("1", "<env-1@x>")], SINCE, io(read), fresh());
     expect(reads).toEqual(["1", "1"]);
-    expect(b.found[0].bodyOrders).toEqual(["A0001"]);
+    expect(b.found[0]!.bodyOrders).toEqual(["A0001"]);
   });
 
   // Review 18-11-2026, M4: every later read would fail the same way, and say nothing new.
@@ -163,7 +163,7 @@ describe("readBodies", () => {
       io(async () => text("A0001")),
       env,
     );
-    expect(r.found[0].bodyOrders).toEqual(["A0001"]);
+    expect(r.found[0]!.bodyOrders).toEqual(["A0001"]);
     expect(r.cacheUnwritten).toBe(true);
 
     const ok = await readBodies(

@@ -78,7 +78,7 @@ export function parseKey(key: string): KeyParts | null {
   }
 
   const host = key.slice(0, key.indexOf(" "));
-  return { host, orderId: m[1], order: `${host} #${m[1]}`, line: Number(key.slice(key.lastIndexOf("/") + 1)) };
+  return { host, orderId: m[1]!, order: `${host} #${m[1]}`, line: Number(key.slice(key.lastIndexOf("/") + 1)) };
 }
 
 function unknownKeys(o: Record<string, unknown>, known: string[], at: string, what: string): void {
@@ -261,7 +261,7 @@ export function parseSpec(raw: unknown): Spec {
     shipTo: (shipTo as string[] | undefined) ?? null,
     invoice: raw.invoice as string | null,
     services: raw.services,
-    shop: shops[0],
+    shop: shops[0]!,
     orders,
   };
 }
