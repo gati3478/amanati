@@ -25,18 +25,19 @@ It will not:
 <details>
 <summary><b>What you need</b>, by system</summary>
 
-In daily use on macOS. On Linux it ran in a Debian 13 container on stand-in forwarders: the check, setup, a token in the real keyring, `doctor.ts`, a dry run and Chromium, with 1Password and Bitwarden real. A real forwarder's sign-in, a mailbox, Amazon, a desktop's keyring and other distributions are untested there. Windows is not supported; WSL is Linux, untested.
+In daily use on macOS. On Linux it ran in a Debian 13 container on stand-in forwarders: the check, setup, a token in the real keyring, `doctor.ts`, a dry run and Chromium, with 1Password and Bitwarden real; the lines below were pasted into a bare one, up to `doctor.ts`. A real forwarder's sign-in, a mailbox, Amazon, a desktop's keyring and other distributions are untested there. Windows is not supported; WSL is Linux, untested.
 
 | Program | Needed | macOS | Linux |
 |---|---|---|---|
-| [Bun](https://bun.com) (built on 1.4) | always: it runs the scripts | `curl -fsSL https://bun.com/install \| bash` | the same |
+| [Bun](https://bun.com) (built on 1.4) | always: it runs the scripts | `curl -fsSL https://bun.com/install \| bash` | the same, once `curl` and `unzip` are installed (apt, dnf, pacman) |
+| `git` | to install: Claude Code's marketplace clones the repository | `xcode-select --install`; untested on a new Mac | `git` (apt, dnf, pacman) |
 | A password manager's CLI | always: every sign-in is read from it | `brew install proton-pass-cli`, `1password-cli` or `bitwarden-cli` | Proton's installer, 1Password's package, or Bitwarden's release binary |
 | [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox: it reads mail over IMAP | `brew install himalaya` | its release binary, into `~/.local/bin` |
 | `pdftotext` | with a mailbox: it reads an invoice PDF | `brew install poppler` | `poppler-utils` (apt, dnf), `poppler` (pacman) |
 | Chromium; for Amazon, Chrome, Brave or Edge too | with a mailbox, or for Amazon | chromium.org; for Amazon with none of the four, `setup.ts add amazon` installs Google Chrome on one yes | `chromium` (apt, dnf, pacman) |
 | `secret-tool` | Linux, for an access token: the keyring | not needed (Keychain) | `libsecret-tools` (apt), `libsecret` (dnf, pacman) |
 
-`setup.ts install` installs what needs no password on one yes, and names one line to paste where `sudo` is; `doctor.ts` checks it all:
+`setup.ts install` installs what needs no password on one yes, and names one line to paste where `sudo` is; `doctor.ts` checks it all. Your agent runs both; by hand, from a clone:
 
 ```sh
 bun <your clone>/plugin/skills/amanati/scripts/setup.ts install
@@ -76,10 +77,10 @@ Mail is optional: hand over the invoice PDF and no mailbox is needed. With one, 
 
 Claude Code is the one that has filed. Under agy and pi the plugin carries a gate that asks you before any command with `--yes` runs; opencode takes it as four rules.
 
-| Harness | Install | What ran, 16-12-2026 |
+| Harness | Install | What ran |
 |---|---|---|
-| Antigravity (`agy`) | `agy plugin install https://github.com/gati3478/amanati/tree/main/plugin` | agy 1.5.32 validated and installed it, and found the skill and both hooks; no filing |
-| pi | `pi install git:github.com/gati3478/amanati` | pi 1.10.0 installed it, and loaded the skill and the gate; no filing |
+| Antigravity (`agy`) | `agy plugin install https://github.com/gati3478/amanati/tree/main/plugin` | 17-12-2026, agy 1.5.32: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with both hooks seen working; nothing filed |
+| pi | `pi install git:github.com/gati3478/amanati` | 16-12-2026, pi 1.10.0: installed it, and loaded the skill and the gate; no filing |
 | opencode | a clone, and the settings below | nothing: not installed here |
 
 For opencode, clone the repository, then put its skills folder and the four rules, last among your rules, in `~/.config/opencode/opencode.jsonc`:

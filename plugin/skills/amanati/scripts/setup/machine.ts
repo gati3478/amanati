@@ -178,6 +178,21 @@ const PACKAGE_MANAGERS: { command: string; line: string; names: Record<string, s
 ];
 const SUDO_PROGRAMS = new Set(PACKAGE_MANAGERS.flatMap((pm) => Object.keys(pm.names)));
 
+// A program's line where setup cannot run it yet, as a stop names it: its maker's, after the line
+// that installs what it needs and this machine lacks (seen 17-12-2026: Proton's installer, named
+// alone, stopped on jq in a bare Debian 13).
+export function installFirst(program: string, platform: string, has: (command: string) => boolean): string {
+  const line = install(program, platform);
+  const lacking = (NEEDS[program] ?? []).filter((c) => !has(c));
+  if (osOf(platform) === "darwin" || !lacking.length) {
+    return line;
+  }
+
+  const pm = PACKAGE_MANAGERS.find((m) => has(m.command));
+  const first = pm ? `${pm.line} ${lacking.map((p) => pm.names[p]).join(" ")}` : lacking.map((p) => install(p, platform)).join(", ");
+  return `${first}, then ${line}`;
+}
+
 // What installs `programs`: `run`, one command that needs no sudo, run on the user's yes; `paste`,
 // one line for the user to paste in a terminal, where sudo (or Homebrew's own installer) asks for
 // their password; `byHand`, each "<program>: how", where neither can. `has` says whether a command

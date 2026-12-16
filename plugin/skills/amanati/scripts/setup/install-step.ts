@@ -15,6 +15,14 @@ import { type Draft, INSTALL, yn, yes } from "./draft.ts";
 // whether a fresh Linux session has it on PATH; assumed it may not.
 const LOCAL_BIN = join(".local", "bin");
 
+// Stops on the first of `programs` that sits in ~/.local/bin while PATH lacks that folder.
+export function stopOffPath(d: Draft, programs: readonly string[]): void {
+  const offPath = programs.find((p) => existsSync(join(d.env.HOME ?? homedir(), LOCAL_BIN, p)));
+  if (offPath) {
+    throw new ParcelError(`${offPath} is installed in ~/.local/bin, which is not on PATH: add that folder to PATH, then run this again`);
+  }
+}
+
 export const andList = (names: readonly string[]): string => [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ");
 // An installer's last line of error, its colours dropped: Proton's prints "[ERROR]" in red.
 const lastLine = (text: string): string => Bun.stripANSI(text).trim().split("\n").at(-1) ?? "";
@@ -50,10 +58,7 @@ export async function installStep(
 
     const ran = await run(["/bin/sh", "-c", plan.run]);
     const still = runs.filter((p) => !present(p));
-    const offPath = still.find((p) => existsSync(join(d.env.HOME ?? homedir(), LOCAL_BIN, p)));
-    if (offPath) {
-      throw new ParcelError(`${offPath} is installed in ~/.local/bin, which is not on PATH: add that folder to PATH, then run this again`);
-    }
+    stopOffPath(d, still);
 
     if (still.length) {
       throw new ParcelError(

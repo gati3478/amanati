@@ -1,8 +1,10 @@
 # Adding a forwarder
 
-A forwarder is an addition: five files of its own, two lines in shared ones, and no change to a neutral file (the order model, customs, the ledger, status, the dashboard). USA2Georgia is the newest and the one to copy for its read side, Camex for its filing; `<id>` below is the new forwarder's table name in the profile, lower case.
+A forwarder is an addition: files of its own, entries in two shared ones, and no change to a neutral file (the order model, customs, the ledger, status, the dashboard). USA2Georgia is the newest and the one to copy for its read side, Camex for its filing; `<id>` below is the new forwarder's table name in the profile, lower case. A path under `scripts/` or `forwarders/`, and `SKILL.md`, is the skill's, in `plugin/skills/amanati/`; `tests/` and `docs/` are at the repository's top.
 
-Do it in this order. The read side is useful alone: Camex joined on it first, and filed only once that was live and reviewed.
+What it took, measured 17-12-2026: a made-up fourth forwarder's read side, built from this guide alone against a stand-in on a branch never merged, was green in about 10 minutes with 7 files of its own (3 under `scripts/`, 2 tests, 2 prose) and changes in 16 shared ones. Three are this guide's: `forwarders.ts` (3 lines), `parcel-sources.ts` (21: a `ParcelSource` is a function, not a line) and `SKILL.md`'s row. The other 13 are tests the check names: its layers in `tests/layers.test.ts`; the registry's ids and sign-in reasons, pinned as lists in `tests/forwarders.test.ts`, `tests/credentials.test.ts`, `tests/doctor.test.ts`, `tests/setup-named.test.ts` and `tests/setup-set.test.ts`; its table in the compat fixture (`tests/fixtures/compat/profile.toml`, its stand-in in `tests/compat.test.ts`, three golden files, and the add-on's mirror of that profile); and the conformance suite's adapter (below).
+
+Do it in this order, read side then filing, in one change: the conformance suite wants an adapter for every forwarder in `FORWARDERS`, and an adapter runs its `list` and `create`, so a forwarder without its command fails the check. Camex joined on its read side alone, before that suite. A read side alone also leaves two lines wrong: status's fix for a parcel with no order on record names `<id>.ts ledger-add`, and doctor offers it among the forwarders to file through.
 
 ## 1. The read side: its parcels everywhere
 

@@ -21,7 +21,7 @@ import type { ParcelSource } from "../core/parcel.ts";
 import { run } from "../core/proc.ts";
 import type { Mailbox, Profile } from "../core/profile.ts";
 import { himalayaConfig } from "../mail/himalaya-config.ts";
-import { ANOTHER_BROWSER, browserName, install, quitIt, upgrade } from "./machine.ts";
+import { ANOTHER_BROWSER, browserName, install, installFirst, quitIt, upgrade } from "./machine.ts";
 import { PROVIDERS } from "../managers/managers.ts";
 import { ensureMailboxes, ensureSignedIn } from "../managers/secrets.ts";
 
@@ -108,7 +108,7 @@ export async function programs(profile: Profile | null): Promise<Verdict[]> {
           state: "fix",
           name: "password manager",
           fact: `neither ${clis.join(" nor ")} is installed`,
-          fix: clis.map((cli) => install(cli)).join(", or "),
+          fix: clis.map((cli) => installFirst(cli, process.platform, installed)).join(", or "),
         },
       ];
 

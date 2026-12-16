@@ -12,6 +12,9 @@
 #                                 that holds nothing real, signed in at op's prompts or from a JSON
 #                                 line on standard input (the script's header); its report is
 #                                 written to $OUT, a folder of this machine (a new one if unset)
+#   tests/live/linux.sh readme    tests/live/readme-linux.sh: the README's lines pasted into a bare
+#                                 Debian 13 by a user with sudo, as a stranger would; reaches the
+#                                 installers' sites and GitHub, signs in nowhere
 #   tests/live/linux.sh bitwarden tests/live/bitwarden.ts: the real `bw` against a throwaway
 #                                 Bitwarden-compatible server (Vaultwarden) started beside it,
 #                                 with a made-up account; server, certificate and network are
@@ -35,6 +38,8 @@ run="docker run --rm --security-opt seccomp=unconfined -v $repo:/repo:ro"
 
 case "${1:-live}" in
   live) exec $run amanati-linux sh -c "$session" sh bun tests/live/linux.ts ;;
+  readme)
+    exec docker run --rm -v "$repo:/repo:ro" debian:13 bash -c 'apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends sudo ca-certificates >/dev/null 2>&1 && useradd -m -s /bin/bash -G sudo stranger && echo "stranger ALL=(ALL) NOPASSWD:ALL" >/etc/sudoers.d/stranger && chmod 0440 /etc/sudoers.d/stranger && exec su - stranger -c "bash /repo/tests/live/readme-linux.sh"' ;;
   shell) exec $run -it amanati-linux sh -c "$session" sh bash ;;
   onepassword)
     shift
@@ -64,5 +69,5 @@ case "${1:-live}" in
       -e 'ROCKET_TLS={certs="/tls/cert.pem",key="/tls/key.pem"}' "vaultwarden/server:$VAULTWARDEN" >/dev/null
     $run --network amanati-bw -v amanati-bw-tls:/tls:ro -e NODE_EXTRA_CA_CERTS=/tls/cert.pem -e "BITWARDEN_SERVER=https://$server" \
       amanati-linux sh -c "$session" sh bun tests/live/bitwarden.ts ;;
-  *) echo "usage: linux.sh [live|check|shell|onepassword|bitwarden]" >&2; exit 2 ;;
+  *) echo "usage: linux.sh [live|check|shell|onepassword|bitwarden|readme]" >&2; exit 2 ;;
 esac

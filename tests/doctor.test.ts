@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser, forwarder, pluginVerdicts, render, tokenVerdict, versionIn } from "../plugin/skills/amanati/scripts/setup/checks.ts";
-import { install, upgrade } from "../plugin/skills/amanati/scripts/setup/machine.ts";
+import { install, installFirst, upgrade } from "../plugin/skills/amanati/scripts/setup/machine.ts";
 import { ParcelError } from "../plugin/skills/amanati/scripts/core/errors.ts";
 import type { ParcelSource } from "../plugin/skills/amanati/scripts/core/parcel.ts";
 import type { Profile } from "../plugin/skills/amanati/scripts/core/profile.ts";
@@ -309,7 +309,7 @@ describe("doctor.ts", () => {
     const dir = tempDir();
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir });
     expect(line(r.out.trim().split("\n"), "password manager")).toBe(
-      `  FIX  password manager: neither pass-cli nor op nor bw is installed → ${install("pass-cli")}, or ${install("op")}, or ${install("bw")}`,
+      `  FIX  password manager: neither pass-cli nor op nor bw is installed → ${["pass-cli", "op", "bw"].map((cli) => installFirst(cli, process.platform, () => false)).join(", or ")}`,
     );
   });
 

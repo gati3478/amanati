@@ -26,6 +26,8 @@ const ONLY_ONE_HARNESS: [string, RegExp][] = [
   ["a Claude Code variable", /CLAUDE_[A-Z_]+/],
   ["a tool by name", /AskUserQuestion|ArtifactData|Artifact tool|Bash tool|Skill tool|\bconnector\b/i],
   ["a harness by name", /Claude Code|\bCodex\b|\bagy\b|Antigravity/],
+  // Seen by agy, 17-12-2026: stores/amazon.md told "Claude" to add each line's category.
+  ["a model by name", /\bClaude\b(?! Code)/],
   ["a harness's command", /claude plugin/],
   ["Claude Code's word for a scratch folder", /scratchpad/i],
   ["Claude Code's shell escape", /`!` prefix|not `!`/],
@@ -42,6 +44,7 @@ describe("any harness", () => {
       "through the Sheets connector",
       "The Bash tool stops",
       "in Claude Code",
+      "Claude adds each line's category",
       "claude plugin update x",
       "<scratchpad>/plan.json",
       "the `!` prefix",
@@ -50,7 +53,7 @@ describe("any harness", () => {
       expect(named(line)).toHaveLength(1);
     }
 
-    expect(named("the harness's own Sheets tool, a scratch folder, a skill for writing Georgian")).toEqual([]);
+    expect(named("the harness's own Sheets tool, a scratch folder, a skill for writing Georgian, a claude.ai page")).toEqual([]);
   });
 
   test.each(PROSE)("%s names nothing only one harness has", (file) => {

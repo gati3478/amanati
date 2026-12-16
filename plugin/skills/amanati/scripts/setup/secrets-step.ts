@@ -9,11 +9,11 @@ import { ParcelError } from "../core/errors.ts";
 import { PROVIDERS } from "../managers/managers.ts";
 import { run } from "../core/proc.ts";
 import { keyLine, setSecret, table } from "../core/profile-text.ts";
-import { appAt, install } from "./machine.ts";
+import { appAt, install, installFirst } from "./machine.ts";
 import { ensureSignedIn } from "../managers/secrets.ts";
 import type { Io } from "./setup-io.ts";
 import { type Draft, APPLICATIONS_ENV, APPLICATIONS, MANAGER, slug, parse, yn, yes, save, tried } from "./draft.ts";
-import { installStep } from "./install-step.ts";
+import { installStep, stopOffPath } from "./install-step.ts";
 
 const DEFAULT_VAULT = "Amanati";
 
@@ -166,7 +166,12 @@ export async function managerFor(io: Io, d: Draft): Promise<Manager> {
   const found = clis.length ? clis : MANAGERS.filter((m) => hasApp(d, PROVIDERS[m]));
   const given = io.given(MANAGER);
   if (!found.length && given === undefined) {
-    throw new ParcelError(`no password manager's program is installed: ${MANAGERS.map((m) => install(PROVIDERS[m].cli)).join(", or ")}`);
+    stopOffPath(
+      d,
+      MANAGERS.map((m) => PROVIDERS[m].cli),
+    );
+    const lines = MANAGERS.map((m) => installFirst(PROVIDERS[m].cli, process.platform, installed));
+    throw new ParcelError(`no password manager's program is installed: ${lines.join(", or ")}`);
   }
 
   let manager = found.length === 1 && given === undefined ? found[0] : "";

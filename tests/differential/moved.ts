@@ -249,6 +249,8 @@ function exportShift(was: Unit[], now: Unit[]): { added: Unit[]; dropped: Unit[]
   return { added, dropped };
 }
 
+// Walked in name order, so a cycle reads the same whatever order a file system lists the files in
+// (CI's Linux runner printed money → errors → money where a Mac prints errors → money → errors).
 function cycles(edges: Map<string, string[]>): string[] {
   const found: string[] = [];
   const done = new Set<string>();
@@ -263,13 +265,13 @@ function cycles(edges: Map<string, string[]>): string[] {
       return;
     }
 
-    for (const next of edges.get(m) ?? []) {
+    for (const next of [...(edges.get(m) ?? [])].sort()) {
       visit(next, [...path, m]);
     }
 
     done.add(m);
   };
-  [...edges.keys()].forEach((m) => visit(m, []));
+  [...edges.keys()].sort().forEach((m) => visit(m, []));
   return found;
 }
 

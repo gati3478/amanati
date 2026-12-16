@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { install } from "../plugin/skills/amanati/scripts/setup/machine.ts";
+import { install, installFirst } from "../plugin/skills/amanati/scripts/setup/machine.ts";
 import {
   EXPIRES,
   OP,
@@ -52,6 +52,10 @@ function seeded(text: string): World {
   writeFileSync(w.profile, text);
   return w;
 }
+
+// Each manager's line as a stop names it, on the world's PATH alone: on Linux, what the line needs first.
+const managerLines = (w: World): string =>
+  ["pass-cli", "op", "bw"].map((cli) => installFirst(cli, process.platform, (c) => existsSync(join(w.dir, c)))).join(", or ");
 
 describe("add forwarder, with no profile", () => {
   test("finds the one password manager installed, proves its session and finds the login by its address: nothing is asked", async () => {
@@ -132,8 +136,20 @@ describe("add forwarder, with no profile", () => {
     const r = await named(w, [...ADD, ...FIRST_STOP], registry(w, "none"));
 
     expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(`setup: no password manager's program is installed: ${managerLines(w)}`);
+    expect(existsSync(w.profile)).toBe(false);
+  });
+
+  // Seen 17-12-2026 in a bare Debian 13: Proton's installer had put pass-cli there, and setup said none was installed.
+  test("a manager's program in ~/.local/bin, off PATH, is named as such, not as missing", async () => {
+    const w = world({ "pass-cli": null });
+    const bin = join(w.dir, ".local", "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "pass-cli"), "#!/bin/sh\n", { mode: 0o755 });
+    const r = await named(w, [...ADD, ...FIRST_STOP], registry(w, "none"));
+
     expect(r.err.trim()).toBe(
-      `setup: no password manager's program is installed: ${install("pass-cli")}, or ${install("op")}, or ${install("bw")}`,
+      "setup: pass-cli is installed in ~/.local/bin, which is not on PATH: add that folder to PATH, then run this again",
     );
     expect(existsSync(w.profile)).toBe(false);
   });
@@ -206,9 +222,7 @@ describe("add forwarder, with no profile and no manager's CLI installed", () => 
     const w = bare();
     const r = await named(w, [...ADD, "--install", "y"], registry(w, "none"));
 
-    expect(r.err.trim()).toBe(
-      `setup: no password manager's program is installed: ${install("pass-cli")}, or ${install("op")}, or ${install("bw")}`,
-    );
+    expect(r.err.trim()).toBe(`setup: no password manager's program is installed: ${managerLines(w)}`);
     expect(installers(w)).toEqual([]);
   });
 

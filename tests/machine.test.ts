@@ -9,6 +9,7 @@ import {
   browserName,
   chromiumAt,
   install,
+  installFirst,
   installPlan,
   quitIt,
   upgrade,
@@ -268,6 +269,17 @@ describe("the plan that installs what is missing", () => {
       paste: null,
       byHand: [`jq: ${install("jq", "linux")}`],
     });
+  });
+
+  // Seen 17-12-2026 in a bare Debian 13 from the README alone: the line a stop gave stopped on jq.
+  test("Linux: a program's line where setup cannot run it names first what that line needs and this machine lacks", () => {
+    const proton = install("pass-cli", "linux");
+    expect(installFirst("pass-cli", "linux", having("apt-get", "curl"))).toBe(`sudo apt install jq, then ${proton}`);
+    expect(installFirst("pass-cli", "linux", having("dnf"))).toBe(`sudo dnf install curl jq, then ${proton}`);
+    expect(installFirst("pass-cli", "linux", having())).toBe(`${install("curl", "linux")}, ${install("jq", "linux")}, then ${proton}`);
+    expect(installFirst("pass-cli", "linux", having("curl", "jq"))).toBe(proton);
+    expect(installFirst("op", "linux", having())).toBe(install("op", "linux"));
+    expect(installFirst("pass-cli", "darwin", having())).toBe(install("pass-cli", "darwin"));
   });
 
   // Homebrew carries Chrome, Brave and Edge as casks, and no Chromium (15-12-2026); Chrome's asks for no password.
