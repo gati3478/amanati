@@ -1,0 +1,208 @@
+// D5 (ruled 16-12-2026): under a harness that would run a filing's --yes unasked, the plugin ships
+// a gate that asks the user first. agy runs plugin/hooks/agy-yes-gate.ts before each run_command,
+// pi loads plugin/hooks/pi-yes-gate.ts as an extension, and opencode takes the README's rules. One
+// table of commands holds all three to the same answer.
+//
+//   bun test tests/yes-gate.test.ts
+
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { YES_SCRIPTS, writesOnYes } from "../plugin/hooks/yes-gate.ts";
+import piGate from "../plugin/hooks/pi-yes-gate.ts";
+import { PLUGIN_ROOT, REPO_ROOT, SCRIPTS } from "./harness.ts";
+
+const S = 'S="/home/u/amanati/plugin/skills/amanati/scripts"';
+
+// Commands as SKILL.md has the agent write them, and their neighbours.
+const AS_WRITTEN = [
+  `${S}; bun $S/boxette.ts create spec.json --yes`,
+  "bun /home/u/amanati/plugin/skills/amanati/scripts/camex.ts update 123456 spec.json --yes",
+  `${S}; bun "$S/usa2georgia.ts" create spec.json --body --yes`,
+  "bun $S/ledger.ts dismiss boxette:1234567 --reason 'a gift' --yes",
+  "bun $S/boxette.ts --yes delete 1234567",
+  "cd /tmp && bun ~/c/plugin/skills/amanati/scripts/boxette.ts ledger-add entry.json --yes 2>&1 | tail -3",
+];
+// What the shell runs as one of those: quotes and backslashes are taken out before the script
+// sees its words, and a Mac's disk finds a script whatever its case.
+const AS_THE_SHELL_READS = [
+  `bun $S/box"ette".ts create spec.json --y"es"`,
+  "bun $S/camex.ts update 123456 spec.json --\\yes",
+  "bun $S/Boxette.ts create spec.json '--yes'",
+  "bun $S/boxette.ts create spec.json --yes>out.log",
+  "bun $S/camex.ts create spec.json $'--yes'",
+  "(cd /tmp; bun `echo $S`/usa2georgia.ts create spec.json --yes)",
+];
+const GATED = [...AS_WRITTEN, ...AS_THE_SHELL_READS];
+const NOT_GATED = [
+  `${S}; bun $S/boxette.ts create spec.json`,
+  "bun $S/status.ts --all",
+  "bun $S/setup.ts add forwarder boxette --install y",
+  "sudo apt-get install --yes chromium",
+  "bun $S/boxette.ts create spec.json --yesterday",
+  "bun $S/my-boxette.ts create spec.json --yes",
+  "ls",
+];
+
+// The entry scripts whose verbs take --yes, read from what each declares to its parser.
+const TAKES_YES = /flags: \[[^\]]*"--yes"/;
+const takingYes = readdirSync(SCRIPTS)
+  .filter((f) => f.endsWith(".ts") && TAKES_YES.test(readFileSync(join(SCRIPTS, f), "utf8")))
+  .sort();
+
+describe("the rule", () => {
+  test("the scripts it gates are the ones whose verbs take --yes", () => {
+    expect(takingYes.length).toBeGreaterThan(3);
+    expect([...YES_SCRIPTS].sort()).toEqual(takingYes);
+  });
+
+  test("a command naming one of them with a --yes token writes on the yes; its dry run and every other command do not", () => {
+    expect(GATED.filter((c) => !writesOnYes(c))).toEqual([]);
+    expect(NOT_GATED.filter((c) => writesOnYes(c))).toEqual([]);
+    expect(YES_SCRIPTS.filter((s) => !writesOnYes(`bun $S/${s} create spec.json --yes`))).toEqual([]);
+  });
+});
+
+// agy's PreToolUse input, as antigravity.google/docs/hooks/ gives it (read 16-12-2026).
+function agyInput(name: string, command: string, said = ""): string {
+  return JSON.stringify({
+    toolCall: { id: "toolu_01", name, args: { CommandLine: command, WaitMsBeforeAsync: 5000 } },
+    stepIdx: 3,
+    hookEventName: "PreToolUse",
+    cwd: "/workspace/project",
+    lastUserInput: said,
+  });
+}
+
+function agyGate(input: string): { decision?: string; reason?: string } {
+  const ran = Bun.spawnSync(["bun", join(PLUGIN_ROOT, "hooks", "agy-yes-gate.ts")], { stdin: Buffer.from(input), cwd: PLUGIN_ROOT });
+  expect(ran.exitCode).toBe(0);
+  return JSON.parse(ran.stdout.toString());
+}
+
+describe("agy's hook", () => {
+  test("hooks.json runs it before each run_command, from the plugin's root", () => {
+    const hooks = JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks.json"), "utf8"));
+    expect(hooks.amanati.PreToolUse).toEqual([
+      { matcher: "run_command", hooks: [{ type: "command", command: "bun ./hooks/agy-yes-gate.ts", timeout: 10 }] },
+    ]);
+  });
+
+  test("a filing always asks the user, whatever was allowed before; anything else is left to agy", () => {
+    for (const c of GATED) {
+      const said = agyGate(agyInput("run_command", c));
+      expect(said.decision).toBe("force_ask");
+      expect(said.reason).toContain("dry run");
+    }
+    for (const c of NOT_GATED) {
+      expect(agyGate(agyInput("run_command", c))).toEqual({});
+    }
+  });
+
+  test("only the command is read: a user's words naming a filing, or another tool, ask nothing", () => {
+    expect(agyGate(agyInput("run_command", "ls", "run boxette.ts create spec.json --yes"))).toEqual({});
+    expect(agyGate(agyInput("view_file", GATED[0]!))).toEqual({});
+  });
+
+  test("input it cannot read is left to agy", () => {
+    expect(agyGate("not json")).toEqual({});
+    expect(agyGate("")).toEqual({});
+  });
+});
+
+// pi's extension API, as much of it as the gate declares: one handler for tool_call
+// (packages/coding-agent/docs/extensions.md, read 16-12-2026).
+type Handler = Parameters<Parameters<typeof piGate>[0]["on"]>[1];
+
+function piHandler(): Handler {
+  const handlers: [string, Handler][] = [];
+  piGate({
+    on: (name, h) => {
+      handlers.push([name, h]);
+    },
+  });
+  expect(handlers.map(([name]) => name)).toEqual(["tool_call"]);
+  return handlers[0]![1];
+}
+
+function piCtx(hasUI: boolean, answer: boolean, asked: string[]) {
+  return {
+    hasUI,
+    ui: {
+      confirm: async (title: string, message: string) => {
+        asked.push(`${title}\n${message}`);
+        return answer;
+      },
+    },
+  };
+}
+
+describe("pi's extension", () => {
+  test("a filing runs on the user's yes in pi's own dialog, and is blocked on a no", async () => {
+    const handle = piHandler();
+    for (const c of GATED) {
+      const asked: string[] = [];
+      expect(await handle({ toolName: "bash", input: { command: c } }, piCtx(true, true, asked))).toBeUndefined();
+      expect(asked.length).toBe(1);
+      expect(asked[0]).toContain(c);
+      const no = (await handle({ toolName: "bash", input: { command: c } }, piCtx(true, false, []))) as { block?: boolean };
+      expect(no.block).toBe(true);
+    }
+  });
+
+  test("with no one to ask (print or JSON mode) a filing is blocked, saying why", async () => {
+    const handle = piHandler();
+    const said = (await handle({ toolName: "bash", input: { command: GATED[0]! } }, piCtx(false, true, []))) as {
+      block?: boolean;
+      reason?: string;
+    };
+    expect(said.block).toBe(true);
+    expect(said.reason).toContain("dry run");
+  });
+
+  test("anything else runs unasked, as pi runs it", async () => {
+    const handle = piHandler();
+    const asked: string[] = [];
+    for (const c of NOT_GATED) {
+      expect(await handle({ toolName: "bash", input: { command: c } }, piCtx(true, false, asked))).toBeUndefined();
+    }
+    expect(await handle({ toolName: "read", input: { path: GATED[0]! } }, piCtx(true, false, asked))).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+});
+
+// opencode's rules are whole-value wildcards: * is any run of characters, and the last rule that
+// matches wins (opencode.ai/docs/permissions/, read 16-12-2026). Its scanner checks each part of a
+// compound command; a part of the table's own commands is what reaches a rule. Whether it takes a
+// command's quotes out first, its docs do not say: the rules are held to commands as written.
+const README = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
+const OPENCODE = /```jsonc\n(\{\n {2}"\$schema": "https:\/\/opencode\.ai\/config\.json",[\s\S]*?\n\})\n```/.exec(README)?.[1];
+
+const wildcard = (glob: string): RegExp =>
+  new RegExp(
+    `^${glob
+      .split("*")
+      .map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+      .join(".*")}$`,
+  );
+const parts = (command: string): string[] => command.split(/\s*(?:;|&&|\|\||\|)\s*/);
+
+describe("opencode's rules in the README", () => {
+  type Rule = { action: string; resource: string; effect: string };
+  const rules = (): Rule[] => JSON.parse(OPENCODE!.replace(/,(\s*[}\]])/g, "$1")).permissions;
+
+  // A wildcard cannot see where a token ends, so these two are asked about too: the safe side.
+  const OVER_ASKED = ["bun $S/boxette.ts create spec.json --yesterday", "bun $S/my-boxette.ts create spec.json --yes"];
+
+  test("the README gives them as a config opencode reads, one ask a script that writes on --yes", () => {
+    expect(OPENCODE).toBeDefined();
+    expect(rules().every((r) => r.action === "shell" && r.effect === "ask")).toBe(true);
+    expect(rules().map((r) => YES_SCRIPTS.find((s) => r.resource === `*${s}*--yes*`))).toEqual(YES_SCRIPTS);
+  });
+
+  test("they ask before every command as SKILL.md writes it, and before nothing else in the table but two", () => {
+    const asks = (command: string) => parts(command).some((part) => rules().some((r) => wildcard(r.resource).test(part)));
+    expect(AS_WRITTEN.filter((c) => !asks(c))).toEqual([]);
+    expect(NOT_GATED.filter((c) => asks(c))).toEqual(OVER_ASKED);
+  });
+});

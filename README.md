@@ -74,17 +74,34 @@ Mail is optional: hand over the invoice PDF and no mailbox is needed. With one, 
 <details>
 <summary><b>Harnesses</b></summary>
 
-Claude Code is the one that has run the skill. For any other, clone the repository and link `plugin/skills/amanati` into the folder it reads skills from; each is untested, its notes in [`harness/`](plugin/skills/amanati/harness) written from its documentation.
+Claude Code is the one that has filed. Under agy and pi the plugin carries a gate that asks you before any command with `--yes` runs; opencode takes it as four rules.
+
+| Harness | Install | What ran, 16-12-2026 |
+|---|---|---|
+| Antigravity (`agy`) | `agy plugin install https://github.com/gati3478/amanati/tree/main/plugin` | agy 1.5.32 validated and installed it, and found the skill and both hooks; no filing |
+| pi | `pi install git:github.com/gati3478/amanati` | pi 1.10.0 installed it, and loaded the skill and the gate; no filing |
+| opencode | a clone, and the settings below | nothing: not installed here |
+
+For opencode, clone the repository, then put its skills folder and the four rules, last among your rules, in `~/.config/opencode/opencode.jsonc`:
 
 ```sh
-git clone https://github.com/gati3478/amanati
+git clone https://github.com/gati3478/amanati ~/amanati
 ```
 
-| Harness | Folder |
-|---|---|
-| pi, opencode, OpenClaw | `~/.agents/skills/` |
-| Antigravity (`agy`) | `~/.gemini/config/skills/` |
-| Hermes | `~/.hermes/skills/`, or a folder listed under `skills.external_dirs` |
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "skills": ["~/amanati/plugin/skills"],
+  "permissions": [
+    { "action": "shell", "resource": "*boxette.ts*--yes*", "effect": "ask" },
+    { "action": "shell", "resource": "*camex.ts*--yes*", "effect": "ask" },
+    { "action": "shell", "resource": "*usa2georgia.ts*--yes*", "effect": "ask" },
+    { "action": "shell", "resource": "*ledger.ts*--yes*", "effect": "ask" }
+  ]
+}
+```
+
+Another harness that reads Agent Skills can take `plugin/skills/amanati` from a clone; nothing here has tried one, and its own approval of each command is the only gate.
 </details>
 
 <details>
@@ -111,15 +128,15 @@ At 300 GEL or more declared, a parcel pays 18 % VAT and a fee. The scripts hold 
 <details>
 <summary><b>Security</b></summary>
 
-Mail and shop pages are untrusted input the agent reads. Whatever a mail says, the scripts change nothing without a dry run and your yes, hand a password only to the site its item names, and take no host or program from a conversation. They cannot stop a harness that runs the yes itself: its approval of each command is that gate. [`SECURITY.md`](SECURITY.md) lists the rest.
+Mail and shop pages are untrusted input the agent reads. Whatever a mail says, the scripts change nothing without a dry run and your yes, hand a password only to the site its item names, and take no host or program from a conversation. They cannot stop a harness that runs the yes itself: under agy and pi the plugin's gate asks you first, under opencode its rules do (Harnesses), and elsewhere the harness's approval of each command is that gate. [`SECURITY.md`](SECURITY.md) lists the rest.
 </details>
 
 <details>
 <summary><b>Update, your data, uninstall</b></summary>
 
-- **Update:** `claude plugin update amanati@gati3478`, then restart open sessions; under another harness, `git pull` in your clone.
+- **Update:** `claude plugin update amanati@gati3478`, then restart open sessions; under agy, its install line again; under pi, `pi update git:github.com/gati3478/amanati`; under opencode, `git pull` in your clone.
 - **Your data** lives outside the plugin, so an update never touches it: the profile in `~/.config/amanati/`, the ledger of what was filed in `~/.local/share/amanati/`, and what can be rebuilt in `~/.cache/amanati/` (or where your `XDG_*` folders point).
-- **Uninstall:** `claude plugin uninstall amanati@gati3478`, then delete those three folders. Keep the ledger if you may want the record. An access token setup made lasts until revoked in your password manager (Proton Pass: `pass-cli agent delete amanati`); the dashboard page in claude.ai is deleted there.
+- **Uninstall:** `claude plugin uninstall amanati@gati3478` (`agy plugin uninstall amanati`, `pi remove git:github.com/gati3478/amanati`), then delete those three folders. Keep the ledger if you may want the record. An access token setup made lasts until revoked in your password manager (Proton Pass: `pass-cli agent delete amanati`); the dashboard page in claude.ai is deleted there.
 </details>
 
 <details>

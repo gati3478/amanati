@@ -1,9 +1,18 @@
 {
   "name": "amanati",
+  "version": "4.16.0",
   "private": true,
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit && biome ci && bun test"
+  },
+  "pi": {
+    "skills": [
+      "./plugin/skills/amanati"
+    ],
+    "extensions": [
+      "./plugin/hooks/pi-yes-gate.ts"
+    ]
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

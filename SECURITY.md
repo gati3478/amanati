@@ -12,7 +12,7 @@ Order mail, shop pages and a forwarder's free text are untrusted input. Others w
 
 ## What it does not stop
 
-- A `--yes` that a harness runs unasked. The harness's approval of each command, and the user reading the dry run, are the gate.
+- A `--yes` built at run time, or run unasked by a harness the plugin has no gate for: agy, pi and opencode have one (README).
 - A forwarder's site changing what it serves. No forwarder offers an official API: the scripts call each site's own web endpoints.
 
 ## Where things are kept

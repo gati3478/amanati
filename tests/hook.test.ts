@@ -102,6 +102,45 @@ describe("the session-start hook", () => {
   });
 });
 
+// agy's session start says the same lines, as the one JSON object agy reads from a hook: it runs a
+// plugin's hook through sh from the plugin's root (antigravity.google/docs/build-plugins/ and
+// /docs/hooks/, read 16-12-2026).
+describe("agy's session-start hook", () => {
+  const AGY_HOOKS = join(ROOT, "hooks.json");
+  const agyStart = (env: Record<string, string>) => {
+    const ran = Bun.spawnSync(["/bin/sh", "./hooks/agy-session-start.sh"], { cwd: ROOT, env: { PATH: onlyBun(), ...env } });
+    return { out: ran.stdout.toString(), err: ran.stderr.toString(), code: ran.exitCode };
+  };
+  const said = (out: string): string[] =>
+    JSON.parse(out).injectSteps.map((s: { systemMessage: { systemMessage: string } }) => s.systemMessage.systemMessage);
+
+  test("agy runs it at a session's start, from the plugin's root", () => {
+    expect(JSON.parse(readFileSync(AGY_HOOKS, "utf8")).amanati.SessionStart).toEqual([
+      { type: "command", command: "sh ./hooks/agy-session-start.sh", timeout: 10 },
+    ]);
+  });
+
+  test("what Claude Code's hook says, as one system message; nothing said is an empty object", () => {
+    const home = tempDir();
+    const r = agyStart({ HOME: home });
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(said(r.out)).toEqual([hook({ HOME: home }).out.trimEnd()]);
+
+    profileAt(home, '[secrets]\nmanager = "proton-pass"\n\n[forwarders.boxette]\n');
+    expect(agyStart({ HOME: home })).toEqual({ out: "{}\n", err: "", code: 0 });
+  });
+
+  test("lines naming a path with quotes and backslashes, or bun missing, stay one JSON string", () => {
+    const home = tempDir();
+    const odd = join(home, 'a "quoted"\\folder', "profile.toml");
+    expect(said(agyStart({ HOME: home, AMANATI_PROFILE: odd }).out)).toEqual([hook({ HOME: home, AMANATI_PROFILE: odd }).out.trimEnd()]);
+
+    const none = agyStart({ HOME: home, PATH: NO_PROGRAMS });
+    expect(said(none.out)[0]!.split("\n").length).toBe(2);
+    expect(said(none.out)[0]).toContain("which is not installed");
+  });
+});
+
 // The Stop hook: a dashboard a script of this session wrote, and that waits for the user's own page,
 // is handed over before the turn ends. It holds the turn once, and only in the session whose
 // transcript printed the moment the script left in the cache's `dashboard/hand-over`.

@@ -88,7 +88,14 @@ test("no tracked file but the licence and the manifests names a person who commi
 });
 
 // What a visitor reads first says nothing of an add-on (ruled 30-11-2026): OF_THE_ADDON says why.
-const FIRST_READ = ["README.md", "plugin/.claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "CHANGELOG.md"];
+const FIRST_READ = [
+  "README.md",
+  "plugin/.claude-plugin/plugin.json",
+  "plugin/.antigravity-plugin/plugin.json",
+  ".claude-plugin/marketplace.json",
+  "package.json",
+  "CHANGELOG.md",
+];
 
 test("the README and the manifests say nothing of an add-on or its sheet", async () => {
   const root = (await Bun.$`git rev-parse --show-toplevel`.cwd(import.meta.dir).text()).trim();
