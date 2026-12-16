@@ -479,7 +479,8 @@ describe("a check alone", () => {
     ).toMatchObject({ fix: "quit it; the scripts start it with --remote-debugging-port=9000" });
   });
 
-  // D14: Chrome refuses the port only on its default profile, so a profile of its own adds no state.
+  // D14: Chrome refuses the port only on its default profile; a profile of its own adds one state, the
+  // port answered from another profile.
   test("a browser on a profile of its own is named as the user knows it, with that profile", async () => {
     const app = join(tempDir(), "Google Chrome.app", "Contents", "MacOS");
     mkdirSync(app, { recursive: true });
@@ -503,6 +504,12 @@ describe("a check alone", () => {
       name: "Brave",
       fact: "its window on its own profile is running without its debugging port",
       fix: "quit it (⌘Q); the scripts start it with --remote-debugging-port=9000",
+    });
+    expect(await browser(own(chrome), async () => "another", true, "darwin")).toEqual({
+      state: "fix",
+      name: "Google Chrome",
+      fact: "port 9000 answers from a browser on another profile, not its own",
+      fix: "quit it (⌘Q); the scripts start Google Chrome on its own profile, with port 9000",
     });
     expect(await browser(own("/nowhere/microsoft-edge"), async () => "stopped")).toEqual({
       state: "fix",

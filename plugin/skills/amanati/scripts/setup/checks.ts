@@ -122,7 +122,8 @@ const BROWSER = "Chromium";
 // are read through its debugging port (`needsPort`), and a mailbox's mail is printed as an invoice by its binary
 // alone. doctor never starts the browser: stopped is a note while its binary is there, since the
 // scripts start it. A browser on a profile of its own (D14) is named as the user knows it; Chrome,
-// which refuses the port on its default profile only, takes it there, so no other state is new.
+// which refuses the port on its default profile only, takes it there. The one state that adds: the
+// port answered from another profile, which the scripts refuse.
 export async function browser(
   profile: Profile,
   stateOf: typeof browserState = browserState,
@@ -147,6 +148,15 @@ export async function browser(
   const state = await stateOf(profile.browser);
   if (state === "answers") {
     return { state: "ok", name, fact: own ? `answers on port ${port},${onOwn}` : `answers on port ${port}` };
+  }
+
+  if (state === "another") {
+    return {
+      state: "fix",
+      name,
+      fact: `port ${port} answers from a browser on another profile, not its own`,
+      fix: `${quitIt(platform)}; the scripts start ${name}${onOwn}, with port ${port}`,
+    };
   }
 
   if (state === "no-port") {

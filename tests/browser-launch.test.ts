@@ -218,6 +218,31 @@ describe("ensureBrowser", () => {
     expect(calls).not.toContain("launch");
   });
 
+  // The port answers, yet nothing runs on the profile's folder: a browser on another profile holds
+  // it, the user's own sessions in it. Driving that is what a profile of its own is for avoiding.
+  test("on a profile of its own, the port answered from another profile: refused, never started, the user told to quit it", async () => {
+    const { calls, d } = deps({ answers: [true], running: false });
+    await expect(ensureBrowser(OWN, d, "darwin")).rejects.toThrow(
+      new NoBrowserError(
+        "port 9444 answers from a browser on another profile, not Google Chrome on Amanati's own profile at /data/amanati/browser: quit it (⌘Q), then run this again; the script starts Google Chrome there with --remote-debugging-port=9444",
+      ),
+    );
+    expect(calls).not.toContain("launch");
+  });
+
+  test("on a profile of its own, answering from it: left alone", async () => {
+    const { calls, d } = deps({ answers: [true], running: true });
+    await ensureBrowser(OWN, d);
+    expect(calls).toEqual(["probe"]);
+  });
+
+  // Without a folder of its own there is nothing to tell the user's Chromium from: whatever answers is it.
+  test("without a profile of its own, whatever answers is used", async () => {
+    const { calls, d } = deps({ answers: [true], running: false });
+    await ensureBrowser(DEFAULT, d);
+    expect(calls).toEqual(["probe"]);
+  });
+
   test("on a profile of its own, started but never answering: no other window is to blame", async () => {
     const { calls, d } = deps({ answers: [], running: false });
     await expect(ensureBrowser(OWN, d)).rejects.toThrow(

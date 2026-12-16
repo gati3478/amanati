@@ -6,6 +6,7 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { dataDir } from "../plugin/skills/amanati/scripts/core/dirs.ts";
 import type { Manager } from "../plugin/skills/amanati/scripts/managers/credentials.ts";
 import { PROVIDERS } from "../plugin/skills/amanati/scripts/managers/managers.ts";
 import { type FakeState, startFakeBoxette } from "./fake-boxette.ts";
@@ -335,10 +336,20 @@ export function withBrowser(w: World, name: string, mode = 0o755): string {
 }
 
 // A stand-in for a browser's debugging port, the one a new browser is written with; stopped with the world.
+// Behind it, a process on the folder of its own a new browser is written with, as `ps` shows a
+// browser started there: a port answering with none on that folder is another profile's, refused.
 export function debuggingPort(w: World): FakeChromium {
   const chromium = startFakeChromium();
   stops.push(chromium.stop);
   w.env.AMANATI_CDP_URL = chromium.url;
+  const onItsFolder = Bun.spawn([
+    process.execPath,
+    "-e",
+    "setInterval(() => {}, 1 << 30)",
+    "--",
+    `--user-data-dir=${join(dataDir(w.env), "browser")}`,
+  ]);
+  stops.push(() => onItsFolder.kill());
   return chromium;
 }
 

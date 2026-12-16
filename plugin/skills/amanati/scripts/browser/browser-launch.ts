@@ -223,16 +223,23 @@ function realProbe(b: BrowserSettings, port: string): BrowserProbe {
 }
 
 // Where the debugging Chromium stands: its port answers, it runs without the port, or none runs.
-export type BrowserState = "answers" | "no-port" | "stopped";
+// On a profile of its own, the port may answer while nothing runs on that profile's folder: a
+// browser on another profile holds it ("another").
+export type BrowserState = "answers" | "another" | "no-port" | "stopped";
 
 export async function browserState(b: BrowserSettings, probe?: BrowserProbe): Promise<BrowserState> {
   const p = probe ?? realProbe(b, new URL(b.cdpUrl).port);
-  return (await p.answers()) ? "answers" : (await p.running()) ? "no-port" : "stopped";
+  if (await p.answers()) {
+    return b.userDataDir === undefined || (await p.running()) ? "answers" : "another";
+  }
+
+  return (await p.running()) ? "no-port" : "stopped";
 }
 
 // The debugging browser, answering: started from its binary when none runs; when one runs without
 // the port it is never killed, and the user is told what to do. Without a profile of its own it is
-// the user's Chromium; with one, that profile's window, beside the user's everyday browser.
+// the user's Chromium; with one, that profile's window, beside the user's everyday browser, and a
+// browser answering from another profile is refused: its sessions are the user's own.
 export async function ensureBrowser(b: BrowserSettings, probe?: BrowserProbe, platform: string = process.platform): Promise<void> {
   const { chromium, userDataDir } = b;
   const port = new URL(b.cdpUrl).port;
@@ -240,6 +247,12 @@ export async function ensureBrowser(b: BrowserSettings, probe?: BrowserProbe, pl
   const state = await browserState(b, p);
   if (state === "answers") {
     return;
+  }
+
+  if (state === "another") {
+    throw new NoBrowserError(
+      `port ${port} answers from a browser on another profile, not ${browserName(chromium)} on ${OWN_PROFILE} at ${userDataDir}: ${quitIt(platform)}, then run this again; the script starts ${browserName(chromium)} there with --remote-debugging-port=${port}`,
+    );
   }
 
   if (state === "no-port") {
