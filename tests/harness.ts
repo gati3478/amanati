@@ -1,0 +1,102 @@
+// harness.ts — runs a script the way the user does, but sealed: HOME is a temp dir, PATH holds only
+// the fake binaries a test writes, and nothing is inherited from the real environment.
+
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { dataDir } from "../plugin/skills/amanati/scripts/core/dirs.ts";
+
+// The plugin a user installs is plugin/ at the repository's top; the tests sit beside it, outside
+// what Claude Code copies into a user's cache.
+export const REPO_ROOT = dirname(import.meta.dir);
+export const PLUGIN_ROOT = join(REPO_ROOT, "plugin");
+export const SKILL_ROOT = join(PLUGIN_ROOT, "skills", "amanati");
+export const SCRIPTS = join(SKILL_ROOT, "scripts");
+export const FIXTURES = join(import.meta.dir, "fixtures");
+
+// tests/setup.ts removes these after the tests (bunfig.toml preloads it): `bun test` fires no
+// process exit event.
+const made: string[] = [];
+
+export function removeTempDirs(): void {
+  made.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }));
+}
+
+// Where NBG's rates are asked for when a test names no stand-in: nothing listens on loopback's
+// discard port, so the ask fails at once instead of reaching the live site.
+export const DEAD_NBG = "http://127.0.0.1:9/nbg";
+
+// The folder tests/setup.ts points HOME at, made before HOME is sealed.
+export function sealedHome(): string {
+  const dir = mkdtempSync(join(tmpdir(), "parcel-test-"));
+  made.push(dir);
+  return dir;
+}
+
+// Checked where a test first touches files, not at import: tests/setup.ts imports this file
+// before it seals HOME.
+function sealed(): void {
+  if (!(process.env.HOME ?? "").startsWith(tmpdir())) {
+    throw new Error("HOME is not a temp folder: run bun test from the repository's root, where bunfig.toml preloads tests/setup.ts");
+  }
+}
+
+export function tempDir(): string {
+  sealed();
+  return sealedHome();
+}
+
+// A #!/bin/sh script on the test's PATH; `script` is its body.
+export function fakeBin(dir: string, name: string, script: string): void {
+  const path = join(dir, name);
+  writeFileSync(path, `#!/bin/sh\n${script}\n`);
+  chmodSync(path, 0o755);
+}
+
+export type Ran = { code: number; out: string; err: string };
+
+// What a test's fake password manager or sign-in hands a script: a password, a token, a code.
+// runScript fails any run that prints one, so every command the suite runs is held to it.
+const secrets = new Set<string>();
+
+export function secret(value: string): string {
+  secrets.add(value);
+  return value;
+}
+
+// What `pass-cli item view --output json` prints for a login, in the shape credentials.ts reads
+// (seen 26-11-2026). A fake pass-cli echoes it in single quotes.
+export function passItem(login: { email?: string; username?: string; password?: string; urls?: string[] }): string {
+  const content = {
+    title: "an item",
+    note: "",
+    content: { Login: { email: "", username: "", password: "", urls: [], totp_uri: "", passkeys: [], ...login } },
+    extra_fields: [],
+  };
+  return JSON.stringify({ item: { id: "id", content, state: "Active" }, attachments: [] });
+}
+
+// `args` after the script; "-e" as the script runs code. `env` is the whole environment.
+export async function runScript(script: string, args: string[], env: Record<string, string>): Promise<Ran> {
+  sealed();
+  const target = script === "-e" ? "-e" : join(SCRIPTS, script);
+  const proc = Bun.spawn([process.execPath, target, ...args], {
+    env: { AMANATI_NBG_URL: DEAD_NBG, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+    cwd: SKILL_ROOT,
+  });
+  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  if ([...secrets].some((s) => out.includes(s) || err.includes(s))) {
+    throw new Error(`${script} ${args[0] ?? ""} printed a secret`);
+  }
+
+  return { code, out, err };
+}
+
+// The ledger a sealed run with HOME = home writes when its profile names no path, its folder made.
+export function ledgerFile(home: string): string {
+  const dir = dataDir({ HOME: home });
+  mkdirSync(dir, { recursive: true });
+  return join(dir, "ledger.jsonl");
+}

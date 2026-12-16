@@ -1,2 +1,2 @@
 [test]
-preload = ["./skills/amanati/tests/setup.ts"]
+preload = ["./tests/setup.ts"]

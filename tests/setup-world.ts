@@ -1,0 +1,399 @@
+// The machine setup.ts's tests run on: a stand-in Proton Pass that keeps an own session and a
+// token's session apart, a stand-in Keychain, himalaya, pdftotext, openssl, Boxette and an
+// autoconfig server; and, where a test asks, stand-in installers, a password manager's app, a
+// browser and its debugging port. No browser is found and no port answers unless a test says so:
+// a test never starts the machine's own browser, nor reaches one on its port.
+
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Manager } from "../plugin/skills/amanati/scripts/managers/credentials.ts";
+import { PROVIDERS } from "../plugin/skills/amanati/scripts/managers/managers.ts";
+import { type FakeState, startFakeBoxette } from "./fake-boxette.ts";
+import { type FakeChromium, startFakeChromium } from "./fake-chromium.ts";
+import { fakeBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
+
+export const PASSWORD = secret("invented-password");
+export const TOKEN = secret("pst_invented::first");
+export const RENEWED = secret("pst_invented::second");
+export const EXPIRES = "2027-11-25";
+
+// A login of every site asked about, as an item that exists; a mailbox's carries its login.
+export const ITEM = passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://boxette.ge", "https://www.amazon.com"] });
+export const mailItem = (...logins: string[]): string => passItem({ email: logins[0], username: logins[1], password: PASSWORD });
+
+// The logins a token's vault holds unless a test says otherwise, by the id a listing gives each:
+// Boxette's and Amazon's each at its own site, the mailbox's at none.
+const AT_SITE: Record<string, string> = {
+  boxette: passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://boxette.ge"] }),
+  amazon: passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://www.amazon.com"] }),
+  mail: mailItem("test@example.test"),
+};
+const TOKEN_LISTING = JSON.stringify({
+  items: ["Amazon", "Boxette", "Mail"].map((title) => ({ id: title.toLowerCase(), share_id: "share", title })),
+});
+
+// Proton Pass. With PROTON_PASS_SESSION_DIR it is the token's session: signed in only by `login`
+// with the token the last `agent create` or `renew` gave, reading only the vaults $STATE/token-vault
+// names, a line each: the one it was made on. A listing of another's logins is refused in pass-cli's
+// own words (seen 13-12-2026, pass-cli 2.8.1); its listing names no address, so a login is opened
+// by its id, $STATE/view-<id> else AT_SITE's.
+// Without, the user's own: locked while $STATE/locked exists; a vault's listing, addresses and all,
+// is $STATE/list-<vault>, its titles alone $STATE/bare-<vault> (\`stored\`); a login titled T is
+// moved unless $STATE/unmoved-T exists. Every call is logged with its session.
+// An item read whole by its title is the one a test put there, else the login \`stored\` under that
+// vault and title ($STATE/titled-<vault>-<title>), else ITEM.
+export const PASS_CLI = `echo "pass-cli $* [\${PROTON_PASS_SESSION_DIR:+token}]" >> "$CALLS"
+S="$STATE"
+item() {
+  all="$*"; v="\${all#*--vault-name }"; v="\${v%% --item-title*}"; t="\${all#*--item-title }"; t="\${t%% --output*}"
+  if [ -f "$S/item" ]; then /bin/cat "$S/item"
+  elif [ -f "$S/titled-$v-$t" ]; then /bin/cat "$S/titled-$v-$t"
+  else echo '${ITEM}'; fi
+}
+byId() {
+  all="$*"; id="\${all##*--item-id }"; id="\${id%% *}"
+  if [ -f "$S/view-$id" ]; then /bin/cat "$S/view-$id"; return; fi
+  case "$id" in
+${Object.entries(AT_SITE)
+  .map(([id, view]) => `    ${id}) echo '${view}';;`)
+  .join("\n")}
+    *) echo "Error: No item found" >&2; exit 1;;
+  esac
+}
+if [ -n "$PROTON_PASS_SESSION_DIR" ]; then
+  case "$1" in
+    logout) /bin/rm -f "$S/session"; exit 0;;
+    login) if [ -f "$S/token" ] && [ "$PROTON_PASS_PERSONAL_ACCESS_TOKEN" = "$(/bin/cat "$S/token")" ]; then : > "$S/session"; exit 0; fi
+           echo "Error: Error in personal access token login flow" >&2; exit 1;;
+  esac
+  [ -f "$S/session" ] || { echo "Error: Error listing vaults" >&2; exit 1; }
+  case "$*" in
+    "vault list"*) list=""; while read -r v || [ -n "$v" ]; do list="$list\${list:+,}{\\"name\\":\\"$v\\"}"; done < "$S/token-vault"; echo "{\\"vaults\\":[$list]}";;
+    "item list"*) reads=""; while read -r v || [ -n "$v" ]; do [ "$v" = "$3" ] && reads=y; done < "$S/token-vault"
+                  [ -n "$reads" ] || { echo "Error: Error finding vault" >&2; exit 1; }
+                  if [ -f "$S/titles" ]; then /bin/cat "$S/titles"; else echo '${TOKEN_LISTING}'; fi;;
+    *"--item-title Missing"*) echo "Error: No item found with title" >&2; exit 1;;
+    "item view"*"--item-id "*) byId "$@";;
+    "item view"*) item "$@";;
+    *) exit 1;;
+  esac
+  exit 0
+fi
+[ -f "$S/locked" ] && { echo "Error: SessionLocked" >&2; exit 1; }
+case "$*" in
+  "item view"*) item "$@"; exit 0;;
+  "item list"*"--show-secrets"*) if [ -f "$S/list-$3" ]; then /bin/cat "$S/list-$3"; else echo '{"items":[]}'; fi; exit 0;;
+  "item list"*) if [ -f "$S/bare-$3" ]; then /bin/cat "$S/bare-$3"; else echo '{"items":[]}'; fi; exit 0;;
+  "item move"*) all="$*"; t="\${all##*--item-title }"; t="\${t%% --to-vault-name*}"
+                [ -f "$S/unmoved-$t" ] && { echo "Error: Error moving item" >&2; exit 1; }; exit 0;;
+esac
+case "$1 $2" in
+  "vault list") list=""; [ -f "$S/vaults" ] && while read -r v; do list="$list\${list:+,}{\\"name\\":\\"$v\\"}"; done < "$S/vaults"; echo "{\\"vaults\\":[$list]}";;
+  "vault create") echo "$4" >> "$S/vaults";;
+  "agent list") [ -f "$S/agents" ] && /bin/cat "$S/agents"; exit 0;;
+  "agent create") echo "${TOKEN}" > "$S/token"; echo "$7" > "$S/token-vault"; echo "- [id1]: $3 (expires: ${EXPIRES})" > "$S/agents"; echo '{"token":"PROTON_PASS_PERSONAL_ACCESS_TOKEN=${TOKEN}"}';;
+  "agent renew") echo "${RENEWED}" > "$S/token"; echo "PROTON_PASS_PERSONAL_ACCESS_TOKEN=${RENEWED}";;
+  *) exit 1;;
+esac`;
+// The Keychain: \`security -i\` takes its command on standard input and keeps what follows -w.
+export const SECURITY = `echo "security $*" >> "$CALLS"
+case "$1" in
+  -i) read -r line; t="\${line##*-w \\"}"; echo "\${t%\\"}" > "$STATE/keychain"; echo "\${line%% -w *}" >> "$CALLS";;
+  find-generic-password) [ -f "$STATE/keychain" ] || { echo "The specified item could not be found in the keychain." >&2; exit 44; }; /bin/cat "$STATE/keychain";;
+esac`;
+// libsecret's secret-tool, Linux's keyring: \`store\` keeps every byte of its standard input.
+export const SECRET_TOOL = `echo "secret-tool $*" >> "$CALLS"
+case "$1" in
+  store) /bin/cat > "$STATE/keychain";;
+  lookup) [ -f "$STATE/keychain" ] || exit 1; /bin/cat "$STATE/keychain";;
+esac`;
+// op under a service account: it answers only with the token in its environment.
+export const OP = `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
+[ "$OP_SERVICE_ACCOUNT_TOKEN" = "${TOKEN}" ] || { echo "[ERROR] not signed in" >&2; exit 1; }
+echo '[{"name":"Parcels"}]'`;
+// op in the user's own session, beside OP: each vault a folder of $STATE/op, each login a folder in
+// it holding its id, addresses and fields (\`opStored\`), printed as op 2.42.0 prints them (seen
+// 14-12-2026). \`item move\` takes the login out of its vault and puts it, with a new id, in the
+// destination, unless $STATE/op-unmoved-<title> exists. Signed out while $STATE/op-signed-out
+// exists, in op's own words; locked while $STATE/op-locked does, in the words of a dismissed
+// authorization prompt. Under a token it is OP. Every call is logged.
+export const OP_OWN = `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
+if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then
+  [ "$OP_SERVICE_ACCOUNT_TOKEN" = "${TOKEN}" ] || { echo "[ERROR] not signed in" >&2; exit 1; }
+  echo '[{"name":"Parcels"}]'; exit 0
+fi
+[ -f "$STATE/op-signed-out" ] && { echo '[ERROR] 2026/12/13 21:34:55 error initializing client: You are not currently signed in. Please run \`op signin --help\` for instructions' >&2; exit 1; }
+[ -f "$STATE/op-locked" ] && { echo '[ERROR] 2026/12/15 12:00:00 authorization prompt dismissed, please try again' >&2; exit 1; }
+O="$STATE/op"
+/bin/mkdir -p "$O"
+flag() { want="$1"; shift; prev=""; for x in "$@"; do [ "$prev" = "$want" ] && { printf '%s' "$x"; return; }; prev="$x"; done; }
+vault() { printf '{"id":"vault-%s","name":"%s"}' "$1" "$1"; }
+entry() { printf '"id":"%s","title":"%s","vault":%s,"category":"LOGIN","urls":%s' "$(/bin/cat "$O/$1/$2/id")" "$2" "$(vault "$1")" "$(/bin/cat "$O/$1/$2/urls")"; }
+case "$1 $2" in
+  "vault list") s=""; for d in "$O"/*/; do [ -d "$d" ] || continue; v="\${d%/}"; s="$s\${s:+,}$(vault "\${v##*/}")"; done; echo "[$s]";;
+  "vault create") /bin/mkdir "$O/$3" || exit 1; vault "$3";;
+  "item list") V="$(flag --vault "$@")"; s=""
+    for d in "$O"/*/*/; do [ -d "$d" ] || continue; t="\${d%/}"; v="\${t%/*}"; v="\${v##*/}"; t="\${t##*/}"
+      [ -z "$V" ] || [ "$V" = "$v" ] || continue
+      s="$s\${s:+,}{$(entry "$v" "$t")}"; done; echo "[$s]";;
+  "item get") V="$(flag --vault "$@")"
+    [ -d "$O/$V/$3" ] || { echo "[ERROR] 2026/12/14 10:00:00 \\"$3\\" isn't an item in the \\"$V\\" vault." >&2; exit 1; }
+    echo "{$(entry "$V" "$3"),\\"fields\\":$(/bin/cat "$O/$V/$3/fields")}";;
+  "item move") from="$(flag --current-vault "$@")"; to="$(flag --destination-vault "$@")"
+    [ -f "$STATE/op-unmoved-$3" ] && { echo "[ERROR] 2026/12/14 10:00:00 invented: the item was not moved" >&2; echo "invented second line" >&2; exit 1; }
+    [ -d "$O/$from/$3" ] && [ -d "$O/$to" ] || { echo "[ERROR] 2026/12/14 10:00:00 \\"$3\\" isn't an item in the \\"$from\\" vault." >&2; exit 1; }
+    /bin/mv "$O/$from/$3" "$O/$to/$3"; echo "moved-$(/bin/cat "$O/$to/$3/id")" > "$O/$to/$3/id";;
+  *) exit 1;;
+esac`;
+// bw under a session of the scripts' own: unlocked only with it in its environment.
+export const BW = `echo "bw $* [\${BW_SESSION:+session}]" >> "$CALLS"
+[ "$1" = status ] || exit 1
+if [ "$BW_SESSION" = "${TOKEN}" ]; then echo '{"serverUrl":"https://vault.test","status":"unlocked"}'; else echo '{"serverUrl":"https://vault.test","status":"locked"}'; fi`;
+// himalaya: an account's folders from $STATE/folders-<account>.json, one envelope from any folder.
+export const HIMALAYA = `echo "himalaya $*" >> "$CALLS"
+a=""; prev=""; for x in "$@"; do if [ "$prev" = "-a" ]; then a="$x"; fi; prev="$x"; done
+case "$*" in
+  *"imap list --all"*) [ -f "$STATE/folders-$a.json" ] || { echo "Error: authentication failed" >&2; exit 1; }; /bin/cat "$STATE/folders-$a.json";;
+  *"envelope list"*) echo '{"envelopes":[{"id":"1"}]}';;
+esac`;
+// pdftotext: setup only looks for it; doctor asks its version, which it prints on standard error.
+export const PDFTOTEXT = `case "$1" in -v) echo "pdftotext version 9.8.7" >&2;; esac`;
+export const OPENSSL = `case "$1" in s_client) [ -f "$STATE/no-bridge" ] && exit 1; echo "CONNECTED"; echo "-----BEGIN CERTIFICATE-----"; echo "aW52ZW50ZWQ="; echo "-----END CERTIFICATE-----";; x509) /bin/cat | while read -r l; do case "$l" in -----*|aW52*) echo "$l";; esac; done;; esac`;
+
+export const AUTOCONFIG = `<clientConfig version="1.1"><emailProvider id="provider.test">
+<incomingServer type="imap"><hostname>imap.provider.test</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILLOCALPART%</username></incomingServer>
+</emailProvider></clientConfig>`;
+// A provider whose IMAP takes OAuth alone, as Outlook.com publishes it.
+const OAUTH_ONLY = `<clientConfig version="1.1"><emailProvider id="oauth.test">
+<incomingServer type="imap"><hostname>imap.oauth.test</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILADDRESS%</username><authentication>OAuth2</authentication></incomingServer>
+</emailProvider></clientConfig>`;
+// A provider whose IMAP host is Gmail's, the login the whole address, as gmail.com publishes it.
+const GMAIL = `<clientConfig version="1.1"><emailProvider id="googlemail.com">
+<incomingServer type="imap"><hostname>imap.gmail.com</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILADDRESS%</username><authentication>OAuth2</authentication><authentication>password-cleartext</authentication></incomingServer>
+</emailProvider></clientConfig>`;
+const PUBLISHED: Record<string, string> = { "/provider.test": AUTOCONFIG, "/oauth.test": OAUTH_ONLY, "/gmail.com": GMAIL };
+export const folders = (...listed: [string, ...string[]][]): string =>
+  JSON.stringify({ mailboxes: listed.map(([name, ...attributes]) => ({ name, delimiter: "/", attributes })) });
+export const ALL_MAIL = folders(["INBOX"], ["Everything", "\\All"], ["Bin", "\\Trash"]);
+
+// Nothing listens on loopback's port 1.
+const DEAD_PORT = "http://127.0.0.1:1";
+
+const stops: (() => void)[] = [];
+// For a test file's afterEach: every stand-in server a world started is stopped.
+export const stopWorlds = (): void => stops.splice(0).forEach((stop) => stop());
+
+// `parcels`: what the stand-in Boxette lists, a test's to fill. `account`: the stand-in's whole
+// state, for what else a test changes of it (its pick-up office).
+export type World = {
+  dir: string;
+  state: string;
+  profile: string;
+  env: Record<string, string>;
+  boxetteUrl: string;
+  boxette: ReturnType<typeof startFakeBoxette>;
+  parcels: Record<string, unknown>[];
+  account: FakeState;
+};
+
+// A machine with every stand-in installed and nothing made yet.
+export function world(bins: Record<string, string | null> = {}): World {
+  const parcels: Record<string, unknown>[] = [];
+  const account: FakeState = { token: "t", roomCode: "BX5555", parcels };
+  const boxette = startFakeBoxette(account);
+  const autoconfig = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req) => {
+      const published = PUBLISHED[new URL(req.url).pathname];
+      return published ? new Response(published) : new Response("", { status: 404 });
+    },
+  });
+  stops.push(boxette.stop, () => autoconfig.stop(true));
+  const dir = tempDir();
+  const state = join(dir, "state");
+  mkdirSync(state);
+  const all = { "pass-cli": PASS_CLI, security: SECURITY, himalaya: HIMALAYA, pdftotext: PDFTOTEXT, openssl: OPENSSL, ...bins };
+  for (const [name, body] of Object.entries(all)) {
+    if (body !== null) {
+      fakeBin(dir, name, body);
+    }
+  }
+
+  const profile = join(dir, "config", "profile.toml");
+  const env = {
+    PATH: dir,
+    HOME: dir,
+    AMANATI_PROFILE: profile,
+    STATE: state,
+    CALLS: join(dir, "calls"),
+    AMANATI_AUTOCONFIG_URL: `http://127.0.0.1:${autoconfig.port}`,
+    // An Applications folder of the world's own, empty until a test puts an app there.
+    AMANATI_APPLICATIONS: join(dir, "Applications"),
+    // The debugging port a new browser is written with: dead until a test hands it a stand-in's.
+    AMANATI_CDP_URL: DEAD_PORT,
+  };
+  return { dir, state, profile, env, boxetteUrl: boxette.url, boxette, parcels, account };
+}
+
+// The stand-in each program an installer puts in place is.
+const STAND_INS: Record<string, string> = { "pass-cli": PASS_CLI, himalaya: HIMALAYA, pdftotext: PDFTOTEXT };
+// Homebrew's name for each, as setup asks for it.
+const FORMULA: Record<string, string> = { "proton-pass-cli": "pass-cli", himalaya: "himalaya", poppler: "pdftotext" };
+// With $STATE/install-fails, an installer prints two lines on standard error and exits 1.
+// The last line in colour, as Proton's installer writes its own (seen 15-12-2026).
+const FAILS = `[ -f "$STATE/install-fails" ] && { echo "Error: invented first line" >&2; printf '\\033[0;31m[ERROR]\\033[0m the download failed\\n' >&2; exit 1; }`;
+const putting = (program: string, folder: string): string =>
+  `/bin/mkdir -p "${folder}" && /bin/cp "$STATE/stand-in-${program}" "${folder}/${program}" && /bin/chmod 755 "${folder}/${program}"`;
+
+// `programs` installable by the installers setup runs, each a stand-in that logs its call to
+// $CALLS. On macOS Homebrew: `brew install` puts each formula's program in `into`, the world's
+// folder unless a test says otherwise. On Linux (the check also runs in a container) the makers'
+// own: Proton's installer, `curl … | bash`, puts pass-cli in `into`; himalaya's release binary,
+// `curl … | tar -C <folder>`, goes to tar's folder, ~/.local/bin, put on the world's PATH as a
+// user's shell would. The two sides of a pipe log in either order.
+export function installable(w: World, programs: string[], into: string = w.dir): void {
+  for (const program of programs) {
+    writeFileSync(join(w.state, `stand-in-${program}`), `#!/bin/sh\n${STAND_INS[program]}\n`);
+  }
+
+  if (process.platform === "darwin") {
+    const formulas = Object.entries(FORMULA)
+      .map(([formula, program]) => `    ${formula}) ${putting(program, into)};;`)
+      .join("\n");
+    const chrome = browserIn(w, "Google Chrome");
+    fakeBin(
+      w.dir,
+      "brew",
+      `echo "brew $*" >> "$CALLS"
+${FAILS}
+[ "$1" = install ] || exit 1
+shift
+for f in "$@"; do
+  case "$f" in
+${formulas}
+    google-chrome) /bin/mkdir -p "${dirname(chrome)}" && echo "#!/bin/sh" > "${chrome}" && /bin/chmod 755 "${chrome}";;
+    *) echo "Warning: No available formula with the name \\"$f\\"." >&2; exit 1;;
+  esac
+done`,
+    );
+    return;
+  }
+
+  fakeBin(w.dir, "mkdir", `exec /bin/mkdir "$@"`);
+  // The machine himalaya's release asset is named after: `uname -m`.
+  fakeBin(w.dir, "uname", "echo x86_64");
+  fakeBin(w.dir, "curl", `echo "curl $*" >> "$CALLS"`);
+  // What Proton's installer needs beside curl, there, so pass-cli does not wait a round.
+  fakeBin(w.dir, "jq", "exit 0");
+  fakeBin(w.dir, "bash", `echo "bash $*" >> "$CALLS"\n/bin/cat > /dev/null\n${FAILS}\n${putting("pass-cli", into)}`);
+  fakeBin(
+    w.dir,
+    "tar",
+    `echo "tar $*" >> "$CALLS"
+/bin/cat > /dev/null
+${FAILS}
+d=""; prev=""; for x in "$@"; do if [ "$prev" = "-C" ]; then d="$x"; fi; prev="$x"; done
+${putting("himalaya", "$d")}`,
+  );
+  if (programs.includes("himalaya")) {
+    w.env.PATH = `${w.dir}:${join(w.dir, ".local", "bin")}`;
+  }
+}
+
+// `manager`'s app installed: its bundle in the world's Applications folder on macOS, its binary
+// on the world's PATH on Linux.
+export function withApp(w: World, manager: Manager): void {
+  const { app } = PROVIDERS[manager];
+  if (process.platform === "darwin") {
+    mkdirSync(join(w.env.AMANATI_APPLICATIONS, app.darwin), { recursive: true });
+  } else {
+    fakeBin(w.dir, app.linux, "exit 0");
+  }
+}
+
+// Where setup looks for each browser: its bundle's binary in the world's Applications folder on
+// macOS, its command on the world's PATH elsewhere (Homebrew's cask app names; Debian's packages).
+const BROWSERS: Record<string, { darwin: string; linux: string }> = {
+  "Google Chrome": { darwin: "Google Chrome.app/Contents/MacOS/Google Chrome", linux: "google-chrome-stable" },
+  Brave: { darwin: "Brave Browser.app/Contents/MacOS/Brave Browser", linux: "brave-browser" },
+  "Microsoft Edge": { darwin: "Microsoft Edge.app/Contents/MacOS/Microsoft Edge", linux: "microsoft-edge-stable" },
+  Chromium: { darwin: "Chromium.app/Contents/MacOS/Chromium", linux: "chromium" },
+};
+
+export const browserIn = (w: World, name: string): string =>
+  process.platform === "darwin" ? join(w.env.AMANATI_APPLICATIONS, BROWSERS[name].darwin) : join(w.dir, BROWSERS[name].linux);
+
+// `name` installed: a stub of its binary where setup looks for it, executable unless `mode` says
+// otherwise. Its path.
+export function withBrowser(w: World, name: string, mode = 0o755): string {
+  const binary = browserIn(w, name);
+  mkdirSync(dirname(binary), { recursive: true });
+  writeFileSync(binary, "#!/bin/sh\nexit 0\n");
+  chmodSync(binary, mode);
+  return binary;
+}
+
+// A stand-in for a browser's debugging port, the one a new browser is written with; stopped with the world.
+export function debuggingPort(w: World): FakeChromium {
+  const chromium = startFakeChromium();
+  stops.push(chromium.stop);
+  w.env.AMANATI_CDP_URL = chromium.url;
+  return chromium;
+}
+
+export const put = (w: World, name: string, text: string): void => writeFileSync(join(w.state, name), text);
+
+// Logins in the user's own Proton Pass, each in its vault, which the own session then lists: as
+// `item list <vault> --show-secrets` printed them (pass-cli 2.8.1, 14-12-2026), the title and
+// addresses inside \`content\`, beside the password. Each is read whole by its title too. Its email
+// is test@example.test unless a test gives one; it has a user name only where a test gives one.
+export type Stored = { vault: string; title: string; urls: string[]; email?: string; username?: string };
+const login = (l: Stored) => ({ email: l.email ?? "test@example.test", username: l.username ?? "", password: PASSWORD, urls: l.urls });
+export function stored(w: World, ...logins: Stored[]): void {
+  const vaults = [...new Set(logins.map((l) => l.vault))];
+  put(w, "vaults", `${vaults.join("\n")}\n`);
+  for (const vault of vaults) {
+    const own = logins.filter((l) => l.vault === vault);
+    const items = own.map((l, i) => ({ id: `${vault}-${i}`, share_id: vault, content: { title: l.title, content: { Login: login(l) } } }));
+    put(w, `list-${vault}`, JSON.stringify({ items }));
+    put(w, `bare-${vault}`, JSON.stringify({ items: items.map(({ id, share_id, content }) => ({ id, share_id, title: content.title })) }));
+    for (const l of own) {
+      put(w, `titled-${vault}-${l.title}`, passItem(login(l)));
+    }
+  }
+}
+// Logins in the user's own 1Password, each in its vault (OP_OWN): its user name, else its email,
+// else test@example.test, as its USERNAME field.
+export function opStored(w: World, ...logins: Stored[]): void {
+  logins.forEach((l, i) => {
+    const at = join(w.state, "op", l.vault, l.title);
+    mkdirSync(at, { recursive: true });
+    writeFileSync(join(at, "id"), `${l.vault}-${i}`);
+    writeFileSync(join(at, "urls"), JSON.stringify(l.urls.map((href, n) => ({ primary: n === 0, href }))));
+    const user = l.username || (l.email ?? "test@example.test");
+    const fields = [
+      { id: "username", type: "STRING", purpose: "USERNAME", label: "username", value: user },
+      { id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "password", value: PASSWORD },
+    ];
+    writeFileSync(join(at, "fields"), JSON.stringify(fields));
+  });
+}
+export const calls = (w: World): string[] => (existsSync(w.env.CALLS) ? readFileSync(w.env.CALLS, "utf8").trim().split("\n") : []);
+export const written = (w: World): Record<string, unknown> => Bun.TOML.parse(readFileSync(w.profile, "utf8")) as Record<string, unknown>;
+
+// The forwarders asked about: none, or Boxette answering at the stand-in, with its room code
+// asked, read from the account, or left out.
+export const registry = (w: World, roomCode?: "asked" | "read" | "none"): string =>
+  roomCode
+    ? `{ boxette: { ...BOXETTE_TABLE, roomCode: ${JSON.stringify(roomCode)}, defaults: { ...BOXETTE_TABLE.defaults, api: ${JSON.stringify(w.boxetteUrl)} } } }`
+    : "{}";
+
+// A named command as the command line makes it (`argv` after "setup.ts"), with no terminal.
+export async function named(w: World, argv: string[], forwarders = "{}") {
+  const script = `import { named } from ${JSON.stringify(join(SCRIPTS, "setup/named.ts"))};
+import { BOXETTE_TABLE } from ${JSON.stringify(join(SCRIPTS, "forwarders/boxette/boxette-profile.ts"))};
+process.exit(await named(${JSON.stringify(argv)}, process.env, ${forwarders}));`;
+  const r = await runScript("-e", [script], w.env);
+  return { ...r, lines: r.out.trimEnd().split("\n") };
+}

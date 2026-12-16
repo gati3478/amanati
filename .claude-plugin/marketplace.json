@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "amanati",
-      "source": "./"
+      "source": "./plugin"
     }
   ]
 }
