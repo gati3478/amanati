@@ -79,11 +79,11 @@ describe("ledgerGaps", () => {
       track: "gn000000001gb",
       stage: "warehouse",
       shop: "s.co.uk",
-      arrivalCommand: "camex.ts arrived",
+      arrivalCommand: "camex.ts ledger-move",
     });
     const items = ledgerGaps([arrived], new Map([["camex:500", advance]]), []);
     expect(items.map(itemLine)).toEqual([
-      "parcel 20000001 (s.co.uk): arrived as camex:500, declared before it reached the forwarder — `camex.ts arrived 500 20000001` moves its lines here (a preview until --yes)",
+      "parcel 20000001 (s.co.uk): arrived as camex:500, declared before it reached the forwarder — `camex.ts ledger-move 500 20000001` moves its lines here (a preview until --yes)",
     ]);
     expect(items[0]).toMatchObject({ kind: "ledger-gap", of: { forwarder: "camex", parcel: 20000001 } });
     // Not a pair: another track code, a closed advance, another forwarder's entry, or a forwarder that never renumbers.

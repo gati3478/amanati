@@ -76,6 +76,13 @@ const camexEntry = (parcel: number, trackCode: string, declared: number) => ({
 });
 
 describe("ledger.ts dismiss", () => {
+  // Before 5.0.0 a bare id was Boxette's, whatever the profile held (D8 of the v5 plan).
+  test("a bare parcel id is the one forwarder's, on a profile that has one", async () => {
+    const t = setup(camexOnly);
+    expect((await t.run("ledger.ts", ["dismiss", "2000000", "--reason", "r", "--yes"])).code).toBe(0);
+    expect(t.ledger()).toEqual([expect.objectContaining({ event: "not-filed", forwarder: "camex", parcel: 2000000 })]);
+  });
+
   test("a Camex-only profile dismisses a parcel, an order and a sender; without --yes nothing is appended", async () => {
     const t = setup(camexOnly);
     const dry = await t.run("ledger.ts", ["dismiss", "shop.example #2000000", "--reason", "ships elsewhere"]);
@@ -95,12 +102,12 @@ describe("ledger.ts dismiss", () => {
     ]);
   });
 
-  // Why the command moved: boxette.ts stops on a profile without Boxette before it reaches dismiss.
-  test("the same profile cannot dismiss through boxette.ts", async () => {
+  // boxette.ts's dismiss and ledger, there before 4.5.0, are refused with ledger.ts's, which need no Boxette.
+  test("boxette.ts dismiss and ledger are refused with their replacement, and nothing is recorded", async () => {
     const t = setup(camexOnly);
     const r = await t.run("boxette.ts", ["dismiss", "camex:2000000", "--reason", "r", "--yes"]);
-    expect(r.code).not.toBe(0);
-    expect(r.err).toContain("Boxette is not set up: `setup.ts add forwarder boxette`");
+    expect([r.code, r.out, r.err]).toEqual([1, "", "boxette: dismiss is now ledger.ts dismiss\n"]);
+    expect(await t.run("boxette.ts", ["ledger"])).toEqual({ code: 1, out: "", err: "boxette: ledger is now ledger.ts check\n" });
     expect(t.ledger()).toEqual([]);
   });
 
@@ -179,7 +186,6 @@ describe("ledger.ts check", () => {
     const r = await t.run("ledger.ts", ["check"]);
     expect([r.code, r.err]).toEqual([0, ""]);
     expect(r.out.trim().split("\n")).toEqual(["1 entry matches Boxette", "1 entry matches Camex"]);
-    expect((await t.run("boxette.ts", ["ledger"])).out.trim()).toBe("1 entry matches Boxette");
   });
 
   // Boxette keeps some totals a cent short of what it was sent (seen on three parcels,
@@ -229,7 +235,6 @@ describe("ledger.ts check", () => {
       "1000000  LA000000001NL  €39.01  books.example #1000000 /1",
       "  MISMATCH: parcel 1000000 is declared at €39.00 on Camex",
     ]);
-    expect((await t.run("boxette.ts", ["ledger"])).out.trim().split("\n")[0]).toBe("2 entries match Boxette; 2 entries do not");
   });
 
   test("with no forwarder: one line, exit 0", async () => {

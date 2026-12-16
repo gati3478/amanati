@@ -780,13 +780,10 @@ describe("camex.ts", () => {
 
     const preview = await s.run(["ledger-move", "5000000", "20000001"]);
     expect(preview.out).toContain('"parcel": 20000001');
-    // `arrived`, its name before 4.5.0, is the same command: the entries differ only in their time.
-    const at = (out: string) => out.replace(/"at": "[^"]+"/g, '"at": "<when>"');
-    expect(at((await s.run(["arrived", "5000000", "20000001"])).out)).toBe(at(preview.out));
     expect(preview.out).toContain("not appended: run again with --yes");
     expect(stored()).toHaveLength(1);
 
-    expect((await s.run(["arrived", "5000000", "20000001", "--yes"])).code).toBe(0);
+    expect((await s.run(["ledger-move", "5000000", "20000001", "--yes"])).code).toBe(0);
     expect(
       stored()
         .slice(1)
@@ -797,11 +794,10 @@ describe("camex.ts", () => {
     ]);
     // The advance's closing entry keeps its milliseconds, as a backfill does.
     expect(stored().at(-1)?.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-    expect((await s.run(["arrived", "5000000", "20000001", "--yes"])).err).toContain(
+    expect((await s.run(["ledger-move", "5000000", "20000001", "--yes"])).err).toContain(
       "camex: camex:5000000 holds no lines in the ledger: nothing to move",
     );
-    expect((await s.run(["arrived", "5000000", "20000009"])).err).toContain("camex: no parcel 20000009 in this account's tabs");
-    expect((await s.run(["arrived", "x", "20000001"])).err).toContain("camex: arrived: ids are numbers, got x and 20000001");
+    expect((await s.run(["ledger-move", "5000000", "20000009"])).err).toContain("camex: no parcel 20000009 in this account's tabs");
     expect((await s.run(["ledger-move", "x", "20000001"])).err).toContain("camex: ledger-move: ids are numbers, got x and 20000001");
     expect(
       s.fake.requests

@@ -47,10 +47,10 @@ function shown(d: Draft): string[] {
   ];
 }
 
-// An add-on's own keys of a forwarder's table, which setup asks for
-// none of. Each takes one name, or one more part: a value per origin, a dotted key each.
+// An add-on's own key for each forwarder, in a table of its own keyed by forwarder id, which setup
+// asks for none of. Each takes one name, or one more part: a value per origin, a dotted key each.
 const addonKeys = (d: Draft): string[] =>
-  d.profile!.forwarders.flatMap((f) => d.addons.flatMap((a) => a.forwarderKeys.map((key) => `forwarders.${f.id}.${key}`)));
+  d.profile!.forwarders.flatMap((f) => d.addons.flatMap((a) => a.byForwarder.map((t) => `${t}.${f.id}`)));
 const PART = /^[\w-]+$/;
 
 const MAILBOXES = "[[mailboxes]]";
@@ -66,7 +66,7 @@ async function setArchive(io: Io, d: Draft, name: string, value: string): Promis
   );
 }
 
-// What `set` writes: an answer setup asked for, under its key, or an add-on's key of a forwarder.
+// What `set` writes: an answer setup asked for, under its key, or an add-on's key for a forwarder.
 // Never what says where a login is sent or what is run (a forwarder's address, the browser), so
 // nothing read as an instruction can point a sign-in elsewhere; a forwarder's login is an item its
 // site must own (`useProblem`).
@@ -116,7 +116,7 @@ async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boo
 
   const addons = addonKeys(d).find((a) => key === a || (key.startsWith(`${a}.`) && PART.test(key.slice(a.length + 1))));
   if (!addons && !answers.includes(key)) {
-    throw new ParcelError(`set writes an answer setup asked for, or an add-on's key of a forwarder, not ${key}: ${answers.join(", ")}`);
+    throw new ParcelError(`set writes an answer setup asked for, or an add-on's key for a forwarder, not ${key}: ${answers.join(", ")}`);
   }
 
   const at = (addons ?? key).lastIndexOf(".");

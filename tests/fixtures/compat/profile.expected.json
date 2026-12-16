@@ -57,12 +57,12 @@
       "login": "Parcels/Boxette"
     },
     {
-      "id": "camex",
-      "login": "Parcels/Camex"
-    },
-    {
       "id": "usa2georgia",
       "login": "Parcels/USA2Georgia"
+    },
+    {
+      "id": "camex",
+      "login": "Parcels/Camex"
     }
   ],
   "parts": {},

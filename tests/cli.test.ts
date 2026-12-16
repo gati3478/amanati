@@ -73,26 +73,24 @@ describe("parseArgs", () => {
   });
 });
 
-// A command renamed: its old name is still taken, as the same command, and is not advertised.
+// A command renamed before 5.0.0: its old name is refused, naming the command that replaced it, on
+// this script or another, and usage does not list it.
 describe("parseArgs, a command under its old name", () => {
-  const OLD = { lst: "list", make: "create", seek: "find" };
+  const OLD = { lst: "list", seek: "other.ts find" };
   const parse = (argv: string[]) => parseArgs(USAGE, argv, "x.ts", OLD);
 
-  test("the old name is read by the new one's shape and answered as the new command, with what was typed beside it", () => {
-    expect(parse(["lst", "--status", "all", "--json"])).toEqual({
+  test("is refused in one line that names its replacement as a command, of this script or another", () => {
+    expect(() => parse(["lst", "--status", "all", "--json"])).toThrow(new CliError("lst is now x.ts list"));
+    expect(() => parse(["seek", "--since", "2026-01-01"])).toThrow(new CliError("seek is now other.ts find"));
+  });
+
+  test("the new name is read as before, and nothing beside it says how it was typed", () => {
+    expect(parse(["list", "--status", "all", "--json"])).toEqual({
       cmd: "list",
-      typed: "lst",
       pos: [],
       flags: new Set(["--json"]),
       opts: new Map([["--status", "all"]]),
     });
-    expect(parse(["list"])).toMatchObject({ cmd: "list", typed: "list" });
-  });
-
-  test("its refusals name it as it was typed", () => {
-    expect(() => parse(["make"])).toThrow("make takes <spec.json>, got []");
-    expect(() => parse(["lst", "--nope"])).toThrow("lst: unknown option --nope (known: --json, --status)");
-    expect(() => parse(["seek"])).toThrow("seek needs --since <YYYY-MM-DD>");
   });
 
   test("usage lists the new names alone", () => {

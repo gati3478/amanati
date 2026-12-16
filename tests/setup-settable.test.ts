@@ -6,6 +6,7 @@
 import { expect, test } from "bun:test";
 import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { addons } from "../plugin/skills/amanati/scripts/addon/addon.ts";
 import { FORWARDER_TABLES } from "../plugin/skills/amanati/scripts/forwarders/forwarders.ts";
 import { runScript, tempDir } from "./harness.ts";
 
@@ -40,7 +41,7 @@ async function settable(): Promise<string[]> {
   copyFileSync(FIXTURE, profile);
 
   const r = await runScript("setup.ts", ["set", NOT_A_KEY, "x"], { PATH: dir, HOME: dir, AMANATI_PROFILE: profile });
-  const said = `setup: set writes an answer setup asked for, or an add-on's key of a forwarder, not ${NOT_A_KEY}: `;
+  const said = `setup: set writes an answer setup asked for, or an add-on's key for a forwarder, not ${NOT_A_KEY}: `;
   expect(r.err.trim()).toStartWith(said);
 
   return r.err.trim().slice(said.length).split(", ");
@@ -65,9 +66,15 @@ test("set writes no key that holds a command line, an address or a program, on a
   expect(may.filter((key) => dangerous.includes(key) && !ADDRESS_ALLOWED.includes(key))).toEqual([]);
 });
 
-test("set names only keys of [declare], [dashboard] and a forwarder's table, and of a mailbox its archiving alone: none of [secrets], [browser], [ledger] or Amazon", async () => {
+// An add-on's table keyed by forwarder id is written only by a forwarder's id: never another key
+// of the add-on's, which may say where a secret is sent.
+test("set names only keys of [declare], [dashboard] and a forwarder's table, of a mailbox its archiving alone, and of an add-on's table by forwarder id a forwarder's: none of [secrets], [browser], [ledger] or Amazon", async () => {
   const may = await settable();
-  expect([...new Set(may.map((key) => key.split(".")[0]))].sort()).toEqual(["dashboard", "declare", "forwarders", "mailboxes"]);
+  const byForwarder = (await addons()).flatMap((a) => a.byForwarder);
+  const ids = Object.keys(FORWARDER_TABLES);
+  const addonKey = (key: string): boolean => byForwarder.some((t) => key.startsWith(`${t}.`) && ids.includes(key.slice(t.length + 1)));
+  const core = may.filter((key) => !addonKey(key));
+  expect([...new Set(core.map((key) => key.split(".")[0]))].sort()).toEqual(["dashboard", "declare", "forwarders", "mailboxes"]);
   // A mailbox's archiving is a yes or a no: its folder is the one the server marks, never a value given.
   expect(may.filter((key) => key.startsWith("mailboxes.") && !key.endsWith(".archive"))).toEqual([]);
 });

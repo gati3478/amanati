@@ -124,8 +124,8 @@ export const u2gOpener = opener(
   (ug) => u2gSource(ug),
 );
 
-// One opener for each forwarder of forwarders.ts, in its order, which is the order of a profile's
-// sources.
+// One opener for each forwarder of forwarders.ts, in its order; a profile's sources take the
+// profile's own.
 export const OPENERS: readonly Opener[] = [boxetteOpener, camexOpener, u2gOpener];
 
 export const sourcesFor = (profile: Opened): ParcelSource[] => profile.scripted.map((s) => s.source());

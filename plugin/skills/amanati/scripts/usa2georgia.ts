@@ -10,8 +10,6 @@
 //   usa2georgia.ts ledger-add <entry.json> [--yes]   record which order lines a parcel holds
 //   usa2georgia.ts comment [--yes]                   each parcel on its way with the comment its ledger lines give; --yes writes it where none is
 //
-// `codes` is categories under its name before 4.5.0, and keeps working through 4.x.
-//
 // The spec is the invoice transcribed as printed, as for any forwarder;
 // forwarders/usa2georgia-rulings.md says what is declared from it.
 
@@ -56,7 +54,7 @@ const USAGE: Record<string, Shape> = {
   comment: { args: [], flags: ["--yes"] },
 };
 
-// A command's name before 4.5.0, with the name it has now.
+// A command's name before 4.5.0, refused with what replaced it.
 const OLD_NAMES = { codes: "categories" };
 
 function list(parcels: U2gParcel[], flights: ReadonlyMap<string, Flight>, all: boolean): void {

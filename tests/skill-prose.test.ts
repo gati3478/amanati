@@ -5,7 +5,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { PLUGIN_ROOT, REPO_ROOT, SKILL_ROOT } from "./harness.ts";
+import { PLUGIN_ROOT, REPO_ROOT, runScript, SKILL_ROOT, tempDir } from "./harness.ts";
 
 const SKILL = readFileSync(join(SKILL_ROOT, "SKILL.md"), "utf8");
 const WORDS_MAX = 1500;
@@ -57,6 +57,30 @@ test("every doc of the skill names only files that are there, in a command too",
   const named = docs.flatMap((f) => pathsIn(readFileSync(join(SKILL_ROOT, f), "utf8")).map((file) => ({ f, file })));
   expect(named.length).toBeGreaterThan(80);
   expect(named.filter(({ file }) => !isThere(file, /^(?:tests|plugin|skills)\//)).map(({ f, file }) => `${f}: ${file}`)).toEqual([]);
+});
+
+// A verb the skill's prose gives a script in a command, `camex.ts categories`, is one the script's
+// usage names: a verb renamed or refused fails here, not in a user's session.
+test("every verb a doc of the skill gives a script is one its usage names", async () => {
+  const docs = readdirSync(SKILL_ROOT, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".md"));
+  const scripts = new Set(readdirSync(join(SKILL_ROOT, "scripts")).filter((f) => f.endsWith(".ts")));
+  const given = docs.flatMap((f) =>
+    [...readFileSync(join(SKILL_ROOT, f), "utf8").matchAll(/`[^`\n]*`/g)].flatMap(([span]) =>
+      [...span.matchAll(/(?<![\w-])([\w-]+\.ts) ([a-z][\w-]*)/g)]
+        .filter(([, script]) => scripts.has(script!))
+        .map(([, script, verb]) => ({ f, script: script!, verb: verb! })),
+    ),
+  );
+  expect(given.length).toBeGreaterThan(30);
+
+  const usage = new Map<string, string>();
+  for (const script of new Set(given.map((g) => g.script))) {
+    const home = tempDir();
+    const { out, err } = await runScript(script, [], { HOME: home, XDG_CONFIG_HOME: join(home, "config") });
+    usage.set(script, out + err);
+  }
+  const unnamed = given.filter(({ script, verb }) => !new RegExp(`usage: .*\\b${verb}\\b`).test(usage.get(script)!));
+  expect(unnamed.map(({ f, script, verb }) => `${f}: ${script} ${verb}`)).toEqual([]);
 });
 
 // The repository's own docs, but DECISIONS.md, whose dated records name files as they were, and the

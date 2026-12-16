@@ -55,9 +55,10 @@ describe("the registry", () => {
 });
 
 describe("a profile's forwarders", () => {
-  test("give their sources in the registry's order, whatever the profile's", () => {
+  // Since 5.0.0 (FWD-12 of the v5 plan); before, the registry's order, whatever the profile's.
+  test("give their sources in the profile's order", () => {
     expect(three.forwarders.map((f) => f.id)).toEqual(["boxette", "other", "usa2georgia", "camex"]);
-    expect(sourcesFor(three).map((s) => s.forwarder)).toEqual(["boxette", "camex", "usa2georgia"]);
+    expect(sourcesFor(three).map((s) => s.forwarder)).toEqual(["boxette", "usa2georgia", "camex"]);
   });
 
   test("a source is opened anew each time it is asked for: no session is shared between two readers", () => {
@@ -86,8 +87,8 @@ describe("a profile's forwarders", () => {
     expect(Object.keys(three)).not.toContain("settings");
     expect(three.scripted.map((s) => ({ id: s.id, login: s.login }))).toEqual([
       { id: "boxette", login: "Test/Boxette" },
-      { id: "camex", login: "Test/Camex" },
       { id: "usa2georgia", login: "Test/U2G" },
+      { id: "camex", login: "Test/Camex" },
     ]);
   });
 

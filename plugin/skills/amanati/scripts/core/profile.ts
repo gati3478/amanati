@@ -35,15 +35,17 @@ export type Mailbox = {
   archive: string | null;
 };
 
-// What an add-on keeps in the profile (addon.ts): its own top-level tables, and its own keys of a
-// forwarder's table. They are checked by `read` alone, which gets them as written: `tables` by
-// name, `forwarders` by forwarder id, each holding only that add-on's keys. What it returns is
-// kept in `parts` under its id.
+// What an add-on keeps in the profile (addon.ts): its own top-level tables, checked by `read`
+// alone, which gets them as written, by name, beside the profile's forwarder ids. `byForwarder`
+// names those of its tables keyed by forwarder id, whose keys setup's `set`
+// writes. `moved`: a key it kept in a forwarder's table before 5.0.0, with the table it is in now;
+// one still there is refused naming its new place. What `read` returns is kept in `parts` under its id.
 export type ProfilePart = {
   id: string;
   tables: string[];
-  forwarderKeys: string[];
-  read(written: { tables: Table; forwarders: Record<string, Table> }): unknown;
+  byForwarder: string[];
+  moved?: Record<string, string>;
+  read(written: { tables: Table; forwarders: string[] }): unknown;
 };
 
 export type Profile = {
@@ -57,7 +59,7 @@ export type Profile = {
   browser: BrowserSettings; // userDataDir only where [browser] names one: a profile without reads as before
   amazon: { login: string } | null; // null without [amazon]: no Amazon orders are read
   forwarders: ForwarderProfile[]; // every [forwarders.<id>] table, a scripted forwarder's included
-  scripted: Scripted[]; // each scripted forwarder, opened (parcel-sources.ts), in the registry's order: its settings stay there
+  scripted: Scripted[]; // each scripted forwarder, opened (parcel-sources.ts), in the profile's order: its settings stay there
   parts: Map<string, unknown>; // by add-on: what each read from its own keys (ProfilePart)
   ledgerPath: string;
   mailboxes: Mailbox[];
@@ -201,13 +203,18 @@ export function parseProfile(
   const forwarders: ForwarderProfile[] = [];
   const opened = new Map<string, Scripted>();
   const readSecrets: Secrets = { manager, token, ...(account ? { account } : {}) };
-  const addonKeys = addons.flatMap((a) => a.forwarderKeys);
+  const moved = addons.flatMap((a) => Object.entries(a.moved ?? {}));
   for (const [id, v] of Object.entries(forwarderTables)) {
     const at = `forwarders.${id}`;
+    const left = moved.find(([key]) => (v as Table)[key] !== undefined);
+    if (left) {
+      fail(`${at}.${left[0]} is now ${left[1]}.${id}`);
+    }
+
     const scripted = registry[id];
     const t = scripted
-      ? table(v, at, ["name", ...scripted.required], ["room_codes", ...addonKeys, ...scripted.optional])
-      : table(v, at, ["name", "room_codes"], addonKeys);
+      ? table(v, at, ["name", ...scripted.required], ["room_codes", ...scripted.optional])
+      : table(v, at, ["name", "room_codes"]);
     const roomCodes = t.room_codes === undefined ? [] : list(t.room_codes, `${at}.room_codes`, str);
     forwarders.push({ id, name: str(t.name, `${at}.name`), roomCodes });
     // An opener speaks for its own table's reading (a copy with other defaults reads the same):
@@ -272,7 +279,7 @@ export function parseProfile(
       a.id,
       a.read({
         tables: only(top, a.tables),
-        forwarders: Object.fromEntries(Object.entries(forwarderTables).map(([id, v]) => [id, only(v as Table, a.forwarderKeys)])),
+        forwarders: forwarders.map((f) => f.id),
       }),
     ]),
   );
@@ -293,7 +300,7 @@ export function parseProfile(
     },
     amazon,
     forwarders,
-    scripted: openers.flatMap((o) => opened.get(o.id) ?? []),
+    scripted: [...opened.values()],
     parts,
     ledgerPath,
     mailboxes,

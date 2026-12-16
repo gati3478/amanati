@@ -1954,7 +1954,7 @@ describe("set", () => {
     expect(none.err.trim()).toBe("setup: mailbox one's server marks no archive folder: there is nowhere to move its mail to");
     for (const key of ["mailboxes.two.archive", "mailboxes.one.imap", "mailboxes.one.password"]) {
       const r = await named(w, ["set", key, "imaps://elsewhere.test:993"]);
-      expect(r.err.trim()).toStartWith(`setup: set writes an answer setup asked for, or an add-on's key of a forwarder, not ${key}: `);
+      expect(r.err.trim()).toStartWith(`setup: set writes an answer setup asked for, or an add-on's key for a forwarder, not ${key}: `);
     }
 
     expect(text(w)).toBe(SECRETS + MAILBOX("one"));
@@ -1989,7 +1989,7 @@ describe("set", () => {
     ] as const) {
       const r = await named(w, ["set", key, value], registry(w, "none"));
       expect(r.err.trim()).toStartWith(
-        `setup: set writes an answer setup asked for, or an add-on's key of a forwarder, not ${key}: ${ANSWERS}`,
+        `setup: set writes an answer setup asked for, or an add-on's key for a forwarder, not ${key}: ${ANSWERS}`,
       ); // an add-on's keys follow
       expect(r.out).toBe("");
     }

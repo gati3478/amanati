@@ -16,12 +16,10 @@
 //   boxette.ts create <spec.json> [--yes]       a preview; --yes files it
 //   boxette.ts update <shipmentId> <spec.json> [--yes]
 //   boxette.ts delete <shipmentId> [--yes]    previews; deletes with --yes, only while expected
-//   boxette.ts ledger                         the ledger's parcels and their order keys, checked against Boxette
 //   boxette.ts ledger-add <entry.json> [--yes] record a parcel filed before the ledger
-//   boxette.ts dismiss <id | forwarder:id | "shop #order" | sender-host> --reason <why> [--yes]   stop status raising it
 //
-// ledger and dismiss are ledger.ts check and ledger.ts dismiss, which need no Boxette table; the
-// verbs here keep working through 4.x.
+// dismiss and ledger, which were here before 4.5.0, are refused with ledger.ts dismiss and
+// ledger.ts check, which need no Boxette table.
 //
 // The spec is the invoice transcribed as printed; invoice.ts turns it into declared lines and
 // forwarders/boxette.md has the rules that fill it.
@@ -59,8 +57,7 @@ import {
 } from "./forwarders/boxette/boxette-plan.ts";
 import { AmbiguousWrite, ParcelError } from "./core/errors.ts";
 import { parseLedgerInput } from "./ledger/ledger-entry.ts";
-import { checkLedger } from "./ledger/ledger-check.ts";
-import { boxetteOpener, boxetteSource } from "./forwarders/parcel-sources.ts";
+import { boxetteOpener } from "./forwarders/parcel-sources.ts";
 import { readDismissals } from "./ledger/ledger-store.ts";
 import { formatMinor } from "./core/money.ts";
 import { normalizeStored, trackSuffix } from "./core/track.ts";
@@ -76,7 +73,6 @@ import {
   record as recordEntry,
   runFiling,
 } from "./forwarders/filing.ts";
-import { dismiss } from "./ledger/dismiss.ts";
 import { declarePolicy, loadProfile, type Profile } from "./core/profile.ts";
 
 // Shipped with the skill, read-only; a refresh goes to the cache, which wins when present.
@@ -207,12 +203,13 @@ const USAGE: Record<string, Shape> = {
   update: { args: ["shipmentId", "spec.json"], flags: ["--yes", "--body"] },
   delete: { args: ["shipmentId"], flags: ["--yes"] },
   "ledger-add": { args: ["entry.json"], flags: ["--yes"] },
-  dismiss: { args: ["target"], flags: ["--yes"], options: { "--reason": "why it is never filed here" }, required: ["--reason"] },
-  ledger: { args: [], flags: [] },
 };
 
+// Commands that were here before 4.5.0, with what replaced them.
+const OLD_NAMES = { dismiss: "ledger.ts dismiss", ledger: "ledger.ts check" };
+
 function parse(argv: string[]): Parsed {
-  const parsed = parseArgs(USAGE, argv, import.meta.path);
+  const parsed = parseArgs(USAGE, argv, import.meta.path, OLD_NAMES);
   if (["show", "update", "delete"].includes(parsed.cmd) && !/^\d+$/.test(parsed.pos[0]!)) {
     die(`${parsed.cmd}: shipmentId must be a number, got ${parsed.pos[0]}`);
   }
@@ -584,18 +581,8 @@ async function main(): Promise<void> {
       break;
     }
 
-    case "dismiss": {
-      await dismiss(profile, pos[0]!, opts.get("--reason")!, flags.has("--yes"));
-      break;
-    }
-
     case "ledger-add": {
       await ledgerAdd(bx, profile, pos[0]!, flags.has("--yes"));
-      break;
-    }
-
-    case "ledger": {
-      await checkLedger(profile, [{ name: BOXETTE_NAME, source: boxetteSource(bx) }]);
       break;
     }
   }

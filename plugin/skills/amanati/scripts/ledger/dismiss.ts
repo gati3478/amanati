@@ -1,10 +1,8 @@
 // dismiss.ts — an order, a parcel of any forwarder, or a sender that status should stop raising:
-// one ledger line with its reason. A command helper; ledger.ts carries the command, and boxette.ts
-// keeps the old verb.
+// one ledger line with its reason. A command helper; ledger.ts carries the command.
 
-import { die } from "../core/cli.ts";
+import { die, orList } from "../core/cli.ts";
 import { rewriteDashboard } from "../dashboard/dashboard-write.ts";
-import { BOXETTE_ID } from "../forwarders/boxette/boxette-rules.ts";
 import { parseKey } from "../core/order.ts";
 import { AMAZON_BRAND, HOSTNAME, isMailRelay, isSharedByShops, isUnder, shopBrand, shopHost } from "../core/shop.ts";
 import type { Dismissal } from "./ledger-format.ts";
@@ -26,14 +24,19 @@ export async function dismiss(profile: Profile, target: string, reason: string, 
   }
 
   const sender = target.toLowerCase();
-  // A parcel as the ledger keys it, "camex:2000000"; a bare id is Boxette's.
+  // A parcel as the ledger keys it, "camex:2000000"; a bare id only where the profile has one forwarder.
   const parcel = PARCEL_REF.exec(target);
-  if (parcel?.[1] && !profile.forwarders.some((f) => f.id === parcel[1])) {
-    die(`the profile has no forwarder ${parcel[1]}: it has ${profile.forwarders.map((f) => f.id).join(", ")}`);
+  const ids = profile.forwarders.map((f) => f.id);
+  if (parcel?.[1] && !ids.includes(parcel[1])) {
+    die(`the profile has no forwarder ${parcel[1]}: it has ${ids.join(", ")}`);
+  }
+
+  if (parcel && !parcel[1] && ids.length !== 1) {
+    die(`parcel ${parcel[2]} names no forwarder: dismiss it as ${orList(ids.map((id) => `${id}:${parcel[2]}`))}`);
   }
 
   const d: Dismissal = parcel
-    ? { at: now(), event: "not-filed", forwarder: parcel[1] ?? BOXETTE_ID, parcel: Number(parcel[2]), reason: reason.trim() }
+    ? { at: now(), event: "not-filed", forwarder: parcel[1] ?? ids[0]!, parcel: Number(parcel[2]), reason: reason.trim() }
     : ORDER_REF.test(target)
       ? { at: now(), event: "not-filed", order: target, reason: reason.trim() }
       : HOSTNAME.test(sender)

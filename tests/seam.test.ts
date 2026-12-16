@@ -30,37 +30,44 @@ describe("finding add-ons", () => {
 
 describe("an add-on's keys of the profile", () => {
   const TOML =
-    '[secrets]\nmanager = "proton-pass"\n\n[forwarders.far]\nname = "Far"\nroom_codes = ["F1"]\ncolour = "red"\n\n[notes]\nfile = "n.md"\n\n[dashboard]\nurl = "https://example.test/d"\n';
+    '[secrets]\nmanager = "proton-pass"\n\n[forwarders.far]\nname = "Far"\nroom_codes = ["F1"]\n\n[notes]\nfile = "n.md"\n\n[notes.colours]\nfar = "red"\n\n[dashboard]\nurl = "https://example.test/d"\n';
+  const coloured = (toml: string): string => toml.replace('room_codes = ["F1"]\n', 'room_codes = ["F1"]\ncolour = "red"\n');
   const part = (seen: unknown[]): ProfilePart => ({
     id: "notes",
     tables: ["notes"],
-    forwarderKeys: ["colour"],
+    byForwarder: ["notes.colours"],
+    moved: { colour: "notes.colours" },
     read: (written) => {
       seen.push(written);
       return "read";
     },
   });
 
-  test("reach it as written, only its own, and what it reads is kept under its id", () => {
+  test("reach it as written, only its own, beside the profile's forwarders; what it reads is kept under its id", () => {
     const seen: unknown[] = [];
     const profile = parseProfile(TOML, "/p", "/d", {}, "/c", [part(seen)]);
-    expect(seen).toEqual([{ tables: { notes: { file: "n.md" } }, forwarders: { far: { colour: "red" } } }]);
+    expect(seen).toEqual([{ tables: { notes: { file: "n.md", colours: { far: "red" } } }, forwarders: ["far"] }]);
     expect(profile.parts).toEqual(new Map([["notes", "read"]]));
     expect(profile.forwarders).toEqual([{ id: "far", name: "Far", roomCodes: ["F1"] }]);
   });
 
   test("with no add-on to own them, a table and a forwarder's key are unknown keys, refused by name", () => {
     expect(() => parseProfile(TOML, "/p", "/d", {}, "/c")).toThrow(/unknown key "notes"/);
-    expect(() => parseProfile(TOML.replace(/\[notes\]\nfile = "n.md"\n/, ""), "/p", "/d", {}, "/c")).toThrow(
-      /forwarders\.far: unknown key "colour"/,
-    );
+    expect(() =>
+      parseProfile(coloured(TOML.replace(/\[notes\]\nfile = "n.md"\n\n\[notes.colours\]\nfar = "red"\n/, "")), "/p", "/d", {}, "/c"),
+    ).toThrow(/forwarders\.far: unknown key "colour"/);
+  });
+
+  // Since 5.0.0 a forwarder's table holds the core's keys alone.
+  test("a key it moved out of a forwarder's table is refused, naming where it is now", () => {
+    expect(() => parseProfile(coloured(TOML), "/p", "/d", {}, "/c", [part([])])).toThrow("forwarders.far.colour is now notes.colours.far");
   });
 
   test("its own refusal stops the profile, as any key's does", () => {
     const strict: ProfilePart = {
       id: "notes",
       tables: ["notes"],
-      forwarderKeys: ["colour"],
+      byForwarder: [],
       read: () => {
         throw new Error("notes.file must end in .txt");
       },

@@ -4,7 +4,7 @@
 // can append. The checks live in ledger-check.ts and dismiss.ts; this file is the command line.
 //
 //   ledger.ts check     a verdict per forwarder, then entries its list contradicts and live parcels the ledger lacks
-//   ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   stop status raising it
+//   ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   stop status raising it; a bare id only with one forwarder
 
 import { parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { dismiss } from "./ledger/dismiss.ts";

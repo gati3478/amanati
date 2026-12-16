@@ -29,7 +29,7 @@ bun $S/usa2georgia.ts ledger-add entry.json # the order lines of a parcel declar
 bun $S/usa2georgia.ts comment               # each parcel on its way with the comment its ledger lines give; --yes writes it where none is
 bun $S/boxette.ts login                     # signs in and caches the token; prints where, never the token
 bun $S/boxette.ts categories [--refresh]    # Boxette's category list; --refresh reads it again into the cache
-bun $S/ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; another forwarder's parcel as status prints it, camex:2000000
+bun $S/ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; a parcel as status prints it, camex:2000000 (a bare id only with one forwarder)
 bun $S/mail.ts eml <account> <mailbox> <id> <out.eml>          # one raw message
 bun $S/mail.ts pdf <in.eml> <out.pdf>                           # a saved message, printed
 bun $S/mail.ts inbox <account> <query>                          # the inbox's matches, for archive (an opted-in mailbox only)

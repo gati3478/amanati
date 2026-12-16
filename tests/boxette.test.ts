@@ -85,7 +85,16 @@ async function setup(s: Setup = {}) {
       : [];
   };
 
-  return { fake, env, spec, dir, ledger, run: (args: string[]) => runScript("boxette.ts", args, env) };
+  return {
+    fake,
+    env,
+    spec,
+    dir,
+    ledger,
+    run: (args: string[]) => runScript("boxette.ts", args, env),
+    // dismiss and the ledger's check, which boxette.ts took before 5.0.0.
+    ledgerRun: (args: string[]) => runScript("ledger.ts", args, env),
+  };
 }
 
 // A ledger that reads but takes no append: the filing's checks pass, its record fails.
@@ -750,7 +759,7 @@ describe("the ledger", () => {
     const r = await t.run(["ledger-add", path, "--yes"]);
     expect([r.code, r.err]).toEqual([0, ""]);
     expect(t.ledger()).toMatchObject([{ parcel: 7, declared: 3690, lines: [{ declared: 3691 }] }]);
-    expect((await t.run(["ledger"])).out.trim()).toBe("1 entry matches Boxette");
+    expect((await t.ledgerRun(["check"])).out.trim()).toBe("1 entry matches Boxette");
 
     writeFileSync(path, JSON.stringify({ parcel: 7, lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 36.92, declared: 36.92 }] }));
     expect((await t.run(["ledger-add", path, "--yes"])).err).toContain(
@@ -777,7 +786,7 @@ describe("the ledger", () => {
     ];
     writeFileSync(ledgerFile(t.dir), `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`);
 
-    const r = await t.run(["ledger"]);
+    const r = await t.ledgerRun(["check"]);
     expect(r.code).toBe(0);
     expect(r.out.split("\n")[0]).toBe("1 entry matches Boxette; 1 entry does not");
     expect(r.out).toContain("9  1Z9  $20.00  a.com #1 /1");
@@ -1089,38 +1098,40 @@ describe("dismissals", () => {
       .map((l) => JSON.parse(l))
       .filter((e) => e.event === "not-filed");
 
-  test("dismiss previews, and appends with --yes: a parcel by id, an order by its key", async () => {
+  test("dismiss previews, and appends with --yes: a parcel by its key, an order by its key", async () => {
     const t = await setup({ parcels: [parcel({ shipmentId: 4 })] });
-    const preview = await t.run(["dismiss", "4", "--reason", "filed before the ledger"]);
+    const preview = await t.ledgerRun(["dismiss", "boxette:4", "--reason", "filed before the ledger"]);
     expect(preview.out).toContain("not appended: run again with --yes");
     expect(existsSync(ledgerFile(t.dir)) ? notFiledLines(t) : []).toEqual([]);
-    expect((await t.run(["dismiss", "4", "--reason", "filed before the ledger", "--yes"])).code).toBe(0);
-    expect((await t.run(["dismiss", "amazon.com #111-1", "--reason", "ships to USA2Georgia", "--yes"])).code).toBe(0);
+    expect((await t.ledgerRun(["dismiss", "boxette:4", "--reason", "filed before the ledger", "--yes"])).code).toBe(0);
+    expect((await t.ledgerRun(["dismiss", "amazon.com #111-1", "--reason", "ships to USA2Georgia", "--yes"])).code).toBe(0);
     expect(notFiledLines(t)).toMatchObject([
       { forwarder: "boxette", parcel: 4, reason: "filed before the ledger" },
       { order: "amazon.com #111-1", reason: "ships to USA2Georgia" },
     ]);
   });
 
-  test("a parcel is dismissed by its forwarder's key, as status prints it; a bare id is Boxette's, and a forwarder the profile lacks is refused", async () => {
+  test("a parcel is dismissed by its forwarder's key, as status prints it; a bare id, with two forwarders, and a forwarder the profile lacks are refused", async () => {
     const t = await setup({
       parcels: [parcel({ shipmentId: 4 })],
       profile: (toml) => `${toml}\n[forwarders.elsewhere]\nname = "Elsewhere"\nroom_codes = ["EW0000"]\n`,
     });
-    expect((await t.run(["dismiss", "boxette:4", "--reason", "r", "--yes"])).code).toBe(0);
-    expect((await t.run(["dismiss", "elsewhere:5", "--reason", "r", "--yes"])).code).toBe(0);
+    expect((await t.ledgerRun(["dismiss", "boxette:4", "--reason", "r", "--yes"])).code).toBe(0);
+    expect((await t.ledgerRun(["dismiss", "elsewhere:5", "--reason", "r", "--yes"])).code).toBe(0);
     expect(notFiledLines(t)).toMatchObject([
       { forwarder: "boxette", parcel: 4 },
       { forwarder: "elsewhere", parcel: 5 },
     ]);
-    const r = await t.run(["dismiss", "nowhere:4", "--reason", "r", "--yes"]);
+    const r = await t.ledgerRun(["dismiss", "nowhere:4", "--reason", "r", "--yes"]);
     expect(r.err).toContain("the profile has no forwarder nowhere");
+    const bare = await t.ledgerRun(["dismiss", "4", "--reason", "r", "--yes"]);
+    expect([bare.code, bare.err]).toEqual([1, "ledger: parcel 4 names no forwarder: dismiss it as boxette:4, other:4 or elsewhere:4\n"]);
     expect(notFiledLines(t).length).toBe(2);
   });
 
   test("an order under a mail relay is refused: dismissing it would silence every shop the relay mails for", async () => {
     const t = await setup();
-    const r = await t.run(["dismiss", "t.shopifyemail.com #1001", "--reason", "ships elsewhere", "--yes"]);
+    const r = await t.ledgerRun(["dismiss", "t.shopifyemail.com #1001", "--reason", "ships elsewhere", "--yes"]);
     expect(r.code).toBe(1);
     expect(r.err).toContain(
       't.shopifyemail.com sends mail for many shops: dismiss the order under the shop\'s own site, as "shop.com #1001"',
@@ -1130,19 +1141,19 @@ describe("dismissals", () => {
 
   test("dismiss names a sender host: a preview, then the lowercased host with --yes", async () => {
     const t = await setup();
-    const preview = await t.run(["dismiss", "Email.Shop.test", "--reason", "digital"]);
+    const preview = await t.ledgerRun(["dismiss", "Email.Shop.test", "--reason", "digital"]);
     expect(preview.code).toBe(0);
     expect(preview.out).toContain('"shop":"email.shop.test"');
     expect(preview.out).toContain("not appended: run again with --yes");
     expect(existsSync(ledgerFile(t.dir)) ? notFiledLines(t) : []).toEqual([]);
-    expect((await t.run(["dismiss", "email.shop.test", "--reason", "digital", "--yes"])).code).toBe(0);
+    expect((await t.ledgerRun(["dismiss", "email.shop.test", "--reason", "digital", "--yes"])).code).toBe(0);
     expect(notFiledLines(t)).toMatchObject([{ event: "not-filed", shop: "email.shop.test", reason: "digital" }]);
   });
 
   test("a sender host is refused when it is a mail relay, one of the user's own mailboxes, or not a hostname", async () => {
     const t = await setup();
     const refused = async (target: string, line: string) => {
-      const r = await t.run(["dismiss", target, "--reason", "digital", "--yes"]);
+      const r = await t.ledgerRun(["dismiss", target, "--reason", "digital", "--yes"]);
       expect(r.code).toBe(1);
       expect(r.err).toContain(line);
     };
@@ -1157,8 +1168,8 @@ describe("dismissals", () => {
   test("a sender host is refused when many shops share it (a store platform, a bare suffix) or the user's own mailbox is under it", async () => {
     const t = await setup({ profile: (toml) => toml.replace("someone@proton.test", "someone@mail.proton.test") });
     const refused = async (target: string, line: string) => {
-      const r = await t.run(["dismiss", target, "--reason", "digital", "--yes"]);
-      expect([r.code, r.err.trim().split("\n").at(-1)]).toEqual([1, `boxette: ${line}`]);
+      const r = await t.ledgerRun(["dismiss", target, "--reason", "digital", "--yes"]);
+      expect([r.code, r.err.trim().split("\n").at(-1)]).toEqual([1, `ledger: ${line}`]);
     };
     await refused("myshopify.com", "myshopify.com is shared by many shops: dismiss the shop's own host");
     await refused("co.uk", "co.uk is shared by many shops: dismiss the shop's own host");
@@ -1167,7 +1178,7 @@ describe("dismissals", () => {
 
     // A shop's own host on the platform or under the suffix is one shop, as is a host that only starts like a suffix.
     for (const host of ["brand.myshopify.com", "brand.co.uk", "co.brand.test"]) {
-      expect((await t.run(["dismiss", host, "--reason", "digital", "--yes"])).code).toBe(0);
+      expect((await t.ledgerRun(["dismiss", host, "--reason", "digital", "--yes"])).code).toBe(0);
     }
 
     expect(notFiledLines(t)).toMatchObject([{ shop: "brand.myshopify.com" }, { shop: "brand.co.uk" }, { shop: "co.brand.test" }]);
@@ -1177,7 +1188,7 @@ describe("dismissals", () => {
   test("an Amazon sender host is refused: it mails real orders", async () => {
     const t = await setup();
     for (const host of ["amazon.com", "marketplace.amazon.co.uk"]) {
-      const r = await t.run(["dismiss", host, "--reason", "digital", "--yes"]);
+      const r = await t.ledgerRun(["dismiss", host, "--reason", "digital", "--yes"]);
       expect(r.code).toBe(1);
       expect(r.err).toContain(`${host} mails real orders: dismiss an order, not the sender`);
     }
@@ -1199,27 +1210,27 @@ describe("dismissals", () => {
     const ledger = (...entries: unknown[]) => writeFileSync(ledgerFile(t.dir), entries.map((e) => `${JSON.stringify(e)}\n`).join(""));
 
     ledger(entry(7, ["store.shop.test #W0000001 /1", "store.shop.test #W0000001 /2"]), entry(8, ["other.test #W0000009 /1"]));
-    const one = await t.run(["dismiss", "email.shop.test", "--reason", "digital"]);
+    const one = await t.ledgerRun(["dismiss", "email.shop.test", "--reason", "digital"]);
     expect(one.out.trim().split("\n")[0]).toBe("the ledger files 1 order of shop: mail from email.shop.test will no longer raise new ones");
     expect(one.out.trim().split("\n")[1]).toContain('"shop":"email.shop.test"');
 
     ledger(entry(7, ["store.shop.test #W0000001 /1"]), entry(8, ["shop.test #W0000002 /1"]));
-    const many = await t.run(["dismiss", "email.shop.test", "--reason", "digital", "--yes"]);
+    const many = await t.ledgerRun(["dismiss", "email.shop.test", "--reason", "digital", "--yes"]);
     expect(many.code).toBe(0);
     expect(many.out.trim().split("\n")[0]).toBe(
       "the ledger files 2 orders of shop: mail from email.shop.test will no longer raise new ones",
     );
     expect(notFiledLines(t)).toMatchObject([{ shop: "email.shop.test" }]);
 
-    const none = await t.run(["dismiss", "receipts.other-brand.test", "--reason", "digital"]);
+    const none = await t.ledgerRun(["dismiss", "receipts.other-brand.test", "--reason", "digital"]);
     expect(none.out).not.toContain("the ledger files");
   });
 
   test("a sender already dismissed is said so with its earlier reason, and nothing is appended", async () => {
     const t = await setup();
-    await t.run(["dismiss", "email.shop.test", "--reason", "digital", "--yes"]);
+    await t.ledgerRun(["dismiss", "email.shop.test", "--reason", "digital", "--yes"]);
     for (const flags of [[], ["--yes"]]) {
-      const r = await t.run(["dismiss", "Email.Shop.test", "--reason", "again", ...flags]);
+      const r = await t.ledgerRun(["dismiss", "Email.Shop.test", "--reason", "again", ...flags]);
       expect(r.code).toBe(0);
       expect(r.out.trim()).toBe("email.shop.test is already dismissed: digital");
     }
@@ -1228,12 +1239,12 @@ describe("dismissals", () => {
 
   test("a sender under a host already dismissed is said so, naming that host, and nothing is appended; the host above a dismissed one still is", async () => {
     const t = await setup();
-    await t.run(["dismiss", "email.shop.test", "--reason", "digital", "--yes"]);
-    const under = await t.run(["dismiss", "eu.email.shop.test", "--reason", "again", "--yes"]);
+    await t.ledgerRun(["dismiss", "email.shop.test", "--reason", "digital", "--yes"]);
+    const under = await t.ledgerRun(["dismiss", "eu.email.shop.test", "--reason", "again", "--yes"]);
     expect([under.code, under.out.trim()]).toEqual([0, "eu.email.shop.test is already dismissed, under email.shop.test: digital"]);
     expect(notFiledLines(t)).toHaveLength(1);
 
-    expect((await t.run(["dismiss", "shop.test", "--reason", "all of it", "--yes"])).code).toBe(0);
+    expect((await t.ledgerRun(["dismiss", "shop.test", "--reason", "all of it", "--yes"])).code).toBe(0);
     expect(notFiledLines(t)).toMatchObject([{ shop: "email.shop.test" }, { shop: "shop.test" }]);
   });
 
@@ -1308,7 +1319,7 @@ describe("verdicts, not dumps", () => {
       ledgerFile(t.dir),
       `${JSON.stringify({ at: "2026-11-17T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: null, currency: "USD", declared: 2000, lines: [{ key: "a.com #1 /1", title: "x", qty: 1, paid: 2000, declared: 2000 }] })}\n`,
     );
-    const r = await t.run(["ledger"]);
+    const r = await t.ledgerRun(["check"]);
     expect(r.out.split("\n")[0]).toBe("1 entry matches Boxette; 1 live parcel has no order on record");
     expect(r.out).toContain("parcel 8 (other.example): no order on record");
   });

@@ -9,9 +9,6 @@
 //   camex.ts ledger-add <entry.json> [--yes]   record which order lines a parcel holds
 //   camex.ts ledger-move <advance> <id> [--yes] a parcel declared in advance, listed under a new id on arrival: its lines move there
 //
-// `types` and `arrived` are categories and ledger-move under their names before 4.5.0, and keep
-// working through 4.x.
-//
 // The spec is the invoice transcribed as printed, as for any forwarder; forwarders/camex-rulings.md
 // says what is declared from it.
 
@@ -59,7 +56,7 @@ const USAGE: Record<string, Shape> = {
   "ledger-move": { args: ["advance", "id"], flags: ["--yes"] },
 };
 
-// A command's name before 4.5.0, with the name it has now.
+// Commands' names before 4.5.0, refused with what replaced them.
 const OLD_NAMES = { types: "categories", arrived: "ledger-move" };
 
 const FLAGS: [string, (p: CamexParcel) => boolean][] = [
@@ -257,13 +254,13 @@ async function ledgerAdd(parcels: CamexParcel[], profile: Profile, input: Ledger
 }
 
 async function main(): Promise<void> {
-  const { cmd, typed, pos, flags } = parseArgs(USAGE, process.argv.slice(2), import.meta.path, OLD_NAMES);
+  const { cmd, pos, flags } = parseArgs(USAGE, process.argv.slice(2), import.meta.path, OLD_NAMES);
   if (cmd === "update" && !/^\d+$/.test(pos[0]!)) {
     die(`update: id must be a number, got ${pos[0]}`);
   }
 
   if (cmd === "ledger-move" && !pos.every((x) => /^\d+$/.test(x))) {
-    die(`${typed}: ids are numbers, got ${pos.join(" and ")}`);
+    die(`${cmd}: ids are numbers, got ${pos.join(" and ")}`);
   }
 
   const profile = await loadProfile(process.env);

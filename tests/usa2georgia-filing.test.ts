@@ -543,8 +543,8 @@ describe("the command", () => {
       "8519-1  Audio equipment parts",
       "9503  Toys",
     ]);
-    // `codes`, its name before 4.5.0, is the same command, and usage no longer names it.
-    expect(await s.run(["codes"])).toEqual(named);
+    // `codes`, its name before 4.5.0, is refused with its replacement, and usage no longer names it.
+    expect(await s.run(["codes"])).toEqual({ code: 1, out: "", err: "usa2georgia: codes is now usa2georgia.ts categories\n" });
     const usage = (await s.run(["nope"])).err;
     expect(usage).toContain("| categories |");
     expect(usage).not.toContain("codes");

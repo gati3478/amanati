@@ -492,11 +492,16 @@ describe("camex.ts create and update", () => {
     ]);
   });
 
-  test("categories: the form's package types, for a spec's categoryId; `types`, its name before 4.5.0, is the same command", async () => {
+  test("categories: the form's package types, for a spec's categoryId; `types` and `arrived`, names before 4.5.0, are refused with their replacement", async () => {
     const s = setup();
     const named = await s.run(["categories"]);
     expect(named.out.trim().split("\n")).toEqual(["9  Other", "1  Clothing", "23  CD/ DVD", "8  Books"]);
-    expect(await s.run(["types"])).toEqual(named);
+    expect(await s.run(["types"])).toEqual({ code: 1, out: "", err: "camex: types is now camex.ts categories\n" });
+    expect(await s.run(["arrived", "5000000", "20000001", "--yes"])).toEqual({
+      code: 1,
+      out: "",
+      err: "camex: arrived is now camex.ts ledger-move\n",
+    });
     const usage = (await s.run(["nope"])).err;
     expect(usage).toContain("| categories |");
     expect(usage).toContain("| ledger-move <advance> <id> [--yes]");
