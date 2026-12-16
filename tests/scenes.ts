@@ -121,11 +121,11 @@ export function scene(name: SceneName, at: string, extras: Extras = NO_EXTRAS): 
 
   const moma = view({ id: 4335, shop: "store.moma.org", stage: "transit", declared: 5178, since: day(-6), eta: day(5) });
   const books = view({ id: 7866, shop: "amazon.com", stage: "transit", declared: 9303, since: day(-6), eta: day(5) });
-  const scents = view({ id: 6781, shop: "scentsplit.example", stage: "transit", declared: 3906, since: day(-14), eta: day(-2) });
+  const scents = view({ id: 6781, shop: "decants.example", stage: "transit", declared: 3906, since: day(-14), eta: day(-2) });
   const lucky = view({
     forwarder: "usa2georgia",
     id: 5758,
-    shop: "luckyscent.example",
+    shop: "perfume.example",
     stage: "transit",
     declared: 8762,
     since: day(-7),
@@ -164,10 +164,10 @@ export function scene(name: SceneName, at: string, extras: Extras = NO_EXTRAS): 
     origin: "gb",
   });
   const crystals = view({ id: 3333, shop: "crystals.example", stage: "warehouse", declared: 11604, since: day(-3) });
-  const hoodie = view({ id: 4235, shop: "teddyfresh.example", stage: "warehouse", declared: 7200, since: day(-2) });
-  const cap = view({ id: 4236, shop: "teddyfresh.example", stage: "expected", declared: 4800 });
+  const hoodie = view({ id: 4235, shop: "apparel.example", stage: "warehouse", declared: 7200, since: day(-2) });
+  const cap = view({ id: 4236, shop: "apparel.example", stage: "expected", declared: 4800 });
   // The one parcel no order is on record for.
-  const keys = view({ id: 992, shop: "hack2you.example", stage: "expected", declared: 4505, since: day(-3), track: track(1992) });
+  const keys = view({ id: 992, shop: "keycaps.example", stage: "expected", declared: 4505, since: day(-3), track: track(1992) });
   const pins = view({ forwarder: "usa2georgia", id: 6666, shop: "pins.example", stage: "expected", notDeclared: true });
   const parcels: ParcelView[] = [moma, books, scents, lucky, coat, lens, vinyl, zines, crystals, hoodie, cap, keys, pins, ...landed(day)];
   const mailed = (order: string, subject: string, ago: number) => ({

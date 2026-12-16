@@ -1,5 +1,6 @@
 // released.ts — the files a release carries: what `git archive` takes, less what .gitattributes marks
-// export-ignore. The leak tests read these, and the plugin folder's test holds no test file among them.
+// export-ignore, and the add-on's words none of them may say. The leak tests read these, the plugin
+// folder's test holds no test file among them, and tools/release.ts scans the public clone with them.
 
 export const EXPORT_IGNORE = "export-ignore";
 
@@ -30,4 +31,38 @@ export async function releaseFiles(root: string): Promise<string[]> {
   const leftOut = await leftOutOfReleases(root, there);
 
   return there.filter((f) => !leftOut.has(f));
+}
+
+// The first add-on keeps one person's spending sheet, and no release carries it (ruled 30-11-2026).
+// What a visitor reads first, and a release's public message, say nothing of an add-on at all.
+export const OF_THE_ADDON = /spending|planner|\bsheets?\b|\badd-?ons?\b/i;
+
+// The core names no add-on's product. A release's files say "an add-on" where one has a part, and
+// never what the first one is for (the plan's ADDON-5 and ADDON-6, 12-12-2026). The files that
+// may, each with why: a new one is added here by name, never by a wider pattern.
+export const OF_THE_SHEET = /spending|planner|\bsheets?\b/i;
+export const MAY_NAME_THE_SHEET: Record<string, string> = {
+  "docs/DECISIONS.md": "dated decisions, kept as they were written",
+  "plugin/skills/amanati/forwarders/usa2georgia-rulings.md": "dated rulings, kept as they were written",
+  "tests/released.ts": "this rule's own words",
+  "tests/leaks.test.ts": "this rule's own tests",
+  "tests/addon-words.ts": "the first add-on's id and file names, said once for the tests that hold the core silent without it",
+  "tests/layers.test.ts": "holds that no core script is the sheet's or imports one, so it names them",
+  "tests/harness-neutral.test.ts": "lists a harness's own tool names, a Sheets connector among them, as words the skill may not say",
+};
+const TEXT = /\.(ts|md|json|toml|html|sh|yml|yaml|css|txt|snap)$/;
+
+// Each line of a file a release under `root` carries that names the sheet, as "file:line", but in
+// the files allowed above.
+export async function sheetLines(root: string): Promise<string[]> {
+  const said: string[] = [];
+  for (const f of (await releaseFiles(root)).filter((f) => TEXT.test(f) && !(f in MAY_NAME_THE_SHEET))) {
+    (await Bun.file(`${root}/${f}`).text()).split("\n").forEach((line, i) => {
+      if (OF_THE_SHEET.test(line)) {
+        said.push(`${f}:${i + 1}`);
+      }
+    });
+  }
+
+  return said;
 }

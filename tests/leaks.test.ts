@@ -3,7 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { FORWARDERS } from "../plugin/skills/amanati/scripts/forwarders/forwarders.ts";
-import { EXPORT_IGNORE, releaseFiles } from "./released.ts";
+import { EXPORT_IGNORE, MAY_NAME_THE_SHEET, OF_THE_ADDON, OF_THE_SHEET, releaseFiles, sheetLines } from "./released.ts";
 
 const ORDER_AFTER_HASH = /#[A-Z]{0,4}-?\d{6,}\b/g; // a shop's order after # ("#M0000000001", "#MPR-0000001")
 // A forwarder's parcel id, after "parcel " or as the ledger names it ("boxette:"), for each
@@ -87,10 +87,8 @@ test("no tracked file but the licence and the manifests names a person who commi
   expect(named).toEqual([]);
 });
 
-// What a visitor reads first says nothing of an add-on: the one there is keeps one person's
-// spending sheet, and no release carries it (ruled 30-11-2026).
-const FIRST_READ = ["README.md", "plugin/.claude-plugin/plugin.json", ".claude-plugin/marketplace.json"];
-const OF_THE_ADDON = /spending|planner|\bsheets?\b|\badd-?ons?\b/i;
+// What a visitor reads first says nothing of an add-on (ruled 30-11-2026): OF_THE_ADDON says why.
+const FIRST_READ = ["README.md", "plugin/.claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "CHANGELOG.md"];
 
 test("the README and the manifests say nothing of an add-on or its sheet", async () => {
   const root = (await Bun.$`git rev-parse --show-toplevel`.cwd(import.meta.dir).text()).trim();
@@ -106,32 +104,10 @@ test("the README and the manifests say nothing of an add-on or its sheet", async
   expect(said).toEqual([]);
 });
 
-// The core names no add-on's product. A release's files say "an add-on" where one has a part, and
-// never what the first one is for (the plan's ADDON-5 and ADDON-6, 12-12-2026). The files that
-// may, each with why: a new one is added here by name, never by a wider pattern.
-const OF_THE_SHEET = /spending|planner|\bsheets?\b/i;
-const MAY_NAME_THE_SHEET: Record<string, string> = {
-  "docs/DECISIONS.md": "dated decisions, kept as they were written",
-  "plugin/skills/amanati/forwarders/usa2georgia-rulings.md": "dated rulings, kept as they were written",
-  "tests/leaks.test.ts": "this rule's own words",
-  "tests/addon-words.ts": "the first add-on's id and file names, said once for the tests that hold the core silent without it",
-  "tests/layers.test.ts": "holds that no core script is the sheet's or imports one, so it names them",
-  "tests/harness-neutral.test.ts": "lists a harness's own tool names, a Sheets connector among them, as words the skill may not say",
-};
-const TEXT = /\.(ts|md|json|toml|html|sh|yml|yaml|css|txt|snap)$/;
-
 test("no file a release carries names the sheet, but those listed by name with why", async () => {
   const root = (await Bun.$`git rev-parse --show-toplevel`.cwd(import.meta.dir).text()).trim();
-  const said: string[] = [];
-  for (const f of (await releaseFiles(root)).filter((f) => TEXT.test(f) && !(f in MAY_NAME_THE_SHEET))) {
-    (await Bun.file(`${root}/${f}`).text()).split("\n").forEach((line, i) => {
-      if (OF_THE_SHEET.test(line)) {
-        said.push(`${f}:${i + 1}`);
-      }
-    });
-  }
 
-  expect(said).toEqual([]);
+  expect(await sheetLines(root)).toEqual([]);
   // An entry whose file is gone or says nothing of it is a hole in the list.
   for (const f of Object.keys(MAY_NAME_THE_SHEET)) {
     expect(OF_THE_SHEET.test(await Bun.file(`${root}/${f}`).text()), f).toBe(true);

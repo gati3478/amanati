@@ -27,10 +27,11 @@ const PDF_OPTIONS = {
 const PDF_ENCODING = "base64";
 
 // A picture of a page: the viewport it is laid out in before its whole height is measured, and
-// two device pixels a CSS pixel, as a phone or a laptop's own screen shows it.
+// two device pixels a CSS pixel, as a phone or a laptop's own screen shows it. `height`: only the
+// page's top, that many CSS pixels high, where the whole page would be too tall to show.
 const SHOT_VIEWPORT_HEIGHT = 800;
 const SHOT_SCALE = 2;
-export type Shot = { width: number; scheme: "light" | "dark" };
+export type Shot = { width: number; scheme: "light" | "dark"; height?: number };
 const BODY_ENCODING = "base64";
 const REDIRECT_MIN = 300;
 const REDIRECT_MAX = 399;
@@ -264,7 +265,7 @@ export async function openTab(base: string, attachMs: number = COMMAND_TIMEOUT_M
       return new Uint8Array(Buffer.from(r.data, PDF_ENCODING));
     },
 
-    screenshot: async ({ width, scheme }) => {
+    screenshot: async ({ width, scheme, height }) => {
       await session.send("Emulation.setDeviceMetricsOverride", {
         width,
         height: SHOT_VIEWPORT_HEIGHT,
@@ -276,7 +277,7 @@ export async function openTab(base: string, attachMs: number = COMMAND_TIMEOUT_M
       const r = await session.send("Page.captureScreenshot", {
         format: "png",
         captureBeyondViewport: true,
-        clip: { x: 0, y: 0, width, height: Math.ceil(cssContentSize?.height ?? SHOT_VIEWPORT_HEIGHT), scale: 1 },
+        clip: { x: 0, y: 0, width, height: height ?? Math.ceil(cssContentSize?.height ?? SHOT_VIEWPORT_HEIGHT), scale: 1 },
       });
       if (typeof r.data !== "string" || !r.data) {
         throw new BrowserError("the browser drew no picture");

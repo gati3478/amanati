@@ -71,4 +71,4 @@ Only `[secrets]`, `[declare]` and a forwarder are needed. Without `[dashboard]`,
 
 ## Not on macOS
 
-The scripts were built and run on macOS. On Linux the keyring is `secret-tool`, and where Chromium is looked for and how each program is said to be installed are a table read from the distributions, not from a run: none of it has been tried there. `doctor.ts` says what is missing; a Chromium elsewhere is named by the user in the profile's `[browser] chromium`.
+The scripts were built and run on macOS. On Linux the keyring is `secret-tool`, and where Chromium is looked for and how each program is said to be installed are a table: Debian's half ran on 13-12-2026, in a container; dnf's and pacman's names are read from the distributions, not run. `doctor.ts` says what is missing; a Chromium elsewhere is named by the user in the profile's `[browser] chromium`.

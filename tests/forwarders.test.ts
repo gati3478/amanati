@@ -10,6 +10,7 @@ import { FORWARDER_TABLES, FORWARDERS } from "../plugin/skills/amanati/scripts/f
 import {
   boxetteOpener,
   camexOpener,
+  type Opener,
   opener,
   OPENERS,
   sourcesFor,
@@ -26,6 +27,18 @@ const proton = await Bun.file(join(FIXTURES, "profile-proton.toml")).text();
 const U2G = '\n[forwarders.usa2georgia]\nname = "USA2Georgia"\nlogin = "Test/U2G"\nroom_codes = ["UG0000"]\n';
 const CAMEX = '\n[forwarders.camex]\nname = "Camex"\nlogin = "Test/Camex"\nroom_codes = ["CX0000"]\nhanded_over = [20000003]\n';
 const three = parseProfile(proton + U2G + CAMEX, FIXTURES);
+
+// A client whose every method answers that the account holds nothing: a source built on it says
+// which keys its account() answers, and reaches no site. `then` stays unanswered, or an await of
+// the client itself would wait for ever.
+const ANY_CLIENT = new Proxy({}, { get: (_, key) => (key === "then" ? undefined : async () => ({ own: null, choices: [] })) });
+
+// The keys an opener's table asks of the account, and those its source answers, sorted.
+async function accountKeys(o: Opener): Promise<{ asked: string[]; answered: string[]; source: ParcelSource }> {
+  const source = o.source(ANY_CLIENT);
+  const asked = o.table.questions.filter((q) => "account" in q).map((q) => q.key);
+  return { asked: asked.sort(), answered: Object.keys((await source.account?.()) ?? {}).sort(), source };
+}
 
 describe("the registry", () => {
   test("names each forwarder once, and the tables are read from it", () => {
@@ -54,12 +67,15 @@ describe("a profile's forwarders", () => {
   });
 
   // Setup reads such an answer off the account and asks it only where the account holds none.
-  test("an answer a table says the account holds is one its source gives, under a key the table requires; a table that says none has a source that gives none", () => {
-    for (const source of sourcesFor(three)) {
-      const table = FORWARDER_TABLES[source.forwarder]!;
-      const held = table.questions.filter((q) => "account" in q).map((q) => q.key);
-      expect([source.forwarder, typeof source.account]).toEqual([source.forwarder, held.length ? "function" : "undefined"]);
-      expect(held.filter((key) => !table.required.includes(key))).toEqual([]);
+  test("an answer a table says the account holds is one its source gives, under a key the table requires; a table that says none has a source that gives none", async () => {
+    for (const o of OPENERS) {
+      const { asked, answered, source } = await accountKeys(o);
+      expect({ id: o.id, answered, account: typeof source.account }).toEqual({
+        id: o.id,
+        answered: asked,
+        account: asked.length ? "function" : "undefined",
+      });
+      expect(asked.filter((key) => !o.table.required.includes(key))).toEqual([]);
     }
 
     expect(FORWARDER_TABLES.boxette!.questions.filter((q) => "account" in q).map((q) => q.key)).toEqual(["pickup_office_id"]);
@@ -133,6 +149,19 @@ describe("a new forwarder", () => {
     expect(parceloOpener.client(p)?.secrets).toEqual(p.secrets);
     // Another forwarder's opener finds nothing of this one's.
     expect(camexOpener.client(p)).toBeUndefined();
+  });
+
+  test("whose table asks the account what its source does not answer is told apart, both ways", async () => {
+    const asks: ForwarderTable<ParceloSettings> = {
+      ...PARCELO_TABLE,
+      questions: [{ key: "depot", ask: "Which depot?", account: "depot" }],
+    };
+    const answersOther = (c: Parcelo): ParcelSource => ({ ...source(c), account: async () => ({ office: { own: null, choices: [] } }) });
+    const connect = (s: ParceloSettings, secrets: Secrets): Parcelo => new Parcelo(s, secrets);
+
+    expect(await accountKeys(opener("parcelo", asks, connect, answersOther))).toMatchObject({ asked: ["depot"], answered: ["office"] });
+    expect(await accountKeys(opener("parcelo", asks, connect, source))).toMatchObject({ asked: ["depot"], answered: [] });
+    expect(await accountKeys(opener("parcelo", PARCELO_TABLE, connect, answersOther))).toMatchObject({ asked: [], answered: ["office"] });
   });
 
   test("an opener speaks for its own table's reading: a copy with other defaults is opened, another reading under its name only read", () => {

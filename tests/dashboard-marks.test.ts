@@ -40,7 +40,7 @@ describe("to do", () => {
       { mark: "move", words: "Your move", verb: "Pay freight", label: "vinyl.example …1111", detail: "" },
       { mark: "move", words: "Your move", verb: "Pick up", label: "zines.example …4004", detail: "since 9 Dec" },
       { mark: "yes", words: "Waits for your yes", verb: "Declare", label: "pins.example …6666", detail: "" },
-      { mark: "yes", words: "Waits for your yes", verb: "Identify", label: "hack2you.example …1992", detail: "no order on record" },
+      { mark: "yes", words: "Waits for your yes", verb: "Identify", label: "keycaps.example …1992", detail: "no order on record" },
       { mark: "yes", words: "Waits for your yes", verb: "File", label: "prints.example #1000000423", detail: "mail of 9 Dec" },
     ]);
   });
@@ -65,11 +65,11 @@ describe("a parcel's row", () => {
 
   test("says when it lands, or where it waits, in the page's words: never a stage's id, never a bare day", () => {
     expect(when("store.moma.org …4335")).toBe("lands 14–17 Dec");
-    expect(when("luckyscent.example …5758")).toBe("lands 19 Dec");
-    expect(when("scentsplit.example …6781")).toBe("+2 d late");
+    expect(when("perfume.example …5758")).toBe("lands 19 Dec");
+    expect(when("decants.example …6781")).toBe("+2 d late");
     expect(when("uniqlo.example …7568")).toBe("4 days in the air");
     expect(when("crystals.example …3333")).toBe("at forwarder since 9 Dec");
-    expect(when("teddyfresh.example …4236")).toBe("awaited by forwarder");
+    expect(when("apparel.example …4236")).toBe("awaited by forwarder");
     expect(when("lens.example …2222")).toBe("in Tbilisi since 10 Dec");
     const stages = having(tree, "pd-when").map(textOf);
     expect(stages.filter((t) => /\b(expected|warehouse|arrived|transit)\b/.test(t))).toEqual([]);
@@ -89,7 +89,7 @@ describe("a parcel's row", () => {
       return [textOf(el), (one(el, "pd-swatch").attrs.style as Record<string, string>).background];
     };
     expect(who("store.moma.org …4335")).toEqual(["Boxette", "c0"]);
-    expect(who("luckyscent.example …5758")).toEqual(["USA2Georgia", "c1"]);
+    expect(who("perfume.example …5758")).toEqual(["USA2Georgia", "c1"]);
     expect(who("uniqlo.example …7568")).toEqual(["Camex", "c2"]);
     // A forwarder past the look's colours takes one again from the first: never none.
     const sixth = views.parcels([{ ...rows("parcels")[0], hue: 5 }], [], [], COLORS, word);
@@ -102,7 +102,7 @@ describe("a parcel's row", () => {
   test("a parcel the ledger lacks is a plain row; one with lines opens onto them", () => {
     const parcels = having(tree, "pd-parcel");
     const of = (label: string): El => parcels.find((p) => textOf(one(p, "pd-label")) === label)!;
-    expect(of("hack2you.example …1992").tag).toBe("div");
+    expect(of("keycaps.example …1992").tag).toBe("div");
     expect(of("store.moma.org …4335").tag).toBe("details");
   });
 

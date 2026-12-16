@@ -5,12 +5,14 @@
 // so it is run by hand:
 //
 //   bun tests/live/render-page.ts --out <dir> [--scene busy|one|empty] [--look <name|file>]
-//       [--page <file>] [--months] [--chromium <binary>]
+//       [--page <file>] [--months] [--height <px>] [--chromium <binary>]
 //   --scene: one scene; every scene when left out
 //   --look: a shipped look by name (plain, gruvbox-hard) or a look file; plain when left out
 //   --page: another page source to draw in place of the shipped one (an older page, for a before)
 //   --months: a year of made-up parcel money by month, as an add-on that reads a budget gives,
 //       drawn by the panels of the add-ons installed beside the skill
+//   --height: only the page's top, that many CSS pixels high (the README's picture is the busy
+//       scene's top 830 at 1440)
 //
 // It writes <scene>-<theme>-<width>.png for light and dark at 1440 and 390 px, and prints each path.
 
@@ -51,6 +53,10 @@ const budgeted = args.includes("--months");
 const panels = budgeted && !opt("--page") ? (await addons()).map((a) => a.dashboard.panel()) : [];
 const source = withPanels(readFileSync(opt("--page") ?? join(SHIPPED, "index.html"), "utf8"), panels);
 const runtime = readFileSync(join(SHIPPED, "local.js"), "utf8");
+const height = opt("--height") === undefined ? undefined : Number(opt("--height"));
+if (height !== undefined && !(Number.isInteger(height) && height > 0)) {
+  fail("render-page: --height is a whole number of CSS pixels");
+}
 const at = new Date().toISOString();
 
 mkdirSync(out, { recursive: true });
@@ -66,7 +72,7 @@ try {
         try {
           await tab.navigate(pathToFileURL(page).href);
           const png = join(out, `${name}-${scheme}-${width}.png`);
-          writeFileSync(png, await tab.screenshot({ width, scheme }));
+          writeFileSync(png, await tab.screenshot(height === undefined ? { width, scheme } : { width, scheme, height }));
           console.log(png);
         } finally {
           await tab.close();

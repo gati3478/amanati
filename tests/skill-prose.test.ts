@@ -42,9 +42,10 @@ test("a reference file names only files that are there", () => {
 
 // A path anywhere in a code span, so a command's file is read too: `bun tests/live/linux.sh live`.
 // tests/ and plugin/ are at the repository's top, as is skills/, the plugin's place before 4.15.1,
-// and, for a doc read in the repository, docs/; every other folder is the skill's. A doc the skill
+// and, for a doc read in the repository, docs/ and tools/; every other folder is the skill's. A doc the skill
 // ships names no docs/: an installed copy holds none.
-const PATH_IN_SPAN = /(?<![\w./~$-])((?:reference|forwarders|stores|harness|docs|scripts|dashboard|tests|plugin|skills)\/[\w./-]+\.\w+)/g;
+const PATH_IN_SPAN =
+  /(?<![\w./~$-])((?:reference|forwarders|stores|harness|docs|scripts|dashboard|tests|tools|plugin|skills)\/[\w./-]+\.\w+)/g;
 const isThere = (file: string, top: RegExp): boolean => existsSync(join(top.test(file) ? REPO_ROOT : SKILL_ROOT, file));
 const pathsIn = (text: string): string[] =>
   [...text.matchAll(/`([^`\n]+)`/g)].flatMap((span) => [...span[1]!.matchAll(PATH_IN_SPAN)].map((m) => m[1]!));
@@ -72,7 +73,9 @@ test("every doc of the repository names only files that are there, in a command 
   expect(REPO_DOCS.length).toBeGreaterThan(4);
   const named = REPO_DOCS.flatMap((f) => pathsIn(readFileSync(join(REPO_ROOT, f), "utf8")).map((file) => ({ f, file })));
   expect(named.length).toBeGreaterThan(40);
-  expect(named.filter(({ file }) => !isThere(file, /^(?:tests|plugin|skills|docs)\//)).map(({ f, file }) => `${f}: ${file}`)).toEqual([]);
+  expect(named.filter(({ file }) => !isThere(file, /^(?:tests|plugin|skills|docs|tools)\//)).map(({ f, file }) => `${f}: ${file}`)).toEqual(
+    [],
+  );
 });
 
 test("every link a doc of the repository gives is there", () => {

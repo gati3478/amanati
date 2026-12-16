@@ -73,10 +73,12 @@ type Opened = { readonly scripted: readonly Scripted[] };
 
 // What opens a forwarder of `table`. `open` reads the table as the profile's loader hands it over;
 // `client` gives the forwarder's own command its client for that profile, typed, or undefined when
-// the profile has no such table.
+// the profile has no such table. `source` builds its source on a client: a test builds one on a
+// stand-in, to hold the table's account questions to the keys the source's account() answers.
 export type Opener<C = unknown> = {
   id: string;
   table: ForwarderTable;
+  source(client: C): ParcelSource;
   open(t: Table, at: string, roomCodes: string[], ref: (v: unknown, at: string) => string, secrets: Secrets): Scripted;
   client(profile: Opened): C | undefined;
 };
@@ -93,6 +95,7 @@ export function opener<S extends { login: string }, C>(
   return {
     id,
     table,
+    source,
     open(t, at, roomCodes, ref, secrets) {
       const settings = table.parse(t, at, roomCodes, ref);
       const client = (): C => connect(settings, secrets);

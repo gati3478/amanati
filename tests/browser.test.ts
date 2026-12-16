@@ -220,6 +220,16 @@ describe("a tab", () => {
     ]);
   });
 
+  test("screenshot with a height draws the page's top that many CSS pixels high, whatever the page's own height", async () => {
+    const before = sent.length;
+    await tab.screenshot({ width: 1440, scheme: "light", height: 830 });
+
+    expect(sent.slice(before).at(-1)).toEqual({
+      method: "Page.captureScreenshot",
+      params: { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: 1440, height: 830, scale: 1 } },
+    });
+  });
+
   test("close closes the tab it opened, once", async () => {
     await tab.close();
     await tab.close();
