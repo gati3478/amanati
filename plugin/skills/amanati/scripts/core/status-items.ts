@@ -8,7 +8,7 @@ import { isMailRelay, shopBrand, shopHost, siteOf } from "./shop.ts";
 import { flightGroups, neighboursOf, type ParcelView } from "./parcel.ts";
 import { normalizeStored, sameTrack, trackSuffix } from "./track.ts";
 import { plain, prose } from "./plain.ts";
-import { MAIL_WINDOW_DAYS, saysShipped } from "../mail/mail-search.ts";
+import { monthBack, saysShipped } from "../mail/mail-search.ts";
 import type { UnfiledOrder } from "../mail/mail-orders.ts";
 
 export type Stored = { at: string; [more: string]: unknown };
@@ -205,7 +205,7 @@ export function unfiledItems(mail: State["mail"], open: (u: UnfiledOrder) => boo
     return [];
   }
 
-  const from = new Date(Date.parse(mail.at) - MAIL_WINDOW_DAYS * DAY_MS).toISOString().slice(0, ISO_DAY_LENGTH);
+  const from = monthBack(new Date(mail.at));
   const items = mail.unfiled
     .filter(open)
     .map(unfiledItem)

@@ -46,8 +46,15 @@ export const SUBJECT_TERMS = [
 // the IMAP command short as the ledger grows.
 export const ORDER_MAIL_WINDOW_DAYS = 90;
 
-// How far back status --all searches mail; only a search this long is stored for status.
-export const MAIL_WINDOW_DAYS = 30;
+// How far back status --all searches mail, and only a search this long is stored for status: to
+// the same day of the month before, by the machine's own calendar, as the skill writes `--since <a
+// month ago>` (28 days back in March), cut to that month's end (31 Mar → 28 Feb).
+export function monthBack(at: Date): string {
+  const lastDay = new Date(at.getFullYear(), at.getMonth(), 0).getDate();
+  const back = new Date(at.getFullYear(), at.getMonth() - 1, Math.min(at.getDate(), lastDay));
+  const two = (n: number): string => String(n).padStart(2, "0");
+  return `${back.getFullYear()}-${two(back.getMonth() + 1)}-${two(back.getDate())}`;
+}
 
 // What a subject says once the parcel has left the shop. Read on an order's newest mail, it tells
 // an order to file from one still waiting on its shop (unfiledItem). English and German, and a
@@ -98,6 +105,13 @@ export function checkSince(since: string): void {
 
 export function daysBefore(day: string, days: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, ISO_DAY_LENGTH);
+}
+
+// A shop `find`'s stems miss is searched by its sender: part of the address or the name, in any case.
+export function senderMatches(envelope: Envelope, part: string): boolean {
+  const sender = envelope.from[0];
+  const wanted = part.trim().toLowerCase();
+  return sender !== undefined && [sender.email, sender.name ?? ""].some((field) => field.toLowerCase().includes(wanted));
 }
 
 export function subjectMatches(subject: string | null): boolean {

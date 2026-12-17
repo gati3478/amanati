@@ -161,7 +161,7 @@ describe("the whole list", () => {
   const now = Date.parse("2026-11-17T12:00:00Z");
   const fresh = "2026-11-17T09:00:00Z";
 
-  test("a stored order is shown only from the 30 days before its search, and once however many senders named it", () => {
+  test("a stored order is shown only from the month before its search, and once however many senders named it", () => {
     const mailed = (order: string, date: string, from = "o@a.com") => ({
       order,
       from,
@@ -174,8 +174,8 @@ describe("the whole list", () => {
       mail: {
         at: fresh,
         unfiled: [
-          mailed("a.com #OLD", "2026-10-17 09:00+00:00"),
-          mailed("a.com #EDGE", "2026-10-18 09:00+00:00"),
+          mailed("a.com #OLD", "2026-10-16 09:00+00:00"),
+          mailed("a.com #EDGE", "2026-10-17 09:00+00:00"),
           mailed("a.com #9", "2026-11-12 09:00+00:00"),
           mailed("mail.a.com #9", "2026-11-13 09:00+00:00", "o@mail.a.com"),
           mailed("a.com #NODATE", ""),
@@ -183,7 +183,7 @@ describe("the whole list", () => {
       },
     };
     expect(storedItems(state, now).items.map((i) => [i.name, i.since])).toEqual([
-      ["a.com #EDGE", "2026-10-18"],
+      ["a.com #EDGE", "2026-10-17"],
       ["a.com #9", "2026-11-12"],
       ["a.com #NODATE", ""],
     ]);

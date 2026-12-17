@@ -5,6 +5,7 @@ import {
   bodyQuery,
   listAll,
   merge as mergeSeen,
+  monthBack,
   SUBJECT_TERMS,
   subjectMatches,
   windowQuery,
@@ -296,4 +297,14 @@ test("a German order or shipping subject matches", () => {
     "Ihr Paket wurde zugestellt",
   ].forEach((subject) => expect([subject, subjectMatches(subject)]).toEqual([subject, true]));
   expect(subjectMatches("Willkommen bei uns")).toBe(false);
+});
+
+test("a month back is the same day of the month before, on the machine's own calendar, cut to that month's end", () => {
+  // Each moment is built on the local calendar, so the test reads the same in every time zone.
+  expect(monthBack(new Date(2026, 11, 18, 1, 30))).toBe("2026-11-18");
+  expect(monthBack(new Date(2027, 2, 15, 12))).toBe("2027-02-15");
+  expect(monthBack(new Date(2027, 2, 31, 12))).toBe("2027-02-28");
+  expect(monthBack(new Date(2028, 2, 31, 12))).toBe("2028-02-29");
+  expect(monthBack(new Date(2027, 0, 31, 12))).toBe("2026-12-31");
+  expect(monthBack(new Date(2027, 4, 31, 23, 59))).toBe("2027-04-30");
 });

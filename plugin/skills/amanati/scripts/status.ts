@@ -10,13 +10,13 @@
 import { basename, join } from "node:path";
 import { addons, type Addon } from "./addon/addon.ts";
 import { ensureCacheDir } from "./core/cache.ts";
-import { DAY_MS, tbilisiTime } from "./core/calendar.ts";
+import { tbilisiTime } from "./core/calendar.ts";
 import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { DASHBOARD_FOLDER, handOverLine, readsOf, writeDashboard, type Written } from "./dashboard/dashboard-write.ts";
 import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
 import { sourcesFor } from "./forwarders/parcel-sources.ts";
 import { stillUnfiled } from "./mail/mail-orders.ts";
-import { MAIL_WINDOW_DAYS } from "./mail/mail-search.ts";
+import { monthBack } from "./mail/mail-search.ts";
 import { loadProfile, type Profile } from "./core/profile.ts";
 import { tokenDaysLeft, tokenVerdict } from "./setup/checks.ts";
 import { readState } from "./core/state.ts";
@@ -47,8 +47,10 @@ const sourcesOf = (p: Profile, on: Addon[]): Source[] => [
 // The mail search and an add-on's command store their results as they run; status then reads
 // them. Their stderr passes through as it is written, so a wait for a sign-in is said while it waits.
 async function refresh(mail: boolean, on: Addon[]): Promise<void> {
-  const since = new Date(Date.now() - MAIL_WINDOW_DAYS * DAY_MS).toISOString().slice(0, 10);
-  const runs = [...(mail ? [[join(import.meta.dir, "mail.ts"), "find", "--since", since]] : []), ...on.map((a) => a.status.command)];
+  const runs = [
+    ...(mail ? [[join(import.meta.dir, "mail.ts"), "find", "--since", monthBack(new Date())]] : []),
+    ...on.map((a) => a.status.command),
+  ];
   for (const argv of runs) {
     const child = Bun.spawn([process.execPath, ...argv], { stdout: "ignore", stderr: "inherit" });
     if ((await child.exited) !== 0) {

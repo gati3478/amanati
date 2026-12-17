@@ -91,13 +91,19 @@ const OP = `echo '{"fields":[{"id":"username","value":"someone@example.test"}]}'
 // Every mailbox's item at once: its email is one fixture mailbox's login, its user name the other's.
 const UNLOCKED_PASS = `echo "pass-cli $*" >> "$CALLS"; case "$*" in "item view"*) echo '${passItem({ email: "someone@example.test", username: "someone@proton.test", password: "invented-password" })}';; esac`;
 
-async function run(profile: string, args: string[], bins: Record<string, string>, home?: string) {
+async function run(profile: string, args: string[], bins: Record<string, string>, home?: string, more: Record<string, string> = {}) {
   const dir = home ?? tempDir();
   for (const [name, body] of Object.entries(bins)) {
     fakeBin(dir, name, body);
   }
 
-  const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: isAbsolute(profile) ? profile : join(FIXTURES, profile), CALLS: join(dir, "calls") };
+  const env = {
+    ...more,
+    PATH: dir,
+    HOME: dir,
+    AMANATI_PROFILE: isAbsolute(profile) ? profile : join(FIXTURES, profile),
+    CALLS: join(dir, "calls"),
+  };
   const ran = await runScript("mail.ts", args, env);
   const calls = existsSync(env.CALLS) ? readFileSync(env.CALLS, "utf8").trim().split("\n") : [];
   const readLog = `${env.CALLS}-reads`;
@@ -725,7 +731,7 @@ test("a partial search is printed but not stored: status keeps the last whole pi
   });
   expect(short.code).toBe(0);
   expect(stored(short.dir)).toBeUndefined();
-  expect(short.err).toContain("mail: not stored for status: --since is inside its 30-day window");
+  expect(short.err).toContain("mail: not stored for status: --since is less than a month back");
 
   const one = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--account", "bridge"], {
     "pass-cli": UNLOCKED_PASS,
@@ -741,6 +747,75 @@ test("a partial search is printed but not stored: status keeps the last whole pi
   });
   expect(stored(full.dir)).toBeUndefined();
   expect(full.err).toContain("mail: not stored for status: a listing was cut");
+});
+
+// The script's clock stopped at `now`, in the time zone `zone`.
+const clockAt = (now: string, zone: string): Record<string, string> => ({
+  BUN_OPTIONS: `--preload ${join(import.meta.dir, "fake-clock.ts")}`,
+  FAKE_NOW: now,
+  TZ: zone,
+});
+
+test("--since a month ago is whole by the machine's own day, however long last month was", async () => {
+  // 1:30 AM on 18 Dec in Tbilisi is still 17 Dec in UTC; 15 Feb is 28 days before 15 Mar.
+  const cases = [
+    { now: "2026-12-17T21:30:00Z", monthAgo: "2026-11-18", dayAfter: "2026-11-19" },
+    { now: "2027-03-15T10:00:00Z", monthAgo: "2027-02-15", dayAfter: "2027-02-16" },
+  ];
+  for (const { now, monthAgo, dayAfter } of cases) {
+    const bins = { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(QUIET) };
+    const whole = await run("profile-proton.toml", ["find", "--since", monthAgo], bins, undefined, clockAt(now, "Asia/Tbilisi"));
+    expect(whole.code).toBe(0);
+    expect(whole.err).not.toContain("not stored for status");
+    expect(stored(whole.dir)).toMatchObject({ at: new Date(now).toISOString() });
+
+    const short = await run("profile-proton.toml", ["find", "--since", dayAfter], bins, undefined, clockAt(now, "Asia/Tbilisi"));
+    expect(stored(short.dir)).toBeUndefined();
+    expect(short.err).toContain("mail: not stored for status: --since is less than a month back");
+  }
+});
+
+test("--from lists one sender's mail in every folder searched, whatever its subject, and is never stored", async () => {
+  const fromName = (e: ReturnType<typeof envelope>, name: string) => ({ ...e, from: [{ name, email: e.from[0]!.email }] });
+  const folders = {
+    INBOX: [
+      envelope("1", "Weekly news", "2026-11-12 10:00+00:00", "news@other.test"),
+      envelope("2", "Thanks for your support!", "2026-11-13 10:00+00:00", "hello@fangamer.test"),
+    ],
+    Trash: [fromName(envelope("3", "A little something", "2026-11-14 10:00+00:00", "team@relay.test"), "Fangamer")],
+    "All Mail": [envelope("4", "Order #N1234 shipped", "2026-11-15 10:00+00:00", "orders@shop.test")],
+  };
+  // A ledgered order another sender's mail names: the body search would list it, so --from asks none.
+  const home = tempDir();
+  writeFileSync(
+    join(home, "profile.toml"),
+    `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[ledger]\npath = "ledger.jsonl"\n`,
+  );
+  const line = { key: "shop.test #ZZ9AB1 /1", title: "x", qty: 1, paid: 100, declared: 100 };
+  const entry = { at: `${FULL_SINCE}T10:00:00Z`, forwarder: "boxette", parcel: 1, event: "create", trackCode: null, currency: "USD" };
+  writeFileSync(join(home, "ledger.jsonl"), `${JSON.stringify({ ...entry, declared: 100, lines: [line] })}\n`);
+  const naming = envelope("5", "A note from us", "2026-11-16 10:00+00:00", "billing@shop.test");
+  const r = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE, "--from", "FANGAMER"], {
+    "pass-cli": UNLOCKED_PASS,
+    himalaya: himalaya(folders, { bodyHits: { "All Mail": [naming] } }),
+  });
+  expect(r.code).toBe(0);
+  expect(
+    r.out
+      .trim()
+      .split("\n")
+      .map((line) => [JSON.parse(line).mailbox, JSON.parse(line).id]),
+  ).toEqual([
+    ["INBOX", "2"],
+    ["Trash", "3"],
+  ]);
+  expect(r.calls.filter((c) => c.includes('body:"'))).toEqual([]);
+  expect(stored(r.dir)).toBeUndefined();
+  expect(r.err).toContain("mail: not stored for status: one sender searched");
+
+  const blank = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--from", " "], { "pass-cli": UNLOCKED_PASS });
+  expect(blank.code).not.toBe(0);
+  expect(blank.err).toContain("--from takes part of a sender's address or name");
 });
 
 test("invoice prints a message with no PDF attached, and reads the print's text", async () => {

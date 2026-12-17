@@ -158,6 +158,28 @@ test("--all runs the mail search, and what it says reaches the user as it says i
   expect(r.out).not.toContain(`${ADDON_ID} never planned`);
 });
 
+test("--all searches mail from a month back by the machine's own day", async () => {
+  const t = await setup([]);
+  const calls = join(t.dir, "calls");
+  const item = passItem({ email: "someone@example.test", username: "someone@proton.test", password: PASSWORD });
+  fakeBin(t.dir, "pass-cli", `case "$*" in "item view"*) echo '${item}';; esac`);
+  fakeBin(t.dir, "himalaya", `echo "$*" >> "${calls}"; echo '{"envelopes":[]}'`);
+  // 1:30 AM on 18 Dec in Tbilisi, still 17 Dec in UTC.
+  await runScript("status.ts", ["--all"], {
+    PATH: t.dir,
+    HOME: t.dir,
+    AMANATI_PROFILE: join(t.dir, "profile.toml"),
+    BUN_OPTIONS: `--preload ${join(import.meta.dir, "fake-clock.ts")}`,
+    FAKE_NOW: "2026-12-17T21:30:00Z",
+    TZ: "Asia/Tbilisi",
+  });
+  const searches = readFileSync(calls, "utf8")
+    .split("\n")
+    .filter((c) => c.includes(" envelope search "));
+  expect(searches.length).toBeGreaterThan(0);
+  expect(searches.filter((c) => !c.endsWith(" date:2026-11-18.."))).toEqual([]);
+});
+
 // A profile with no add-on, no [dashboard] url and no mailbox: only the local page is a source.
 test('a profile without an add-on or mailboxes hears "Nothing needs you." once its dashboard is fresh', async () => {
   const t = await setup([]);

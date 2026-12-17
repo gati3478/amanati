@@ -4,6 +4,7 @@
 // (profile.ts), and each password is a command it runs against the profile's password manager.
 //
 //   mail.ts find --since YYYY-MM-DD [--account NAME]   one JSON line per message, oldest first
+//                [--from TEXT]                          (--from: one sender's mail, every subject)
 //   mail.ts eml <account> <mailbox> <id> <out.eml>     saves one raw message
 //   mail.ts pdf <in.eml> <out.pdf>                     prints a saved message to an A4 PDF, the
 //                                                      invoice for a shop that mails none
@@ -30,18 +31,18 @@ import {
   daysBefore,
   type Envelope,
   listAll,
-  MAIL_WINDOW_DAYS,
+  monthBack,
   MAX_PAGES,
   merge,
   ORDER_MAIL_WINDOW_DAYS,
   PAGE_SIZE,
+  senderMatches,
   subjectMatches,
   windowQuery,
 } from "./mail/mail-search.ts";
 import { parseBody, readBodies } from "./mail/mail-bodies.ts";
 import { saveState } from "./core/state.ts";
 import { ParcelError } from "./core/errors.ts";
-import { DAY_MS } from "./core/calendar.ts";
 import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger/ledger-format.ts";
 import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
 import { writePrivate } from "./core/cache.ts";
@@ -55,7 +56,12 @@ const OUTPUT_EXCERPT = 200; // of a tool output quoted in an error
 const MESSAGE_ID = /^\d+$/; // an IMAP UID, as himalaya prints it
 
 const USAGE: Record<string, Shape> = {
-  find: { args: [], flags: ["--all"], options: { "--since": "YYYY-MM-DD", "--account": "name" }, required: ["--since"] },
+  find: {
+    args: [],
+    flags: ["--all"],
+    options: { "--since": "YYYY-MM-DD", "--account": "name", "--from": "part of the sender" },
+    required: ["--since"],
+  },
   invoice: { args: ["account", "mailbox", "id", "dir"], flags: [] },
   eml: { args: ["account", "mailbox", "id", "out.eml"], flags: [] },
   pdf: { args: ["in.eml", "out.pdf"], flags: [] },
@@ -85,12 +91,17 @@ function safeLedgerRead(profile: Profile): { ledger: Map<string, LedgerEntry>; d
 
 const NO_MAILBOXES = "no mailbox is set up to search: `setup.ts add mailbox <address>` adds one, and an invoice PDF handed over needs none";
 
-async function find(profile: Profile, since: string, only: string | null, all: boolean): Promise<void> {
+async function find(profile: Profile, since: string, only: string | null, all: boolean, sender: string | null): Promise<void> {
   // Before the ledger is read, so a mistyped day says only that; the queries check their own for any caller.
   checkSince(since);
+  if (sender?.trim() === "") {
+    die("--from takes part of a sender's address or name");
+  }
+
   const { ledger, dismissed } = safeLedgerRead(profile);
   const window = windowQuery(since);
-  const bodies = bodyQuery(since, recentOrderIds(ledger, since, ORDER_MAIL_WINDOW_DAYS));
+  // One sender's mail is its listing alone: the body search would add other senders'.
+  const bodies = sender === null ? bodyQuery(since, recentOrderIds(ledger, since, ORDER_MAIL_WINDOW_DAYS)) : null;
   const mailboxes = only ? profile.mailboxes.filter((m) => m.name === only) : profile.mailboxes;
   if (!mailboxes.length) {
     die(only ? `no mailbox "${only}" in the profile` : NO_MAILBOXES);
@@ -147,7 +158,10 @@ async function find(profile: Profile, since: string, only: string | null, all: b
         account,
         mailbox,
         listed: listed.envelopes.length,
-        envelopes: [...listed.envelopes.filter((e) => subjectMatches(e.subject)), ...named.envelopes],
+        envelopes: [
+          ...listed.envelopes.filter((e) => (sender === null ? subjectMatches(e.subject) : senderMatches(e, sender))),
+          ...named.envelopes,
+        ],
       };
     }),
   );
@@ -204,14 +218,14 @@ async function find(profile: Profile, since: string, only: string | null, all: b
 
   // status reads the stored unfiled orders as the whole picture, so only a whole search is stored.
   const failed = settled.flatMap((s, i) => (s.status === "rejected" ? [{ search: searches[i]!, reason: s.reason }] : []));
-  const windowStart = new Date(Date.now() - MAIL_WINDOW_DAYS * DAY_MS).toISOString().slice(0, 10);
   // No folder listing one message in a month is a query himalaya read as something else, as its
   // 2-to-3 change did on 27-11-2026: stored, it would say no order waits.
   const silent = batches.length > 0 && batches.every((b) => b.listed === 0);
   const partial = [
     only && "one account searched",
+    sender !== null && "one sender searched",
     silent && "no folder listed a message: check that himalaya reads the query (doctor.ts)",
-    since > windowStart && `--since is inside its ${MAIL_WINDOW_DAYS}-day window`,
+    since > monthBack(new Date()) && "--since is less than a month back",
     cut && "a listing was cut",
     failed.length && "a search failed",
     read.unreadable.size && "a body could not be read",
@@ -376,7 +390,7 @@ async function main(): Promise<void> {
   const profile = await loadProfile(process.env);
 
   if (cmd === "find") {
-    await find(profile, opts.get("--since")!, opts.get("--account") ?? null, flags.has("--all"));
+    await find(profile, opts.get("--since")!, opts.get("--account") ?? null, flags.has("--all"), opts.get("--from") ?? null);
   } else if (cmd === "eml") {
     await eml(profile, pos[0]!, pos[1]!, pos[2]!, pos[3]!);
   } else if (cmd === "invoice") {

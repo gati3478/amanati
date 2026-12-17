@@ -2,6 +2,7 @@
 
 What each release changes for a user, newest first. Before 4.15.3, the public history's commit messages say it.
 
+- **5.1.0**, 18-12-2026: A mail search from a month ago now counts as whole by your own calendar, so `status` keeps it at any hour and in March; before, east of UTC just after midnight, or when last month was short, it was searched again. `mail.ts find --from <shop>` lists one sender's mail in every folder searched, archives and Trash included, whatever its subject. Nothing to do.
 - **5.0.3**, 17-12-2026: On Linux with no password manager's program installed, setup and `doctor.ts` name what its installer needs first (Proton's needs jq), and one installed in `~/.local/bin` but not on PATH is named as such, not as missing. The README names what bun's line and the plugin's install need on Linux: curl, unzip and git. Under agy, a whole filing's dry run has run, and its notes now say what its sandbox hides and that its default mode runs the scripts unasked, the gate still asking before a `--yes`. Nothing to do.
 - **5.0.2**, 16-12-2026: On a browser folder new to Amazon, an order read and `doctor.ts` get past Amazon's answer that JavaScript is off by opening its home page first; before, the read failed and doctor said you were signed in. Nothing to do.
 - **5.0.1**, 16-12-2026: When your profile gives the browser a folder of its own, a browser answering on its port from another profile is refused, and `doctor.ts` says so; before, both took it for their own. If doctor says so, quit that browser.
