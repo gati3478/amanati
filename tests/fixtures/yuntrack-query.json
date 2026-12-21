@@ -1,0 +1,41 @@
+{
+ "ResultList": [
+  {
+   "Id": "YT2600000000000001",
+   "Status": 50,
+   "TrackInfo": {
+    "WaybillNumber": "YT2600000000000001",
+    "TrackingNumber": "SWX260000000000000099",
+    "CustomerOrderNumber": "CST2600000000000001",
+    "ChannelCodeIn": "",
+    "ChannelEnNameIn": "",
+    "AdditionalNotes": "<p><strong>Last Mile:&nbsp;</strong>US SWIFTX</p><p><strong>Last Mile Website:&nbsp;</strong><a href=\"https://swiftx.example/\" rel=\"noopener noreferrer\" target=\"_blank\">https://swiftx.example/</a></p>",
+    "DestinationCountryCode": "US",
+    "OriginCountryCode": "CN",
+    "Weight": 0.1,
+    "TrackingStatus": 50,
+    "IntervalDays": 20.0,
+    "IntervalWorkdays": 14.0,
+    "LastTrackEvent": {
+     "ProcessDate": "2026-12-01T10:00:00",
+     "ProcessContent": "Delivered",
+     "ProcessLocation": "Delivery Location",
+     "TrackingStatus": 50
+    },
+    "CreatedOn": "2026-11-10T10:00:00",
+    "TrackEventDetails": [
+     {
+      "ProcessLocation": "",
+      "CreatedOn": "2026-11-10T10:00:00",
+      "ProcessContent": "Shipment information received"
+     },
+     {
+      "ProcessLocation": "Mainland China, CN",
+      "CreatedOn": "2026-11-11T10:00:00",
+      "ProcessContent": "Arrived at origin facility"
+     }
+    ]
+   }
+  }
+ ]
+}

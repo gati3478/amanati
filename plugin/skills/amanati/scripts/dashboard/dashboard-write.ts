@@ -21,6 +21,7 @@ import type { ParcelSource, ParcelView } from "../core/parcel.ts";
 import { mergeLines, sourcesFor } from "../forwarders/parcel-sources.ts";
 import type { Profile } from "../core/profile.ts";
 import { readState, saveState } from "../core/state.ts";
+import { keptHandoffs } from "../core/status-items.ts";
 
 export const DASHBOARD_FOLDER = "dashboard"; // in the cache: both files are rebuilt by the next write
 const DATA_FILE = "dashboard.json"; // one file for every dataset: one upload, and each dataset's loader picks its own part
@@ -73,7 +74,8 @@ export async function writeDashboard(
   const panels = on.installed.filter((_, n) => added[n] !== null).map((a) => a.dashboard.panel());
 
   // Without a mailbox there is no mail to search, so none is owed.
-  const mail = profile.mailboxes.length ? (readState().state.mail ?? null) : { at, unfiled: [] };
+  const { state } = readState();
+  const mail = profile.mailboxes.length ? (state.mail ?? null) : { at, unfiled: [] };
   const datasets = buildDashboard({
     parcels: input.parcels,
     forwarders: profile.forwarders,
@@ -81,6 +83,7 @@ export async function writeDashboard(
     ledger: input.ledger,
     dismissed: readDismissals(profile.ledgerPath),
     mail,
+    handoffs: keptHandoffs(state.handoffs),
     extras,
     at,
   });

@@ -1,9 +1,10 @@
 // status.ts end to end: the fake Boxette's parcels, the ledger, the stored results.
 
-import { afterEach, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startFakeBoxette, writes, type FakeState } from "./fake-boxette.ts";
+import { type ExportAnswer, HTML_TYPE, startFakeChromium } from "./fake-chromium.ts";
 import { fakeBin, ledgerFile, passItem, PLUGIN_ROOT, runScript, secret, tempDir } from "./harness.ts";
 import { ADDON_ID } from "./addon-words.ts";
 
@@ -19,13 +20,14 @@ afterEach(() => {
   stop = null;
 });
 
-async function setup(parcels: Record<string, unknown>[]) {
+// `browser`: the profile's [browser] table, given the run's folder.
+async function setup(parcels: Record<string, unknown>[], browser: (dir: string) => string = () => NO_BROWSER) {
   const state: FakeState = { token: "t", roomCode: "BX5555", parcels };
   const fake = startFakeBoxette(state);
   stop = fake.stop;
   const dir = tempDir();
   fakeBin(dir, "pass-cli", PASS_CLI);
-  writeFileSync(join(dir, "profile.toml"), `${readFileSync(FIXTURE, "utf8").replace(/^api = .*$/m, `api = "${fake.url}"`)}${NO_BROWSER}`);
+  writeFileSync(join(dir, "profile.toml"), `${readFileSync(FIXTURE, "utf8").replace(/^api = .*$/m, `api = "${fake.url}"`)}${browser(dir)}`);
   const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") };
   return { fake, dir, run: (args: string[]) => runScript("status.ts", args, env) };
 }
@@ -279,4 +281,115 @@ test("a token on its last day still reads", async () => {
   const last = await t.run([]);
   expect(last.code).toBe(0);
   expect(last.out).toMatch(/^  Proton Pass token: 0 days left/m);
+});
+
+// A box YunExpress carried as YT…, declared in advance at Boxette (listed as expected, ledgered),
+// that Boxette listed on arrival under the last-mile carrier's code as a second parcel, not declared.
+describe("a parcel another carrier took over under a new code", () => {
+  const CODE = "YT2600000000000001";
+  const NEXT = "SWX260000000000000099";
+  const PAGE = `https://www.yuntrack.com/parcelTracking?id=${CODE}`;
+  const ANSWER: ExportAnswer = {
+    type: "application/json; charset=utf-8",
+    body: readFileSync(join(import.meta.dir, "fixtures", "yuntrack-query.json"), "utf8"),
+  };
+  const PARCELS = [
+    listed({
+      shipmentId: 20000001,
+      commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE",
+      trCode: CODE,
+      onlineShop: "widgets.example",
+    }),
+    listed({
+      shipmentId: 20000002,
+      commonStatusCode: "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
+      trCode: NEXT,
+      onlineShop: "",
+      isDeclared: false,
+      declaredUsd: null,
+    }),
+  ];
+  const declared = (trackCode: string): string =>
+    `${JSON.stringify({ at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 20000001, event: "create", trackCode, currency: "USD", declared: 2000, lines: [{ key: "widgets.example #5150 /1", title: "Widget", qty: 1, paid: 2000, declared: 2000 }] })}\n`;
+  const ITEM =
+    "  parcel 20000002: arrived as boxette:20000001 (widgets.example #5150), which YunExpress handed to US SWIFTX under this code — build its spec from widgets.example's order mail (`mail.ts find --from widgets.example`), then `boxette.ts update 20000002 spec.json --replaces 20000001` (a preview until --yes)";
+  const ASKING = "status: asking YunExpress's tracker whether it handed 1 parcel to another carrier";
+
+  let stopChromium: (() => void) | null = null;
+  afterEach(() => {
+    stopChromium?.();
+    stopChromium = null;
+  });
+
+  // Status against a stand-in Chromium answering YunExpress's page with `answer`: the profile's
+  // browser.chromium is a script that says the stand-in's port where Chromium would, and logs each start.
+  async function handedOn(trackCode: string, answer: ExportAnswer = ANSWER) {
+    const chromium = startFakeChromium();
+    stopChromium = chromium.stop;
+    chromium.heard.set(PAGE, answer);
+    const t = await setup(PARCELS, (dir) => {
+      const bin = join(dir, "chromium");
+      writeFileSync(
+        bin,
+        `#!/bin/sh\nfor a in "$@"; do case "$a" in --user-data-dir=*) d="\${a#--user-data-dir=}";; esac; done\necho started >> "${join(dir, "launches")}"\nprintf '${new URL(chromium.url).port}\\n/devtools/browser/x\\n' > "$d/DevToolsActivePort"\nexec /bin/sleep 30\n`,
+      );
+      chmodSync(bin, 0o755);
+      return `\n[browser]\ncdp_url = "http://127.0.0.1:1"\nchromium = "${bin}"\n`;
+    });
+    writeFileSync(ledgerFile(t.dir), declared(trackCode));
+    const launches = (): number =>
+      existsSync(join(t.dir, "launches")) ? readFileSync(join(t.dir, "launches"), "utf8").trim().split("\n").length : 0;
+    const stored = () => JSON.parse(readFileSync(join(t.dir, ".cache", "amanati", "state.json"), "utf8")).handoffs;
+    return { ...t, chromium, launches, stored };
+  }
+
+  test("the carrier's own tracker ties it to the expected parcel: status names the pair and the fix, and keeps the answer", async () => {
+    const t = await handedOn(CODE);
+    const r = await t.run([]);
+    expect(r.code).toBe(0);
+    expect(r.err).toBe(`${ASKING}\n`);
+    expect(r.out.split("\n")).toContain(ITEM);
+    // Its NOT DECLARED line leaves the declaring to that fix.
+    expect(r.out.split("\n")).toContain('  parcel 20000002 …0099: NOT DECLARED — its "arrived as" line says how it is declared');
+    expect(t.launches()).toBe(1);
+    expect(t.stored()).toEqual({
+      at: expect.any(String),
+      looked: [{ code: CODE, carrier: "YunExpress", next: NEXT, nextCarrier: "US SWIFTX", at: expect.any(String) }],
+    });
+    expect(writes(t.fake.requests)).toEqual([]);
+
+    // A code found handed on is never asked again: the next run reads what was kept, and starts no browser.
+    const again = await t.run([]);
+    expect(again.err).toBe("");
+    expect(again.out.split("\n")).toContain(ITEM);
+    expect(t.launches()).toBe(1);
+    // The dashboard that run wrote says it too, from what the first kept.
+    expect(readFileSync(join(t.dir, ".cache", "amanati", "dashboard", "dashboard.json"), "utf8")).toContain(
+      "arrived as boxette:20000001 (widgets.example #5150), which YunExpress handed to US SWIFTX under this code",
+    );
+  });
+
+  test("no expected parcel under a code a tracker reads: no browser is started", async () => {
+    const t = await handedOn("1Z9990001999");
+    const r = await t.run([]);
+    expect(r.err).toBe("");
+    expect(r.out).toContain("parcel 20000002: no order on record");
+    expect(t.launches()).toBe(0);
+    expect(t.chromium.http).toEqual([]);
+  });
+
+  test("a tracker that cannot be read (a captcha) is one line; the parcel stays one with no order on record, and status succeeds", async () => {
+    const t = await handedOn(CODE, { type: HTML_TYPE, body: "<html>Please verify you are human</html>" });
+    const r = await t.run([]);
+    expect(r.code).toBe(0);
+    expect(r.err).toBe(
+      `${ASKING}\nstatus: YunExpress's tracker could not be read (YunExpress's answer is not JSON); a parcel it handed on is not matched\n`,
+    );
+    expect(r.out).toContain("parcel 20000002: no order on record — `boxette.ts ledger-add` its lines");
+    expect(r.out).toContain("parcel 20000002 …0099: NOT DECLARED — declare it with `update 20000002`");
+    // Nothing kept of a code that failed: the next run asks again.
+    expect(existsSync(join(t.dir, ".cache", "amanati", "state.json")) ? t.stored() : undefined).toBeUndefined();
+    expect((await t.run([])).err).toStartWith(ASKING);
+    expect(t.launches()).toBe(2);
+  });
 });

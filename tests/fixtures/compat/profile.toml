@@ -10,6 +10,7 @@ look = "gruvbox-hard"
 [browser]
 cdp_url = "http://127.0.0.1:9333"
 chromium = "/Applications/Chromium.app/Contents/MacOS/Chromium"
+user_data_dir = "/home/example/.local/share/amanati/browser"
 
 [amazon]
 login = "Parcels/Amazon"

@@ -3,6 +3,7 @@
     "amazon.login: string",
     "browser.cdp_url: string",
     "browser.chromium: string",
+    "browser.user_data_dir: string",
     "dashboard.look: string",
     "dashboard.url: string",
     "declare.gift_cards: boolean",

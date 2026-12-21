@@ -498,6 +498,29 @@ describe("what needs the user: status's whole list", () => {
     ]);
   });
 
+  test("a live parcel its carrier handed on is said as what it arrived as, from the hand-offs status keeps", () => {
+    const YT = "YT2600000000000001";
+    const SWX = "SWX260000000000000099";
+    const parcels = [
+      parcel({ shipmentId: 1, trCode: YT }),
+      parcel({
+        shipmentId: 2,
+        trCode: SWX,
+        commonStatusCode: "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
+        isDeclared: false,
+        declaredUsd: null,
+        onlineShop: "",
+      }),
+    ];
+    const ledger = new Map([["boxette:1", { ...moma, trackCode: YT }]]);
+    const gap = (over: Partial<DashboardInput>) =>
+      buildDashboard(input({ parcels, ledger, ...over })).todo.rows.find((r) => r.kind === "ledger-gap")!;
+    expect(gap({}).text).toBe("no order on record");
+    expect(gap({ handoffs: [{ code: YT, carrier: "YunExpress", next: SWX, nextCarrier: "US SWIFTX" }] }).text).toBe(
+      "arrived as boxette:1 (store.moma.org #M1), which YunExpress handed to US SWIFTX under this code",
+    );
+  });
+
   test("a live parcel the ledger lacks is a to-do, by its label, unless dismissed; no command reaches the page", () => {
     const parcels = [parcel({ shipmentId: 3 }), parcel({ shipmentId: 4, trCode: "1Z999AA10000004444" })];
     const d = buildDashboard(

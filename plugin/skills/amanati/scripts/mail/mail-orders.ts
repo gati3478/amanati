@@ -3,7 +3,7 @@
 
 import type { Dismissal, LedgerEntry } from "../ledger/ledger-format.ts";
 import { parseKey } from "../core/order.ts";
-import { AMAZON_BRAND, folded, HOSTNAME, hasWordRun, isMailRelay, isUnder, shopBrand } from "../core/shop.ts";
+import { AMAZON_BRAND, HOSTNAME, hasWordRun, isMailRelay, isUnder, MIN_BRAND, relayNames, shopBrand } from "../core/shop.ts";
 import { plain } from "../core/plain.ts";
 
 // An order whose mail names it, not in the ledger and not dismissed.
@@ -135,18 +135,7 @@ const plainSubject = (subject: string): string => plain(subject, SUBJECT_MAX);
 // together ("Brand Name" names brandname.com; "Pineapple Store" does not name apple.com). A brand
 // too short to tell from a word ("hm") counts only as the sender's own. Amazon's ids are unique.
 // Through a relay, the display name may also be the brand's start: "ZEB" names zebtec.com.
-const MIN_BRAND = 3;
-const WORD = /[\p{L}\p{N}]+/gu;
 const NOT_WORD = /[^\p{L}\p{N}]/gu;
-
-// The display name's leading words, joined, one more word at a time: "ZEB Store" → "zeb", "zebstore".
-// A lone filler word is no run: "The Ordinary" does not start thebookshop.com.
-const FILLER = new Set(["the", "shop", "store", "official"]);
-
-function leadingRuns(name: string): string[] {
-  const words = folded(name).match(WORD) ?? [];
-  return words.map((_, n) => words.slice(0, n + 1).join("")).filter((run, n) => n > 0 || !FILLER.has(run));
-}
 
 function namesShop(f: Found, host: string, id: string): boolean {
   if (AMAZON_ID.test(id)) {
@@ -158,7 +147,7 @@ function namesShop(f: Found, host: string, id: string): boolean {
     return shopBrand(senderHost(f.from)) === brand;
   }
 
-  const relayed = isMailRelay(senderHost(f.from)) && leadingRuns(f.fromName).some((r) => r.length >= MIN_BRAND && brand.startsWith(r));
+  const relayed = isMailRelay(senderHost(f.from)) && relayNames(f.fromName, host);
   return relayed || hasWordRun(`${f.from} ${f.fromName} ${f.subject}`, brand);
 }
 

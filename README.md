@@ -55,7 +55,7 @@ bun <your clone>/plugin/skills/amanati/scripts/doctor.ts
 | Manager | Seen |
 |---|---|
 | Proton Pass | in daily use, in your own session or under an access token |
-| 1Password | a trial account in the Linux container, signed in and under service accounts; the desktop app's unlock is untested |
+| 1Password | a trial account in the Linux container, signed in and under service accounts; on a Mac on 22-12-2026, the app's own unlock through its CLI integration, from setup to a dry run |
 | Bitwarden | the real `bw` against a throwaway self-hosted server; bitwarden.com and macOS are untested |
 
 Not supported: **Dashlane**, whose CLI reads unattended only with device keys that open the whole vault; **NordPass**, whose CLI unlocks only by a master password typed in a terminal; **Apple Passwords**, which no command reads.
@@ -81,7 +81,7 @@ Claude Code is the one that has filed. Under agy and pi the plugin carries a gat
 |---|---|---|
 | Antigravity (`agy`) | `agy plugin install https://github.com/gati3478/amanati/tree/main/plugin` | 17-12-2026, agy 1.5.32: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with both hooks seen working; nothing filed |
 | pi | `pi install git:github.com/gati3478/amanati` | 21-12-2026, pi 1.10.0: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with the gate asking before the `--yes`; nothing filed |
-| opencode | a clone, and the settings below | nothing: not installed here |
+| opencode | a clone, and the settings below | 21-12-2026, opencode 2.5.1: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with the rules seen asking before a `--yes`; nothing filed |
 
 For opencode, clone the repository, then put its skills folder and the four rules, last among your rules, in `~/.config/opencode/opencode.jsonc`:
 

@@ -1,5 +1,6 @@
 // state.ts — what the commands last found, for `status`: the order mail not yet filed, when the
-// dashboard was last exported, and what an add-on's command stored. Rebuilt by running them again,
+// dashboard was last exported, what carriers' trackers answered status, and what an add-on's
+// command stored. Rebuilt by running them again,
 // so it lives in the cache folder; a file `status` cannot read is ignored, with a note.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -25,6 +26,7 @@ const SHAPES: Shapes = {
   mail: (v) =>
     strings(v, ["at"]) && listOf((v as { unfiled?: unknown }).unfiled, ["order", "from", "fromName", "subject", "date", "account"]),
   dashboard: (v) => strings(v, ["at"]),
+  handoffs: (v) => strings(v, ["at"]) && listOf((v as { looked?: unknown }).looked, ["code", "carrier", "next", "nextCarrier", "at"]),
 };
 
 // `stale` says why a file was ignored; null when it was read, or there was none. `addons`: the
@@ -48,7 +50,7 @@ export function readState(env: Env = process.env, addons: Shapes = {}): { state:
     : { state: raw as State, stale: null };
 }
 
-export function saveState<K extends "mail" | "dashboard">(part: K, value: NonNullable<State[K]>, env?: Env): void;
+export function saveState<K extends "mail" | "dashboard" | "handoffs">(part: K, value: NonNullable<State[K]>, env?: Env): void;
 export function saveState(addon: string, value: Stored, env?: Env): void;
 export function saveState(part: string, value: Stored, env: Env = process.env): void {
   const { state } = readState(env);

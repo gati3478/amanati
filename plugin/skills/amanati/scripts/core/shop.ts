@@ -49,6 +49,30 @@ export function hasWordRun(text: string, run: string): boolean {
   });
 }
 
+// A brand shorter than this is too short to tell from a word ("hm").
+export const MIN_BRAND = 3;
+
+// The display name's leading words, joined, one more word at a time: "ZEB Store" → "zeb", "zebstore".
+// A lone filler word is no run: "The Ordinary" does not start thebookshop.com.
+const FILLER = new Set(["the", "shop", "store", "official"]);
+
+function leadingRuns(name: string): string[] {
+  const words = folded(name).match(WORD) ?? [];
+  return words.map((_, n) => words.slice(0, n + 1).join("")).filter((run, n) => n > 0 || !FILLER.has(run));
+}
+
+// Whether a relayed mail's display name names the shop at `host`: its brand as whole words, alone
+// or run together, or the brand's start ("ZEB" names zebtec.com).
+export function relayNames(fromName: string, host: string): boolean {
+  const brand = shopBrand(host)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+  return (
+    brand.length >= MIN_BRAND &&
+    (leadingRuns(fromName).some((r) => r.length >= MIN_BRAND && brand.startsWith(r)) || hasWordRun(fromName, brand))
+  );
+}
+
 // Platforms whose subdomain is the shop: small-press.myshopify.com is "small-press".
 const STORE_PLATFORMS = ["myshopify.com"];
 

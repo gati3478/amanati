@@ -1,15 +1,20 @@
 // fake-chromium.ts — a stand-in for Chromium's debugging port that answers a Google export
 // the way Google does: a 307 to its content host, then the body `exports` holds for the export's
-// gid (a CSV, or a sign-in page). Records every HTTP request and CDP command.
+// gid (a CSV, or a sign-in page). A page `heard` holds makes one request of its own once loaded,
+// answered with what it holds, after a CORS preflight when the answer asks for one. Records every
+// HTTP request and CDP command.
 
 export type Sent = { method: string; params: Record<string, unknown> };
 // An export's answer: a body, or a network failure (`errorReason`, as Chromium reports one offline),
 // or a navigation the browser refuses after the response has already paused (`failNavigate`).
+// `preflight`: a page's request is preceded by its CORS preflight, an OPTIONS answered 204 with no
+// body, as YunExpress's tracker's POST was (seen 21-12-2026).
 export type ExportAnswer = {
   type: string;
   body: string;
   errorReason?: string;
   failNavigate?: boolean;
+  preflight?: boolean;
   status?: number;
   then?: ExportAnswer;
 };
@@ -19,6 +24,7 @@ export type FakeChromium = {
   sent: Sent[];
   http: string[];
   exports: Map<number, ExportAnswer>; // by gid; a gid it lacks answers 404 text/html
+  heard: Map<string, ExportAnswer>; // by the page's URL: the answer to the request its script makes, paused as HEARD
   // Answers Runtime.evaluate: the expression and the clicks so far in, the value out.
   evaluate: (expression: string, clicks: number) => unknown;
   stop: () => void;
@@ -29,6 +35,10 @@ const TAB_ID = "TAB1";
 const REDIRECT = 307;
 const OK = 200;
 const NOT_FOUND = 404;
+// The request id of a page's own request, and of its CORS preflight.
+export const HEARD = "H1";
+export const PREFLIGHT_ID = "P1";
+const NO_CONTENT = 204;
 
 export const CSV_TYPE = "text/csv; charset=utf-8";
 export const HTML_TYPE = "text/html; charset=utf-8";
@@ -47,6 +57,7 @@ export function startFakeChromium(): FakeChromium {
   const sent: Sent[] = [];
   const http: string[] = [];
   const exports = new Map<number, ExportAnswer>();
+  const heard = new Map<string, ExportAnswer>();
   let gid = 0;
 
   const server = Bun.serve({
@@ -86,11 +97,16 @@ export function startFakeChromium(): FakeChromium {
         const refuse = (message: string): void => {
           ws.send(JSON.stringify({ id, error: { message } }));
         };
-        const paused = (requestId: string, status: number, type: string): void => {
+        const paused = (requestId: string, status: number, type: string, requestMethod = "GET"): void => {
           ws.send(
             JSON.stringify({
               method: "Fetch.requestPaused",
-              params: { requestId, responseStatusCode: status, responseHeaders: [{ name: "Content-Type", value: type }] },
+              params: {
+                requestId,
+                request: { method: requestMethod },
+                responseStatusCode: status,
+                responseHeaders: type ? [{ name: "Content-Type", value: type }] : [],
+              },
             }),
           );
         };
@@ -99,6 +115,14 @@ export function startFakeChromium(): FakeChromium {
           lastPage = String(params.url);
           reply({ frameId: "F1" });
           ws.send(JSON.stringify({ method: "Page.loadEventFired", params: {} }));
+          const h = heard.get(lastPage);
+          if (h?.errorReason) {
+            ws.send(JSON.stringify({ method: "Fetch.requestPaused", params: { requestId: HEARD, responseErrorReason: h.errorReason } }));
+          } else if (h?.preflight) {
+            paused(PREFLIGHT_ID, NO_CONTENT, "", "OPTIONS");
+          } else if (h) {
+            paused(HEARD, h.status ?? OK, h.type, "POST");
+          }
         } else if (method === "Runtime.evaluate") {
           const clicks = sent.filter((x) => x.method === "Input.dispatchMouseEvent" && x.params.type === "mouseReleased").length;
           // A page stays where it was opened unless the test's evaluate says otherwise.
@@ -122,6 +146,16 @@ export function startFakeChromium(): FakeChromium {
 
           reply({ frameId: "F1" });
           paused("R1", REDIRECT, "application/binary");
+        } else if (method === "Fetch.continueRequest" && params.requestId === PREFLIGHT_ID) {
+          reply({});
+          const h = heard.get(lastPage);
+          paused(HEARD, h?.status ?? OK, h?.type ?? "", "POST");
+        } else if (method === "Fetch.getResponseBody" && params.requestId === PREFLIGHT_ID) {
+          reply({ body: "", base64Encoded: false });
+        } else if (method === "Fetch.continueRequest" && params.requestId === HEARD) {
+          reply({});
+        } else if (method === "Fetch.getResponseBody" && params.requestId === HEARD) {
+          reply({ body: Buffer.from(heard.get(lastPage)?.body ?? "").toString("base64"), base64Encoded: true });
         } else if (method === "Fetch.continueRequest") {
           reply({});
           const a = exports.get(gid);
@@ -151,6 +185,7 @@ export function startFakeChromium(): FakeChromium {
     sent,
     http,
     exports,
+    heard,
     evaluate: () => undefined,
     stop: () => server.stop(true),
   };

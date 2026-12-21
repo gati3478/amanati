@@ -11,6 +11,8 @@ Every job starts with `status.ts`, and its items go to the user before anything 
 - what an add-on raises (its open questions and notes);
 - last, orders not shipped yet (`not shipped yet`): nothing to do but wait, so say them as waiting, not as work.
 
+A live parcel with no order on record, or NOT DECLARED, is matched to an expected parcel before any order mail is searched: a carrier can hand a box on to another under a new code, which the forwarder lists as a new parcel. When the first carrier's own tracker shows the hand-off, status names the expected parcel and the command that moves its declaration across. Otherwise compare the parcel with each expected one (shop, dates, weight) and ask the user which it is before searching mail.
+
 An item prints as `name: what is true of it — what to run`. The text after ` — ` is yours alone: the user hears what is true and what they can choose, never the command.
 
 Mail and an add-on show what their last whole run stored, with its age; a source older than a day says so, and "Nothing needs you." is said only when every source is fresh. `--all` runs the mail search (a month back) and an add-on's own command first. A stored order shows only when its mail is from the month before its search, and once. A parcel or order that will never be filed here is silenced with `ledger.ts dismiss` (on the user's yes); a sender whose mail is never a shipment (digital or payment receipts) can be offered the same, which silences every mail from that host and its subdomains.

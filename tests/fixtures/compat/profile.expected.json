@@ -25,7 +25,8 @@
   },
   "browser": {
     "cdpUrl": "http://127.0.0.1:9333",
-    "chromium": "/Applications/Chromium.app/Contents/MacOS/Chromium"
+    "chromium": "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "userDataDir": "/home/example/.local/share/amanati/browser"
   },
   "amazon": {
     "login": "Parcels/Amazon"

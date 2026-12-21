@@ -27,6 +27,22 @@ describe("stored results", () => {
     expect(statSync(join(env.HOME, ".cache", "amanati", "state.json")).mode & 0o777).toBe(0o600);
   });
 
+  test("what the carriers' trackers answered is kept beside the rest, strings only", () => {
+    const env = { HOME: tempDir() };
+    saveState("dashboard", { at }, env);
+    const looked = { code: "YT2600000000000001", carrier: "YunExpress", next: "SWX260000000000000099", nextCarrier: "", at };
+    saveState("handoffs", { at, looked: [looked] }, env);
+    expect(readState(env)).toEqual({ state: { dashboard: { at }, handoffs: { at, looked: [looked] } }, stale: null });
+
+    for (const odd of [
+      { at, looked: "x" },
+      { at, looked: [{ ...looked, nextCarrier: null }] },
+    ]) {
+      writeFileSync(join(env.HOME, ".cache", "amanati", "state.json"), JSON.stringify({ handoffs: odd }));
+      expect(readState(env)).toMatchObject({ state: {}, stale: expect.stringContaining("handoffs is not what this version writes") });
+    }
+  });
+
   test("no file is no state; a corrupt or foreign one is ignored, saying so", () => {
     const env = { HOME: tempDir() };
     expect(readState(env)).toEqual({ state: {}, stale: null });

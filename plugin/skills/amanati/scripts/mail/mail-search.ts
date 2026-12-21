@@ -4,7 +4,8 @@
 
 import { DAY_MS, ISO_DAY_LENGTH, isIsoDay } from "../core/calendar.ts";
 import { ParcelError } from "../core/errors.ts";
-import { SUBJECT_MAX, type Found } from "./mail-orders.ts";
+import { SUBJECT_MAX, senderHost, type Found } from "./mail-orders.ts";
+import { HOSTNAME, isMailRelay, relayNames } from "../core/shop.ts";
 import { plain, prose } from "../core/plain.ts";
 
 // A message with its Message-ID, trimmed, null when it has none: the id is the cache key and is
@@ -107,11 +108,17 @@ export function daysBefore(day: string, days: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, ISO_DAY_LENGTH);
 }
 
-// A shop `find`'s stems miss is searched by its sender: part of the address or the name, in any case.
+// A shop `find`'s stems miss is searched by its sender: part of the address or the name, in any
+// case. A shop's host also finds its mail through a relay, by the name the order matcher reads.
 export function senderMatches(envelope: Envelope, part: string): boolean {
   const sender = envelope.from[0];
   const wanted = part.trim().toLowerCase();
-  return sender !== undefined && [sender.email, sender.name ?? ""].some((field) => field.toLowerCase().includes(wanted));
+  if (sender === undefined) {
+    return false;
+  }
+
+  const relayed = HOSTNAME.test(wanted) && isMailRelay(senderHost(sender.email)) && relayNames(sender.name ?? "", wanted);
+  return relayed || [sender.email, sender.name ?? ""].some((field) => field.toLowerCase().includes(wanted));
 }
 
 export function subjectMatches(subject: string | null): boolean {

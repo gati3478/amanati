@@ -35,6 +35,7 @@ import {
   rank,
   STAGE_AGE_DAYS,
   unfiledItems,
+  type Handoff,
   type Item,
   type State,
 } from "../core/status-items.ts";
@@ -118,6 +119,7 @@ export type DashboardInput = {
   ledger: Map<string, LedgerEntry>;
   dismissed: Dismissal[];
   mail: NonNullable<State["mail"]> | null; // the last whole mail search, as state.ts keeps it; null when none ran
+  handoffs?: Handoff[]; // the hand-offs status found and keeps (state.ts); none when left out
   extras: Extras;
   at: string;
 };
@@ -377,7 +379,7 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
   };
   for (const item of rank([
     ...parcelItems(live, now, STAGE_AGE_DAYS, name),
-    ...ledgerGaps(live, i.ledger, i.dismissed, name),
+    ...ledgerGaps(live, i.ledger, i.dismissed, name, i.handoffs ?? []),
     ...unfiled,
   ])) {
     row(

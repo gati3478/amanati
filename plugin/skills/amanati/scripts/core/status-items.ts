@@ -7,17 +7,25 @@ import { ledgerId, type Dismissal, type LedgerEntry } from "../ledger/ledger-for
 import { isMailRelay, shopBrand, shopHost, siteOf } from "./shop.ts";
 import { flightGroups, neighboursOf, type ParcelView } from "./parcel.ts";
 import { normalizeStored, sameTrack, trackSuffix } from "./track.ts";
+import { carrierOf, type Handoff } from "./carriers.ts";
 import { plain, prose } from "./plain.ts";
 import { monthBack, saysShipped } from "../mail/mail-search.ts";
 import type { UnfiledOrder } from "../mail/mail-orders.ts";
 
+export type { Handoff } from "./carriers.ts";
+
 export type Stored = { at: string; [more: string]: unknown };
 
-// What the commands last found, as state.ts keeps it: the two parts here, and one per add-on
-// source under its name, whose shape is its add-on's to know (addon.ts).
+// A carrier's tracker as status last asked it of a code: the code it handed the parcel on under, and
+// who took it, "" for none.
+export type Looked = { code: string; carrier: string; next: string; nextCarrier: string; at: string };
+
+// What the commands last found, as state.ts keeps it: the parts here, and one per add-on source
+// under its name, whose shape is its add-on's to know (addon.ts).
 export type State = {
   mail?: { at: string; unfiled: UnfiledOrder[] };
   dashboard?: { at: string };
+  handoffs?: { at: string; looked: Looked[] };
   [addon: string]: Stored | undefined;
 };
 
@@ -64,25 +72,133 @@ export const NOT_DECLARED = "NOT DECLARED";
 
 const dismissedParcel = (d: Dismissal): string | null => ("parcel" in d ? ledgerId(d.forwarder, d.parcel) : null);
 
-// Live parcels the ledger does not hold, unless dismissed: raised until filed or dismissed. One that
-// arrived as a ledgered advance id, by its track code, is offered as that pair.
-export function ledgerGaps(views: ParcelView[], ledger: Map<string, LedgerEntry>, dismissed: Dismissal[], name: Namer = numbered): Item[] {
+// Live parcels the ledger does not hold, unless dismissed.
+function gapsOf(views: ParcelView[], ledger: Map<string, LedgerEntry>, dismissed: Dismissal[]): ParcelView[] {
   const quiet = new Set(dismissed.map(dismissedParcel).filter(Boolean));
-  return views
-    .filter((v) => v.stage !== "delivered" && !ledger.has(ledgerId(v.forwarder, v.id)) && !quiet.has(ledgerId(v.forwarder, v.id)))
-    .map((v) => {
-      const advance = advanceOf(v, ledger);
-      return {
-        kind: "ledger-gap",
-        name: name(v),
-        text: advance ? `arrived as ${ledgerId(v.forwarder, advance)}, declared before it reached the forwarder` : NOT_IN_LEDGER,
-        hint: advance
-          ? `\`${v.arrivalCommand} ${advance} ${v.id}\` moves its lines here (a preview until --yes)`
-          : `\`${v.forwarder}.ts ledger-add\` its lines, or \`ledger.ts dismiss ${ledgerId(v.forwarder, v.id)} --reason …\``,
-        since: v.since,
-        of: { forwarder: v.forwarder, parcel: v.id },
-      };
-    });
+  return views.filter(
+    (v) => v.stage !== "delivered" && !ledger.has(ledgerId(v.forwarder, v.id)) && !quiet.has(ledgerId(v.forwarder, v.id)),
+  );
+}
+
+// Live parcels the ledger does not hold, unless dismissed: raised until filed or dismissed. One that
+// arrived as a ledgered advance id, by its track code, is offered as that pair; failing that, one
+// under the code a carrier handed a ledgered parcel on under (`handoffs`), as that pair.
+export function ledgerGaps(
+  views: ParcelView[],
+  ledger: Map<string, LedgerEntry>,
+  dismissed: Dismissal[],
+  name: Namer = numbered,
+  handoffs: Handoff[] = [],
+): Item[] {
+  return gapsOf(views, ledger, dismissed).map((v): Item => {
+    const of = { forwarder: v.forwarder, parcel: v.id };
+    const advance = advanceOf(v, ledger);
+    const handedOn = advance === null ? handedOnOf(v, ledger, handoffs) : null;
+    if (handedOn) {
+      return { kind: "ledger-gap", name: name(v), ...handedOn, since: v.since, of };
+    }
+
+    return {
+      kind: "ledger-gap",
+      name: name(v),
+      text: advance ? `arrived as ${ledgerId(v.forwarder, advance)}, declared before it reached the forwarder` : NOT_IN_LEDGER,
+      hint: advance
+        ? `\`${v.arrivalCommand} ${advance} ${v.id}\` moves its lines here (a preview until --yes)`
+        : `\`${v.forwarder}.ts ledger-add\` its lines, or \`ledger.ts dismiss ${ledgerId(v.forwarder, v.id)} --reason …\``,
+      since: v.since,
+      of,
+    };
+  });
+}
+
+// A parcel whose ledger-gap item files it onto its ledgered pair (an advance id, or a hand-off) is
+// declared by that fix: its NOT DECLARED item points there instead of naming a fix of its own.
+const DEFERS = 'its "arrived as" line says how it is declared';
+export function oneFixEach(items: Item[]): Item[] {
+  const key = (of: NonNullable<Item["of"]>): string => ledgerId(of.forwarder, of.parcel);
+  const paired = new Set(items.filter((i) => i.kind === "ledger-gap" && i.of && i.text !== NOT_IN_LEDGER).map((i) => key(i.of!)));
+  return items.map((i) => (i.kind === "declare" && i.text === NOT_DECLARED && i.of && paired.has(key(i.of)) ? { ...i, hint: DEFERS } : i));
+}
+
+// A line key's order: "shop.example #5150 /2" is order "shop.example #5150" of shop "shop.example".
+const LINE_SUFFIX = / \/\d+$/;
+const ORDER_ID = / #.*$/;
+
+// At a forwarder that lists a parcel another carrier took over as a new one (`handoffCommand`): the
+// ledgered parcel of the same forwarder, still holding lines, whose carrier handed it on under this
+// parcel's track code, said with the fix that files its declaration onto this one.
+function handedOnOf(v: ParcelView, ledger: Map<string, LedgerEntry>, handoffs: Handoff[]): Pick<Item, "text" | "hint"> | null {
+  const track = normalizeStored(v.track);
+  const matches = v.handoffCommand ? handoffs.filter((h) => sameTrack(h.next, track)) : [];
+  for (const h of matches) {
+    const e = [...ledger.values()].find(
+      (x) => x.forwarder === v.forwarder && x.parcel !== v.id && x.lines.length > 0 && sameTrack(normalizeStored(x.trackCode), h.code),
+    );
+    if (!e) {
+      continue;
+    }
+
+    const orders = [...new Set(e.lines.map((l) => l.key.replace(LINE_SUFFIX, "")))];
+    const shop = orders[0]!.replace(ORDER_ID, "");
+    const command = v.handoffCommand!.replace("{id}", String(v.id)).replace("{advance}", String(e.parcel));
+    return {
+      text: `arrived as ${ledgerId(e.forwarder, e.parcel)} (${orders.join(", ")}), which ${h.carrier} handed to ${h.nextCarrier ? plain(h.nextCarrier, SHOP_MAX) : "another carrier"} under this code`,
+      hint: `build its spec from ${shop}'s order mail (\`mail.ts find --from ${shop}\`), then \`${command}\` (a preview until --yes)`,
+    };
+  }
+
+  return null;
+}
+
+// The codes worth asking carriers' trackers about: only while a parcel with no order on record, and
+// no advance id of its own track code, waits at a forwarder that lists hand-offs (`handoffCommand`).
+// Then that forwarder's ledgered parcels still listed as expected, holding lines, under a code a
+// carrier in the table reads (carriers.ts): once each, as the tracker reads it.
+export function handoffCandidates(views: ParcelView[], ledger: Map<string, LedgerEntry>, dismissed: Dismissal[]): string[] {
+  const at = new Set(
+    gapsOf(views, ledger, dismissed)
+      .filter((v) => v.handoffCommand && advanceOf(v, ledger) === null)
+      .map((v) => v.forwarder),
+  );
+  const expected = new Set(views.filter((v) => v.stage === "expected").map((v) => ledgerId(v.forwarder, v.id)));
+  const codes = [...ledger.values()]
+    .filter((e) => at.has(e.forwarder) && e.lines.length > 0 && expected.has(ledgerId(e.forwarder, e.parcel)) && carrierOf(e.trackCode))
+    .map((e) => normalizeStored(e.trackCode)!);
+  return [...new Set(codes)];
+}
+
+// The hand-offs status keeps (state.ts's `handoffs`), and of `codes` those still to ask: a code
+// found handed on is never asked again; one found not handed on, again once that answer is older
+// than FRESH_MS.
+export function storedHandoffs(stored: State["handoffs"], codes: string[], now: number): { known: Handoff[]; ask: string[] } {
+  const looked = new Map((stored?.looked ?? []).map((l) => [l.code, l]));
+  const known = keptHandoffs(stored);
+  const settled = (l: Looked | undefined): boolean => !!l && (!!l.next || now - Date.parse(l.at) <= FRESH_MS);
+  return { known, ask: codes.filter((c) => !settled(looked.get(c))) };
+}
+
+// The hand-offs found and kept: the codes a carrier handed on, with the code it handed them on under.
+export function keptHandoffs(stored: State["handoffs"]): Handoff[] {
+  return (stored?.looked ?? [])
+    .filter((l) => l.next)
+    .map((l): Handoff => ({ code: l.code, carrier: l.carrier, next: l.next, nextCarrier: l.nextCarrier || null }));
+}
+
+// What status keeps after asking: each code answered replaces what was kept of it; a code whose
+// tracker could not be read keeps what it had.
+export function lookedHandoffs(
+  stored: State["handoffs"],
+  found: Handoff[],
+  notHandedOn: { code: string; carrier: string }[],
+  now: number,
+): NonNullable<State["handoffs"]> {
+  const at = new Date(now).toISOString();
+  const answered: Looked[] = [
+    ...found.map((h) => ({ code: h.code, carrier: h.carrier, next: h.next, nextCarrier: h.nextCarrier ?? "", at })),
+    ...notHandedOn.map((n) => ({ code: n.code, carrier: n.carrier, next: "", nextCarrier: "", at })),
+  ];
+  const codes = new Set(answered.map((l) => l.code));
+  return { at, looked: [...(stored?.looked ?? []).filter((l) => !codes.has(l.code)), ...answered] };
 }
 
 // The ledgered id of the same forwarder, still holding lines, whose track code is this parcel's: at a

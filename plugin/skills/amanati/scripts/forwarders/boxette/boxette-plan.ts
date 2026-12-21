@@ -246,6 +246,17 @@ export function refuseFiledLines(
   }
 }
 
+// An update that replaces a parcel (`update --replaces`) carries every line the ledger holds on it:
+// the replaced parcel is deleted once the update is filed, so a line left out would be on neither.
+export function refuseLostLines(replaced: LedgerEntry, keys: string[]): void {
+  const lost = replaced.lines.find((l) => !keys.includes(l.key));
+  if (lost) {
+    throw new ParcelError(
+      `${lost.key} is on parcel ${replaced.parcel}, which this update replaces, and not in the spec: a move keeps every line, so add it`,
+    );
+  }
+}
+
 // A create Boxette applied but the ledger never got (an unclear answer, a failed append) leaves a
 // live parcel outside the ledger. With no track code to tell them apart, one from the same shop
 // declaring the same total may be this filing: refused until it is ledgered or dismissed.

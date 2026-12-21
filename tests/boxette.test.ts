@@ -1504,3 +1504,195 @@ test("postage the profile declares reaches the command's preview: its own column
   expect(r.out).toContain("    +ship ");
   expect(r.out).toMatch(/^ 1 სათამაშო +20\.00 +0\.00 +0\.00 +5\.00 +0\.00 +25\.00$/m);
 });
+
+// A parcel declared in advance whose carrier handed it to another: Boxette read the new label and
+// listed a second parcel, NOT DECLARED at its warehouse, while the declaration still sits on the
+// expected one. `update <listed> spec.json --replaces <expected>` declares the one and deletes the other.
+describe("update --replaces: a parcel declared in advance, listed under a new id", () => {
+  const LINE = "shop.example #1 /1";
+  const SECOND = "shop.example #1 /2";
+  const advance = (over: Record<string, unknown> = {}) =>
+    parcel({ shipmentId: 4, onlineShop: "shop.example", trCode: "YT2612345678904321", declaredUsd: "20.00", ...over });
+  const arrived = parcel({
+    shipmentId: 5,
+    commonStatusCode: WAREHOUSE,
+    onlineShop: null,
+    declaredUsd: null,
+    isDeclared: false,
+    trCode: "SWX260000000005",
+    editForm: {
+      trackCode: "SWX260000000005",
+      isDeclared: false,
+      shipmentServiceIds: [113, 39, 203, 209],
+      departIdPreDelivery: 1,
+      addressIdPreDelivery: null,
+    },
+  });
+  // A parcel's entry as its create recorded it.
+  const onRecord = (id: number, keys: string[]) =>
+    `${JSON.stringify({ at: "2026-12-01T10:00:00Z", forwarder: "boxette", parcel: id, event: "create", trackCode: null, currency: "USD", declared: 2000 * keys.length, lines: keys.map((key) => ({ key, title: "toy", qty: 1, paid: 2000, declared: 2000 })) })}\n`;
+  const twoLines = {
+    ...order(30),
+    lines: [order(20).lines[0]!, { title: "toy two", categoryId: 3, qty: 1, price: 10, description: "სათამაშო" }],
+  };
+  const DELETE_LINE = "parcel 4 · shop.example · …4321 · $20.00";
+
+  async function replacing(s: Setup = {}, ledger = onRecord(4, [LINE])) {
+    const t = await setup({ parcels: [advance(), arrived], ...s });
+    writeFileSync(ledgerFile(t.dir), ledger);
+    return t;
+  }
+
+  test("the dry run is the update's, then a line naming the parcel deleted and where its lines go; nothing is sent", async () => {
+    const t = await replacing();
+    const r = await t.run(["update", "5", t.spec(), "--replaces", "4"]);
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    const said = r.out.trimEnd().split("\n");
+    expect(said[0]).toBe("parcel 5: shop.example, track SWX260000000005, invoice attached (pdf)");
+    expect(said).toContain("--- changes against the parcel as Boxette has it:");
+    expect(said.slice(-2)).toEqual([
+      `replaces ${DELETE_LINE}: deleted once this update is filed, its order lines moved to parcel 5`,
+      "nothing sent: on the user's yes, run it again with --yes",
+    ]);
+    expect(writes(t.fake.requests)).toEqual([]);
+    expect(t.ledger()).toHaveLength(1);
+  });
+
+  test("with --yes: the update, then the delete; the ledger gains the update's entry with the lines, then the delete", async () => {
+    const t = await replacing();
+    const r = await t.run(["update", "5", t.spec(), "--replaces", "4", "--yes"]);
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    expect(writes(t.fake.requests).map((q) => [q.method, q.path, (q.body as { shipmentId?: number }).shipmentId])).toEqual([
+      ["PUT", "shipment/update-shipment", 5],
+      ["DELETE", "shipment/delete-shipment", 4],
+    ]);
+    expect(
+      t
+        .ledger()
+        .slice(1)
+        .map((e) => [e.parcel, e.event, (e.lines as { key: string }[]).map((l) => l.key)]),
+    ).toEqual([
+      [5, "update", [LINE]],
+      [4, "delete", []],
+    ]);
+    expect(t.ledger()[1]).toMatchObject({ trackCode: "SWX260000000005", declared: 2000 });
+    expect(r.out.trimEnd().split("\n").slice(-2)).toEqual([DELETE_LINE, "deleted"]);
+  });
+
+  test("the replaced parcel's lines go through; a line a third listed parcel holds is refused as without it", async () => {
+    const t = await replacing({ parcels: [advance(), arrived, parcel({ shipmentId: 9 })] }, onRecord(4, [LINE]) + onRecord(9, [SECOND]));
+    // Without it, the advance declaration's line refuses the update: the two runs --replaces makes one.
+    const plain = await t.run(["update", "5", t.spec()]);
+    expect(plain.code).toBe(1);
+    expect(plain.err).toContain(`${LINE} is already filed as parcel 4: use \`update 4\``);
+    expect((await t.run(["update", "5", t.spec(), "--replaces", "4"])).code).toBe(0);
+
+    const third = await t.run(["update", "5", t.spec({ orders: [twoLines] }), "--replaces", "4", "--yes"]);
+    expect(third.code).toBe(1);
+    expect(third.err).toBe(`boxette: ${SECOND} is already filed as parcel 9: use \`update 9\`\n`);
+    expect(writes(t.fake.requests)).toEqual([]);
+  });
+
+  test("each refusal is one line naming what is wrong, and sends nothing", async () => {
+    const t = await replacing(
+      {
+        parcels: [
+          advance(),
+          arrived,
+          advance({ shipmentId: 6, commonStatusCode: WAREHOUSE }),
+          advance({ shipmentId: 7 }),
+          advance({ shipmentId: 8 }),
+          advance({ shipmentId: 9 }),
+        ],
+      },
+      // Parcel 9's latest entry holds no line, as a recorded delete does while the list still shows it.
+      onRecord(4, [LINE]) + onRecord(6, [LINE]) + onRecord(8, [LINE, SECOND]) + onRecord(9, []),
+    );
+    const refusals: [string[], string][] = [
+      [["create", t.spec(), "--replaces", "4"], "boxette: create: unknown option --replaces (known: --yes, --body)"],
+      [["update", "5", t.spec(), "--replaces", "4x"], "boxette: update: --replaces must be a number, got 4x"],
+      [
+        ["update", "5", t.spec(), "--replaces", "5"],
+        "boxette: update: --replaces 5 is the parcel being updated: give the expected parcel it replaces",
+      ],
+      [["update", "5", t.spec(), "--replaces", "3"], "boxette: no parcel 3 in this account"],
+      [
+        ["update", "5", t.spec(), "--replaces", "6"],
+        "boxette: parcel 6 is RECEIVED_AT_THE_INSTOCK; the web app deletes only expected parcels",
+      ],
+      [
+        ["update", "5", t.spec(), "--replaces", "7"],
+        "boxette: parcel 7 has no order on record, so no line moves: update without --replaces, then `delete 7`",
+      ],
+      [
+        ["update", "5", t.spec(), "--replaces", "9"],
+        "boxette: parcel 9 has no order on record, so no line moves: update without --replaces, then `delete 9`",
+      ],
+      [
+        ["update", "5", t.spec(), "--replaces", "8", "--yes"],
+        `boxette: ${SECOND} is on parcel 8, which this update replaces, and not in the spec: a move keeps every line, so add it`,
+      ],
+    ];
+    for (const [args, said] of refusals) {
+      const r = await t.run(args);
+      expect(r.code, args.join(" ")).toBe(1);
+      expect(r.err, args.join(" ")).toBe(`${said}\n`);
+      expect(r.out, args.join(" ")).toBe("");
+    }
+
+    expect(writes(t.fake.requests)).toEqual([]);
+  });
+
+  test("a delete Boxette refuses after the update: the filing stands, one warning names the delete to run, exit 0", async () => {
+    const t = await replacing({ fake: { deleteRefused: true } });
+    const r = await t.run(["update", "5", t.spec(), "--replaces", "4", "--yes"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toBe(
+      "boxette: warning: filed, but parcel 4 was not deleted (delete: HTTP 400 deleting this parcel is impossible): `boxette.ts delete 4 --yes`\n",
+    );
+    expect(writes(t.fake.requests).map((q) => q.path)).toEqual(["shipment/update-shipment", "shipment/delete-shipment"]);
+    expect(
+      t
+        .ledger()
+        .slice(1)
+        .map((e) => [e.parcel, e.event]),
+    ).toEqual([[5, "update"]]);
+  });
+
+  test("the parcel it replaces is no same-store neighbour: the same yes deletes it", async () => {
+    // 2 × $60 at 2.7 is 324 GEL: with parcel 4 counted, the dry run warns of a total that never flies.
+    const t = await replacing({ parcels: [advance({ declaredUsd: "60.00" }), arrived] });
+    const r = await t.run(["update", "5", t.spec({ orders: [order(60)] }), "--replaces", "4"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toBe("");
+  });
+
+  test("a ledger that did not record the update keeps the parcel it replaces: no delete, one warning", async () => {
+    const t = await replacing();
+    chmodSync(ledgerFile(t.dir), 0o444);
+    const r = await t.run(["update", "5", t.spec(), "--replaces", "4", "--yes"]);
+    expect(r.code).toBe(0);
+    expect(writes(t.fake.requests).map((q) => q.path)).toEqual(["shipment/update-shipment"]);
+    expect(r.err).toContain(
+      "boxette: warning: parcel 4 was not deleted: the ledger lacks this update, which carries its order lines; `ledger-add` the entry above, then `boxette.ts delete 4 --yes`\n",
+    );
+  });
+
+  test("an unclear delete is settled by the list, as `delete` settles it", async () => {
+    const t = await replacing({ fake: { writeAnswer: { status: 502, body: "" }, updateApplies: true } });
+    const r = await t.run(["update", "5", t.spec(), "--replaces", "4", "--yes"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("Boxette answered HTTP 502, but parcel 4 is gone: deleted");
+    expect(
+      t
+        .ledger()
+        .slice(1)
+        .map((e) => [e.parcel, e.event]),
+    ).toEqual([
+      [5, "update"],
+      [4, "delete"],
+    ]);
+  });
+});

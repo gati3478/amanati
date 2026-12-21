@@ -5,12 +5,18 @@ import type { LedgerEntry } from "../plugin/skills/amanati/scripts/ledger/ledger
 import type { ParcelView } from "../plugin/skills/amanati/scripts/core/parcel.ts";
 import { lacking } from "./specs.ts";
 import {
+  FRESH_MS,
+  handoffCandidates,
+  type Handoff,
   itemLine,
   ledgerGaps,
+  lookedHandoffs,
   nearLineItems,
+  oneFixEach,
   parcelItems,
   rank,
   STAGE_AGE_DAYS,
+  storedHandoffs,
   storedItems,
   type Item,
 } from "../plugin/skills/amanati/scripts/core/status-items.ts";
@@ -103,6 +109,157 @@ describe("ledgerGaps", () => {
     expect(items.map(itemLine)).toEqual([
       "parcel 2 (a.com): no order on record — `boxette.ts ledger-add` its lines, or `ledger.ts dismiss boxette:2 --reason …`",
     ]);
+  });
+});
+
+// A box YunExpress carried as YT…, declared in advance at Boxette (listed as expected, ledgered),
+// that reached Boxette under the last-mile carrier's code: listed as a second parcel, not declared.
+describe("a parcel another carrier took over under a new code", () => {
+  const HANDOFF_COMMAND = "boxette.ts update {id} spec.json --replaces {advance}";
+  const CODE = "YT2600000000000001";
+  const NEXT = "SWX260000000000000099";
+  const declared = view(20000001, { stage: "expected", track: CODE, shop: "widgets.example", handoffCommand: HANDOFF_COMMAND });
+  const arrived = view(20000002, { stage: "warehouse", track: NEXT, shop: null, notDeclared: true, handoffCommand: HANDOFF_COMMAND });
+  const line = (key: string) => ({ key, title: "Widget", qty: 1, paid: 1500, declared: 1500 });
+  const advance: LedgerEntry = {
+    ...entry,
+    parcel: 20000001,
+    trackCode: CODE,
+    lines: [line("widgets.example #5150 /1"), line("widgets.example #5150 /2")],
+  };
+  const ledger = new Map([["boxette:20000001", advance]]);
+  const handoff: Handoff = { code: CODE, carrier: "YunExpress", next: NEXT, nextCarrier: "US SWIFTX" };
+
+  describe("handoffCandidates", () => {
+    test("an expected parcel's YunExpress code, while a parcel with no order on record waits at a forwarder that lists hand-offs", () => {
+      expect(handoffCandidates([declared, arrived], ledger, [])).toEqual([CODE]);
+      // Once each, as the tracker reads it.
+      const twice = new Map([...ledger, ["boxette:20000003", { ...advance, parcel: 20000003, trackCode: "yt 2600 0000 0000 0001" }]]);
+      expect(handoffCandidates([declared, view(20000003, { stage: "expected" }), arrived], twice, [])).toEqual([CODE]);
+    });
+
+    test("none with no such parcel: none unfiled, none live, one dismissed, one matched by its track code already, or a forwarder that lists none", () => {
+      const filed = new Map([...ledger, ["boxette:20000002", { ...entry, parcel: 20000002 }]]);
+      expect(handoffCandidates([declared, arrived], filed, [])).toEqual([]);
+      expect(handoffCandidates([declared, { ...arrived, stage: "delivered" }], ledger, [])).toEqual([]);
+      expect(
+        handoffCandidates([declared, arrived], ledger, [
+          { at: "x", event: "not-filed", forwarder: "boxette", parcel: 20000002, reason: "r" },
+        ]),
+      ).toEqual([]);
+      const renumbered = { ...arrived, track: CODE, arrivalCommand: "boxette.ts ledger-move" };
+      expect(handoffCandidates([declared, renumbered], ledger, [])).toEqual([]);
+      expect(handoffCandidates([declared, lacking<ParcelView>({ ...arrived, handoffCommand: undefined })], ledger, [])).toEqual([]);
+    });
+
+    test("only an entry with lines, of that forwarder, whose parcel is listed as expected, with a code a carrier in the table reads", () => {
+      expect(handoffCandidates([{ ...declared, stage: "warehouse" }, arrived], ledger, [])).toEqual([]);
+      expect(handoffCandidates([arrived], ledger, [])).toEqual([]);
+      expect(handoffCandidates([declared, arrived], new Map([["boxette:20000001", { ...advance, lines: [] }]]), [])).toEqual([]);
+      expect(
+        handoffCandidates([declared, arrived], new Map([["boxette:20000001", { ...advance, trackCode: "1Z9990001999" }]]), []),
+      ).toEqual([]);
+      const elsewhere = { ...advance, forwarder: "camex" };
+      expect(handoffCandidates([{ ...declared, forwarder: "camex" }, arrived], new Map([["camex:20000001", elsewhere]]), [])).toEqual([]);
+    });
+  });
+
+  describe("oneFixEach", () => {
+    const DEFERS = 'its "arrived as" line says how it is declared';
+    const OWN = "declare it with `update 20000002`";
+    const at = Date.parse("2026-12-22T00:00:00Z");
+    const declareOf = (items: Item[]) => oneFixEach(items).find((i) => i.kind === "declare")!;
+
+    test("a parcel its ledger line files, by a hand-off or an advance id, is declared by that line's fix, not one of its own", () => {
+      const own = { ...arrived, declareHint: OWN };
+      expect(declareOf([...parcelItems([own], at, {}), ...ledgerGaps([declared, own], ledger, [], undefined, [handoff])])).toMatchObject({
+        text: "NOT DECLARED",
+        hint: DEFERS,
+      });
+      const renumbered = { ...own, track: CODE, arrivalCommand: "boxette.ts arrived" };
+      expect(declareOf([...parcelItems([renumbered], at, {}), ...ledgerGaps([renumbered], ledger, [])]).hint).toBe(DEFERS);
+    });
+
+    test("with no pair, or another parcel's, its own fix stays", () => {
+      const own = { ...arrived, declareHint: OWN };
+      expect(declareOf([...parcelItems([own], at, {}), ...ledgerGaps([own], ledger, [])]).hint).toBe(OWN);
+      const other = { ...own, id: 20000004 };
+      expect(declareOf([...parcelItems([other], at, {}), ...ledgerGaps([declared, arrived], ledger, [], undefined, [handoff])]).hint).toBe(
+        OWN,
+      );
+    });
+  });
+
+  describe("ledgerGaps", () => {
+    test("the parcel is named as the expected one its carrier handed on, with the fix: its spec from the shop's mail, filed onto it", () => {
+      const items = ledgerGaps([declared, arrived], ledger, [], undefined, [handoff]);
+      expect(items.map(itemLine)).toEqual([
+        "parcel 20000002: arrived as boxette:20000001 (widgets.example #5150), which YunExpress handed to US SWIFTX under this code — build its spec from widgets.example's order mail (`mail.ts find --from widgets.example`), then `boxette.ts update 20000002 spec.json --replaces 20000001` (a preview until --yes)",
+      ]);
+      expect(items[0]).toMatchObject({ kind: "ledger-gap", name: "parcel 20000002", of: { forwarder: "boxette", parcel: 20000002 } });
+    });
+
+    test("each order once, and a carrier the tracker does not name is another carrier", () => {
+      const two = { ...advance, lines: [...advance.lines, line("widgets.example #5151 /1")] };
+      const items = ledgerGaps([arrived], new Map([["boxette:20000001", two]]), [], undefined, [{ ...handoff, nextCarrier: null }]);
+      expect(items[0]!.text).toBe(
+        "arrived as boxette:20000001 (widgets.example #5150, widgets.example #5151), which YunExpress handed to another carrier under this code",
+      );
+    });
+
+    test("no match changes nothing: another code handed on, an entry without lines or of another forwarder, a forwarder that lists none", () => {
+      const plainGap = ledgerGaps([arrived], ledger, []);
+      expect(plainGap[0]!.text).toBe("no order on record");
+      expect(ledgerGaps([arrived], ledger, [], undefined, [{ ...handoff, next: "SWX260000000000000098" }])).toEqual(plainGap);
+      expect(ledgerGaps([arrived], ledger, [], undefined, [{ ...handoff, code: "YT2600000000000009" }])).toEqual(plainGap);
+      expect(ledgerGaps([arrived], new Map([["boxette:20000001", { ...advance, lines: [] }]]), [], undefined, [handoff])).toEqual(plainGap);
+      expect(ledgerGaps([arrived], new Map([["camex:20000001", { ...advance, forwarder: "camex" }]]), [], undefined, [handoff])).toEqual(
+        plainGap,
+      );
+      const unlisted = lacking<ParcelView>({ ...arrived, handoffCommand: undefined });
+      expect(ledgerGaps([unlisted], ledger, [], undefined, [handoff])).toEqual(ledgerGaps([unlisted], ledger, []));
+    });
+
+    test("a ledgered advance id of the parcel's own track code still wins, as Camex's renumbering is offered", () => {
+      const renumbered = { ...arrived, arrivalCommand: "boxette.ts ledger-move" };
+      const both = new Map([...ledger, ["boxette:20000005", { ...advance, parcel: 20000005, trackCode: NEXT }]]);
+      expect(ledgerGaps([renumbered], both, [], undefined, [handoff])[0]!.text).toBe(
+        "arrived as boxette:20000005, declared before it reached the forwarder",
+      );
+    });
+  });
+
+  describe("what status keeps of the trackers it asked", () => {
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    const ago = (ms: number): string => new Date(now - ms).toISOString();
+    const KEPT = "YT2600000000000002";
+    const stored = {
+      at: ago(FRESH_MS * 3),
+      looked: [
+        { code: CODE, carrier: "YunExpress", next: NEXT, nextCarrier: "", at: ago(FRESH_MS * 3) },
+        { code: KEPT, carrier: "YunExpress", next: "", nextCarrier: "", at: ago(FRESH_MS / 2) },
+      ],
+    };
+
+    test("a code found handed on is never asked again; one found not handed on, again once its answer is a day old", () => {
+      expect(storedHandoffs(undefined, [CODE], now)).toEqual({ known: [], ask: [CODE] });
+      expect(storedHandoffs(stored, [CODE, KEPT, "YT2600000000000003"], now)).toEqual({
+        known: [{ ...handoff, nextCarrier: null }],
+        ask: ["YT2600000000000003"],
+      });
+      expect(storedHandoffs(stored, [KEPT], now + FRESH_MS)).toMatchObject({ ask: [KEPT] });
+    });
+
+    test("each code answered replaces what was kept of it; a code that failed keeps what it had, and is not added", () => {
+      expect(lookedHandoffs(stored, [], [{ code: KEPT, carrier: "YunExpress" }], now)).toEqual({
+        at: new Date(now).toISOString(),
+        looked: [stored.looked[0]!, { code: KEPT, carrier: "YunExpress", next: "", nextCarrier: "", at: new Date(now).toISOString() }],
+      });
+      expect(lookedHandoffs(undefined, [handoff], [], now)).toEqual({
+        at: new Date(now).toISOString(),
+        looked: [{ code: CODE, carrier: "YunExpress", next: NEXT, nextCarrier: "US SWIFTX", at: new Date(now).toISOString() }],
+      });
+    });
   });
 });
 

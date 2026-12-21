@@ -468,6 +468,7 @@ export function boxetteView(p: ListedParcel): ParcelView {
     heldAtCustoms: p.isDetainedAtCustoms === true,
     notDeclared: p.isDeclared === false,
     declareHint: `declare it with \`update ${p.shipmentId}\``,
+    handoffCommand: "boxette.ts update {id} spec.json --replaces {advance}",
     splitFlights: p.services?.includes(SERVICE.splitFlights) ?? false,
     readyForPickup: p.commonStatusCode === READY_FOR_PICKUP,
     since: p.commonStatusDate?.date.slice(0, ISO_DAY_LENGTH) ?? null,

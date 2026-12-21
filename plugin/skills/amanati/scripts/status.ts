@@ -2,6 +2,9 @@
 // parcels near the 300 GEL line; a Proton Pass token near its end; live parcels the ledger lacks;
 // and what mail and an add-on last showed, each source with its age. The skill runs it first on
 // every job. It writes the dashboard from what it reads (dashboard-write.ts), and nothing else.
+// While a live parcel with no order on record waits at a forwarder that lists a parcel another
+// carrier took over as a new one, it asks the carriers' own trackers (carrier-track.ts) about the
+// parcels expected there, and keeps their answers.
 //
 //   status.ts            the forwarders' lists and the ledger, live; mail and an add-on's part as last stored
 //   status.ts --all      those live too (a mail search of the last 30 days, an add-on's own command)
@@ -14,22 +17,31 @@ import { tbilisiTime } from "./core/calendar.ts";
 import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { DASHBOARD_FOLDER, handOverLine, readsOf, writeDashboard, type Written } from "./dashboard/dashboard-write.ts";
 import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
+import { carrierOf } from "./core/carriers.ts";
 import { sourcesFor } from "./forwarders/parcel-sources.ts";
 import { stillUnfiled } from "./mail/mail-orders.ts";
 import { monthBack } from "./mail/mail-search.ts";
 import { loadProfile, type Profile } from "./core/profile.ts";
 import { tokenDaysLeft, tokenVerdict } from "./setup/checks.ts";
-import { readState } from "./core/state.ts";
+import { readState, saveState, type State } from "./core/state.ts";
+import { lookUpHandoffs } from "./browser/carrier-track.ts";
+import type { LedgerEntry, Dismissal } from "./ledger/ledger-format.ts";
+import type { ParcelView } from "./core/parcel.ts";
 import {
   DASHBOARD,
+  handoffCandidates,
+  type Handoff,
   itemLine,
   ledgerGaps,
+  lookedHandoffs,
   MAIL,
   nearLineItems,
   OLD,
+  oneFixEach,
   parcelItems,
   rank,
   STAGE_AGE_DAYS,
+  storedHandoffs,
   storedItems,
   type Source,
 } from "./core/status-items.ts";
@@ -57,6 +69,37 @@ async function refresh(mail: boolean, on: Addon[]): Promise<void> {
       console.error(`status: ${basename(argv[0]!)} ${argv[1]} failed; its items are as last stored`);
     }
   }
+}
+
+// The hand-offs that may tie a parcel with no order on record to an expected one: those kept, and
+// those its carrier's tracker shows for a code not yet settled. A tracker that cannot be read is a
+// line, and its parcel stays one with no order on record.
+async function handoffsFor(
+  profile: Profile,
+  views: ParcelView[],
+  ledger: Map<string, LedgerEntry>,
+  dismissed: Dismissal[],
+  kept: State["handoffs"],
+  now: number,
+): Promise<Handoff[]> {
+  const { known, ask } = storedHandoffs(kept, handoffCandidates(views, ledger, dismissed), now);
+  if (!ask.length) {
+    return known;
+  }
+
+  const carriers = [...new Set(ask.map((code) => carrierOf(code)!.name))];
+  const trackers = `${carriers.map((name) => `${name}'s`).join(" and ")} tracker${carriers.length === 1 ? "" : "s"}`;
+  console.error(`status: asking ${trackers} whether it handed ${ask.length} parcel${ask.length === 1 ? "" : "s"} to another carrier`);
+  const looked = await lookUpHandoffs(profile.browser.chromium, ask);
+  if (looked.found.length || looked.notHandedOn.length) {
+    saveState("handoffs", lookedHandoffs(kept, looked.found, looked.notHandedOn, now));
+  }
+
+  for (const f of looked.failed) {
+    console.error(`status: ${f.carrier}'s tracker could not be read (${f.why}); a parcel it handed on is not matched`);
+  }
+
+  return [...known, ...looked.found];
 }
 
 async function main(): Promise<void> {
@@ -94,16 +137,19 @@ async function main(): Promise<void> {
   const { state, stale } = readState(process.env, Object.fromEntries(on.map((a) => [a.status.source, a.status.shape])));
   const dismissed = readDismissals(profile.ledgerPath);
   const stored = storedItems(state, now, stillUnfiled(ledger, dismissed), parts);
+  const handoffs = await handoffsFor(profile, views, ledger, dismissed, state.handoffs, now);
 
-  const items = rank([
-    ...parcelItems(views, now, STAGE_AGE_DAYS),
-    ...(line ? nearLineItems(views, line) : []),
-    ...ledgerGaps(views, ledger, dismissed),
-    ...(token?.state === "fix"
-      ? [{ kind: "token" as const, name: token.name, text: token.fact, hint: token.fix ?? null, since: null }]
-      : []),
-    ...stored.items,
-  ]);
+  const items = rank(
+    oneFixEach([
+      ...parcelItems(views, now, STAGE_AGE_DAYS),
+      ...(line ? nearLineItems(views, line) : []),
+      ...ledgerGaps(views, ledger, dismissed, undefined, handoffs),
+      ...(token?.state === "fix"
+        ? [{ kind: "token" as const, name: token.name, text: token.fact, hint: token.fix ?? null, since: null }]
+        : []),
+      ...stored.items,
+    ]),
+  );
   const notes = stale ? [...stored.sources, stale] : stored.sources;
 
   const handOver = write instanceof Error || write === null || !write.handOver ? null : write;

@@ -38,7 +38,8 @@ const OP_REF = /^op:\/\/[^/]+\/[^/]+$/;
 // stderr that means "unlock or sign in first", not a wrong item.
 export const OP_LOCKED = /not signed in|sign in|authorization|locked/i;
 const OP_UNLOCK = "unlock the 1Password app (or `op signin`) and retry";
-// op 2.42.0 with no session, and with no account added (seen 13-12-2026).
+// op 2.42.0 with no session, and with no account added (seen 13-12-2026); 2.44.0 with the app's CLI
+// integration off (22-12-2026).
 const OP_SIGNED_OUT = /not currently signed in|no accounts configured/i;
 const OP_SIGN_IN = "unlock the 1Password app (Settings → Developer → Integrate with 1Password CLI), then run this again";
 // op 2.42.0 refusing a token it cannot decode, and an expired one (seen 13-12-2026). Not every
@@ -254,8 +255,7 @@ export const ONE_PASSWORD: SecretsProvider = {
   },
 
   // 1Password unlocks through its app. `vault list` asks the app (its Touch ID prompt); `whoami`
-  // may say "not signed in" to a new terminal session even with the app unlocked (unverified: no
-  // app has been seen answering op).
+  // says "account is not signed in" while the app answers it (op 2.44.0, seen 22-12-2026).
   health: async (secrets) => {
     if (!Bun.which(OP_CLI)) {
       return `${OP_CLI} is not installed (the profile's manager is ${NAME}): install the 1Password CLI`;

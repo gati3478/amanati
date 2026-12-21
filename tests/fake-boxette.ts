@@ -4,7 +4,7 @@
 // Dated as captured from the live API: the escaped 400 refusal (NO_INVOICE) and code 30 for a
 // shipped parcel's edit form (17-11-2026). Every other answer is shaped after the client's types,
 // not a capture: a create's {shipmentId} (the field seen in the first live filing, 17-11-2026,
-// its envelope not kept), a delete's empty answer, the 401's plain text,
+// its envelope not kept), a delete's empty answer and its refusal, the 401's plain text,
 // the view, and LIMITS' figures. A test that leans on one proves the script's logic, not Boxette's
 // behaviour. check-track's {exists} is as the live API answered on 11-12-2026, for a code it holds
 // and for one it does not; a list row as it served one that day is tests/specs.ts's listedParcel.
@@ -19,6 +19,7 @@ export type FakeState = {
   createAnswer?: unknown; // the data a create answers with; { shipmentId: 999 } when unset
   createAdds?: Record<string, unknown> | Record<string, unknown>[]; // the parcels a create adds to the list, as Boxette's list shows them
   deleteStays?: boolean; // a delete is answered and not applied
+  deleteRefused?: boolean; // a delete is refused as Boxette refuses a write, a 400 with its error, and not applied
   loginAnswer?: { status: number; body: string }; // what the login answers with, in place of a token
   failListAfterCreate?: boolean; // the parcel list answers 500 once a create has happened
   writeAnswer?: { status: number; body: string }; // a create/update/delete is applied, then answered with this
@@ -196,6 +197,10 @@ export function startFakeBoxette(state: FakeState) {
           return ok(path === "shipment/create-shipment" && "createAnswer" in state ? state.createAnswer : { shipmentId: 999 });
         }
         case "shipment/delete-shipment": {
+          if (state.deleteRefused) {
+            return php({ error: { code: 30, message: "deleting this parcel is impossible" } }, 400);
+          }
+
           const gone = (JSON.parse(text) as { shipmentId: number }).shipmentId;
           if (!state.deleteStays) {
             state.parcels = state.parcels.filter((p) => p.shipmentId !== gone);

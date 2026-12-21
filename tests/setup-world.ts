@@ -117,7 +117,7 @@ echo '[{"name":"Parcels"}]'`;
 // 14-12-2026). \`item move\` takes the login out of its vault and puts it, with a new id, in the
 // destination, unless $STATE/op-unmoved-<title> exists. Signed out while $STATE/op-signed-out
 // exists, in op's own words; locked while $STATE/op-locked does, in the words of a dismissed
-// authorization prompt. Under a token it is OP. Every call is logged.
+// authorization prompt (op 2.44.0 under the Mac app, seen 22-12-2026). Under a token it is OP. Every call is logged.
 export const OP_OWN = `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
 if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then
   [ "$OP_SERVICE_ACCOUNT_TOKEN" = "${TOKEN}" ] || { echo "[ERROR] not signed in" >&2; exit 1; }

@@ -45,7 +45,7 @@ That is enough to file from an invoice PDF. `add mailbox <address>`, `add amazon
 ```bash
 S="<this skill's folder>/scripts"
 bun $S/status.ts                                           # 0 what needs the user: run first
-bun $S/mail.ts find --since <a month ago>                  # 1 the order and shipping mail
+bun $S/mail.ts find --since <YYYY-MM-DD a month back>      # 1 the order and shipping mail
 bun $S/mail.ts invoice <account> <mailbox> <id> <scratch>  # 2 the invoice PDF and its text
 bun $S/amazon.ts order <orderId> --pdf <out.pdf> --json    #   Amazon: order, tracking, invoice
 bun $S/boxette.ts phrases                                  # 3 Georgian descriptions from past filings

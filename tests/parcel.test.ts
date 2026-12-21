@@ -36,6 +36,8 @@ test("the fields map to the view, named for what they mean", () => {
     readyForPickup: false,
     since: "2026-11-12",
     declareHint: "declare it with `update 4`",
+    // A box another carrier took over arrives under its code as a new parcel: its fix names both ids.
+    handoffCommand: "boxette.ts update {id} spec.json --replaces {advance}",
   });
 });
 

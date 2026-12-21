@@ -24,6 +24,9 @@ export type ParcelView = {
   // At a forwarder that lists a parcel declared in advance under a new id on arrival: the command
   // that moves the advance id's ledger lines onto it, given both ids.
   arrivalCommand?: string;
+  // At a forwarder that lists a parcel another carrier took over under a new code as a new parcel:
+  // the fix, a command of `{id}` (that parcel) and `{advance}` (the one declared in advance).
+  handoffCommand?: string;
   splitFlights: boolean; // kept off a flight with same-store parcels
   readyForPickup: boolean;
   since: string | null; // YYYY-MM-DD the parcel entered its stage, when the forwarder says

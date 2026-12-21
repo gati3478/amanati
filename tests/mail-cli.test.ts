@@ -818,6 +818,39 @@ test("--from lists one sender's mail in every folder searched, whatever its subj
   expect(blank.err).toContain("--from takes part of a sender's address or name");
 });
 
+test("--from a shop's host finds its mail sent through a store platform's relay, by the display name", async () => {
+  const fromName = (e: ReturnType<typeof envelope>, name: string) => ({ ...e, from: [{ name, email: e.from[0]!.email }] });
+  const folders = {
+    INBOX: [
+      fromName(envelope("1", "Order #1836 confirmed", "2026-11-12 10:00+00:00", "store+1001@t.shopifyemail.com"), "Gadget Hub"),
+      fromName(envelope("2", "Order #77 confirmed", "2026-11-13 10:00+00:00", "store+1002@t.shopifyemail.com"), "Other Shop"),
+      fromName(envelope("3", "Order #5 confirmed", "2026-11-14 10:00+00:00", "store+1003@t.shopifyemail.com"), "ZEB"),
+      envelope("4", "News from us", "2026-11-15 10:00+00:00", "hello@gadgethub.test"),
+      // Not a relay: a display name alone names no host.
+      fromName(envelope("5", "Gadget Hub deals", "2026-11-16 10:00+00:00", "deals@aggregator.test"), "Gadget Hub"),
+    ],
+  };
+  const ids = async (from: string) => {
+    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE, "--from", from], {
+      "pass-cli": UNLOCKED_PASS,
+      himalaya: himalaya(folders),
+    });
+    expect(r.code).toBe(0);
+    return r.out
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line).id);
+  };
+
+  expect(await ids("gadgethub.test")).toEqual(["1", "4"]);
+  // Through a relay the name may be the brand's start, as the order matcher reads it: "ZEB" names zebtec.test.
+  expect(await ids("ZebTec.test")).toEqual(["3"]);
+  // Not a host: part of the address or the name, as before; a relay's brand-start match is a host's alone.
+  expect(await ids("gadget hub")).toEqual(["1", "5"]);
+  expect(await ids("zebtec")).toEqual([]);
+});
+
 test("invoice prints a message with no PDF attached, and reads the print's text", async () => {
   const chromium = startFakeChromium();
   try {

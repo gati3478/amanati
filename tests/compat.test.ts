@@ -39,7 +39,7 @@ function golden(name: string, actual: string): void {
 }
 
 describe("the fixtures", () => {
-  test("hold the shapes counted in the first user's files on 10-12-2026, and one the code writes that his ledger lacks", () => {
+  test("hold the shapes counted in the first user's files on 10-12-2026 and 22-12-2026, and one the code writes that his ledger lacks", () => {
     const names = (shapes: Map<string, number>): string[] => [...shapes.keys()].sort();
     golden(
       "shapes.expected.json",
@@ -49,7 +49,7 @@ describe("the fixtures", () => {
 });
 
 describe("today's profile", () => {
-  test("is read as it was on 10-12-2026: every table, every forwarder's settings, every mailbox", () => {
+  test("is read as it was on 10-12-2026, with the browser's own folder since 15-12-2026: every table, every forwarder's settings, every mailbox", () => {
     // A forwarder's settings are held where its client is opened: read here off each one's client.
     const profile = parseProfile(PROFILE, "/profile", "/data", FORWARDER_TABLES, "/cache");
     const settings = {

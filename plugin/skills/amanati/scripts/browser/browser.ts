@@ -35,6 +35,8 @@ export type Shot = { width: number; scheme: "light" | "dark"; height?: number };
 const BODY_ENCODING = "base64";
 const REDIRECT_MIN = 300;
 const REDIRECT_MAX = 399;
+// A cross-site request's CORS preflight, which pauses before the request itself.
+const PREFLIGHT = "OPTIONS";
 const CONTENT_TYPE = "content-type";
 const ABORTED = "Aborted";
 const MOUSE_CLICK = ["mouseMoved", "mousePressed", "mouseReleased"] as const;
@@ -62,6 +64,9 @@ export type Tab = {
   // Opens the URL and returns the first answer that is not a redirect, caught before the tab
   // renders or downloads it: an export comes back as text, and nothing lands in Downloads.
   capture: (url: string) => Promise<Captured>;
+  // Opens the URL and returns the answer to the first request matching `pattern` (a CDP Fetch
+  // urlPattern glob) that the page's own script makes, then lets that request through to the page.
+  listen: (url: string, pattern: string, ms: number) => Promise<Captured>;
   // A left click at a point of the page, as a mouse makes it: move, press, release.
   click: (x: number, y: number) => Promise<void>;
   // The expression's value once it is not null, polled until `ms` have passed.
@@ -77,6 +82,9 @@ export type Captured = { status: number; type: string; body: string };
 
 type Json = Record<string, unknown>;
 type Waiter<T> = { resolve: (v: T) => void; reject: (e: Error) => void };
+
+// A URL as an error says it: without its query, which can carry a track code or a token.
+const pageOf = (url: string): string => url.split("?")[0]!;
 
 function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
@@ -236,6 +244,57 @@ export async function openTab(base: string, attachMs: number = COMMAND_TIMEOUT_M
     return (r.result as { value?: unknown } | undefined)?.value as T;
   };
 
+  // Opens the URL with the answers to requests matching `pattern` paused, and returns the first
+  // that is not a redirect or a preflight, read before `release` lets it go. Those two go on. A
+  // network failure (offline, DNS) pauses with a reason and no status.
+  const intercept = async (
+    url: string,
+    pattern: string,
+    ms: number,
+    what: string,
+    open: () => Promise<unknown>,
+    release: (requestId: unknown) => Promise<unknown>,
+  ): Promise<Captured> => {
+    let stop = (): void => {};
+    const caught = new Promise<Captured>((resolve, reject) => {
+      stop = session.on("Fetch.requestPaused", (p) => {
+        void answer(p).then((got) => got && resolve(got), reject);
+      });
+    });
+    // A response still being read when the navigation fails rejects after nobody waits for it.
+    caught.catch(() => {});
+
+    const answer = async (p: Json): Promise<Captured | null> => {
+      if (p.responseErrorReason) {
+        throw new BrowserError(`the browser could not load ${pageOf(url)}: ${String(p.responseErrorReason)}`);
+      }
+
+      const status = Number(p.responseStatusCode);
+      const method = (p.request as { method?: unknown } | undefined)?.method;
+      if ((status >= REDIRECT_MIN && status <= REDIRECT_MAX) || method === PREFLIGHT) {
+        await session.send("Fetch.continueRequest", { requestId: p.requestId });
+        return null;
+      }
+
+      const headers = (p.responseHeaders ?? []) as { name: string; value: string }[];
+      const type = headers.find((h) => h.name.toLowerCase() === CONTENT_TYPE)?.value ?? "";
+      const r = await session.send("Fetch.getResponseBody", { requestId: p.requestId });
+      await release(p.requestId);
+      const body = r.base64Encoded ? Buffer.from(String(r.body), BODY_ENCODING).toString("utf8") : String(r.body ?? "");
+
+      return { status, type, body };
+    };
+
+    try {
+      await session.send("Fetch.enable", { patterns: [{ urlPattern: pattern, requestStage: "Response" }] });
+      await open();
+      return await within(caught, ms, what);
+    } finally {
+      stop();
+      await session.send("Fetch.disable").catch(() => {});
+    }
+  };
+
   return {
     navigate: (url) =>
       session.untilLoaded(async () => {
@@ -286,47 +345,31 @@ export async function openTab(base: string, attachMs: number = COMMAND_TIMEOUT_M
       return new Uint8Array(Buffer.from(r.data, PDF_ENCODING));
     },
 
-    capture: async (url) => {
-      let stop = (): void => {};
-      const caught = new Promise<Captured>((resolve, reject) => {
-        stop = session.on("Fetch.requestPaused", (p) => {
-          void answer(p).then((got) => got && resolve(got), reject);
-        });
-      });
-      // A response still being read when the navigation fails rejects after nobody waits for it.
-      caught.catch(() => {});
+    capture: (url) =>
+      intercept(
+        url,
+        "*",
+        LOAD_TIMEOUT_MS,
+        `fetching ${pageOf(url)}`,
+        () => session.send("Page.navigate", { url }),
+        // Aborted once read, so it never renders.
+        (requestId) => session.send("Fetch.failRequest", { requestId, errorReason: ABORTED }),
+      ),
 
-      // A redirect goes on; the first other answer is read, then aborted so it never renders. A
-      // network failure (offline, DNS) pauses with a reason and no status.
-      const answer = async (p: Json): Promise<Captured | null> => {
-        if (p.responseErrorReason) {
-          throw new BrowserError(`the browser could not load ${url.split("?")[0]}: ${String(p.responseErrorReason)}`);
-        }
-
-        const status = Number(p.responseStatusCode);
-        if (status >= REDIRECT_MIN && status <= REDIRECT_MAX) {
-          await session.send("Fetch.continueRequest", { requestId: p.requestId });
-          return null;
-        }
-
-        const headers = (p.responseHeaders ?? []) as { name: string; value: string }[];
-        const type = headers.find((h) => h.name.toLowerCase() === CONTENT_TYPE)?.value ?? "";
-        const r = await session.send("Fetch.getResponseBody", { requestId: p.requestId });
-        await session.send("Fetch.failRequest", { requestId: p.requestId, errorReason: ABORTED });
-        const body = r.base64Encoded ? Buffer.from(String(r.body), BODY_ENCODING).toString("utf8") : String(r.body ?? "");
-
-        return { status, type, body };
-      };
-
-      try {
-        await session.send("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Response" }] });
-        await session.send("Page.navigate", { url });
-        return await within(caught, LOAD_TIMEOUT_MS, `fetching ${url.split("?")[0]}`);
-      } finally {
-        stop();
-        await session.send("Fetch.disable").catch(() => {});
-      }
-    },
+    listen: (url, pattern, ms) =>
+      intercept(
+        url,
+        pattern,
+        ms,
+        `the request ${pageOf(url)} makes`,
+        async () => {
+          const r = await session.send("Page.navigate", { url });
+          if (r.errorText) {
+            throw new BrowserError(`could not open ${pageOf(url)}: ${r.errorText}`);
+          }
+        },
+        (requestId) => session.send("Fetch.continueRequest", { requestId }),
+      ),
 
     click: async (x, y) => {
       for (const type of MOUSE_CLICK) {

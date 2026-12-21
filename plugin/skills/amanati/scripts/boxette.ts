@@ -14,7 +14,8 @@
 //   boxette.ts categories [--refresh]         the shipped list, or the refreshed one in the cache
 //   boxette.ts phrases [--json]               past Georgian descriptions by category
 //   boxette.ts create <spec.json> [--yes]       a preview; --yes files it
-//   boxette.ts update <shipmentId> <spec.json> [--yes]
+//   boxette.ts update <shipmentId> <spec.json> [--replaces <shipmentId>] [--yes]
+//                                             --replaces: the expected parcel it arrived in place of, deleted once filed
 //   boxette.ts delete <shipmentId> [--yes]    previews; deletes with --yes, only while expected
 //   boxette.ts ledger-add <entry.json> [--yes] record a parcel filed before the ledger
 //
@@ -51,14 +52,16 @@ import {
   addedParcel,
   planFiling,
   refuseFiledLines,
+  refuseLostLines,
   refuseUnledgeredTwin,
   type FilingFacts,
   type FilingPlan,
 } from "./forwarders/boxette/boxette-plan.ts";
 import { AmbiguousWrite, ParcelError } from "./core/errors.ts";
 import { parseLedgerInput } from "./ledger/ledger-entry.ts";
+import { ledgerId, type LedgerEntry } from "./ledger/ledger-format.ts";
 import { boxetteOpener } from "./forwarders/parcel-sources.ts";
-import { readDismissals } from "./ledger/ledger-store.ts";
+import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
 import { formatMinor } from "./core/money.ts";
 import { normalizeStored, trackSuffix } from "./core/track.ts";
 import { cacheDir } from "./core/dirs.ts";
@@ -200,7 +203,7 @@ const USAGE: Record<string, Shape> = {
   categories: { args: [], flags: ["--refresh"] },
   phrases: { args: [], flags: ["--json"] },
   create: { args: ["spec.json"], flags: ["--yes", "--body"] },
-  update: { args: ["shipmentId", "spec.json"], flags: ["--yes", "--body"] },
+  update: { args: ["shipmentId", "spec.json"], flags: ["--yes", "--body"], options: { "--replaces": "shipmentId" } },
   delete: { args: ["shipmentId"], flags: ["--yes"] },
   "ledger-add": { args: ["entry.json"], flags: ["--yes"] },
 };
@@ -214,12 +217,37 @@ function parse(argv: string[]): Parsed {
     die(`${parsed.cmd}: shipmentId must be a number, got ${parsed.pos[0]}`);
   }
 
+  const replaces = parsed.opts.get("--replaces");
+  if (replaces !== undefined && !/^\d+$/.test(replaces)) {
+    die(`${parsed.cmd}: --replaces must be a number, got ${replaces}`);
+  }
+
+  if (replaces !== undefined && Number(replaces) === Number(parsed.pos[0])) {
+    die(`${parsed.cmd}: --replaces ${replaces} is the parcel being updated: give the expected parcel it replaces`);
+  }
+
   return parsed;
 }
 
+// The parcel an update replaces (`--replaces`), with its ledger entry, whose lines move onto the update's.
+type Replaced = { parcel: ListedParcel; entry: LedgerEntry };
+type BoxetteFacts = FilingFacts & { replaced: Replaced | null };
+
+// A replaced parcel is one `delete` takes, holding order lines to move.
+function replacedParcel(profile: Profile, parcels: ListedParcel[], id: number): Replaced {
+  const parcel = deletable(parcels, id);
+  const entry = ledgerForChecks(profile).get(ledgerId(BOXETTE_ID, id));
+  if (!entry?.lines.length) {
+    die(`parcel ${id} has no order on record, so no line moves: update without --replaces, then \`delete ${id}\``);
+  }
+
+  return { parcel, entry };
+}
+
 // Boxette's own five parts of a filing; filing.ts runs the flow around them.
-// `showBody`: the dry run also prints the request as it would be sent.
-function filing(bx: Boxette, profile: Profile, showBody: boolean): FilingPort<FilingFacts, FilingPlan> {
+// `showBody`: the dry run also prints the request as it would be sent. `replaces`: the parcel an
+// update replaces, deleted once the update is filed.
+function filing(bx: Boxette, profile: Profile, showBody: boolean, replaces: number | null): FilingPort<BoxetteFacts, FilingPlan> {
   return {
     script: SCRIPT,
     list: LIST_EXPECTED,
@@ -232,12 +260,14 @@ function filing(bx: Boxette, profile: Profile, showBody: boolean): FilingPort<Fi
         die(`no parcel ${id} in this account`);
       }
 
+      const replaced = replaces === null ? null : replacedParcel(profile, parcels, replaces);
       const limits = await bx.limits();
 
       return {
         cmd,
         id,
         spec,
+        replaced,
         roomCode: await bx.roomCode(),
         others: profile.forwarders.filter((f) => f.id !== BOXETTE_ID),
         limits,
@@ -251,21 +281,24 @@ function filing(bx: Boxette, profile: Profile, showBody: boolean): FilingPort<Fi
         categoryIds: new Set((await categories()).map((c) => c.id)),
       };
     },
-    plan: planFiling,
+    // The parcel an update replaces goes on the same yes: it is no same-store neighbour.
+    plan: (f) => planFiling(f.replaced ? { ...f, parcels: f.parcels.filter((p) => p !== f.replaced!.parcel) } : f),
     // Boxette's own rule of a line filed before: its live list decides, not the ledger alone.
-    guard(plan, { cmd, id, parcels }) {
-      refuseFiledLines(
-        ledgerForChecks(profile),
-        plan.declaration.lines.filter((l) => !l.otherParcel).map((l) => l.key),
-        parcels,
-        cmd === "update" ? id! : null,
-        (n) => `use \`update ${n}\``,
-      );
+    guard(plan, { cmd, id, parcels, replaced }) {
+      const keys = plan.declaration.lines.filter((l) => !l.otherParcel).map((l) => l.key);
+      const ledger = ledgerForChecks(profile);
+      // The replaced parcel's lines are this update's to carry, every one of them.
+      if (replaced) {
+        refuseLostLines(replaced.entry, keys);
+        ledger.delete(ledgerId(BOXETTE_ID, replaced.parcel.shipmentId));
+      }
+
+      refuseFiledLines(ledger, keys, parcels, cmd === "update" ? id! : null, (n) => `use \`update ${n}\``);
       if (cmd === "create" && plan.ledger.trackCode === null) {
         refuseUnledgeredTwin(ledgerForChecks(profile), readDismissals(profile.ledgerPath), plan.ledger, parcels);
       }
     },
-    preview(plan, { cmd, id, limits }) {
+    preview(plan, { cmd, id, limits, replaced }) {
       printBreakdown(cmd === "update" ? id! : null, plan.declaration, plan.services, limits, plan.body);
       plan.warnings.forEach(warn);
       if (showBody) {
@@ -279,8 +312,12 @@ function filing(bx: Boxette, profile: Profile, showBody: boolean): FilingPort<Fi
           console.log(`  ${plan.invoiceNote}`);
         }
       }
+
+      if (replaced) {
+        console.log(`replaces ${parcelRow(replaced.parcel)}: deleted once this update is filed, its order lines moved to parcel ${id}`);
+      }
     },
-    async send(plan, { cmd, id, parcels }) {
+    async send(plan, { cmd, id, parcels, replaced }) {
       // An update's parcel is on the list, where it was found.
       const listed = async (): Promise<boolean> => true;
       if (cmd === "update") {
@@ -302,7 +339,15 @@ function filing(bx: Boxette, profile: Profile, showBody: boolean): FilingPort<Fi
         }
 
         console.log(typeof answer === "string" ? answer : JSON.stringify(answer ?? { ok: true }));
-        return { id: id!, filed: listed };
+        // The parcel it replaces goes once the runner has recorded this update, which carries its lines.
+        const filed = async (): Promise<boolean> => {
+          if (replaced) {
+            await deleteReplaced(bx, profile, replaced, id!);
+          }
+
+          return listed();
+        };
+        return { id: id!, filed };
       }
 
       let created: { id: number | null; raw: unknown };
@@ -418,9 +463,9 @@ async function ledgerAdd(bx: Boxette, profile: Profile, path: string, yes: boole
   );
 }
 
-// Deletes an expected parcel: a preview until --yes, and only a parcel the list read here shows as expected.
-async function remove(bx: Boxette, profile: Profile, shipmentId: string, yes: boolean): Promise<void> {
-  const p = (await bx.parcels()).find((x) => String(x.shipmentId) === shipmentId);
+// A parcel a delete may take: on the list read here, and expected, as the web app deletes only those.
+function deletable(parcels: ListedParcel[], shipmentId: number): ListedParcel {
+  const p = parcels.find((x) => x.shipmentId === shipmentId);
   if (!p) {
     die(`no parcel ${shipmentId} in this account`);
   }
@@ -429,17 +474,70 @@ async function remove(bx: Boxette, profile: Profile, shipmentId: string, yes: bo
     die(`parcel ${shipmentId} is ${stage(p.commonStatusCode)}; the web app deletes only expected parcels`);
   }
 
+  return p;
+}
+
+// A parcel as a delete names it: parcel 4 · shop.example · …6784 · $42.50
+function parcelRow(p: ListedParcel): string {
   const suffix = p.trCode ? trackSuffix(p.trCode) : null;
   const cents = parcelCents(p);
   const declared = cents === null ? "not declared" : `$${formatMinor(cents)}`;
-  console.log(`parcel ${p.shipmentId} · ${p.onlineShop} · ${suffix ? `…${suffix}` : "no track code"} · ${declared}`);
+  return `parcel ${p.shipmentId} · ${p.onlineShop} · ${suffix ? `…${suffix}` : "no track code"} · ${declared}`;
+}
+
+// Deletes an expected parcel: a preview until --yes, and only a parcel the list read here shows as expected.
+async function remove(bx: Boxette, profile: Profile, shipmentId: string, yes: boolean): Promise<void> {
+  const p = deletable(await bx.parcels(), Number(shipmentId));
+  console.log(parcelRow(p));
   if (!yes) {
     console.log("not deleted: run again with --yes");
     return;
   }
 
+  await deleteListed(bx, profile, p);
+}
+
+// Once an update that replaces `p` is filed: `p` deleted and recorded as `delete` does it. The
+// filing stands whatever the delete answers.
+async function deleteReplaced(bx: Boxette, profile: Profile, { parcel: p, entry }: Replaced, id: number): Promise<void> {
+  if (!ledgerCarries(profile, id, entry)) {
+    warn(
+      `parcel ${p.shipmentId} was not deleted: the ledger lacks this update, which carries its order lines; \`ledger-add\` the entry above, then \`boxette.ts delete ${p.shipmentId} --yes\``,
+    );
+    return;
+  }
+
+  console.log(parcelRow(p));
   try {
-    await bx.delete(Number(shipmentId));
+    await deleteListed(bx, profile, p);
+  } catch (e) {
+    if (!(e instanceof ParcelError)) {
+      throw e;
+    }
+
+    warn(`filed, but parcel ${p.shipmentId} was not deleted (${e.message}): \`boxette.ts delete ${p.shipmentId} --yes\``);
+  }
+}
+
+// Whether the ledger's latest entry for parcel `id` holds every line of `moved`. Read after the
+// runner's record, which prints the entry instead when the ledger refuses it.
+function ledgerCarries(profile: Profile, id: number, moved: LedgerEntry): boolean {
+  try {
+    const held = new Set(
+      readLedger(profile.ledgerPath)
+        .get(ledgerId(BOXETTE_ID, id))
+        ?.lines.map((l) => l.key),
+    );
+    return moved.lines.every((l) => held.has(l.key));
+  } catch {
+    return false;
+  }
+}
+
+// Deletes `p`, a parcel `deletable` took, and records the delete.
+async function deleteListed(bx: Boxette, profile: Profile, p: ListedParcel): Promise<void> {
+  try {
+    await bx.delete(p.shipmentId);
     console.log("deleted");
   } catch (e) {
     if (!(e instanceof AmbiguousWrite)) {
@@ -572,7 +670,8 @@ async function main(): Promise<void> {
 
     case "create":
     case "update": {
-      await runFiling(profile, filing(bx, profile, flags.has("--body")), cmd, pos, flags.has("--yes"));
+      const replaces = opts.has("--replaces") ? Number(opts.get("--replaces")) : null;
+      await runFiling(profile, filing(bx, profile, flags.has("--body"), replaces), cmd, pos, flags.has("--yes"));
       break;
     }
 
