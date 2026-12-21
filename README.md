@@ -80,7 +80,7 @@ Claude Code is the one that has filed. Under agy and pi the plugin carries a gat
 | Harness | Install | What ran |
 |---|---|---|
 | Antigravity (`agy`) | `agy plugin install https://github.com/gati3478/amanati/tree/main/plugin` | 17-12-2026, agy 1.5.32: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with both hooks seen working; nothing filed |
-| pi | `pi install git:github.com/gati3478/amanati` | 16-12-2026, pi 1.10.0: installed it, and loaded the skill and the gate; no filing |
+| pi | `pi install git:github.com/gati3478/amanati` | 21-12-2026, pi 1.10.0: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with the gate asking before the `--yes`; nothing filed |
 | opencode | a clone, and the settings below | nothing: not installed here |
 
 For opencode, clone the repository, then put its skills folder and the four rules, last among your rules, in `~/.config/opencode/opencode.jsonc`:

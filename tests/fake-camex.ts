@@ -39,6 +39,8 @@ export type FakeCamex = {
   tabAnswer?: Record<number, { status: number; body: string }>; // a tab's whole answer
   signInCookies?: string[]; // what a working sign-in sets, in order, in place of the session's three cookies
   hangs?: boolean; // the tabs never answer
+  challenged?: boolean; // Cloudflare, before the site, asks every visitor to prove it is human
+  signInForbidden?: boolean; // the sign-in answers a plain 403, with no mark of Cloudflare's check
   form?: string; // the declaration form's markup, in place of DECL_FORM
   declare?: { answer?: string; status?: number; stores?: boolean; hidden?: boolean; breaksTabs?: boolean; breaksStored?: boolean }; // a write's answer in place of "1"; whether it is stored all the same (default: not); a new parcel no tab shows; every tab failing once the write is in; the stored declaration's read failing once it is in
   upload?: { status?: number; stores?: boolean }; // an upload's answer; whether the file is kept (default: yes)
@@ -249,8 +251,17 @@ export function startFakeCamex(state: FakeCamex): {
 
       const body = await req.text();
       requests.push({ method: req.method, query: url.search, body });
+      // As camex.ge answered its home page and its sign-in on 20-12-2026.
+      if (state.challenged) {
+        return new Response("<title>Just a moment...</title>", { status: 403, headers: { "cf-mitigated": "challenge" } });
+      }
+
       const module = url.searchParams.get("module");
       if (module === "login" && req.method === "POST") {
+        if (state.signInForbidden) {
+          return new Response("Forbidden", { status: 403 });
+        }
+
         const form = new URLSearchParams(body);
         const ok = form.get("username") === state.username && form.get("password") === state.password && form.get("submited") === "1";
         return ok

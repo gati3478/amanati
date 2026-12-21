@@ -15,4 +15,8 @@ process.env.XDG_CACHE_HOME = join(sealed, ".cache");
 delete process.env.AMANATI_PROFILE;
 process.env.AMANATI_NBG_URL = DEAD_NBG;
 
-afterAll(removeTempDirs);
+// Removing the whole run's temp folders took 8 s on a CI runner on 17-12-2026, past the hook's
+// default 5 s: the cleanup's length is the disk's, and no test's to fail.
+const CLEANUP_TIMEOUT_MS = 120_000;
+
+afterAll(removeTempDirs, { timeout: CLEANUP_TIMEOUT_MS });

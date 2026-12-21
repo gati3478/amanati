@@ -639,6 +639,21 @@ describe("the client", () => {
     });
   });
 
+  test("a check that visitors are human, in front of the site, is said as that: the login is not blamed, and nothing is tried again", async () => {
+    const r = await withClient({ ...site([]), challenged: true });
+    expect(r.out).toEqual({
+      error:
+        "camex.ge is checking that its visitors are human (Cloudflare), and a script cannot answer that: try again later, or use the site in a browser. It says nothing about your login",
+      parcelError: true,
+    });
+    expect(r.requests).toHaveLength(1);
+  });
+
+  test("a sign-in answered with a plain 403, with no mark of Cloudflare's check, is a refused sign-in", async () => {
+    const r = await withClient({ ...site([]), signInForbidden: true });
+    expect(r.out).toEqual({ error: "Camex refused the sign-in (HTTP 403): check the login item Test/Camex", parcelError: true });
+  });
+
   test("a refused sign-in names the login item and neither the login nor the password", async () => {
     const r = await withClient(site([]), "wrong-0000");
     expect(r.out).toEqual({ error: "Camex refused the sign-in (HTTP 200): check the login item Test/Camex", parcelError: true });

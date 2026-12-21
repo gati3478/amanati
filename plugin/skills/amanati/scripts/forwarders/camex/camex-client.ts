@@ -33,6 +33,8 @@ const UPLOAD = "?module=upload";
 const CHECK_INVOICE = "?module=check_invoice";
 // The two JSON reads answer "Error!" to a request that does not say it is the page's own script.
 const FROM_PAGE = { "X-Requested-With": "XMLHttpRequest" };
+// What Cloudflare marks its "Just a moment..." page with, sent in place of the site's own answer.
+const CHALLENGE = { header: "cf-mitigated", value: "challenge" };
 // What ?module=predeclare answers a write with.
 const DECLARED = "1";
 const TRACK_EXISTS = "2";
@@ -49,6 +51,17 @@ export class Camex {
 
   // Redirects are never followed: a 302 is itself the answer (signed in, or the session ended).
   private async reach(path: string, init: RequestInit = {}): Promise<Response> {
+    const res = await this.ask(path, init);
+    if (res.headers.get(CHALLENGE.header) === CHALLENGE.value) {
+      throw new ParcelError(
+        `${CAMEX_TABLE.site} is checking that its visitors are human (Cloudflare), and a script cannot answer that: try again later, or use the site in a browser. It says nothing about your login`,
+      );
+    }
+
+    return res;
+  }
+
+  private async ask(path: string, init: RequestInit): Promise<Response> {
     try {
       return await fetch(this.settings.api + path, { ...init, redirect: "manual", signal: AbortSignal.timeout(this.timeoutMs) });
     } catch (e) {
