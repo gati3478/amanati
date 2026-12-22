@@ -61,7 +61,7 @@ async function main(): Promise<void> {
 
   const forwarders = sourcesFor(profile);
   if (!forwarders.length) {
-    die("no forwarder is set up, so there is no parcel to show: `setup.ts add forwarder <id>`");
+    die("no forwarder is set up, so there is no parcel to show: `setup.ts add forwarder`");
   }
 
   const written = await writeDashboard(profile, forwarders, readsOf(profile, forwarders), { installed, opts, out });

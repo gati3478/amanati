@@ -1446,6 +1446,22 @@ describe("a line is filed once", () => {
     expect(writes(t.fake.requests)).toEqual([]);
   });
 
+  // Found 22-12-2026 by a security review of the day's change: setup leaves a forwarder's earlier parcels
+  // out unasked, which says nothing of what each holds, so only the user's own dismissal clears a twin.
+  test("the same, where setup left the parcel out of the to-dos; a dismissal of the user's own then lets the filing through", async () => {
+    const t = await setup({ parcels: [parcel({ shipmentId: 77, onlineShop: "shop.example", declaredUsd: "20.00", trCode: null })] });
+    const left = (reason: string): string =>
+      `${JSON.stringify({ at: "2026-12-01T10:00:00.000Z", event: "not-filed", forwarder: "boxette", parcel: 77, reason })}\n`;
+    writeFileSync(ledgerFile(t.dir), left("filed before setup"));
+    const refused = await t.run(["create", t.spec(), "--yes"]);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("parcel 77 (shop.example, $20.00) has no order on record and may be this filing");
+    expect(writes(t.fake.requests)).toEqual([]);
+
+    writeFileSync(ledgerFile(t.dir), left("filed before setup") + left("another order of the shop's"));
+    expect((await t.run(["create", t.spec(), "--yes"])).code).toBe(0);
+  });
+
   // Boxette lists $36.91 as $36.90: the parcel a lost create left behind shows the kept total.
   test("the same, where Boxette kept the total a cent short of the one this filing sends", async () => {
     const kept = await setup({ parcels: [parcel({ shipmentId: 77, onlineShop: "shop.example", declaredUsd: 36.9, trCode: null })] });

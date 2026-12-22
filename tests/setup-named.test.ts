@@ -861,7 +861,8 @@ describe("add forwarder", () => {
   });
 
   // 07-12-2026, the first live run: a newcomer's first status listed nine parcels as "no order on record".
-  test("parcels the forwarder already carries are offered to be left out of what needs the user: on a yes each is noted in the ledger, a delivered one never", async () => {
+  // Ruled 22-12-2026: left out unasked; `--earlier n` keeps them raised.
+  test("parcels the forwarder already carries are left out of what needs the user unasked: each is noted in the ledger, a delivered one never", async () => {
     const listed = (shipmentId: number, commonStatusCode: string) => ({
       shipmentId,
       commonStatusCode,
@@ -885,22 +886,8 @@ describe("add forwarder", () => {
       listed(5, "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY"),
       listed(6, "COMMON_STATUS_DELIVERED"),
     );
-    const asked = await named(w, flags, registry(w, "none"));
-    expect(asked.err.trim()).toBe(
-      [
-        "setup: add forwarder boxette needs an answer. Put the question to the user, then run it again with every flag.",
-        "",
-        "--earlier",
-        "  Boxette already has 2 parcels from before this setup. Leave them out of your to-dos?",
-        "    y  they stay on the dashboard and are never raised",
-        "    n  each is raised until you record or dismiss it",
-      ].join("\n"),
-    );
-    expect(text(w)).toBe(SECRETS + DECLARE);
-    expect(existsSync(ledger(w))).toBe(false);
-
-    const yes = await named(w, [...flags, "--earlier", "y"], registry(w, "none"));
-    expect([yes.err, yes.code]).toEqual(["", 0]);
+    const unasked = await named(w, flags, registry(w, "none"));
+    expect([unasked.err, unasked.code]).toEqual(["", 0]);
     expect(
       readFileSync(ledger(w), "utf8")
         .trim()
@@ -915,6 +902,14 @@ describe("add forwarder", () => {
     const kept = await named(no, [...flags, "--earlier", "n"], registry(no, "none"));
     expect([kept.err, kept.code]).toEqual(["", 0]);
     expect(existsSync(ledger(no))).toBe(false);
+
+    const odd = seeded(SECRETS + DECLARE);
+    odd.parcels.push(listed(4, "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE"));
+    const refused = await named(odd, [...flags, "--earlier", "maybe"], registry(odd, "none"));
+    expect(refused.err).toStartWith(
+      'setup: --earlier "maybe" is no answer to:\n\n--earlier\n  Boxette already has a parcel from before this setup.',
+    );
+    expect(existsSync(ledger(odd))).toBe(false);
   });
 
   test("a login that does not sign in is said, and nothing is written", async () => {
@@ -1146,44 +1141,28 @@ describe("an add that stops", () => {
     expect(written(w).declare).toEqual({ shipping: true, gift_cards: false });
   });
 
+  // No shipped forwarder asks a yes or no beside a typed answer since 22-12-2026 (`--earlier` went unasked);
+  // a table may still ask one, so a stand-in's insurance ruling here has no default.
   test("for a typed answer and a yes-or-no one at once, it says how many of each, as a question tool asks them apart", async () => {
-    const listed = (shipmentId: number, commonStatusCode: string) => ({
-      shipmentId,
-      commonStatusCode,
-      onlineShop: "shop.example",
-      declaredUsd: "10.00",
-      isDeclared: true,
-      services: [],
-      trCode: null,
-      description: "",
-      shipmentTypeId: 3,
-      isPaid: null,
-      isDetainedAtCustoms: false,
-      commonStatusDate: null,
-      receiveTcountryExpectedDate: null,
-    });
     const w = seeded(SECRETS + DECLARE);
-    w.account.office = null;
-    w.parcels.push(
-      listed(4, "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE"),
-      listed(5, "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY"),
-      listed(6, "COMMON_STATUS_DELIVERED"),
+    stored(
+      w,
+      { vault: "Personal", title: "Boxette", urls: ["https://boxette.ge"] },
+      { vault: "Shared", title: "Boxette", urls: ["https://boxette.ge"] },
     );
-    const asked = await named(w, ["add", "forwarder", "boxette", "--login", "Personal/Boxette", ...RULINGS], registry(w, "none"));
-    expect(asked.err.trim()).toBe(
+    const asking = `{ boxette: { ...BOXETTE_TABLE, roomCode: "none", defaults: { ...BOXETTE_TABLE.defaults, api: ${JSON.stringify(w.boxetteUrl)} }, questions: BOXETTE_TABLE.questions.map((q) => (q.key === "insurance_top_up" ? { ...q, byDefault: undefined } : q)) } }`;
+    const asked = await named(w, ["add", "forwarder", "boxette"], asking);
+    const [first, ...questions] = asked.err.trim().split(/\n\n(?=--)/);
+    expect(first).toBe(
+      "setup: add forwarder boxette needs 2 answers: 1 typed, 1 yes or no. Put each to the user, then run it again with every flag.",
+    );
+    expect(questions.map((q) => q.split("\n")[0])).toEqual(["--login", "--insurance-top-up"]);
+    expect(questions[1]).toBe(
       [
-        "setup: add forwarder boxette needs 2 answers: 1 typed, 1 yes or no. Put each to the user, then run it again with every flag.",
-        "",
-        "--pickup-office-id",
-        "  Which Boxette office do you collect your parcels from?",
-        "      1  Office One  1 Example St",
-        "      2  Office Two  2 Example Ave",
-        "    One number.",
-        "",
-        "--earlier",
-        "  Boxette already has 2 parcels from before this setup. Leave them out of your to-dos?",
-        "    y  they stay on the dashboard and are never raised",
-        "    n  each is raised until you record or dismiss it",
+        "--insurance-top-up",
+        "  When a parcel is worth more than Boxette's insurance covers, pay its extra insurance?",
+        "    y  the whole value is insured",
+        "    n  the rest stays uninsured",
       ].join("\n"),
     );
     expect(text(w)).toBe(SECRETS + DECLARE);
@@ -1790,11 +1769,20 @@ describe("show", () => {
     expect(r.out).not.toContain("@provider.test");
   });
 
+  test("add forwarder naming none, with every forwarder in the profile: a stop that says so and how one is changed", async () => {
+    const w = seeded(SECRETS + DECLARE + BOXETTE);
+    const r = await named(w, ["add", "forwarder"], registry(w, "none"));
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(
+      "setup: every forwarder is in the profile (boxette): `setup.ts set forwarders.<id>.<key> <value>` changes one",
+    );
+  });
+
   test("with no profile it says so, and how one is begun", async () => {
     const w = world();
     const r = await named(w, ["show"], registry(w, "none"));
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe(`setup: no profile at ${w.profile}: begin with \`setup.ts add forwarder <id>\` (<id>: boxette)`);
+    expect(r.err.trim()).toBe(`setup: no profile at ${w.profile}: begin with \`setup.ts add forwarder\``);
   });
 });
 
@@ -1810,7 +1798,7 @@ describe("setup.ts itself", () => {
     expect(lacking).toEqual({
       code: 1,
       out: "",
-      err: `setup: no profile at ${none.profile}: begin with \`setup.ts add forwarder <id>\` (<id>: boxette, camex or usa2georgia)\n`,
+      err: `setup: no profile at ${none.profile}: begin with \`setup.ts add forwarder\`\n`,
     });
   });
 
@@ -1821,7 +1809,7 @@ describe("setup.ts itself", () => {
       expect(r.code).toBe(1);
       expect(r.out).toBe("");
       expect(r.err.trim()).toBe(
-        "setup: usage: setup.ts show | install | add forwarder <id>|secrets|mailbox <address>|amazon --<answer> <value> … | set <key> <value> | remove forwarder|mailbox <name>",
+        "setup: usage: setup.ts show | install | add forwarder [<id>]|secrets|mailbox <address>|amazon --<answer> <value> … | set <key> <value> | remove forwarder|mailbox <name>",
       );
     }
   });

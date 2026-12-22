@@ -295,9 +295,7 @@ describe("doctor.ts", () => {
     fakeBin(dir, "pass-cli", PASS_CLI);
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, CALLS: join(dir, "calls") });
     const lines = r.out.trim().split("\n");
-    expect(line(lines, "profile")).toMatch(
-      /^  FIX  profile: no profile at .*profile\.toml → `setup\.ts add forwarder <id>` \(<id>: boxette, camex or usa2georgia\)$/,
-    );
+    expect(line(lines, "profile")).toMatch(/^  FIX  profile: no profile at .*profile\.toml → `setup\.ts add forwarder`$/);
     expect(line(lines, "pass-cli")).toBe("  ok   pass-cli: 9.8.7");
     // A mailbox's programs are asked for once there is a mailbox: a first filing from an invoice PDF runs neither.
     expect(lines.filter((l) => /himalaya|pdftotext/.test(l))).toEqual([]);
@@ -344,9 +342,7 @@ describe("doctor.ts", () => {
     writeFileSync(join(dir, "profile.toml"), '[secrets]\nmanager = "1password"\n');
     const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
     const lines = r.out.trim().split("\n");
-    expect(line(lines, "forwarders")).toBe(
-      "  FIX  forwarders: none is set up to file through → `setup.ts add forwarder <id>` (<id>: boxette, camex or usa2georgia)",
-    );
+    expect(line(lines, "forwarders")).toBe("  FIX  forwarders: none is set up to file through → `setup.ts add forwarder`");
     expect(lines.at(-1)).toBe("1 to fix.");
     expect(r.code).toBe(1);
   });

@@ -3,6 +3,7 @@
 import { forwarder } from "./checks.ts";
 import { now } from "../forwarders/filing.ts";
 import { appendDismissal, readDismissals, readLedger } from "../ledger/ledger-store.ts";
+import { BEFORE_SETUP } from "../ledger/ledger-format.ts";
 import type { ParcelView } from "../core/parcel.ts";
 import { sourcesFor } from "../forwarders/parcel-sources.ts";
 import { append, table, type Value } from "../core/profile-text.ts";
@@ -14,12 +15,11 @@ import { type Registry, type Draft, parse, said, yn, yes, save, tried } from "./
 import { foundLogin, loginPick, loginOf } from "./login-step.ts";
 import { flagOf, put, fixed, asked, answers } from "./rulings-step.ts";
 
-const EARLIER_REASON = "filed before setup";
-
 const roomAsk = (t: ForwarderTable): [string, string] => [
   "room-code",
   `Your room code at ${t.name}, from the address it gave you to ship to?`,
 ];
+// Asked only of a `--earlier` given: unasked, the parcels are left out (ruled 22-12-2026), which the first dry run says.
 const earlierAsk = (t: ForwarderTable, n: number): [string, string] => [
   "earlier",
   yn(
@@ -77,14 +77,13 @@ export async function forwardersStep(io: Io, d: Draft, registry: Registry): Prom
         io.needs([
           ...t.questions.filter((q) => "choices" in q && asked(q)).map((q) => put(q, line)),
           ...open.map((q): [string, string] => [flagOf(q.key), oneText(q.ask, held[q.key]!.choices)]),
-          ...(earlier.length ? [earlierAsk(t, earlier.length)] : []),
         ]);
         const counted = declare.length ? await answers(io, declare) : null;
         const own = await answers(io, t.questions, line, held);
-        const quiet = earlier.length > 0 && (await yes(io, ...earlierAsk(t, earlier.length)));
+        const quiet = earlier.length > 0 && (io.given("earlier") === undefined || (await yes(io, ...earlierAsk(t, earlier.length))));
         save(d, text(t.roomCode === "read" ? await source.secrets() : [typed].filter(Boolean), own, counted));
         for (const parcel of quiet ? earlier : []) {
-          appendDismissal(ledger, { at: now(), event: "not-filed", forwarder: id, parcel, reason: EARLIER_REASON });
+          appendDismissal(ledger, { at: now(), event: "not-filed", forwarder: id, parcel, reason: BEFORE_SETUP });
         }
       });
       // A login nobody was asked for is not tried again: its FIX line is the answer.

@@ -13,7 +13,7 @@ import type { Line } from "../core/invoice.ts";
 import { rewriteDashboard } from "../dashboard/dashboard-write.ts";
 import { appendDismissal, appendEntry, readDismissals, readLedger } from "../ledger/ledger-store.ts";
 import { arrivalEntries, ledgerAddRefusal, type Keeps, type LedgerInput } from "../ledger/ledger-entry.ts";
-import { ledgerId, type LedgerDraft, type LedgerEntry } from "../ledger/ledger-format.ts";
+import { BEFORE_SETUP, ledgerId, type LedgerDraft, type LedgerEntry } from "../ledger/ledger-format.ts";
 import { CENTS, formatMinor, type Currency } from "../core/money.ts";
 import { isObject, parseKey, parseSpec, type Spec } from "../core/order.ts";
 import type { ParcelView } from "../core/parcel.ts";
@@ -357,7 +357,13 @@ export async function runFiling<F, P extends FilingPlan>(
   if (!yes) {
     const { forwarder } = plan.ledger;
     const onRecord = [...readLedger(profile.ledgerPath).values()].some((e) => e.forwarder === forwarder);
-    (onRecord ? [] : defaultsSaid(profile.declare, forwarder, port.rulings)).forEach((l) => console.log(l));
+    if (!onRecord) {
+      const left = readDismissals(profile.ledgerPath).filter(
+        (x) => "parcel" in x && x.forwarder === forwarder && x.reason === BEFORE_SETUP,
+      ).length;
+      const { name } = profile.forwarders.find((f) => f.id === forwarder)!;
+      defaultsSaid(profile.declare, forwarder, port.rulings, { left, name, script: port.script }).forEach((l) => console.log(l));
+    }
     await port.preview(plan, facts);
     await addon.preview(profile, specPath, cmd, entry(id ?? NEW_PARCEL), id === null ? expectedView(plan.ledger, NEW_PARCEL) : null);
 

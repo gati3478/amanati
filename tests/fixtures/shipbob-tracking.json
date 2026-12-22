@@ -1,0 +1,29 @@
+{
+  "tracking_id": "SBTESTAAAA0000001",
+  "lastmile_carrier": "SpeedX",
+  "lastmile_service_level": "DGD",
+  "carrier_tracking_number": "SPXPHL260000000099",
+  "lastmile_tracking_url": "https://tracking.speedx.io/SPXPHL260000000099",
+  "eta": "2026-12-08T00:00:00Z",
+  "last_updated": "2026-12-08T20:00:00Z",
+  "location": "Anytown, DE 19700",
+  "support_contact_number": null,
+  "support_email_address": null,
+  "banner": {
+    "display_name": "Delivered",
+    "message": "The package has been successfully delivered to the recipient.",
+    "severity": "info"
+  },
+  "timeline": [
+    { "display_name": "Order Created", "display_order": 1.0, "status": "completed" },
+    { "display_name": "Order Processing", "display_order": 2.0, "status": "completed" },
+    { "display_name": "In Transit", "display_order": 3.0, "status": "completed" },
+    { "display_name": "Out For Delivery", "display_order": 4.0, "status": "completed" },
+    { "display_name": "Delivered", "display_order": 5.0, "status": "current" }
+  ],
+  "history": [
+    { "display_name": "Delivered", "message": "Delivered", "timestamp": "2026-12-08T20:00:00Z", "location": "Anytown, DE 19700" },
+    { "display_name": "In Transit", "message": "Arrival at Destination Facility", "timestamp": "2026-12-05T07:00:00Z", "location": "Othertown, NJ 08000" },
+    { "display_name": "Order Created", "message": "Shipping Label Created", "timestamp": "2026-11-28T00:30:00Z", "location": "Sometown, CA, US" }
+  ]
+}

@@ -7,7 +7,7 @@ import { PROVIDERS } from "../managers/managers.ts";
 import type { Choice } from "../forwarders/forwarder-table.ts";
 import { findLogins, mailboxLogins } from "../managers/secrets.ts";
 import { type Io, oneText } from "./setup-io.ts";
-import type { Draft } from "./draft.ts";
+import type { Draft, Registry } from "./draft.ts";
 import { quoted, noVault, tokenVault } from "./secrets-step.ts";
 
 const LIST_NUMBER_WIDTH = 3;
@@ -91,7 +91,8 @@ export async function foundLogin(io: Io, d: Draft, s: Sought): Promise<Found | n
   const { secrets } = d.profile!;
   // Under a token, --vault narrows the find to that vault, which the token must read.
   const vault = secrets.token && d.vault !== null ? await tokenVault(d) : null;
-  const atSites = (await findLogins(secrets, s.sites, s.purpose)).filter((ref) => vault === null || ref.startsWith(`${vault}/`));
+  const known = s.sites.length === 1 ? d.loginsAt?.get(s.sites[0]!) : undefined;
+  const atSites = (known ?? (await findLogins(secrets, s.sites, s.purpose))).filter((ref) => vault === null || ref.startsWith(`${vault}/`));
   const found = s.mailbox ? await mailboxLogins(secrets, s.mailbox.user, atSites) : atSites;
   if (found.length === 1 && given === undefined) {
     io.say(`  ok   ${s.what}: login ${found[0]}, found by its address`);
@@ -121,3 +122,32 @@ export const loginPick = (f: Found | null): [string, string][] => (f && "found" 
 // The login: the one found, the one picked, or the reference given.
 export const loginOf = async (io: Io, d: Draft, f: Found | null, about: [string, string, string?]): Promise<string> =>
   f === null ? loginFor(io, d, about) : "login" in f ? f.login : f.found[(await io.one("login", f.question, f.choices)) - 1]!;
+
+// The forwarder to add when none is named (ruled 22-12-2026): the one of `tables` whose site holds a
+// login in the password manager, which the login's own line then names; with logins at several
+// sites, one pick by number; with none, a stop naming every site and the address to store a login under.
+export async function whichForwarder(io: Io, d: Draft, tables: Registry): Promise<string> {
+  const ids = Object.keys(tables);
+  d.loginsAt ??= new Map();
+  for (const id of ids) {
+    const site = tables[id]!.site;
+    d.loginsAt.set(site, await findLogins(d.profile!.secrets, [site], { forwarder: id }));
+  }
+
+  const held = ids.filter((id) => d.loginsAt!.get(tables[id]!.site)!.length > 0);
+  if (held.length === 1) {
+    return held[0]!;
+  }
+
+  if (!held.length) {
+    const sites = ids.map((id) => tables[id]!.site);
+    throw new ParcelError(
+      noneFound(PROVIDERS[d.profile!.secrets.manager].name, "", { what: "a forwarder", sites, purpose: { forwarder: ids[0]! } }),
+    );
+  }
+
+  const question = `Which forwarder do you ship through? Logins are stored at ${held.length === 2 ? "both" : `all ${held.length}`} sites.`;
+  const choices = held.map((id, i) => ({ id: i + 1, label: `${tables[id]!.name} (${tables[id]!.site})` }));
+  io.needs([["forwarder", oneText(question, choices)]]);
+  return held[(await io.one("forwarder", question, choices)) - 1]!;
+}

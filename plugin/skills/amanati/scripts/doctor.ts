@@ -26,13 +26,12 @@ import {
   tokenVerdict,
   type Verdict,
 } from "./setup/checks.ts";
-import { orList, parseArgs, runMain, type Shape } from "./core/cli.ts";
-import { FORWARDER_TABLES } from "./forwarders/forwarders.ts";
+import { parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { sourcesFor } from "./forwarders/parcel-sources.ts";
 import { loadProfile, ProfileError, type Profile } from "./core/profile.ts";
 
 const USAGE: Record<string, Shape> = { doctor: { args: [], flags: [] } };
-const ADD_FORWARDER = `\`setup.ts add forwarder <id>\` (<id>: ${orList(Object.keys(FORWARDER_TABLES))})`;
+const ADD_FORWARDER = "`setup.ts add forwarder`";
 const NO_PROFILE = /^no profile at /;
 
 const NO_MANAGER = "the password manager did not answer";

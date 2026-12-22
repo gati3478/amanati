@@ -49,13 +49,24 @@ function atDefault(table: string, { questions, values }: Ruled): string[] {
   });
 }
 
-// What a dry run opens with: the declaration's rulings and `forwarder`'s own still at their defaults.
-export function defaultsSaid(declare: DeclarePolicy | null, forwarder: string, own: Ruled | undefined): string[] {
+// The parcels setup left out of the to-dos (`left`, at the forwarder called `name`), and the command that records one.
+export type Left = { left: number; name: string; script: string };
+const leftSaid = ({ left, name, script }: Left): string[] =>
+  left === 0
+    ? []
+    : left === 1
+      ? [`  a parcel at ${name} from before setup is left out of your to-dos — \`${script}.ts ledger-add entry.json\` records it`]
+      : [`  ${left} parcels at ${name} from before setup are left out of your to-dos — \`${script}.ts ledger-add entry.json\` records one`];
+
+// What a dry run opens with: the declaration's rulings and `forwarder`'s own still at their defaults,
+// then the parcels setup left out.
+export function defaultsSaid(declare: DeclarePolicy | null, forwarder: string, own: Ruled | undefined, left: Left): string[] {
   const lines = [
     ...(declare
       ? atDefault("declare", { questions: DECLARE_QUESTIONS, values: { shipping: declare.shipping, gift_cards: declare.giftCards } })
       : []),
     ...(own ? atDefault(`forwarders.${forwarder}`, own) : []),
+    ...leftSaid(left),
   ];
   return lines.length ? [HEADER, ...lines] : [];
 }

@@ -20,6 +20,12 @@ test("a script a test runs gets the dead address, unless its env names one", asy
   );
 });
 
+test("the carriers' trackers are a dead address on loopback, in the test process and in a script a test runs", async () => {
+  const PRINT_TRACKERS = "console.log(process.env.AMANATI_TRACKERS_URL)";
+  expect(process.env.AMANATI_TRACKERS_URL).toStartWith("http://127.0.0.1:");
+  expect((await runScript("-e", [PRINT_TRACKERS], { HOME: tempDir() })).out.trim()).toBe(process.env.AMANATI_TRACKERS_URL!);
+});
+
 test("run from the tests' folder, where no bunfig.toml seals HOME, a test that reaches for a folder stops", async () => {
   const proc = Bun.spawn([process.execPath, "test", "./state.test.ts"], {
     cwd: import.meta.dir,

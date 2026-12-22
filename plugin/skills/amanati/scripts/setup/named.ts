@@ -2,7 +2,6 @@
 // steps, and writes the profile once.
 
 import { forwarder, installed, programsOf } from "./checks.ts";
-import { orList } from "../core/cli.ts";
 import { MANAGERS } from "../managers/credentials.ts";
 import { ParcelError } from "../core/errors.ts";
 import { FORWARDER_TABLES } from "../forwarders/forwarders.ts";
@@ -17,6 +16,8 @@ import { andList, installStep } from "./install-step.ts";
 import { managerFor, ownSession, secretsStep } from "./secrets-step.ts";
 import { flagOf } from "./rulings-step.ts";
 import { forwardersStep } from "./forwarders-step.ts";
+import { whichForwarder } from "./login-step.ts";
+import type { ForwarderTable } from "../forwarders/forwarder-table.ts";
 import { wanted, archiveOf, foldersOf, addMailbox } from "./mailbox-step.ts";
 import { BROWSER, browserPick, amazonStep } from "./amazon-step.ts";
 import { addonStep } from "./addon-step.ts";
@@ -166,8 +167,18 @@ function removeOne(io: Io, d: Draft, kind: string, name: string): void {
 }
 
 // A profile is begun by its first forwarder, which finds the password manager itself.
-const noProfile = (d: Draft): ParcelError =>
-  new ParcelError(`no profile at ${d.path}: begin with \`setup.ts add forwarder <id>\` (<id>: ${orList(Object.keys(d.registry))})`);
+const noProfile = (d: Draft): ParcelError => new ParcelError(`no profile at ${d.path}: begin with \`setup.ts add forwarder\``);
+
+// The flags adding forwarder `t` may ask, in the order asked.
+const forwarderFlags = (p: Draft["profile"], t: ForwarderTable): string[] =>
+  [
+    ...(p ? [] : [MANAGER, INSTALL]),
+    "login",
+    ...(t.roomCode === "asked" ? ["room-code"] : []),
+    ...(p?.declare ? [] : DECLARE_QUESTIONS),
+    ...t.questions,
+    "earlier",
+  ].map((q) => (typeof q === "string" ? q : flagOf(q.key)));
 
 // What `add <kind>` asks: the flags it takes, in the order asked, and the step that asks them.
 // False from a step: nothing was added.
@@ -183,10 +194,32 @@ async function adding(d: Draft, kind: string, name: string | undefined): Promise
     };
   }
 
+  // Naming none, the forwarder is the one whose site holds a login (whichForwarder), of those the profile lacks.
+  if (kind === "forwarder" && name === undefined) {
+    const open: Registry = Object.fromEntries(Object.entries(d.registry).filter(([id]) => !p?.forwarders.some((f) => f.id === id)));
+    if (!Object.keys(open).length) {
+      throw new ParcelError(
+        `every forwarder is in the profile (${andList(Object.keys(d.registry))}): \`setup.ts set forwarders.<id>.<key> <value>\` changes one`,
+      );
+    }
+
+    const takes = [...new Set([...Object.values(open).flatMap((t) => forwarderFlags(p, t)), "forwarder"])];
+    const step = async (io: Io): Promise<boolean> => {
+      if (!d.profile) {
+        await ownSession(io, d);
+      }
+
+      const id = await whichForwarder(io, d, open);
+      await forwardersStep(io, d, { [id]: open[id]! });
+      return d.profile!.forwarders.some((f) => f.id === id);
+    };
+    return { takes, step };
+  }
+
   if (kind === "forwarder") {
-    const t = name === undefined ? undefined : d.registry[name];
+    const t = d.registry[name!];
     if (!t || !name) {
-      throw new ParcelError(`no forwarder ${name ?? "named"}: ${Object.keys(d.registry).join(", ")}`);
+      throw new ParcelError(`no forwarder ${name}: ${Object.keys(d.registry).join(", ")}`);
     }
 
     if (p?.forwarders.some((f) => f.id === name)) {
@@ -195,14 +228,7 @@ async function adding(d: Draft, kind: string, name: string | undefined): Promise
       );
     }
 
-    const takes = [
-      ...(p ? [] : [MANAGER, INSTALL]),
-      "login",
-      ...(t.roomCode === "asked" ? ["room-code"] : []),
-      ...(p?.declare ? [] : DECLARE_QUESTIONS),
-      ...t.questions,
-      "earlier",
-    ].map((q) => (typeof q === "string" ? q : flagOf(q.key)));
+    const takes = forwarderFlags(p, t);
     // The first forwarder begins the profile: [secrets] is held until this step writes the whole.
     const step = async (io: Io): Promise<boolean> => {
       if (!d.profile) {
@@ -274,7 +300,7 @@ function refuseOff(words: string[], flags: ReadonlyMap<string, string>, takes: s
 }
 
 const USAGE =
-  "usage: setup.ts show | install | add forwarder <id>|secrets|mailbox <address>|amazon --<answer> <value> … | set <key> <value> | remove forwarder|mailbox <name>";
+  "usage: setup.ts show | install | add forwarder [<id>]|secrets|mailbox <address>|amazon --<answer> <value> … | set <key> <value> | remove forwarder|mailbox <name>";
 const VAULT_FLAG = "vault";
 
 // A named command: `argv` after "setup.ts". Returns its exit code; what stops it is said in a line.

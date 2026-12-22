@@ -121,6 +121,29 @@ describe("a dry run's rulings at their defaults", () => {
     const other = await file(["create"], "none", DECLARED(false, false), { FAKE_INSURED: "true" }, entry("elsewhere"));
     expect(opening(other)[0]).toBe(HEADER);
   });
+
+  // Ruled 22-12-2026: a forwarder's parcels from before setup are left out unasked, so the dry run says so.
+  test("say the parcels setup left out of the to-dos, with the command that records one; another forwarder's, or another reason, are not counted", async () => {
+    const left = (forwarder: string, parcel: number, reason = "filed before setup"): string =>
+      `${JSON.stringify({ at: "2026-12-01T10:00:00.000Z", event: "not-filed", forwarder, parcel, reason })}\n`;
+    const two = await file(["create"], "none", DECLARED(true, true), { FAKE_INSURED: "false" }, left("parcelo", 4) + left("parcelo", 5));
+    expect(opening(two)).toEqual([
+      HEADER,
+      "  2 parcels at Parcelo from before setup are left out of your to-dos — `parcelo.ts ledger-add entry.json` records one",
+    ]);
+
+    const one = await file(
+      ["create"],
+      "none",
+      DECLARED(true, true),
+      { FAKE_INSURED: "false" },
+      left("parcelo", 4) + left("elsewhere", 5) + left("parcelo", 6, "another order"),
+    );
+    expect(opening(one)).toEqual([
+      HEADER,
+      "  a parcel at Parcelo from before setup is left out of your to-dos — `parcelo.ts ledger-add entry.json` records it",
+    ]);
+  });
 });
 
 describe("a filing", () => {

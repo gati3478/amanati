@@ -27,7 +27,7 @@ import { gel, nearLimitWarning, neighbourWarnings, rateOf, reachesLimit } from "
 import { NotFiled, ParcelError, Refusal } from "../../core/errors.ts";
 import { forwarderOf, shipToRefusal, type ForwarderProfile } from "../forwarder.ts";
 import { declare, type DeclarePolicy } from "../../core/invoice.ts";
-import { ledgerId, type Dismissal, type LedgerDraft, type LedgerEntry } from "../../ledger/ledger-format.ts";
+import { BEFORE_SETUP, ledgerId, type Dismissal, type LedgerDraft, type LedgerEntry } from "../../ledger/ledger-format.ts";
 import { formatMinor } from "../../core/money.ts";
 import { parseKey, type Spec } from "../../core/order.ts";
 import { shopBrand } from "../../core/shop.ts";
@@ -259,7 +259,7 @@ export function refuseLostLines(replaced: LedgerEntry, keys: string[]): void {
 
 // A create Boxette applied but the ledger never got (an unclear answer, a failed append) leaves a
 // live parcel outside the ledger. With no track code to tell them apart, one from the same shop
-// declaring the same total may be this filing: refused until it is ledgered or dismissed.
+// declaring the same total may be this filing: refused until it is ledgered or the user dismisses it.
 export function refuseUnledgeredTwin(
   ledger: Map<string, LedgerEntry>,
   dismissals: Dismissal[],
@@ -267,7 +267,10 @@ export function refuseUnledgeredTwin(
   parcels: ListedParcel[],
 ): void {
   const ledgered = new Set([...ledger.values()].filter((e) => e.forwarder === BOXETTE_ID).map((e) => e.parcel));
-  const dismissed = new Set(dismissals.flatMap((d) => ("parcel" in d && d.forwarder === BOXETTE_ID ? [d.parcel] : [])));
+  // Setup's own dismissal says only that a parcel came before it, not what it holds.
+  const dismissed = new Set(
+    dismissals.flatMap((d) => ("parcel" in d && d.forwarder === BOXETTE_ID && d.reason !== BEFORE_SETUP ? [d.parcel] : [])),
+  );
   const brands = new Set(entry.lines.map((l) => shopBrand(parseKey(l.key)?.host)));
   // The total as this filing sends it, or as Boxette keeps it.
   const totals = new Set<number | null>([entry.declared, keptCents(entry.declared)]);

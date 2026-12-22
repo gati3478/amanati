@@ -378,6 +378,56 @@ describe("a parcel another carrier took over under a new code", () => {
     expect(t.chromium.http).toEqual([]);
   });
 
+  // A shop's box shipped through ShipBob as SB…, which SpeedX relabelled SPX… before Boxette read it
+  // (a shop's box, 10-12-2026): ShipBob's tracker is a plain request, so no browser is started.
+  test("a fulfilment service's code (ShipBob's) is asked of its tracker by a plain request: the pair named, no browser", async () => {
+    const SB = "SBTESTAAAA0000001";
+    const SPX = "SPXPHL260000000099";
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req) =>
+        new URL(req.url).pathname === `/trackers/tracking/api/v1/tracking/${SB}`
+          ? new Response(readFileSync(join(import.meta.dir, "fixtures", "shipbob-tracking.json"), "utf8"), {
+              headers: { "content-type": "application/json; charset=utf-8" },
+            })
+          : new Response("not here", { status: 404 }),
+    });
+    try {
+      const parcels = [
+        listed({
+          shipmentId: 20000001,
+          commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE",
+          trCode: SB,
+          onlineShop: "widgets.example",
+        }),
+        listed({
+          shipmentId: 20000002,
+          commonStatusCode: "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
+          trCode: SPX,
+          onlineShop: "",
+          isDeclared: false,
+          declaredUsd: null,
+        }),
+      ];
+      const t = await setup(parcels, () => '\n[browser]\ncdp_url = "http://127.0.0.1:1"\nchromium = "/nonexistent/chromium"\n');
+      writeFileSync(ledgerFile(t.dir), declared(SB));
+      const r = await runScript("status.ts", [], {
+        PATH: t.dir,
+        HOME: t.dir,
+        AMANATI_PROFILE: join(t.dir, "profile.toml"),
+        AMANATI_TRACKERS_URL: `http://127.0.0.1:${server.port}/trackers`,
+      });
+
+      expect(r.code).toBe(0);
+      expect(r.err).toBe("status: asking ShipBob's tracker whether it handed 1 parcel to another carrier\n");
+      expect(r.out).toContain(
+        "  parcel 20000002: arrived as boxette:20000001 (widgets.example #5150), which ShipBob handed to SpeedX under this code — build its spec from widgets.example's order mail",
+      );
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test("a tracker that cannot be read (a captcha) is one line; the parcel stays one with no order on record, and status succeeds", async () => {
     const t = await handedOn(CODE, { type: HTML_TYPE, body: "<html>Please verify you are human</html>" });
     const r = await t.run([]);

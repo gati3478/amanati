@@ -100,6 +100,9 @@ function entryProblem(e: Record<string, unknown>): string | null {
 // home address abroad, a parcel from before the ledger, a shop whose mail is only digital receipts),
 // so status stops raising it. `shop` is a sender's lowercased host: all of its mail and of its
 // subdomains', whatever it names.
+// The reason setup gives a forwarder's parcel it found already there, which it leaves out of the to-dos.
+export const BEFORE_SETUP = "filed before setup";
+
 export type Dismissal = { at: string; event: "not-filed"; reason: string } & (
   | { order: string }
   | { forwarder: string; parcel: number }

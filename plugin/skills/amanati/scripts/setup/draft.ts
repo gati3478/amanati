@@ -24,6 +24,8 @@ export type Draft = {
   tokenVault?: Promise<string>;
   registry: Registry;
   addons: Addon[];
+  // The logins found at a site this run, so a site searched to pick the forwarder is not searched again.
+  loginsAt?: Map<string, string[]>;
 };
 
 export const YES = /^y(es)?$/i;

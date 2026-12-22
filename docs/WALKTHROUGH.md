@@ -8,24 +8,24 @@ Made up from end to end: Ana, her mailbox at `provider.test` and her order from 
 
 ```console
 $ bun $S/setup.ts show
-setup: no profile at ~/.config/amanati/profile.toml: begin with `setup.ts add forwarder <id>` (<id>: boxette)
+setup: no profile at ~/.config/amanati/profile.toml: begin with `setup.ts add forwarder`
 ```
 
 ## 2. A forwarder
 
 The first forwarder begins the profile. Ana has Proton Pass's `pass-cli` installed and her session unlocked, so the command finds it, proves it answers, and asks nothing about it. She has stored her Boxette login there herself, as the item `Boxette` in the vault `Parcels`: no command takes a password.
 
-She has saved the login with Boxette's address, so the command finds it there and asks for nothing. Had she stored two at that address, it would ask which, by number (`--login`); had she stored none, it would stop and say where to store one. The login is proven by signing in and reading the parcel list, and the office her parcels are collected from is read from her account.
+She has saved the login with Boxette's address, so the command, which names no forwarder, takes Boxette and asks for nothing. Had she stored logins at two forwarders' sites, it would ask which forwarder (`--forwarder`); two at Boxette's, which login, by number (`--login`); none, it would stop and say where to store one. The login is proven by signing in and reading the parcel list, and the office her parcels are collected from is read from her account.
 
 ```console
-$ bun $S/setup.ts add forwarder boxette
+$ bun $S/setup.ts add forwarder
   ok   Boxette: login Parcels/Boxette, found by its address
   ok   Boxette: signed in, 0 parcels read
   ok   pick-up office: Office One, the account's own
 The profile is ~/.config/amanati/profile.toml.
 ```
 
-No answer, one run. Had Boxette already carried parcels for her, one question would offer to leave them out of what needs her (`--earlier`); an account with no office set would be asked for one off Boxette's list (`--pickup-office-id`). The rest is set for her as the forwarders usually work, and her first dry runs say each such ruling with the command that changes it.
+No answer, one run. Had Boxette already carried parcels for her, they would be left out of what needs her unasked, and her first dry run would say so (`--earlier n` keeps them in); an account with no office set would be asked for one off Boxette's list (`--pickup-office-id`). The rest is set for her as the forwarders usually work, and her first dry runs say each such ruling with the command that changes it.
 
 ## 3. The first dry run
 

@@ -145,6 +145,80 @@ describe("lookUpHandoffs", () => {
     });
   });
 
+  describe("a tracker that is a plain request (ShipBob's)", () => {
+    const SB = "SBTESTAAAA0000001";
+    const SB_PATH = `/tracking/api/v1/tracking/${SB}`;
+    const SB_BODY = readFileSync(join(import.meta.dir, "fixtures", "shipbob-tracking.json"), "utf8");
+    const SHIPBOB = { code: SB, carrier: "ShipBob", next: "SPXPHL260000000099", nextCarrier: "SpeedX" };
+    const sealedTrackers = process.env.AMANATI_TRACKERS_URL;
+    let server: ReturnType<typeof Bun.serve> | null = null;
+    let asked: string[] = [];
+
+    // A stand-in for the trackers' hosts at AMANATI_TRACKERS_URL, answering each path from `answers`.
+    const serve = (answers: Record<string, Response | (() => Response)>): void => {
+      asked = [];
+      server = Bun.serve({
+        port: 0,
+        fetch: (req) => {
+          const path = new URL(req.url).pathname.replace(/^\/trackers/, "");
+          asked.push(path);
+          const a = answers[path];
+          return typeof a === "function" ? a() : (a?.clone() ?? new Response("not here", { status: 404 }));
+        },
+      });
+      process.env.AMANATI_TRACKERS_URL = `http://127.0.0.1:${server.port}/trackers`;
+    };
+    afterEach(() => {
+      server?.stop(true);
+      server = null;
+      process.env.AMANATI_TRACKERS_URL = sealedTrackers;
+    });
+
+    test("is asked without a browser: the hand-off read off its answer, no Chromium started", async () => {
+      const { bin, launches } = standIn();
+      serve({ [SB_PATH]: new Response(SB_BODY, { headers: { "content-type": JSON_TYPE } }) });
+
+      expect(await lookUpHandoffs(bin, ["sbtest aaaa0000001"])).toEqual({ found: [SHIPBOB], notHandedOn: [], failed: [] });
+      expect(asked).toEqual([SB_PATH]);
+      expect(launches()).toEqual([]);
+      expect(chromium.http).toEqual([]);
+    });
+
+    test("a code it does not know, an error status, or no answer fails that code alone, saying which", async () => {
+      const { bin } = standIn();
+      serve({ [SB_PATH]: () => new Response(null, { status: 204 }) });
+      expect((await lookUpHandoffs(bin, [SB])).failed).toEqual([
+        { code: SB, carrier: "ShipBob", why: "ShipBob's answer knows no parcel …0001" },
+      ]);
+
+      server!.stop(true);
+      serve({ [SB_PATH]: () => new Response("busy", { status: 503 }) });
+      expect((await lookUpHandoffs(bin, [SB])).failed).toEqual([
+        { code: SB, carrier: "ShipBob", why: "ShipBob's tracker answered HTTP 503" },
+      ]);
+
+      process.env.AMANATI_TRACKERS_URL = sealedTrackers;
+      const dead = (await lookUpHandoffs(bin, [SB])).failed;
+      expect(dead).toHaveLength(1);
+      expect(dead[0]!.why).toStartWith("ShipBob's tracker did not answer");
+    });
+
+    test("beside a page tracker: one browser for the page's codes, none for the request's, the codes in their order", async () => {
+      const { bin, launches } = standIn();
+      serve({ [SB_PATH]: new Response(SB_BODY, { headers: { "content-type": JSON_TYPE } }) });
+      chromium.heard.set(PAGE, { type: JSON_TYPE, body: BODY });
+
+      const looked = await lookUpHandoffs(bin, [SB, CODE]);
+      expect(looked.found).toEqual([
+        SHIPBOB,
+        { code: CODE, carrier: "YunExpress", next: "SWX260000000000000099", nextCarrier: "US SWIFTX" },
+      ]);
+      expect(looked.failed).toEqual([]);
+      expect(launches()).toHaveLength(1);
+      expect(chromium.sent.filter((s) => s.method === "Page.navigate").map((s) => s.params.url)).toEqual([PAGE]);
+    });
+  });
+
   test("no code a carrier reads: no browser is started", async () => {
     const { bin, launches } = standIn();
     expect(await lookUpHandoffs(bin, ["1Z9990001999"])).toEqual({ found: [], notHandedOn: [], failed: [] });
