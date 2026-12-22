@@ -32,6 +32,7 @@
     "secrets.token_expires: string"
   ],
   "ledger": [
+    "entry backfill | at:string forwarder:string parcel:int event:string trackCode:string currency:string declared:int lines | at 9999-99-99T99:99:99.999Z | boxette",
     "entry backfill | at:string forwarder:string parcel:int event:string trackCode:string currency:string declared:int lines | at 9999-99-99T99:99:99.999Z | camex",
     "entry backfill | at:string forwarder:string parcel:int event:string trackCode:string currency:string declared:int lines | at 9999-99-99T99:99:99.999Z | usa2georgia",
     "entry backfill | at:string forwarder:string parcel:int event:string trackCode:string currency:string declared:int lines | at 9999-99-99T99:99:99Z | boxette",

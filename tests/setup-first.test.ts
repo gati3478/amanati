@@ -68,6 +68,16 @@ describe("add forwarder, with no profile", () => {
     expect(written(w)).toMatchObject({ secrets: OWN_SESSION, forwarders: { boxette: { login: "Personal/Boxette" } } });
   });
 
+  test("a manager's program and its own app are one manager: nothing is asked", async () => {
+    const w = world();
+    stored(w, { vault: "Personal", title: "Boxette", urls: ["https://boxette.ge"] });
+    withApp(w, "proton-pass");
+    const r = await named(w, ADD, registry(w, "none"));
+
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(written(w)).toMatchObject({ secrets: OWN_SESSION });
+  });
+
   test("with no login at its address, the stop names the manager and the address to store it under, asks nothing, and writes nothing", async () => {
     const w = world();
     const r = await named(w, ADD, registry(w, "none"));
@@ -240,6 +250,23 @@ describe("add forwarder, with no profile and no manager's CLI installed", () => 
     expect(written(w)).toMatchObject({ secrets: OWN_SESSION });
   });
 
+  // A program on PATH says nothing of where the logins are: on the maintainer's Mac, pass-cli
+  // made setup take Proton Pass for logins held in the 1Password app (22-12-2026).
+  test("with one manager's program and another's app, which one is asked first and alone: the app's is then its CLI's yes away", async () => {
+    const w = world({ "pass-cli": null, op: OP });
+    installable(w, ["pass-cli"]);
+    stored(w, BOXETTE_LOGIN);
+    withApp(w, "proton-pass");
+    expect(lacking((await named(w, ADD, registry(w, "none"))).err)).toEqual(["manager"]);
+
+    const next = await named(w, [...ADD, "--manager", "proton-pass"], registry(w, "none"));
+    expect(lacking(next.err)).toEqual(["install"]);
+
+    const done = await named(w, [...ADD, "--manager", "proton-pass", "--install", "y"], registry(w, "none"));
+    expect([done.err, done.code]).toEqual(["", 0]);
+    expect(written(w)).toMatchObject({ secrets: OWN_SESSION });
+  });
+
   test("a CLI the command put in ~/.local/bin, off PATH, stops saying so", async () => {
     const w = world({ "pass-cli": null });
     installable(w, ["pass-cli"], join(w.dir, ".local", "bin"));
@@ -278,6 +305,29 @@ describe("setup.ts install, with no profile", () => {
   test("with a manager's CLI installed, there is nothing to install", async () => {
     const r = await named(world(), ["install"]);
     expect([r.err, r.lines, r.code]).toEqual(["", ["Nothing to install: pass-cli is installed."], 0]);
+  });
+
+  test("with every manager found holding its CLI, nothing is asked: there is nothing to pick between", async () => {
+    const r = await named(world({ op: OP }), ["install"]);
+    expect([r.err, r.lines, r.code]).toEqual(["", ["Nothing to install: pass-cli and op are installed."], 0]);
+  });
+
+  test("with one manager's CLI and another's app, which one is asked: the app's CLI is then one yes away, the other's already there", async () => {
+    const w = world({ "pass-cli": null, op: OP });
+    installable(w, ["pass-cli"]);
+    withApp(w, "proton-pass");
+    expect(lacking((await named(w, ["install"])).err)).toEqual(["manager"]);
+    expect(lacking((await named(w, ["install", "--manager", "proton-pass"])).err)).toEqual(["install"]);
+
+    const r = await named(w, ["install", "--manager", "1password"]);
+    expect([r.err, r.lines, r.code]).toEqual(["", ["Nothing to install: op is installed."], 0]);
+    expect(existsSync(w.profile)).toBe(false);
+  });
+
+  test("with no manager's CLI or app, the stop is the command that installs each", async () => {
+    const w = world({ "pass-cli": null });
+    const r = await named(w, ["install"]);
+    expect(r.err.trim()).toBe(`setup: no password manager's program is installed: ${managerLines(w)}`);
   });
 });
 

@@ -159,31 +159,23 @@
     [
       "boxette:10000003",
       {
+        "at": "2026-12-04T09:00:00.417Z",
         "forwarder": "boxette",
+        "parcel": 10000003,
+        "event": "backfill",
         "trackCode": "1Z999AA10000000003",
         "currency": "USD",
         "declared": 5999,
         "lines": [
           {
-            "key": "shop.example #100000009 /1",
-            "title": "A vinyl record",
+            "key": "shop.example #100000017 /1",
+            "title": "A jacket",
             "qty": 1,
-            "paid": 3999,
-            "declared": 3999,
+            "paid": 5999,
+            "declared": 5999,
             "categoryId": 16
-          },
-          {
-            "key": "shop.example #100000010 /1",
-            "title": "An art book",
-            "qty": 1,
-            "paid": 2000,
-            "declared": 2000,
-            "categoryId": 3
           }
-        ],
-        "at": "2026-11-24T12:00:00Z",
-        "parcel": 10000003,
-        "event": "update"
+        ]
       }
     ],
     [
@@ -317,8 +309,7 @@
     "100000005",
     "100000006",
     "100000008",
-    "100000009",
-    "100000010",
+    "100000017",
     "100000011",
     "100000013",
     "100000014",

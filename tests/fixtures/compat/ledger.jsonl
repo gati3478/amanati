@@ -21,3 +21,4 @@
 {"forwarder":"camex","trackCode":"GB000000005GB","currency":"GBP","declared":4200,"lines":[{"key":"games.example #100000014 /1","title":"A board game","qty":1,"paid":4500,"declared":4200,"categoryId":9}],"at":"2026-11-29T09:00:00Z","parcel":20000005,"event":"update"}
 {"forwarder":"usa2georgia","trackCode":"TBA000000000007","currency":"USD","declared":3900,"lines":[{"key":"books.example #100000015 /1","title":"A novel","qty":1,"paid":3900,"declared":3900,"categoryId":4901}],"at":"2026-12-02T09:00:00Z","parcel":20000007,"event":"create"}
 {"at":"2026-12-03T08:00:00Z","event":"not-filed","order":"shop.example #100000016","reason":"another forwarder's"}
+{"at":"2026-12-04T09:00:00.417Z","forwarder":"boxette","parcel":10000003,"event":"backfill","trackCode":"1Z999AA10000000003","currency":"USD","declared":5999,"lines":[{"key":"shop.example #100000017 /1","title":"A jacket","qty":1,"paid":5999,"declared":5999,"categoryId":16}]}

@@ -1,11 +1,9 @@
 // named.ts — setup's named commands (show, install, add, set, remove): each reads the draft, runs its
 // steps, and writes the profile once.
 
-import { forwarder, installed, programsOf } from "./checks.ts";
-import { MANAGERS } from "../managers/credentials.ts";
+import { forwarder, programsOf } from "./checks.ts";
 import { ParcelError } from "../core/errors.ts";
 import { FORWARDER_TABLES } from "../forwarders/forwarders.ts";
-import { PROVIDERS } from "../managers/managers.ts";
 import { sourcesFor } from "../forwarders/parcel-sources.ts";
 import { keyLine, removeTable, setKey, type Value } from "../core/profile-text.ts";
 import { flagIo, flagsOf, type Io, Unanswered } from "./setup-io.ts";
@@ -13,7 +11,7 @@ import { addressParts } from "./setup-mail.ts";
 import { DECLARE_QUESTIONS } from "../forwarders/rulings.ts";
 import { type Env, type Registry, type Draft, INSTALL, MANAGER, parse, said, save, draft } from "./draft.ts";
 import { andList, installStep } from "./install-step.ts";
-import { managerFor, ownSession, secretsStep } from "./secrets-step.ts";
+import { firstPrograms, ownSession, secretsStep } from "./secrets-step.ts";
 import { flagOf } from "./rulings-step.ts";
 import { forwardersStep } from "./forwarders-step.ts";
 import { whichForwarder } from "./login-step.ts";
@@ -277,15 +275,9 @@ async function adding(d: Draft, kind: string, name: string | undefined): Promise
 }
 
 // `setup.ts install`: every program the profile's parts run, as doctor checks them; with no
-// profile, the password manager's, found by its app as a first profile finds it.
+// profile, the password manager's, found as a first profile finds it.
 async function installAll(io: Io, d: Draft): Promise<void> {
-  const clis = MANAGERS.map((m) => PROVIDERS[m].cli);
-  if (!d.profile && !clis.some(installed)) {
-    await managerFor(io, d);
-    return;
-  }
-
-  const needed = d.profile ? programsOf(d.profile) : clis.filter(installed);
+  const needed = d.profile ? programsOf(d.profile) : await firstPrograms(io, d);
   if (!(await installStep(io, d, needed))) {
     io.say(`Nothing to install: ${andList(needed)} ${needed.length === 1 ? "is" : "are"} installed.`);
   }

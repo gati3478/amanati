@@ -158,12 +158,13 @@ function hasApp(d: Draft, provider: SecretsProvider): boolean {
   return "path" in at ? existsSync(at.path) : installed(at.binary);
 }
 
-// The password manager a first profile reads through: the one given, else the one whose program
-// is installed, else, with none installed, the one whose app is. Only with more than one is it a
-// question; with neither, how to install one. Its program, missing, is installed on a yes.
-export async function managerFor(io: Io, d: Draft): Promise<Manager> {
-  const clis = MANAGERS.filter((m) => installed(PROVIDERS[m].cli));
-  const found = clis.length ? clis : MANAGERS.filter((m) => hasApp(d, PROVIDERS[m]));
+// The managers whose program or app is installed. A program alone does not pick its manager: on
+// the maintainer's Mac, pass-cli made setup take Proton Pass for logins held in the 1Password app.
+const foundManagers = (d: Draft): Manager[] => MANAGERS.filter((m) => installed(PROVIDERS[m].cli) || hasApp(d, PROVIDERS[m]));
+
+// Of `found`, the one given, else the only one. Only with more than one is it a question; with
+// none, how to install one.
+async function pickManager(io: Io, d: Draft, found: readonly Manager[]): Promise<Manager> {
   const given = io.given(MANAGER);
   if (!found.length && given === undefined) {
     stopOffPath(
@@ -179,8 +180,22 @@ export async function managerFor(io: Io, d: Draft): Promise<Manager> {
     manager = await io.ask(MANAGER, MANAGER_ASK);
   }
 
-  await installStep(io, d, [PROVIDERS[manager as Manager].cli]);
   return manager as Manager;
+}
+
+// The password manager a first profile reads through, its program installed on a yes if missing.
+export async function managerFor(io: Io, d: Draft): Promise<Manager> {
+  const manager = await pickManager(io, d, foundManagers(d));
+  await installStep(io, d, [PROVIDERS[manager].cli]);
+  return manager;
+}
+
+// What `setup.ts install` covers with no profile: the programs of every manager found when each
+// is installed, so nothing is asked; else the picked one's.
+export async function firstPrograms(io: Io, d: Draft): Promise<string[]> {
+  const found = foundManagers(d);
+  const clis = found.map((m) => PROVIDERS[m].cli);
+  return found.length && clis.every((cli) => installed(cli)) ? clis : [PROVIDERS[await pickManager(io, d, found)].cli];
 }
 
 // [secrets] for a first profile, read through the user's own session: proven here, and held in
