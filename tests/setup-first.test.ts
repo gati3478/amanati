@@ -159,7 +159,7 @@ describe("add forwarder, with no profile", () => {
     const r = await named(w, [...ADD, ...FIRST_STOP], registry(w, "none"));
 
     expect(r.err.trim()).toBe(
-      "setup: pass-cli is installed in ~/.local/bin, which is not on PATH: add that folder to PATH, then run this again",
+      "setup: pass-cli is installed in ~/.local/bin, which is not on PATH: add that folder to PATH, then start a new session and run this again",
     );
     expect(existsSync(w.profile)).toBe(false);
   });
@@ -274,7 +274,7 @@ describe("add forwarder, with no profile and no manager's CLI installed", () => 
     const r = await named(w, [...ADD, "--install", "y"], registry(w, "none"));
 
     expect(r.err.trim()).toBe(
-      "setup: pass-cli is installed in ~/.local/bin, which is not on PATH: add that folder to PATH, then run this again",
+      "setup: pass-cli is installed in ~/.local/bin, which is not on PATH: add that folder to PATH, then start a new session and run this again",
     );
     expect(existsSync(w.profile)).toBe(false);
   });

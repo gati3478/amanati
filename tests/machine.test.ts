@@ -8,9 +8,11 @@ import {
   browserAt,
   browserName,
   chromiumAt,
+  headlessAt,
   install,
   installFirst,
   installPlan,
+  printBrowser,
   quitIt,
   upgrade,
 } from "../plugin/skills/amanati/scripts/setup/machine.ts";
@@ -99,6 +101,22 @@ describe("which browser a new profile's is", () => {
     expect(browserName("/Applications/Chromium.app/Contents/MacOS/Chromium")).toBe("Chromium");
     expect(browserName("/snap/bin/chromium")).toBe("Chromium");
     expect(browserName("/opt/thorium/thorium")).toBe("thorium");
+  });
+
+  // A mailbox's mail is printed headless on a throwaway profile, which any of these can do (D14's
+  // order): a Mac with Chrome and no Chromium printed nothing before 5.5.0.
+  test("a headless job runs the profile's browser where its binary is there, else the first found, else none", () => {
+    expect(headlessAt(CHROMIUM, "darwin", holding(CHROMIUM, CHROME), APPS, PATH)).toBe(CHROMIUM);
+    expect(headlessAt(CHROMIUM, "darwin", holding(BRAVE, EDGE), APPS, PATH)).toBe(BRAVE);
+    expect(headlessAt("/gone/chromium", "linux", holding("/usr/bin/chromium"), APPS, PATH)).toBe("/usr/bin/chromium");
+    expect(headlessAt(CHROMIUM, "darwin", holding(), APPS, PATH)).toBeNull();
+  });
+
+  test("where none is found, the one setup installs: Google Chrome through Homebrew on macOS, Chromium elsewhere", () => {
+    expect(printBrowser("darwin")).toBe(BREWED_BROWSER);
+    expect(printBrowser("linux")).toBe("chromium");
+    expect(installPlan([printBrowser("darwin")], "darwin", (c) => c === "brew").run).toBe("brew install google-chrome");
+    expect(installPlan([printBrowser("linux")], "linux", (c) => c === "apt-get").paste).toBe("sudo apt install chromium");
   });
 });
 

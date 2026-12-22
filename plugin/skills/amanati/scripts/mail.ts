@@ -49,6 +49,7 @@ import { writePrivate } from "./core/cache.ts";
 import { CONFIG_FILE, himalaya } from "./mail/mail-driver.ts";
 import { loadProfile, type Mailbox, type Profile } from "./core/profile.ts";
 import { himalayaConfig } from "./mail/himalaya-config.ts";
+import { headlessBrowser } from "./setup/checks.ts";
 import { install } from "./setup/machine.ts";
 import { ensureMailboxes, ensureSignedIn, mailboxItem } from "./managers/secrets.ts";
 
@@ -362,7 +363,7 @@ async function pdf(profile: Profile, emlPath: string, pdfPath: string, quiet = f
   }
 
   const page = emailToHtml(await eml.bytes());
-  const browser = await launchHeadless(profile.browser.chromium);
+  const browser = await launchHeadless(headlessBrowser(profile) ?? profile.browser.chromium);
   let dir: string | null = null;
 
   try {

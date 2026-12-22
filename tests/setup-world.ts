@@ -4,7 +4,7 @@
 // browser and its debugging port. No browser is found and no port answers unless a test says so:
 // a test never starts the machine's own browser, nor reaches one on its port.
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { dataDir } from "../plugin/skills/amanati/scripts/core/dirs.ts";
 import type { Manager } from "../plugin/skills/amanati/scripts/managers/credentials.ts";
@@ -263,10 +263,15 @@ export function world(bins: Record<string, string | null> = {}): World {
     AMANATI_DNS: DNS,
     // An Applications folder of the world's own, empty until a test puts an app there.
     AMANATI_APPLICATIONS: join(dir, "Applications"),
+    // Homebrew's folders, the world's own: no Homebrew there until a test puts its brew in one.
+    AMANATI_HOMEBREW: join(dir, "homebrew", "bin"),
     // The debugging port a new browser is written with: dead until a test hands it a stand-in's.
     AMANATI_CDP_URL: DEAD_PORT,
   };
-  return { dir, state, profile, env, boxetteUrl: boxette.url, boxette, parcels, account };
+  const w = { dir, state, profile, env, boxetteUrl: boxette.url, boxette, parcels, account };
+  // A machine with a browser, which a mailbox's mail is printed with: a test of none takes it away.
+  withBrowser(w, "Chromium");
+  return w;
 }
 
 // The stand-in each program an installer puts in place is.
@@ -365,6 +370,12 @@ export function withBrowser(w: World, name: string, mode = 0o755): string {
   writeFileSync(binary, "#!/bin/sh\nexit 0\n");
   chmodSync(binary, mode);
   return binary;
+}
+
+// The world's own browser taken away. A profile with no [browser] chromium prints with the
+// machine's own Chromium where it has one, so a test of none names a binary that is not there.
+export function withoutBrowser(w: World): void {
+  rmSync(browserIn(w, "Chromium"));
 }
 
 // A stand-in for a browser's debugging port, the one a new browser is written with; stopped with the world.

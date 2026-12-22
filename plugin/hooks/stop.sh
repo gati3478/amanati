@@ -34,9 +34,10 @@ transcript=${transcript#\"}
 transcript=${transcript%%\"*}
 [ -n "$at" ] && [ -f "$transcript" ] && grep -F -q -e "$at" "$transcript" || exit 0
 
-handed="\`bun ${0%/hooks/*}/skills/amanati/scripts/dashboard.ts handed $at\`"
+scripts="${0%/hooks/*}/skills/amanati/scripts"
+handed="\`bun $scripts/dashboard.ts handed $at\`"
 if [ "$kind" = make ]; then
-  job="The parcel dashboard this session wrote at $at has no page of the user's own yet. Before ending the turn, make one from the data file $data, as the amanati skill's harness/claude-code.md says (Making the user's own page); then run $handed. If it cannot be made, say so in one line and run that anyway."
+  job="The parcel dashboard this session wrote at $at has no page of the user's own yet. Before ending the turn, make one from the data file $data, as the amanati skill's harness/claude-code.md says (Making the user's own page); then run $handed. With no tool for the page in this session, run \`bun $scripts/setup.ts set dashboard.artifact false\` and then that command, and say in one line that no page is made and \`setup.ts set dashboard.artifact true\` asks for one again. If it cannot be made otherwise, say so in one line and run that command anyway."
 else
   job="The parcel dashboard this session wrote at $at is not yet on the user's own page. Before ending the turn, hand the data file $data over, as the amanati skill's harness/claude-code.md says (The dashboard hand-over); then run $handed. If the page cannot be reached, say so in one line and run that anyway."
 fi

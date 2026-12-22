@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser, forwarder, pluginVerdicts, render, tokenVerdict, versionIn } from "../plugin/skills/amanati/scripts/setup/checks.ts";
-import { install, installFirst, upgrade } from "../plugin/skills/amanati/scripts/setup/machine.ts";
+import { BREWED_BROWSER, install, installFirst, upgrade } from "../plugin/skills/amanati/scripts/setup/machine.ts";
 import { ParcelError } from "../plugin/skills/amanati/scripts/core/errors.ts";
 import type { ParcelSource } from "../plugin/skills/amanati/scripts/core/parcel.ts";
 import type { Profile } from "../plugin/skills/amanati/scripts/core/profile.ts";
@@ -550,11 +550,35 @@ describe("a check alone", () => {
     };
     const mailbox = { name: "mail", search: ["INBOX"] } as Profile["mailboxes"][number];
     expect(await browser(profile({}), never)).toBeNull();
-    expect(await browser(profile({ mailboxes: [mailbox] }), never)).toEqual({
+    // The profile's binary gone, the first browser found prints (a Mac's Chrome, a Linux PATH's
+    // Chromium); none found is a program to install, which `setup.ts install` does.
+    const apps = tempDir();
+    const none = { AMANATI_APPLICATIONS: apps, PATH: tempDir() };
+    expect(await browser(profile({ mailboxes: [mailbox] }), never, false, "darwin", none)).toEqual({
       state: "fix",
+      name: BREWED_BROWSER,
+      fact: "not installed",
+      fix: install(BREWED_BROWSER, "darwin"),
+    });
+    expect(await browser(profile({ mailboxes: [mailbox] }), never, false, "linux", none)).toEqual({
+      state: "fix",
+      name: "chromium",
+      fact: "not installed",
+      fix: install("chromium", "linux"),
+    });
+    const chrome = join(apps, "Google Chrome.app", "Contents", "MacOS");
+    mkdirSync(chrome, { recursive: true });
+    fakeBin(chrome, "Google Chrome", "exit 0");
+    expect(await browser(profile({ mailboxes: [mailbox] }), never, false, "darwin", none)).toEqual({
+      state: "ok",
+      name: "Google Chrome",
+      fact: "its binary is there, to print mail as invoices",
+    });
+    fakeBin(none.PATH, "chromium", "exit 0");
+    expect(await browser(profile({ mailboxes: [mailbox] }), never, false, "linux", none)).toEqual({
+      state: "ok",
       name: "Chromium",
-      fact: "no binary at /nowhere",
-      fix: install("chromium"),
+      fact: "its binary is there, to print mail as invoices",
     });
     expect(
       await browser(profile({ mailboxes: [mailbox], browser: { cdpUrl: "http://127.0.0.1:1", chromium: process.execPath } }), never),

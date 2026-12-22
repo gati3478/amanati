@@ -29,7 +29,7 @@ import {
   typedForm,
 } from "./setup-mail.ts";
 import { type Draft, YES, YES_OR_NO, parse, said, save } from "./draft.ts";
-import { installStep } from "./install-step.ts";
+import { installWithBrowser } from "./install-step.ts";
 import { foundLogin, loginOf } from "./login-step.ts";
 
 const BRIDGE_CERT = "bridge-cert.pem";
@@ -186,7 +186,7 @@ export async function addMailbox(io: Io, d: Draft, address: string, domain: stri
     throw new ParcelError("that is not host:port");
   }
 
-  await installStep(io, d, MAIL_PROGRAMS);
+  await installWithBrowser(io, d, MAIL_PROGRAMS);
   const have = d.profile!.mailboxes.map((m) => m.name);
   const name = mailboxName(domain, have);
   const { page, sites } = appPasswordOf(server);

@@ -10,9 +10,18 @@ import { type BrowserSettings, ensureBrowser } from "../browser/browser-launch.t
 import { dataDir } from "../core/dirs.ts";
 import { ParcelError } from "../core/errors.ts";
 import { append, setKey, table } from "../core/profile-text.ts";
-import { BREWED_BROWSER, BROWSER_NAMES, browserAt, browserName, type FoundBrowser, installPlan } from "./machine.ts";
+import {
+  APPLICATIONS,
+  APPLICATIONS_ENV,
+  BREWED_BROWSER,
+  BROWSER_NAMES,
+  browserAt,
+  browserName,
+  type FoundBrowser,
+  installPlan,
+} from "./machine.ts";
 import type { Io } from "./setup-io.ts";
-import { type Draft, APPLICATIONS_ENV, APPLICATIONS, parse, said, save, tried } from "./draft.ts";
+import { type Draft, parse, said, save, tried } from "./draft.ts";
 import { installStep } from "./install-step.ts";
 import { foundLogin, loginOf } from "./login-step.ts";
 

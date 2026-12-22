@@ -10,7 +10,7 @@ import { flagIo, flagsOf, type Io, Unanswered } from "./setup-io.ts";
 import { addressParts } from "./setup-mail.ts";
 import { DECLARE_QUESTIONS } from "../forwarders/rulings.ts";
 import { type Env, type Registry, type Draft, INSTALL, MANAGER, parse, said, save, draft } from "./draft.ts";
-import { andList, installStep } from "./install-step.ts";
+import { andList, installStep, installWithBrowser } from "./install-step.ts";
 import { firstPrograms, ownSession, secretsStep } from "./secrets-step.ts";
 import { flagOf } from "./rulings-step.ts";
 import { forwardersStep } from "./forwarders-step.ts";
@@ -122,6 +122,15 @@ async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boo
   const [tableName, name] = [key.slice(0, at), key.slice(at + 1)];
   const id = tableName.startsWith(FORWARDERS) ? tableName.slice(FORWARDERS.length) : null;
   const typed = tomlValue(value);
+  // A declined page asked for again (D18): the no taken out, and a [dashboard] it leaves empty with it.
+  if (key === "dashboard.artifact" && typed === true) {
+    const out = setKey(d.text, "[dashboard]", "artifact", null);
+    const left = (Bun.TOML.parse(out) as { dashboard?: object }).dashboard;
+    save(d, left && !Object.keys(left).length ? removeTable(out, "[dashboard]") : out);
+    io.say(`dashboard.artifact taken out of ${d.path}: a page of the user's own is no longer declined`);
+    return true;
+  }
+
   const text = setKey(d.text, `[${tableName}]`, name, typed);
   if (addons && !readsAsToml(text)) {
     // One name beside a dotted key, or a dotted key beside a table written on one line.
@@ -278,7 +287,8 @@ async function adding(d: Draft, kind: string, name: string | undefined): Promise
 // profile, the password manager's, found as a first profile finds it.
 async function installAll(io: Io, d: Draft): Promise<void> {
   const needed = d.profile ? programsOf(d.profile) : await firstPrograms(io, d);
-  if (!(await installStep(io, d, needed))) {
+  const step = d.profile?.mailboxes.length ? installWithBrowser : installStep;
+  if (!(await step(io, d, needed))) {
     io.say(`Nothing to install: ${andList(needed)} ${needed.length === 1 ? "is" : "are"} installed.`);
   }
 }

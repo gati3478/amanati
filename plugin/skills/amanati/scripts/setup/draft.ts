@@ -30,9 +30,8 @@ export type Draft = {
 
 export const YES = /^y(es)?$/i;
 export const YES_OR_NO = /^(y(es)?|no?)$/i;
-// Replaces the Applications folder a manager's app or a browser is looked for in, as AUTOCONFIG_ENV does its address.
-export const APPLICATIONS_ENV = "AMANATI_APPLICATIONS";
-export const APPLICATIONS = "/Applications";
+// Replaces Homebrew's folders, where brew is looked for when PATH lacks it.
+export const HOMEBREW_ENV = "AMANATI_HOMEBREW";
 // The flags of the yes that installs what is missing, and of the password manager's question.
 export const INSTALL = "install";
 export const MANAGER = "manager";

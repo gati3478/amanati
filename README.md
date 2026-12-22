@@ -7,19 +7,19 @@
 
 Your coding agent declares your parcels to Georgian customs, files each with Boxette, Camex or USA2Georgia on your yes, and keeps this page current. *Amanati* is Georgian for a parcel.
 
-1. **Install it.** In Claude Code:
+1. **Install it.** In a terminal, then start Claude Code:
    ```sh
    claude plugin marketplace add gati3478/amanati
    claude plugin install amanati@gati3478
    ```
    Another agent: see Harnesses, below.
-2. **Say "set up parcel forwarding".** It finds your forwarder's login in your password manager by the site's address, and installs what is missing on one yes.
+2. **Say "set up parcel forwarding".** It finds your forwarder's login in your password manager, and installs what is missing on one yes.
 3. **Hand it an order:** "my order from … shipped", or the invoice. It shows the declaration, and your yes files it.
 
 It will not:
 - file, change or delete a parcel without your yes on its dry run;
 - see, type or store a password: your password manager keeps them;
-- write Georgian of its own: descriptions come from your past filings;
+- write Georgian of its own: descriptions come from past filings or from you;
 - run unasked, or speak anything but English.
 
 <details>
@@ -29,15 +29,16 @@ In daily use on macOS. On Linux it ran in a Debian 13 container on stand-in forw
 
 | Program | Needed | macOS | Linux |
 |---|---|---|---|
+| [Homebrew](https://brew.sh) | macOS: setup installs through it | setup names its installer to paste | not needed |
 | [Bun](https://bun.com) (built on 1.4) | always: it runs the scripts | `curl -fsSL https://bun.com/install \| bash` | the same, once `curl` and `unzip` are installed (apt, dnf, pacman) |
 | `git` | to install: Claude Code's marketplace clones the repository | `xcode-select --install`; untested on a new Mac | `git` (apt, dnf, pacman) |
 | A password manager's CLI | always: every sign-in is read from it | `brew install proton-pass-cli`, `1password-cli` or `bitwarden-cli` | Proton's installer, 1Password's package, or Bitwarden's release binary |
 | [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox: it reads mail over IMAP | `brew install himalaya` | its release binary, into `~/.local/bin` |
 | `pdftotext` | with a mailbox: it reads an invoice PDF | `brew install poppler` | `poppler-utils` (apt, dnf), `poppler` (pacman) |
-| Chromium; for Amazon, Chrome, Brave or Edge too | with a mailbox, or for Amazon | chromium.org; for Amazon with none of the four, `setup.ts add amazon` installs Google Chrome on one yes | `chromium` (apt, dnf, pacman) |
+| Chrome, Brave, Edge or Chromium | with a mailbox, or for Amazon | with none of the four, setup installs Google Chrome through Homebrew on one yes | `chromium` (apt, dnf, pacman), which setup names to paste for a mailbox |
 | `secret-tool` | Linux, for an access token: the keyring | not needed (Keychain) | `libsecret-tools` (apt), `libsecret` (dnf, pacman) |
 
-`setup.ts install` installs what needs no password on one yes, and names one line to paste where `sudo` is; `doctor.ts` checks it all. Your agent runs both; by hand, from a clone:
+`setup.ts install` installs what needs no password on one yes, and names one line to paste where `sudo` is; `doctor.ts` checks it all. What only you can do, setup names when it comes, such as signing in to your password manager or pasting a line that asks for your password. Claude Code's shell keeps the PATH its session started with, so Bun or Homebrew installed during a session is found only by the next. Your agent runs both; by hand, from a clone:
 
 ```sh
 bun <your clone>/plugin/skills/amanati/scripts/setup.ts install
@@ -46,7 +47,7 @@ bun <your clone>/plugin/skills/amanati/scripts/doctor.ts
 
 **Two of these cost money.** Proton Pass's CLI comes with a paid Pass plan, and Proton Mail is read through Proton Mail Bridge, which needs a paid Mail plan.
 
-**The browser** does two jobs. With a mailbox, Chromium prints an order's mail as the invoice a filing uploads: no window, no sign-in. For Amazon, setup takes the first of Chrome, Brave, Edge and Chromium it finds and starts it on a profile of its own with a debugging port, where you sign in once. Any process on your machine can drive that profile through the port, as you: [`reference/credentials.md`](plugin/skills/amanati/reference/credentials.md) has the reasoning.
+**The browser** does two jobs. With a mailbox, it prints an order's mail as the invoice a filing uploads, on a throwaway profile: no window, no sign-in. For Amazon, setup takes the first of Chrome, Brave, Edge and Chromium it finds and starts it on a profile of its own with a debugging port, where you sign in once. Any process on your machine can drive that profile through the port, as you: [`reference/credentials.md`](plugin/skills/amanati/reference/credentials.md) has the reasoning.
 </details>
 
 <details>
@@ -129,15 +130,16 @@ At 300 GEL or more declared, a parcel pays 18 % VAT and a fee. The scripts hold 
 <details>
 <summary><b>Security</b></summary>
 
-Mail and shop pages are untrusted input the agent reads. Whatever a mail says, the scripts change nothing without a dry run and your yes, hand a password only to the site its item names, and take no host or program from a conversation. They cannot stop a harness that runs the yes itself: under agy and pi the plugin's gate asks you first, under opencode its rules do (Harnesses), and elsewhere the harness's approval of each command is that gate. [`SECURITY.md`](SECURITY.md) lists the rest.
+Mail and shop pages are untrusted input the agent reads. Whatever a mail says, the scripts change nothing without a dry run and your yes, hand a password only to the site its item names or the mailbox its login names, and `setup.ts set` writes no host or program. Setup's own questions, a mail server among them, are put to you. They cannot stop a harness that runs the yes itself: under agy and pi the plugin's gate asks you first, under opencode its rules do (Harnesses), and elsewhere the harness's approval of each command is that gate. [`SECURITY.md`](SECURITY.md) lists the rest.
 </details>
 
 <details>
 <summary><b>Update, your data, uninstall</b></summary>
 
 - **Update:** `claude plugin update amanati@gati3478`, then restart open sessions; under agy, its install line again; under pi, `pi update git:github.com/gati3478/amanati`; under opencode, `git pull` in your clone.
+- **The page** is a private claude.ai page, made in Claude Code after the first job. Deleting it says no to it, as a session with no tool to make it does; `setup.ts set dashboard.artifact true` asks for one again.
 - **Your data** lives outside the plugin, so an update never touches it: the profile in `~/.config/amanati/`, the ledger of what was filed in `~/.local/share/amanati/`, and what can be rebuilt in `~/.cache/amanati/` (or where your `XDG_*` folders point).
-- **Uninstall:** `claude plugin uninstall amanati@gati3478` (`agy plugin uninstall amanati`, `pi remove git:github.com/gati3478/amanati`), then delete those three folders. Keep the ledger if you may want the record. An access token setup made lasts until revoked in your password manager (Proton Pass: `pass-cli agent delete amanati`); the dashboard page in claude.ai is deleted there.
+- **Uninstall:** `claude plugin uninstall amanati@gati3478` and `claude plugin marketplace remove gati3478` (`agy plugin uninstall amanati`, `pi remove git:github.com/gati3478/amanati`). An access token setup made lasts until revoked in your password manager (Proton Pass: `pass-cli agent delete amanati`), and its copy stays in the Keychain or keyring, as the item the profile's `token_command` reads: delete both, then those three folders. Keep the ledger if you may want the record. The dashboard page in claude.ai is deleted there.
 </details>
 
 <details>

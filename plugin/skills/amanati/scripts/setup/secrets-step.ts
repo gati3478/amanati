@@ -9,10 +9,10 @@ import { ParcelError } from "../core/errors.ts";
 import { PROVIDERS } from "../managers/managers.ts";
 import { run } from "../core/proc.ts";
 import { keyLine, setSecret, table } from "../core/profile-text.ts";
-import { appAt, install, installFirst } from "./machine.ts";
+import { APPLICATIONS, APPLICATIONS_ENV, appAt, install, installFirst } from "./machine.ts";
 import { ensureSignedIn } from "../managers/secrets.ts";
 import type { Io } from "./setup-io.ts";
-import { type Draft, APPLICATIONS_ENV, APPLICATIONS, MANAGER, slug, parse, yn, yes, save, tried } from "./draft.ts";
+import { type Draft, MANAGER, slug, parse, yn, yes, save, tried } from "./draft.ts";
 import { installStep, stopOffPath } from "./install-step.ts";
 
 const DEFAULT_VAULT = "Amanati";

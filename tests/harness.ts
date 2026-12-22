@@ -29,6 +29,10 @@ export const DEAD_NBG = "http://127.0.0.1:9/nbg";
 // Where carriers' trackers are asked when a test names no stand-in, for the same reason.
 export const DEAD_TRACKERS = "http://127.0.0.1:9/trackers";
 
+// The Applications folder where a test names none: a headless job falls back to a browser found
+// there, which would be this Mac's own.
+export const NO_APPLICATIONS = "/nonexistent-applications";
+
 // The folder tests/setup.ts points HOME at, made before HOME is sealed.
 export function sealedHome(): string {
   const dir = mkdtempSync(join(tmpdir(), "parcel-test-"));
@@ -84,7 +88,7 @@ export async function runScript(script: string, args: string[], env: Record<stri
   sealed();
   const target = script === "-e" ? "-e" : join(SCRIPTS, script);
   const proc = Bun.spawn([process.execPath, target, ...args], {
-    env: { AMANATI_NBG_URL: DEAD_NBG, AMANATI_TRACKERS_URL: DEAD_TRACKERS, ...env },
+    env: { AMANATI_NBG_URL: DEAD_NBG, AMANATI_TRACKERS_URL: DEAD_TRACKERS, AMANATI_APPLICATIONS: NO_APPLICATIONS, ...env },
     stdout: "pipe",
     stderr: "pipe",
     cwd: SKILL_ROOT,

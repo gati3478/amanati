@@ -61,6 +61,22 @@ export function browserAt(platform: string, exists: (path: string) => boolean, a
   return null;
 }
 
+// Replaces the Applications folder a manager's app or a browser is looked for in, as AUTOCONFIG_ENV does its address.
+export const APPLICATIONS_ENV = "AMANATI_APPLICATIONS";
+export const APPLICATIONS = "/Applications";
+
+// A headless job's browser (printing mail, the carrier tracker), on a throwaway profile either way:
+// the profile's where its binary is there, else the first found as a new profile's is; null for none.
+export function headlessAt(
+  chromium: string,
+  platform: string,
+  exists: (path: string) => boolean,
+  applications: string,
+  path: string,
+): string | null {
+  return exists(chromium) ? chromium : (browserAt(platform, exists, applications, path)?.binary ?? null);
+}
+
 // How a browser of a profile of its own is replaced by another the user has.
 export const ANOTHER_BROWSER = "`setup.ts add amazon --browser <path>` names the binary of one you have";
 
@@ -76,6 +92,8 @@ const OWN_BINARY = "or set [browser] chromium in the profile to the binary of on
 
 // The browser installed where none is found, on macOS: Homebrew's cask, which asks for no password.
 export const BREWED_BROWSER = "Google Chrome";
+// What setup installs for a headless job where no browser is found: Homebrew carries no Chromium.
+export const printBrowser = (platform: string): string => (osOf(platform) === "darwin" ? BREWED_BROWSER : "chromium");
 
 // Homebrew's name for each program it carries (Homebrew 7, seen 15-12-2026): one `brew install`
 // takes formulas and casks (1password-cli, google-chrome) alike, and none asks for a password. It
@@ -89,7 +107,9 @@ const BREW: Record<string, string> = {
   [BREWED_BROWSER]: "google-chrome",
 };
 const brewInstall = (program: string): string => `brew install ${BREW[program]}`;
-const HOMEBREW_INSTALLER = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
+export const HOMEBREW_INSTALLER = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
+// Where Homebrew's installer puts brew, on Apple silicon and on Intel, leaving PATH to the user.
+export const HOMEBREW_BINS: readonly string[] = ["/opt/homebrew/bin", "/usr/local/bin"];
 
 // How each program is installed. One line for both systems where the maker ships it itself.
 const INSTALL: Record<string, string | Record<Os, string>> = {

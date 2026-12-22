@@ -6,6 +6,7 @@ What Claude Code alone has, for the steps `SKILL.md` leaves to the harness.
 - **Long runs.** The Bash tool stops a call after two minutes by default: run the commands of `SKILL.md` § Long runs with `timeout: 600000`, or with `run_in_background`.
 - **Questions.** `AskUserQuestion` is the question tool: four questions a call, four options a question. A stop's yes-or-no questions (never more than four) go in one call, each in its own words, its y and n the options with what each does. A typed one (a login's item, an address) and a list longer than four (Boxette's services) are asked as text, before that call.
 - **Not set up.** The plugin's session-start hook (`hooks/`) says one line while there is no profile; `setup.ts show` says the same on demand.
+- **A program installed now.** The Bash tool's shell keeps the PATH the session started with: bun, or Homebrew installed for the first time, runs only in a new session. The session-start hook and setup's stops say so; the user starts one.
 - **A terminal of the user's own.** `pass-cli session unlock` and a keyring's prompt for a token read a terminal, which neither the Bash tool nor the `!` prefix has: give the user the command to run in a terminal window.
 - **Georgian.** A skill named `georgian`, when the session lists one, is the user's tool for a new phrase.
 - **The dashboard hand-over** (`reference/dashboard.md`). The plugin's Stop hook (`hooks/`) holds a turn's end once, in a session that printed `dashboard written <moment>, to hand over` (or a refresh's `next:` line) while that data is not on the user's page: its reason names the data file and the command that ends the job. A session has one of two sets of tools for the page: the Artifact tool and `ArtifactData`, or an artifacts server's `upload_asset`, `db_list` and `db_write`.
@@ -15,7 +16,7 @@ What Claude Code alone has, for the steps `SKILL.md` leaves to the harness.
   4. `dashboard.ts handed <moment>`.
 
   Then read the user's verdict once: `data/users/me` with `ArtifactData`; with the server, `data/users/<id>`, the id `db_whoami` gives, never `me`. No `check` there, or `check` `passed`, is fine: the page writes it only while open, and otherwise only on a fault. A `failed` names what broke: fix it before going on. A page that is gone is the user's no: `setup.ts set dashboard.artifact false`, one line saying so, then `handed`.
-- **Making the user's own page**, when the hook says there is none yet: unasked, and private.
+- **Making the user's own page**, when the hook says there is none yet: unasked, and private. With neither set of tools in the session, `setup.ts set dashboard.artifact false`, then `dashboard.ts handed <moment>`, and one line: no page is made, and `setup.ts set dashboard.artifact true` asks for one again.
   1. Create an artifact of the Data type (the Artifact tool's `type_url`, or `create_from_type` with the type `list_types` names "Data"), titled "Parcel Dashboard".
   2. Upload the data file as an asset.
   3. One write of `set`s: `dash/meta` (`{title, lang: "en"}`), `dash/look` (the profile's look, else `dashboard/look.json`, as it is), and a `datasets/<id>` for each entry of `dashboard/datasets.json`: its `title` and `description`, `source` `{kind: "file", url: <the upload's>, name: "dashboard.json", format: "json"}`, and `updated`, `staleAfterHours` and `fixed` as above.

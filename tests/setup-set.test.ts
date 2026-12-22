@@ -63,9 +63,28 @@ describe("setup.ts set", () => {
     expect(w.text()).toEndWith("\n\n[dashboard]\nartifact = false\n");
   });
 
+  // The no undone: the key goes, and a [dashboard] it leaves empty goes with it, so the next
+  // dashboard written asks for a page again (D18).
+  test("true takes a declined page's no out, and the table when nothing else is in it", async () => {
+    const w = world(`${FIXTURE.trimEnd()}\n\n[dashboard]\nartifact = false\n`);
+    expect((await w.set("dashboard.artifact", "true")).out.trim()).toBe(
+      `dashboard.artifact taken out of ${w.profile}: a page of the user's own is no longer declined`,
+    );
+    expect(w.text()).toBe(`${FIXTURE.trimEnd()}\n`);
+
+    const looking = world(`${FIXTURE.trimEnd()}\n\n[dashboard]\nlook = "gruvbox-hard"\nartifact = false\n`);
+    await looking.set("dashboard.artifact", "true");
+    expect(looking.text()).toEndWith('\n\n[dashboard]\nlook = "gruvbox-hard"\n');
+
+    // Nothing declined: nothing to take out, and the file is as it was.
+    const none = world();
+    expect((await none.set("dashboard.artifact", "true")).code).toBe(0);
+    expect(none.text()).toBe(FIXTURE);
+  });
+
   test("a value the profile's reader refuses is refused in its words, and the file is as it was", async () => {
     const w = world();
-    const r = await w.set("dashboard.artifact", "true");
+    const r = await w.set("dashboard.artifact", "1");
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
       "setup: profile: dashboard.artifact says only false (no page of the user's own is wanted): leave it out otherwise",

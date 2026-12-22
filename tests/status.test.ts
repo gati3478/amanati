@@ -1,8 +1,8 @@
 // status.ts end to end: the fake Boxette's parcels, the ledger, the stored results.
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { startFakeBoxette, writes, type FakeState } from "./fake-boxette.ts";
 import { type ExportAnswer, HTML_TYPE, startFakeChromium } from "./fake-chromium.ts";
 import { fakeBin, ledgerFile, passItem, PLUGIN_ROOT, runScript, secret, tempDir } from "./harness.ts";
@@ -28,7 +28,7 @@ async function setup(parcels: Record<string, unknown>[], browser: (dir: string) 
   const dir = tempDir();
   fakeBin(dir, "pass-cli", PASS_CLI);
   writeFileSync(join(dir, "profile.toml"), `${readFileSync(FIXTURE, "utf8").replace(/^api = .*$/m, `api = "${fake.url}"`)}${browser(dir)}`);
-  const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") };
+  const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), AMANATI_APPLICATIONS: join(dir, "Applications") };
   return { fake, dir, run: (args: string[]) => runScript("status.ts", args, env) };
 }
 
@@ -323,18 +323,24 @@ describe("a parcel another carrier took over under a new code", () => {
 
   // Status against a stand-in Chromium answering YunExpress's page with `answer`: the profile's
   // browser.chromium is a script that says the stand-in's port where Chromium would, and logs each start.
-  async function handedOn(trackCode: string, answer: ExportAnswer = ANSWER) {
+  // `found`: the profile's browser is not there, and the stand-in is where the first browser found is.
+  async function handedOn(trackCode: string, answer: ExportAnswer = ANSWER, found = false) {
     const chromium = startFakeChromium();
     stopChromium = chromium.stop;
     chromium.heard.set(PAGE, answer);
     const t = await setup(PARCELS, (dir) => {
-      const bin = join(dir, "chromium");
+      const chrome =
+        process.platform === "darwin"
+          ? join(dir, "Applications", "Google Chrome.app", "Contents", "MacOS", "Google Chrome")
+          : join(dir, "google-chrome-stable");
+      const bin = found ? chrome : join(dir, "chromium");
+      mkdirSync(dirname(bin), { recursive: true });
       writeFileSync(
         bin,
         `#!/bin/sh\nfor a in "$@"; do case "$a" in --user-data-dir=*) d="\${a#--user-data-dir=}";; esac; done\necho started >> "${join(dir, "launches")}"\nprintf '${new URL(chromium.url).port}\\n/devtools/browser/x\\n' > "$d/DevToolsActivePort"\nexec /bin/sleep 30\n`,
       );
       chmodSync(bin, 0o755);
-      return `\n[browser]\ncdp_url = "http://127.0.0.1:1"\nchromium = "${bin}"\n`;
+      return `\n[browser]\ncdp_url = "http://127.0.0.1:1"\nchromium = "${found ? "/nonexistent/chromium" : bin}"\n`;
     });
     writeFileSync(ledgerFile(t.dir), declared(trackCode));
     const launches = (): number =>
@@ -426,6 +432,14 @@ describe("a parcel another carrier took over under a new code", () => {
     } finally {
       server.stop(true);
     }
+  });
+
+  test("the profile's browser not there, the first browser found asks the tracker", async () => {
+    const t = await handedOn(CODE, ANSWER, true);
+    const r = await t.run([]);
+    expect([r.code, r.err]).toEqual([0, `${ASKING}\n`]);
+    expect(r.out.split("\n")).toContain(ITEM);
+    expect(t.launches()).toBe(1);
   });
 
   test("a tracker that cannot be read (a captcha) is one line; the parcel stays one with no order on record, and status succeeds", async () => {

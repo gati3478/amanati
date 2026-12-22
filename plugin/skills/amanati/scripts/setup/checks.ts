@@ -21,7 +21,18 @@ import type { ParcelSource } from "../core/parcel.ts";
 import { run } from "../core/proc.ts";
 import type { Mailbox, Profile } from "../core/profile.ts";
 import { himalayaConfig } from "../mail/himalaya-config.ts";
-import { ANOTHER_BROWSER, browserName, install, installFirst, quitIt, upgrade } from "./machine.ts";
+import {
+  ANOTHER_BROWSER,
+  APPLICATIONS,
+  APPLICATIONS_ENV,
+  browserName,
+  headlessAt,
+  install,
+  installFirst,
+  printBrowser,
+  quitIt,
+  upgrade,
+} from "./machine.ts";
 import { PROVIDERS } from "../managers/managers.ts";
 import { ensureMailboxes, ensureSignedIn } from "../managers/secrets.ts";
 
@@ -119,6 +130,12 @@ export async function programs(profile: Profile | null): Promise<Verdict[]> {
 
 const BROWSER = "Chromium";
 
+type Env = Record<string, string | undefined>;
+
+// The browser a headless job runs here, where headlessAt finds it in this environment; null for none.
+export const headlessBrowser = (profile: Profile, env: Env = process.env, platform: string = process.platform): string | null =>
+  headlessAt(profile.browser.chromium, platform, existsSync, env[APPLICATIONS_ENV] ?? APPLICATIONS, env.PATH ?? "");
+
 // Asked only of a profile with a part that uses it: Amazon, and an add-on that says so,
 // are read through its debugging port (`needsPort`), and a mailbox's mail is printed as an invoice by its binary
 // alone. doctor never starts the browser: stopped is a note while its binary is there, since the
@@ -130,6 +147,7 @@ export async function browser(
   stateOf: typeof browserState = browserState,
   needsPort = profile.amazon !== null,
   platform: string = process.platform,
+  env: Env = process.env,
 ): Promise<Verdict | null> {
   const { cdpUrl, chromium, userDataDir } = profile.browser;
   const own = userDataDir !== undefined;
@@ -138,12 +156,15 @@ export async function browser(
   const elsewhere = own ? ANOTHER_BROWSER : install("chromium");
   const port = new URL(cdpUrl).port;
   if (!needsPort) {
-    const missing: Verdict = { state: "fix", name, fact: `no binary at ${chromium}`, fix: elsewhere };
-    return profile.mailboxes.length === 0
-      ? null
-      : existsSync(chromium)
-        ? { state: "ok", name, fact: "its binary is there, to print mail as invoices" }
-        : missing;
+    if (profile.mailboxes.length === 0) {
+      return null;
+    }
+
+    const binary = headlessBrowser(profile, env, platform);
+    const wanted = printBrowser(platform);
+    return binary
+      ? { state: "ok", name: binary === chromium ? name : browserName(binary), fact: "its binary is there, to print mail as invoices" }
+      : { state: "fix", name: wanted, fact: NOT_INSTALLED, fix: install(wanted, platform) };
   }
 
   const state = await stateOf(profile.browser);

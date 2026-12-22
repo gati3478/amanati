@@ -22,7 +22,7 @@ import { sourcesFor } from "./forwarders/parcel-sources.ts";
 import { stillUnfiled } from "./mail/mail-orders.ts";
 import { monthBack } from "./mail/mail-search.ts";
 import { loadProfile, type Profile } from "./core/profile.ts";
-import { tokenDaysLeft, tokenVerdict } from "./setup/checks.ts";
+import { headlessBrowser, tokenDaysLeft, tokenVerdict } from "./setup/checks.ts";
 import { readState, saveState, type State } from "./core/state.ts";
 import { lookUpHandoffs } from "./browser/carrier-track.ts";
 import type { LedgerEntry, Dismissal } from "./ledger/ledger-format.ts";
@@ -90,7 +90,7 @@ async function handoffsFor(
   const carriers = [...new Set(ask.map((code) => carrierOf(code)!.name))];
   const trackers = `${carriers.map((name) => `${name}'s`).join(" and ")} tracker${carriers.length === 1 ? "" : "s"}`;
   console.error(`status: asking ${trackers} whether it handed ${ask.length} parcel${ask.length === 1 ? "" : "s"} to another carrier`);
-  const looked = await lookUpHandoffs(profile.browser.chromium, ask);
+  const looked = await lookUpHandoffs(headlessBrowser(profile) ?? profile.browser.chromium, ask);
   if (looked.found.length || looked.notHandedOn.length) {
     saveState("handoffs", lookedHandoffs(kept, looked.found, looked.notHandedOn, now));
   }

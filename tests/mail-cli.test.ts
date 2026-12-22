@@ -879,6 +879,43 @@ test("invoice prints a message with no PDF attached, and reads the print's text"
   }
 });
 
+test("invoice prints with the first browser found where the profile's is not there", async () => {
+  const chromium = startFakeChromium();
+  try {
+    const home = tempDir();
+    const bin =
+      process.platform === "darwin"
+        ? join(home, "Applications", "Google Chrome.app", "Contents", "MacOS", "Google Chrome")
+        : join(home, "google-chrome-stable");
+    mkdirSync(join(bin, ".."), { recursive: true });
+    writeFileSync(
+      bin,
+      `#!/bin/sh\nfor a in "$@"; do case "$a" in --user-data-dir=*) d="\${a#--user-data-dir=}";; esac; done\nprintf '${new URL(chromium.url).port}\\n/devtools/browser/x\\n' > "$d/DevToolsActivePort"\nexec /bin/sleep 30\n`,
+    );
+    chmodSync(bin, 0o755);
+    writeFileSync(
+      join(home, "profile.toml"),
+      `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[browser]\nchromium = "/nonexistent/chromium"\n`,
+    );
+    const out = tempDir();
+    const r = await run(
+      join(home, "profile.toml"),
+      ["invoice", "mail", "INBOX", "43", out],
+      {
+        "pass-cli": UNLOCKED_PASS,
+        himalaya: `printf 'From: a@shop.test\\r\\nSubject: Your receipt\\r\\nContent-Type: text/html\\r\\n\\r\\n<p>Total $20</p>'`,
+        pdftotext: `printf 'PRINTED TEXT' > "$3"`,
+      },
+      home,
+      { AMANATI_APPLICATIONS: join(home, "Applications") },
+    );
+    expect(r.err).toBe("");
+    expect(readFileSync(join(out, "mail-43.pdf"), "utf8")).toBe(PRINTED);
+  } finally {
+    chromium.stop();
+  }
+});
+
 describe("inbox and archive", () => {
   test("inbox lists what the inbox's search matches", async () => {
     const r = await run("profile-proton.toml", ["inbox", "bridge", "from shop.test"], {

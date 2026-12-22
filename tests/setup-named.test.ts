@@ -33,6 +33,7 @@ import {
   type Stored,
   stored,
   withBrowser,
+  withoutBrowser,
   world,
   written,
   type World,
@@ -48,6 +49,8 @@ const MAILBOX = (name: string) =>
   `\n[[mailboxes]]\nname = "${name}"\nimap = "imaps://imap.provider.test:993"\nuser = "${name}@provider.test"\npassword = "Personal/${name}"\nsearch = ["INBOX"]\n`;
 const RULINGS = ["--always-on-services", "113 39", "--insurance-top-up", "y", "--customs-service", "n"];
 const LAW = ["--shipping", "y", "--gift-cards", "n"];
+// A profile's browser that is not there, so that none is found to print mail with (withoutBrowser).
+const NO_BROWSER = '\n[browser]\nchromium = "/nowhere/chromium"\n';
 const IN_PARCELS = ["--vault", "Parcels"];
 const MINT = ["add", "secrets", "--manager", "proton-pass", "--token", "y", ...IN_PARCELS];
 const SERVICE_ACCOUNT = ["add", "secrets", "--manager", "1password", "--token", "y"];
@@ -61,6 +64,9 @@ const lacking = (err: string): string[] => [...err.matchAll(/^--([a-z-]+)$/gm)].
 // Linux the package manager's.
 const HOMEBREW = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
 const pasting = (line: string): string => `setup: in a terminal run \`${line}\`, which asks for your password, then run this again`;
+// Homebrew's installer: a program it installs is on PATH only in a new session (its own lines put it there).
+const noHomebrew = `setup: Homebrew is not installed: in a terminal run \`${HOMEBREW}\`, which asks for your password, then start a new session and run this again`;
+const machinePaste = (linux: string): string => (process.platform === "darwin" ? noHomebrew : pasting(linux));
 // The one command that installs himalaya with no sudo: Homebrew's, or its release binary on Linux.
 const HIMALAYA_RUN =
   process.platform === "darwin"
@@ -97,9 +103,7 @@ describe("add secrets", () => {
     const w = world();
     const r = await named(w, ["add", "secrets", "--manager", "1password", "--token", "n"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe(
-      process.platform === "darwin" ? pasting(HOMEBREW) : `setup: by hand, op: ${install("op")}, then run this again`,
-    );
+    expect(r.err.trim()).toBe(process.platform === "darwin" ? noHomebrew : `setup: by hand, op: ${install("op")}, then run this again`);
     expect(existsSync(w.profile)).toBe(false);
 
     // Installed, and its app not unlocked for the CLI: said, and still nothing is written.
@@ -1214,6 +1218,24 @@ describe("add mailbox", () => {
     expect(text(w)).toBe(SECRETS);
   });
 
+  test("with no browser found to print its mail, the one setup installs is asked for before the mailbox is added", async () => {
+    const w = seeded(SECRETS + NO_BROWSER);
+    withoutBrowser(w);
+    installable(w, []);
+    const add = ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail"];
+    if (process.platform !== "darwin") {
+      fakeBin(w.dir, "apt-get", "exit 0");
+      expect((await named(w, add)).err.trim()).toBe(pasting("sudo apt install chromium"));
+      expect(text(w)).toBe(SECRETS + NO_BROWSER);
+      return;
+    }
+
+    expect((await named(w, add)).err).toContain(
+      "--install\n  The scripts need Google Chrome: install it now?\n    brew install google-chrome\n",
+    );
+    expect(text(w)).toBe(SECRETS + NO_BROWSER);
+  });
+
   // Phase 3e: what a mailbox runs is installed on one yes, then the mailbox is added in the same run.
   test("without himalaya the first question is the yes that installs it, the command shown; on a yes the mailbox is added", async () => {
     const w = seeded(SECRETS, { himalaya: null });
@@ -1254,6 +1276,8 @@ describe("add mailbox", () => {
 
   test("what needs a password to install is one line to paste in a terminal: nothing is asked, run or written", async () => {
     const w = seeded(SECRETS, { pdftotext: null });
+    // A Homebrew folder that holds no brew, as /usr/local/bin on many a Mac, is no Homebrew.
+    mkdirSync(w.env.AMANATI_HOMEBREW!, { recursive: true });
     if (process.platform !== "darwin") {
       fakeBin(w.dir, "apt-get", "exit 0");
     }
@@ -1261,7 +1285,29 @@ describe("add mailbox", () => {
     const r = await named(w, ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail", "--install", "y"]);
     expect(r.code).toBe(1);
     expect(lacking(r.err)).toEqual([]);
-    expect(r.err.trim()).toBe(pasting(process.platform === "darwin" ? HOMEBREW : "sudo apt install poppler-utils"));
+    expect(r.err.trim()).toBe(machinePaste("sudo apt install poppler-utils"));
+    expect(calls(w)).toEqual([]);
+    expect(text(w)).toBe(SECRETS);
+  });
+
+  // Homebrew's installer leaves PATH to the user (on Apple silicon, /opt/homebrew/bin): run again with
+  // that undone, the stop names the folder rather than the installer a second time. Linux reads no
+  // Homebrew folder.
+  test("Homebrew in its own folder, off PATH, is named as such, not as missing", async () => {
+    const w = seeded(SECRETS, { pdftotext: null });
+    mkdirSync(w.env.AMANATI_HOMEBREW!, { recursive: true });
+    fakeBin(w.env.AMANATI_HOMEBREW!, "brew", "exit 0");
+    if (process.platform !== "darwin") {
+      fakeBin(w.dir, "apt-get", "exit 0");
+    }
+
+    const r = await named(w, ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail", "--install", "y"]);
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(
+      process.platform === "darwin"
+        ? `setup: Homebrew is installed in ${w.env.AMANATI_HOMEBREW}, which is not on PATH: add that folder to PATH, then start a new session and run this again`
+        : pasting("sudo apt install poppler-utils"),
+    );
     expect(calls(w)).toEqual([]);
     expect(text(w)).toBe(SECRETS);
   });
@@ -1713,6 +1759,7 @@ describe("add amazon", () => {
 
   test("none found and no Homebrew to install one: a stop naming the four, and nothing is written", async () => {
     const w = seeded(SECRETS);
+    withoutBrowser(w);
     const r = await named(w, ADD);
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
@@ -1723,6 +1770,7 @@ describe("add amazon", () => {
 
   test("none found on macOS with Homebrew: Google Chrome installed on one yes, then found", async () => {
     const w = seeded(SECRETS);
+    withoutBrowser(w);
     installable(w, []);
     const port = debuggingPort(w);
     const stop = await named(w, ADD);
@@ -1938,6 +1986,27 @@ describe("setup.ts install", () => {
     const r = await named(w, ["install", "--install", "y"]);
     expect([r.err, r.lines, r.code]).toEqual(["", ["  ok   himalaya: installed"], 0]);
     expect(text(w)).toBe(SECRETS + MAILBOX("one"));
+  });
+
+  // Any of the four found prints mail; with none, the one setup installs joins the rest.
+  test("with a mailbox and no browser found to print its mail, one is installed with the rest, on the same yes", async () => {
+    const w = seeded(SECRETS + MAILBOX("one") + NO_BROWSER, { himalaya: null });
+    withoutBrowser(w);
+    installable(w, ["himalaya"]);
+    if (process.platform !== "darwin") {
+      fakeBin(w.dir, "apt-get", "exit 0");
+      const r = await named(w, ["install", "--install", "y"]);
+      expect([r.err.trim(), r.lines]).toEqual([pasting("sudo apt install chromium"), ["  ok   himalaya: installed"]]);
+      return;
+    }
+
+    expect((await named(w, ["install"])).err).toContain(
+      "--install\n  The scripts need himalaya and Google Chrome: install them now?\n    brew install himalaya google-chrome\n",
+    );
+    const r = await named(w, ["install", "--install", "y"]);
+    expect([r.err, r.lines, r.code]).toEqual(["", ["  ok   himalaya: installed", "  ok   Google Chrome: installed"], 0]);
+    expect(installers(w)).toEqual(["brew install himalaya google-chrome"]);
+    expect(text(w)).toBe(SECRETS + MAILBOX("one") + NO_BROWSER);
   });
 
   test("a flag it never asks is refused, as is a word after it", async () => {
