@@ -198,8 +198,16 @@ async function find(profile: Profile, since: string, only: string | null, all: b
 
   if (folded.length) {
     const one = folded.length === 1;
+    // The run's own command, so a run started by another (status --all) names one that lists them.
+    const again = [
+      "mail.ts find --since",
+      since,
+      ...(only ? ["--account", only] : []),
+      ...(sender === null ? [] : ["--from", sender]),
+      "--all",
+    ];
     console.error(
-      `mail: ${folded.length} message${one ? " is" : "s are"} settled (filed, dismissed, or from a dismissed sender) and folded: --all lists ${one ? "it" : "them"}`,
+      `mail: ${folded.length} message${one ? " is" : "s are"} settled (filed, dismissed, or from a dismissed sender) and folded: \`${again.join(" ")}\` lists ${one ? "it" : "them"}`,
     );
   }
 

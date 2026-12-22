@@ -677,7 +677,9 @@ test("find folds settled messages (filed, or from a dismissed sender), unless --
     himalaya: himalaya(folders),
   });
   expect(lines(r.out).map((m) => [m.id, m.orders, m.filed])).toEqual([["2", ["NEW123"], []]]);
-  expect(r.err).toContain("mail: 1 message is settled (filed, dismissed, or from a dismissed sender) and folded: --all lists it");
+  expect(r.err).toContain(
+    `mail: 1 message is settled (filed, dismissed, or from a dismissed sender) and folded: \`mail.ts find --since ${FULL_SINCE} --all\` lists it`,
+  );
 
   const receipt = { INBOX: [...folders.INBOX, envelope("3", "Your receipt", "2026-11-14 09:00+00:00", "no-reply@receipts.digital.test")] };
   const both = await run(
@@ -687,7 +689,17 @@ test("find folds settled messages (filed, or from a dismissed sender), unless --
     tempDir(),
   );
   expect(lines(both.out).map((m) => m.id)).toEqual(["2"]);
-  expect(both.err).toContain("mail: 2 messages are settled (filed, dismissed, or from a dismissed sender) and folded: --all lists them");
+  expect(both.err).toContain(
+    `mail: 2 messages are settled (filed, dismissed, or from a dismissed sender) and folded: \`mail.ts find --since ${FULL_SINCE} --all\` lists them`,
+  );
+  // The command that lists them is the run's own, its mailbox and sender kept.
+  const one = await run(
+    join(home, "profile.toml"),
+    ["find", "--since", FULL_SINCE, "--account", "mail", "--from", "receipts.digital.test"],
+    { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(receipt) },
+    tempDir(),
+  );
+  expect(one.err).toContain(`folded: \`mail.ts find --since ${FULL_SINCE} --account mail --from receipts.digital.test --all\` lists it`);
   const state = JSON.parse(readFileSync(join(r.dir, ".cache", "amanati", "state.json"), "utf8"));
   expect(state.mail.unfiled.map((u: { order: string }) => u.order)).toEqual(["shop.test #NEW123"]);
   const all = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE, "--all"], {
