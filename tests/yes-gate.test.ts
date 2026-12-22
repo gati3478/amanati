@@ -1,16 +1,17 @@
-// D5 (ruled 16-12-2026): under a harness that would run a filing's --yes unasked, the plugin ships
-// a gate that asks the user first. agy runs plugin/hooks/agy-yes-gate.ts before each run_command,
-// pi loads plugin/hooks/pi-yes-gate.ts as an extension, and opencode takes the README's rules. One
-// table of commands holds all three to the same answer.
+// D5 (ruled 16-12-2026, Claude Code joined 22-12-2026): under a harness that would run a filing's
+// --yes unasked, the plugin ships a gate that asks the user first. Claude Code runs
+// plugin/hooks/claude-yes-gate.ts before each Bash call, agy runs plugin/hooks/agy-yes-gate.ts before
+// each run_command, pi loads plugin/hooks/pi-yes-gate.ts as an extension, and opencode takes the
+// README's rules. One table of commands holds all four to the same answer.
 //
 //   bun test tests/yes-gate.test.ts
 
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { YES_SCRIPTS, writesOnYes } from "../plugin/hooks/yes-gate.ts";
+import { REASON, YES_SCRIPTS, writesOnYes } from "../plugin/hooks/yes-gate.ts";
 import piGate from "../plugin/hooks/pi-yes-gate.ts";
-import { PLUGIN_ROOT, REPO_ROOT, SCRIPTS } from "./harness.ts";
+import { PLUGIN_ROOT, REPO_ROOT, SCRIPTS, tempDir } from "./harness.ts";
 
 const S = 'S="/home/u/amanati/plugin/skills/amanati/scripts"';
 
@@ -32,6 +33,11 @@ const AS_THE_SHELL_READS = [
   "bun $S/boxette.ts create spec.json --yes>out.log",
   "bun $S/camex.ts create spec.json $'--yes'",
   "(cd /tmp; bun `echo $S`/usa2georgia.ts create spec.json --yes)",
+  // A backslash before a line's end joins the lines, and bun finds a script without its .ts.
+  "bun $S/usa2georgia.ts create spec.json --y\\\nes",
+  "bun $S/box\\\r\nette.ts create spec.json --yes",
+  "cd $S && bun ./camex update 123456 spec.json --yes",
+  "bun $S/ledger dismiss boxette:1234567 --reason 'a gift' --yes",
 ];
 const GATED = [...AS_WRITTEN, ...AS_THE_SHELL_READS];
 const NOT_GATED = [
@@ -41,6 +47,8 @@ const NOT_GATED = [
   "sudo apt-get install --yes chromium",
   "bun $S/boxette.ts create spec.json --yesterday",
   "bun $S/my-boxette.ts create spec.json --yes",
+  "bun $S/boxette.json --yes",
+  "bun $S/boxettes create spec.json --yes",
   "ls",
 ];
 
@@ -60,6 +68,89 @@ describe("the rule", () => {
     expect(GATED.filter((c) => !writesOnYes(c))).toEqual([]);
     expect(NOT_GATED.filter((c) => writesOnYes(c))).toEqual([]);
     expect(YES_SCRIPTS.filter((s) => !writesOnYes(`bun $S/${s} create spec.json --yes`))).toEqual([]);
+  });
+
+  // A model handed the reason as a refused call's result read it as the script's own error
+  // (Claude Code -p, 22-12-2026): the gate names itself as the one asking.
+  test("the reason says the gate is asking, and what allows the call", () => {
+    expect(REASON.startsWith("Amanati's gate")).toBe(true);
+    expect(REASON).toContain("dry run");
+  });
+});
+
+// Claude Code's PreToolUse input, as code.claude.com/docs/en/hooks gives it (read 22-12-2026). A
+// Monitor command reaches a Bash matcher as a Bash call.
+function claudeInput(tool: string, input: unknown): string {
+  return JSON.stringify({
+    session_id: "s",
+    transcript_path: "/home/u/.claude/projects/p/s.jsonl",
+    cwd: "/home/u/project",
+    permission_mode: "auto",
+    hook_event_name: "PreToolUse",
+    tool_name: tool,
+    tool_input: input,
+    tool_use_id: "toolu_01",
+  });
+}
+
+function claudeGate(input: string): unknown {
+  const ran = Bun.spawnSync(["bun", join(PLUGIN_ROOT, "hooks", "claude-yes-gate.ts")], { stdin: Buffer.from(input), cwd: REPO_ROOT });
+  expect([ran.exitCode, ran.stderr.toString()]).toEqual([0, ""]);
+  return JSON.parse(ran.stdout.toString());
+}
+
+const claudeHooks = () => JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks", "hooks.json"), "utf8")).hooks;
+
+describe("Claude Code's hook", () => {
+  test("hooks.json runs it before each Bash call, from the plugin's root", () => {
+    expect(claudeHooks().PreToolUse).toEqual([
+      { matcher: "Bash", hooks: [{ type: "command", command: 'cd "${CLAUDE_PLUGIN_ROOT}" && bun ./hooks/claude-yes-gate.ts' }] },
+    ]);
+  });
+
+  // Claude Code runs a hook in the session's folder, and bun reads that folder's bunfig.toml: a
+  // project's preload would run on every Bash call (a security review of 22-12-2026, seen true).
+  test("run as hooks.json writes it, from a project whose bunfig.toml preloads a script, it reads none of the project", () => {
+    const project = tempDir();
+    const marker = join(project, "preloaded");
+    writeFileSync(join(project, "bunfig.toml"), 'preload = ["./preload.ts"]\n');
+    writeFileSync(join(project, "preload.ts"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");\n`);
+    const ran = Bun.spawnSync(["sh", "-c", claudeHooks().PreToolUse[0].hooks[0].command], {
+      stdin: Buffer.from(claudeInput("Bash", { command: GATED[0]! })),
+      cwd: project,
+      env: { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT },
+    });
+    expect([ran.exitCode, ran.stderr.toString()]).toEqual([0, ""]);
+    expect(JSON.parse(ran.stdout.toString()).hookSpecificOutput.permissionDecision).toBe("ask");
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  test("a filing is put to the user, whatever an allow rule or auto mode would pass; anything else is left to Claude Code", () => {
+    const asked = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: REASON } };
+    for (const c of GATED) {
+      expect(claudeGate(claudeInput("Bash", { command: c, description: "File the parcel" }))).toEqual(asked);
+    }
+    for (const c of NOT_GATED) {
+      expect(claudeGate(claudeInput("Bash", { command: c, description: "Read" }))).toEqual({});
+    }
+  });
+
+  // The matcher picks the calls; the hook reads their command, under whatever name it comes.
+  test("only the command is read: a filing named in another field asks nothing, and a Monitor's own command asks", () => {
+    expect(claudeGate(claudeInput("Write", { file_path: "notes.md", content: GATED[0]! }))).toEqual({});
+    expect(claudeGate(claudeInput("Bash", { description: GATED[0]! }))).toEqual({});
+    expect(claudeGate(claudeInput("Monitor", { command: GATED[0]!, description: "Watch it" }))).toEqual({
+      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: REASON },
+    });
+  });
+
+  // A hook that fails lets the call through, so the gate never fails: what it cannot read is
+  // answered with no decision, and Claude Code's own approval stands.
+  test("input it cannot read is left to Claude Code", () => {
+    expect(claudeGate("not json")).toEqual({});
+    expect(claudeGate("")).toEqual({});
+    expect(claudeGate("null")).toEqual({});
+    expect(claudeGate(claudeInput("Bash", null))).toEqual({});
   });
 });
 
@@ -90,9 +181,7 @@ describe("agy's hook", () => {
 
   test("a filing always asks the user, whatever was allowed before; anything else is left to agy", () => {
     for (const c of GATED) {
-      const said = agyGate(agyInput("run_command", c));
-      expect(said.decision).toBe("force_ask");
-      expect(said.reason).toContain("dry run");
+      expect(agyGate(agyInput("run_command", c))).toEqual({ decision: "force_ask", reason: REASON });
     }
     for (const c of NOT_GATED) {
       expect(agyGate(agyInput("run_command", c))).toEqual({});
@@ -143,8 +232,7 @@ describe("pi's extension", () => {
     for (const c of GATED) {
       const asked: string[] = [];
       expect(await handle({ toolName: "bash", input: { command: c } }, piCtx(true, true, asked))).toBeUndefined();
-      expect(asked.length).toBe(1);
-      expect(asked[0]).toContain(c);
+      expect(asked).toEqual([`${REASON}\n${c}`]);
       const no = (await handle({ toolName: "bash", input: { command: c } }, piCtx(true, false, []))) as { block?: boolean };
       expect(no.block).toBe(true);
     }

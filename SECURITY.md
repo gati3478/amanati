@@ -12,7 +12,7 @@ Order mail, shop pages and a forwarder's free text are untrusted input. Others w
 
 ## What it does not stop
 
-- A `--yes` built at run time, or run unasked by a harness the plugin has no gate for: agy, pi and opencode have one (README).
+- A `--yes` built at run time, run by a harness with no gate (README names those with one), or approved by a Claude Code mod.
 - A forwarder's site changing what it serves. No forwarder offers an official API: the scripts call each site's own web endpoints.
 
 ## Where things are kept

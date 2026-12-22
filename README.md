@@ -76,7 +76,7 @@ Mail is optional: hand over the invoice PDF and no mailbox is needed. With one, 
 <details>
 <summary><b>Harnesses</b></summary>
 
-Claude Code is the one that has filed. Under agy and pi the plugin carries a gate that asks you before any command with `--yes` runs; opencode takes it as four rules.
+Claude Code is the one that has filed. Under Claude Code, agy and pi the plugin carries a gate that asks you before any command with `--yes` runs, whatever you allowed before; opencode takes it as four rules.
 
 | Harness | Install | What ran |
 |---|---|---|

@@ -3,9 +3,7 @@
 // (antigravity.google/docs/hooks/, read 16-12-2026). Anything else, and input it cannot read, is
 // left to agy. It runs on bun, as the scripts it gates do: where bun is missing, so are they.
 
-import { writesOnYes } from "./yes-gate.ts";
-
-const REASON = "Amanati: --yes files, changes or deletes. Allow it only if you have seen its dry run and said yes to it.";
+import { REASON, writesOnYes } from "./yes-gate.ts";
 
 function decide(input: string): { decision: string; reason: string } | Record<string, never> {
   try {
