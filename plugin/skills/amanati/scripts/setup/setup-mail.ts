@@ -1,7 +1,8 @@
 // setup-mail.ts — what setup works out for a mailbox without asking: its IMAP server from the
 // provider's published autoconfig (Thunderbird's database, asked by domain, format read
-// 25-11-2026), where its app password is made and found, its folders from the marks the server
-// itself gives them (RFC 6154), and a name. Pure.
+// 25-11-2026), for a domain that publishes none asked by the host its mail goes to; where its app
+// password is made and found, its folders from the marks the server itself gives them (RFC 6154),
+// and a name. Pure.
 
 export type Server = { imap: string; starttls: boolean; user: string };
 
@@ -17,6 +18,29 @@ export function addressParts(address: string): { local: string; domain: string }
 
 // Asked by domain alone: the address never leaves the machine.
 export const autoconfigUrl = (domain: string): string => `https://autoconfig.thunderbird.net/v1.1/${domain}`;
+
+// A domain's MX, as `node:dns` gives it.
+export type MxRecord = { priority: number; exchange: string };
+
+// The host a domain's mail goes to: the MX of lowest preference, or null. A null MX (RFC 7505: no
+// host) says the domain takes no mail.
+export function preferredMx(records: readonly MxRecord[]): string | null {
+  const hosts = records.filter((r) => r.exchange).sort((a, b) => a.priority - b.priority);
+  return hosts[0]?.exchange.replace(/\.$/, "").toLowerCase() ?? null;
+}
+
+// The domains a provider's settings are asked under for an MX host, nearest first, down to two
+// labels; the host's first label is the machine's: aspmx.l.google.com gives l.google.com, then
+// google.com. None under the address's own domain, which hosts its own mail then.
+export function mxDomains(host: string, domain: string): string[] {
+  if (host === domain || host.endsWith(`.${domain}`)) {
+    return [];
+  }
+
+  const labels = host.split(".");
+  const first = labels.length > 2 ? 1 : 0;
+  return labels.slice(first, -1).map((_, i) => labels.slice(first + i).join("."));
+}
 
 // Proton serves IMAP only through its Bridge, on this machine, under a certificate of its own.
 const PROTON_DOMAINS = ["proton.me", "protonmail.com", "protonmail.ch", "pm.me"];
@@ -86,6 +110,11 @@ export function serverFrom(typed: string, address: string): Server | null {
   const [where = "", mode] = typed.trim().split(/\s+/);
   const [host, port = ""] = where.split(":");
   return server(host!, port, mode?.toLowerCase() === "starttls", address);
+}
+
+// A server as it is typed, the form `serverFrom` reads: "host:port", " starttls" after it where set.
+export function typedForm(server: Pick<Server, "imap" | "starttls">): string {
+  return `${new URL(server.imap).host}${server.starttls ? " starttls" : ""}`;
 }
 
 // The first label of the domain, as a himalaya account name; a second mailbox there is numbered.

@@ -69,7 +69,7 @@ Mail is optional: hand over the invoice PDF and no mailbox is needed. With one, 
 - **Gmail, iCloud, Proton Mail:** in use; Proton's through Proton Mail Bridge, on a paid plan.
 - **Yahoo, Fastmail:** their app-password pages linked, untested.
 - **Outlook.com and Hotmail:** no app password over IMAP since September 2024, so not read: hand over the invoice, or forward the mail to a mailbox that is.
-- **A domain of your own:** its server from Thunderbird's database, or the one you name; untested.
+- **A domain of your own:** its server from Thunderbird's database, under the domain, else the one you name; where the host its mail goes to has settings (Google Workspace, Fastmail, a Proton domain through the Bridge), setup names that server for your yes. Microsoft 365 is refused as Outlook.com is. Untested.
 </details>
 
 <details>

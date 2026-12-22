@@ -1404,6 +1404,113 @@ describe("add mailbox", () => {
   });
 });
 
+// 22-12-2026: a domain that publishes no settings is asked about through its MX, as Thunderbird's
+// own wizard does: the host its mail goes to, then each of that host's domains, nearest first. The
+// server found is offered in the --imap question and never used unconfirmed, since DNS is not
+// authenticated (the maintainer, that night, on a security review). The stand-in DNS holds each
+// domain's MX (setup-world.ts).
+describe("add mailbox on a domain of its own, its server offered through its MX", () => {
+  const boxes = (w: World): Record<string, unknown>[] => written(w).mailboxes as Record<string, unknown>[];
+  const asked = (domain: string, offered?: string): string =>
+    `setup: add mailbox a@${domain} ${STOPPED}\n\n--imap\n  No published settings for ${domain}. Its IMAP server, as host:port (add " starttls" after a plain port)?${offered ? `\n    ${offered}` : ""}`;
+
+  test("Google Workspace: its MX at Google, so Gmail's server is offered and nothing else is done; confirmed, its app password is found as Gmail's is", async () => {
+    const w = seeded(SECRETS);
+    put(w, "folders-workspace.json", ALL_MAIL);
+    stored(w, { vault: "Personal", title: "Workspace", urls: ["https://myaccount.google.com"], email: "a@workspace.test" });
+    const offered = await named(w, ["add", "mailbox", "a@workspace.test"]);
+    expect(offered.code).toBe(1);
+    expect(offered.err.trim()).toBe(asked("workspace.test", "Its mail goes to google.com, whose server is imap.gmail.com:993."));
+    expect(calls(w)).toEqual([]);
+    expect(text(w)).toBe(SECRETS);
+
+    const r = await named(w, ["add", "mailbox", "a@workspace.test", "--imap", "imap.gmail.com:993"]);
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(r.lines).toEqual([
+      "  ok   a@workspace.test: login Personal/Workspace, found by its address",
+      "  ok   workspace: 2 folders answer",
+      `The profile is ${w.profile}.`,
+    ]);
+    expect(boxes(w)).toEqual([
+      {
+        name: "workspace",
+        imap: "imaps://imap.gmail.com:993",
+        user: "a@workspace.test",
+        password: "Personal/Workspace",
+        search: ["Everything", "Bin"],
+      },
+    ]);
+  });
+
+  test("a Proton domain: its MX at Proton, so the Bridge is offered; confirmed, its certificate is read off it", async () => {
+    const w = seeded(SECRETS);
+    put(w, "folders-protondomain.json", folders(["INBOX"]));
+    put(w, "item", mailItem("a@protondomain.test"));
+    const offered = await named(w, ["add", "mailbox", "a@protondomain.test", "--login", "Personal/Bridge"]);
+    expect(offered.err.trim()).toBe(asked("protondomain.test", "Its mail goes to protonmail.ch, whose server is 127.0.0.1:1143 starttls."));
+    expect(existsSync(join(dirname(w.profile), "bridge-cert.pem"))).toBe(false);
+
+    const r = await named(w, ["add", "mailbox", "a@protondomain.test", "--login", "Personal/Bridge", "--imap", "127.0.0.1:1143 starttls"]);
+    expect(r.err).toBe("");
+    expect(boxes(w)).toEqual([
+      {
+        name: "protondomain",
+        imap: "imap://127.0.0.1:1143",
+        starttls: true,
+        cert: "bridge-cert.pem",
+        user: "a@protondomain.test",
+        password: "Personal/Bridge",
+        search: ["INBOX"],
+      },
+    ]);
+  });
+
+  test("Microsoft 365: its MX at Outlook, which takes OAuth alone, so it is refused before anything is asked, naming where its mail goes", async () => {
+    const w = seeded(SECRETS);
+    const r = await named(w, ["add", "mailbox", "a@m365.test"]);
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(
+      "setup: m365.test's mail goes to mail.protection.outlook.com, which opens to no password over IMAP, an app password included (OAuth only; Outlook.com since 16-09-2024), and these scripts sign in no other way: hand over each order's invoice PDF, or forward its mail to a mailbox that takes an app password",
+    );
+    expect(calls(w)).toEqual([]);
+    expect(text(w)).toBe(SECRETS);
+  });
+
+  test("of the MX host's domains, the nearest that publishes settings is offered", async () => {
+    const w = seeded(SECRETS);
+    const r = await named(w, ["add", "mailbox", "a@regional.test", "--login", "Personal/Mail"]);
+    expect(r.err.trim()).toBe(asked("regional.test", "Its mail goes to eu.provider.test, whose server is imap.eu.provider.test:993."));
+  });
+
+  test("an MX no provider publishes settings for (a filtering service), and a domain that takes no mail, are asked for the server as before", async () => {
+    for (const domain of ["filtered.test", "nomail.test"]) {
+      const w = seeded(SECRETS);
+      const r = await named(w, ["add", "mailbox", `a@${domain}`, "--login", "Personal/Mail", "--archive", "n"]);
+      expect(r.code).toBe(1);
+      expect(r.err.trim()).toBe(asked(domain));
+      expect(text(w)).toBe(SECRETS);
+    }
+  });
+
+  test("--imap given is taken before the MX is asked: a Microsoft 365 domain's own server is used, not refused", async () => {
+    const w = seeded(SECRETS);
+    put(w, "folders-m365.json", folders(["INBOX"]));
+    put(w, "item", mailItem("a@m365.test"));
+    const r = await named(w, ["add", "mailbox", "a@m365.test", "--login", "Personal/Mail", "--imap", "mail.m365.test:993"]);
+    expect(r.err).toBe("");
+    expect(boxes(w)[0]).toMatchObject({ imap: "imaps://mail.m365.test:993", user: "a@m365.test" });
+  });
+
+  test("a domain's own published settings still come before a given --imap", async () => {
+    const w = seeded(SECRETS);
+    put(w, "folders-provider.json", folders(["INBOX"]));
+    put(w, "item", mailItem("a@provider.test", "a"));
+    const r = await named(w, ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail", "--imap", "mail.elsewhere.test:993"]);
+    expect(r.err).toBe("");
+    expect(boxes(w)[0]).toMatchObject({ imap: "imaps://imap.provider.test:993", user: "a" });
+  });
+});
+
 // Phase 3e: a mailbox's password is found as a forwarder's login is, at its provider's app-password
 // page or its IMAP host, then held to the mailbox's own login: an app password's item carries the
 // page's address (myaccount.google.com), and two Gmail mailboxes' items share it.

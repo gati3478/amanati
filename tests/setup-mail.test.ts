@@ -12,7 +12,10 @@ import {
   isProton,
   oauthOnly,
   mailboxName,
+  mxDomains,
+  preferredMx,
   serverFrom,
+  typedForm,
   type Listed,
 } from "../plugin/skills/amanati/scripts/setup/setup-mail.ts";
 
@@ -113,6 +116,66 @@ describe("serverFrom", () => {
     });
     expect(serverFrom("mail.example.test", "a@example.test")).toBeNull();
     expect(serverFrom("", "a@example.test")).toBeNull();
+  });
+
+  test("a server's typed form, which serverFrom reads back as the same server", () => {
+    const servers = [
+      { imap: "imaps://imap.gmail.com:993", starttls: false },
+      { imap: "imap://mail.example.test:143", starttls: true },
+      BRIDGE,
+    ];
+    expect(servers.map(typedForm)).toEqual(["imap.gmail.com:993", "mail.example.test:143 starttls", "127.0.0.1:1143 starttls"]);
+    for (const s of servers) {
+      expect(serverFrom(typedForm(s), "a@example.test")).toEqual({ ...s, user: "a@example.test" });
+    }
+  });
+});
+
+// A domain that publishes no settings is asked about through its MX, as Thunderbird's own wizard
+// does (FetchConfig.sys.mjs, read 22-12-2026): the host its mail goes to, then that host's domains.
+describe("preferredMx", () => {
+  test("the host of lowest preference, its trailing dot dropped, in lower case", () => {
+    expect(
+      preferredMx([
+        { priority: 20, exchange: "Alt.Provider.Test." },
+        { priority: 10, exchange: "MX.Provider.Test." },
+        { priority: 30, exchange: "backup.provider.test" },
+      ]),
+    ).toBe("mx.provider.test");
+  });
+
+  test("a null MX (RFC 7505: no host, the domain takes no mail) names nothing, and is passed over beside a host", () => {
+    expect(preferredMx([{ priority: 0, exchange: "" }])).toBeNull();
+    expect(
+      preferredMx([
+        { priority: 0, exchange: "" },
+        { priority: 10, exchange: "mx.provider.test" },
+      ]),
+    ).toBe("mx.provider.test");
+    expect(preferredMx([])).toBeNull();
+  });
+});
+
+describe("mxDomains", () => {
+  test("the MX host's domains, nearest first, down to two labels: its own first label is the machine's", () => {
+    expect(mxDomains("aspmx.l.google.com", "own.test")).toEqual(["l.google.com", "google.com"]);
+    expect(mxDomains("smtp.google.com", "own.test")).toEqual(["google.com"]);
+    expect(mxDomains("m365-test.mail.protection.outlook.com", "own.test")).toEqual([
+      "mail.protection.outlook.com",
+      "protection.outlook.com",
+      "outlook.com",
+    ]);
+  });
+
+  test("a host of two labels is its own domain; one of a single label has none", () => {
+    expect(mxDomains("provider.test", "own.test")).toEqual(["provider.test"]);
+    expect(mxDomains("localhost", "own.test")).toEqual([]);
+  });
+
+  test("an MX under the address's own domain names nothing new: the domain hosts its own mail", () => {
+    expect(mxDomains("mx.mail.own.test", "own.test")).toEqual([]);
+    expect(mxDomains("own.test", "own.test")).toEqual([]);
+    expect(mxDomains("mx.notown.test", "own.test")).toEqual(["notown.test"]);
   });
 });
 

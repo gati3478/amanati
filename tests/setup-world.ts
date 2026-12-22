@@ -1,6 +1,6 @@
 // The machine setup.ts's tests run on: a stand-in Proton Pass that keeps an own session and a
-// token's session apart, a stand-in Keychain, himalaya, pdftotext, openssl, Boxette and an
-// autoconfig server; and, where a test asks, stand-in installers, a password manager's app, a
+// token's session apart, a stand-in Keychain, himalaya, pdftotext, openssl, Boxette, an
+// autoconfig server and a DNS server; and, where a test asks, stand-in installers, a password manager's app, a
 // browser and its debugging port. No browser is found and no port answers unless a test says so:
 // a test never starts the machine's own browser, nor reaches one on its port.
 
@@ -11,6 +11,7 @@ import type { Manager } from "../plugin/skills/amanati/scripts/managers/credenti
 import { PROVIDERS } from "../plugin/skills/amanati/scripts/managers/managers.ts";
 import { type FakeState, startFakeBoxette } from "./fake-boxette.ts";
 import { type FakeChromium, startFakeChromium } from "./fake-chromium.ts";
+import { startFakeDns } from "./fake-dns.ts";
 import { fakeBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 
 export const PASSWORD = secret("invented-password");
@@ -172,7 +173,37 @@ const OAUTH_ONLY = `<clientConfig version="1.1"><emailProvider id="oauth.test">
 const GMAIL = `<clientConfig version="1.1"><emailProvider id="googlemail.com">
 <incomingServer type="imap"><hostname>imap.gmail.com</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILADDRESS%</username><authentication>OAuth2</authentication><authentication>password-cleartext</authentication></incomingServer>
 </emailProvider></clientConfig>`;
-const PUBLISHED: Record<string, string> = { "/provider.test": AUTOCONFIG, "/oauth.test": OAUTH_ONLY, "/gmail.com": GMAIL };
+// A provider's regional servers, published apart from its own.
+const REGIONAL = AUTOCONFIG.replace("imap.provider.test", "imap.eu.provider.test");
+const PUBLISHED: Record<string, string> = {
+  "/provider.test": AUTOCONFIG,
+  "/eu.provider.test": REGIONAL,
+  "/oauth.test": OAUTH_ONLY,
+  "/gmail.com": GMAIL,
+  // Where a domain's mail goes, as Thunderbird's database answered for each on 22-12-2026:
+  // Microsoft 365 under its MX's own domain, Outlook.com under the base one.
+  "/google.com": GMAIL,
+  "/mail.protection.outlook.com": OAUTH_ONLY,
+  "/outlook.com": OAUTH_ONLY,
+};
+// Each domain's MX: Google Workspace's, a Proton domain's and Microsoft 365's as each provider
+// publishes them; a filtering service the autoconfig does not know; a provider's regional host; a
+// domain that takes no mail. Any other domain does not exist.
+const MX = {
+  "workspace.test": [
+    [10, "alt1.aspmx.l.google.com."],
+    [1, "aspmx.l.google.com."],
+  ],
+  "protondomain.test": [
+    [10, "mail.protonmail.ch."],
+    [20, "mailsec.protonmail.ch."],
+  ],
+  "m365.test": [[0, "m365-test.mail.protection.outlook.com."]],
+  "filtered.test": [[10, "mx1.filter.test."]],
+  "regional.test": [[10, "mx.eu.provider.test."]],
+  "nomail.test": [[0, ""]],
+} as const;
+const DNS = await startFakeDns(MX);
 export const folders = (...listed: [string, ...string[]][]): string =>
   JSON.stringify({ mailboxes: listed.map(([name, ...attributes]) => ({ name, delimiter: "/", attributes })) });
 export const ALL_MAIL = folders(["INBOX"], ["Everything", "\\All"], ["Bin", "\\Trash"]);
@@ -229,6 +260,7 @@ export function world(bins: Record<string, string | null> = {}): World {
     STATE: state,
     CALLS: join(dir, "calls"),
     AMANATI_AUTOCONFIG_URL: `http://127.0.0.1:${autoconfig.port}`,
+    AMANATI_DNS: DNS,
     // An Applications folder of the world's own, empty until a test puts an app there.
     AMANATI_APPLICATIONS: join(dir, "Applications"),
     // The debugging port a new browser is written with: dead until a test hands it a stand-in's.
