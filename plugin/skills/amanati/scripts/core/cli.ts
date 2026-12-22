@@ -3,6 +3,7 @@
 
 import { basename } from "node:path";
 import { ParcelError } from "./errors.ts";
+import { refuseFolderConfig } from "./launch.ts";
 
 // `options`: each option with the name of its value, as usage prints it; `required`: the options a
 // command cannot run without.
@@ -87,10 +88,12 @@ export function parseArgs(usage: Record<string, Shape>, argv: string[], script: 
   return { cmd, pos, flags, opts };
 }
 
-// Runs a script's main: a ParcelError prints "<prefix>: <message>" and exits with its code;
-// anything else is a bug and keeps its stack.
+// Runs a script's main, unless bun read a bunfig.toml or .env from the folder it started in: a
+// ParcelError prints "<prefix>: <message>" and exits with its code; anything else is a bug and keeps
+// its stack.
 export async function runMain(prefix: string, main: () => Promise<void>): Promise<void> {
   try {
+    refuseFolderConfig();
     await main();
   } catch (e) {
     if (e instanceof ParcelError) {

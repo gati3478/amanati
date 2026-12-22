@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // mail.ts — order and shipping mail across the profile's mailboxes, through the himalaya IMAP
 // client: read-only, save `archive`, which moves a received order's mail out of an inbox. himalaya's config is generated from the profile on every run
 // (profile.ts), and each password is a command it runs against the profile's password manager.

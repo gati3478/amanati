@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // camex.ts — a Camex account (forwarders/camex.md): its parcels, a declaration filed or corrected
 // through its web form, and the ledger entry for a parcel declared there by hand.
 //

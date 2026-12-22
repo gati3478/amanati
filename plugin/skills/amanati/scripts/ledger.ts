@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // ledger.ts — the ledger's commands that need no one forwarder: the ledger checked against every
 // forwarder the profile configures, and a dismissal, which a profile with any forwarders, or none,
 // can append. The checks live in ledger-check.ts and dismiss.ts; this file is the command line.

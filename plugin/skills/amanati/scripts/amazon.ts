@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // amazon.ts — one Amazon order read out of the browser: what was bought, where it ships, each
 // shipment's tracking id, and the printed order summary saved as the invoice PDF. Amazon has no
 // order API, so this drives a tab of an already running Chromium (browser.ts) that holds the

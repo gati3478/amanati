@@ -1,3 +1,4 @@
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // status.ts — what needs the user, most urgent first: parcels held, undeclared, unpaid, ready or stuck;
 // parcels near the 300 GEL line; a Proton Pass token near its end; live parcels the ledger lacks;
 // and what mail and an add-on last showed, each source with its age. The skill runs it first on
@@ -15,6 +16,7 @@ import { addons, type Addon } from "./addon/addon.ts";
 import { ensureCacheDir } from "./core/cache.ts";
 import { tbilisiTime } from "./core/calendar.ts";
 import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
+import { BUN_FLAGS } from "./core/launch.ts";
 import { DASHBOARD_FOLDER, handOverLine, readsOf, writeDashboard, type Written } from "./dashboard/dashboard-write.ts";
 import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
 import { carrierOf } from "./core/carriers.ts";
@@ -64,7 +66,7 @@ async function refresh(mail: boolean, on: Addon[]): Promise<void> {
     ...on.map((a) => a.status.command),
   ];
   for (const argv of runs) {
-    const child = Bun.spawn([process.execPath, ...argv], { stdout: "ignore", stderr: "inherit" });
+    const child = Bun.spawn([process.execPath, ...BUN_FLAGS, ...argv], { stdout: "ignore", stderr: "inherit" });
     if ((await child.exited) !== 0) {
       console.error(`status: ${basename(argv[0]!)} ${argv[1]} failed; its items are as last stored`);
     }

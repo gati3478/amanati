@@ -64,12 +64,12 @@ Not used: the site's chat assistant (a WebSocket at `chat.usa2georgia.com`) answ
 ## Commands
 
 ```bash
-bun $S/usa2georgia.ts list [--all]                      # parcels on their way; --all adds the latest received
-bun $S/usa2georgia.ts categories                        # the product codes, a spec's categoryId, with what was filed under each
-bun $S/usa2georgia.ts create <spec.json> [--yes]        # a preview; --yes adds the parcel, declares it, uploads its invoice
-bun $S/usa2georgia.ts update <id> <spec.json> [--yes]   # the same for a parcel still expected, or one not declared yet
-bun $S/usa2georgia.ts ledger-add <entry.json> [--yes]   # which order lines a parcel declared by hand holds
-bun $S/usa2georgia.ts comment [--yes]                   # each parcel on its way with the comment its ledger entry gives; --yes writes it
+$S/usa2georgia.ts list [--all]                      # parcels on their way; --all adds the latest received
+$S/usa2georgia.ts categories                        # the product codes, a spec's categoryId, with what was filed under each
+$S/usa2georgia.ts create <spec.json> [--yes]        # a preview; --yes adds the parcel, declares it, uploads its invoice
+$S/usa2georgia.ts update <id> <spec.json> [--yes]   # the same for a parcel still expected, or one not declared yet
+$S/usa2georgia.ts ledger-add <entry.json> [--yes]   # which order lines a parcel declared by hand holds
+$S/usa2georgia.ts comment [--yes]                   # each parcel on its way with the comment its ledger entry gives; --yes writes it
 ```
 
 `comment` lists every parcel on its way: its id, the track code's last four, its comment now, the comment its latest ledger entry gives, and what `--yes` does: `write` where it has none, `already set`, `kept (yours)` where it has another, `not in ledger`. `--yes` reads each one written back and says whether it holds the text.

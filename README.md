@@ -41,8 +41,8 @@ In daily use on macOS. On Linux it ran in a Debian 13 container on stand-in forw
 `setup.ts install` installs what needs no password on one yes, and names one line to paste where `sudo` is; `doctor.ts` checks it all. What only you can do, setup names when it comes, such as signing in to your password manager or pasting a line that asks for your password. Claude Code's shell keeps the PATH its session started with, so Bun or Homebrew installed during a session is found only by the next. Your agent runs both; by hand, from a clone:
 
 ```sh
-bun <your clone>/plugin/skills/amanati/scripts/setup.ts install
-bun <your clone>/plugin/skills/amanati/scripts/doctor.ts
+<your clone>/plugin/skills/amanati/scripts/setup.ts install
+<your clone>/plugin/skills/amanati/scripts/doctor.ts
 ```
 
 **Two of these cost money.** Proton Pass's CLI comes with a paid Pass plan, and Proton Mail is read through Proton Mail Bridge, which needs a paid Mail plan.

@@ -182,6 +182,21 @@ test("--all searches mail from a month back by the machine's own day", async () 
   expect(searches.filter((c) => !c.endsWith(" date:2026-11-18.."))).toEqual([]);
 });
 
+// status starts the mail search in its own folder, which may be a project's: the search starts bun
+// with BUN_FLAGS too, or that folder's .env stops it.
+test("--all from a folder holding a .env: the mail search it starts runs", async () => {
+  const t = await setup([]);
+  const calls = join(t.dir, "calls");
+  const item = passItem({ email: "someone@example.test", username: "someone@proton.test", password: PASSWORD });
+  fakeBin(t.dir, "pass-cli", `case "$*" in "item view"*) echo '${item}';; esac`);
+  fakeBin(t.dir, "himalaya", `echo "$*" >> "${calls}"; echo '{"envelopes":[]}'`);
+  const project = tempDir();
+  writeFileSync(join(project, ".env"), "SOMETHING=1\n");
+  const r = await runScript("status.ts", ["--all"], { PATH: t.dir, HOME: t.dir, AMANATI_PROFILE: join(t.dir, "profile.toml") }, project);
+  expect(r.err).not.toContain("mail.ts find failed");
+  expect(readFileSync(calls, "utf8")).toContain(" envelope search ");
+});
+
 // A profile with no add-on, no [dashboard] url and no mailbox: only the local page is a source.
 test('a profile without an add-on or mailboxes hears "Nothing needs you." once its dashboard is fresh', async () => {
   const t = await setup([]);

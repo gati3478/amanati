@@ -6,6 +6,7 @@ import { ensureCacheDir } from "../plugin/skills/amanati/scripts/core/cache.ts";
 import { boxetteOpener } from "../plugin/skills/amanati/scripts/forwarders/parcel-sources.ts";
 import { loadProfile, parseProfile, ProfileError } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import { himalayaConfig } from "../plugin/skills/amanati/scripts/mail/himalaya-config.ts";
+import { BUN_FLAGS } from "../plugin/skills/amanati/scripts/core/launch.ts";
 import { existsSync, statSync } from "node:fs";
 import { chromiumAt } from "../plugin/skills/amanati/scripts/setup/machine.ts";
 import { cacheDir, dataDir } from "../plugin/skills/amanati/scripts/core/dirs.ts";
@@ -306,10 +307,13 @@ type HimalayaConfig = {
 };
 
 describe("himalayaConfig", () => {
-  test("a mailbox's password is the guarded read by its name: no reference is quoted into the config", async () => {
+  // himalaya runs it in the folder the mail search started in: bun's flags keep that folder's
+  // bunfig.toml and .env out of the run that reads the password.
+  test("a mailbox's password is the guarded read by its name, bun started with BUN_FLAGS: no reference is quoted into the config", async () => {
     const config = Bun.TOML.parse(himalayaConfig(await fixture("profile-proton.toml"))) as HimalayaConfig;
     expect(config.accounts.mail!.imap.sasl.plain.password.command).toEqual([
       process.execPath,
+      ...BUN_FLAGS,
       join(SCRIPTS, "secret.ts"),
       "password",
       "mail",
@@ -325,7 +329,13 @@ describe("himalayaConfig", () => {
     expect(pass.accounts.mail!.imap.starttls).toBeUndefined();
 
     const op = Bun.TOML.parse(himalayaConfig(await fixture("profile-1password.toml"))) as HimalayaConfig;
-    expect(op.accounts.mail!.imap.sasl.plain.password.command).toEqual([process.execPath, join(SCRIPTS, "secret.ts"), "password", "mail"]);
+    expect(op.accounts.mail!.imap.sasl.plain.password.command).toEqual([
+      process.execPath,
+      ...BUN_FLAGS,
+      join(SCRIPTS, "secret.ts"),
+      "password",
+      "mail",
+    ]);
   });
 
   test("every refusal is a ProfileError", () => {

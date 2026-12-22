@@ -68,11 +68,11 @@ The spec is the one every forwarder takes (`boxette.md` § The spec), with three
 ## Commands
 
 ```bash
-bun $S/camex.ts list [--all]                      # parcels on their way; --all adds the history
-bun $S/camex.ts categories                        # the form's package types, for a spec's categoryId
-bun $S/camex.ts create spec.json [--yes]          # a preview; --yes declares and uploads the invoice
-bun $S/camex.ts update <id> spec.json [--yes]     # the same for a parcel not flown yet, or not declared yet
-bun $S/camex.ts ledger-add <entry.json> [--yes]   # which order lines a parcel declared by hand holds
+$S/camex.ts list [--all]                      # parcels on their way; --all adds the history
+$S/camex.ts categories                        # the form's package types, for a spec's categoryId
+$S/camex.ts create spec.json [--yes]          # a preview; --yes declares and uploads the invoice
+$S/camex.ts update <id> spec.json [--yes]     # the same for a parcel not flown yet, or not declared yet
+$S/camex.ts ledger-add <entry.json> [--yes]   # which order lines a parcel declared by hand holds
 ```
 
 `ledger-add` takes `{ "parcel": <id>, "lines": [{ "key": "shop #order /1", "title": "…", "qty": 1, "paid": 39.00 }] }`, previews the entry with Camex's track code, currency and declared total, and appends only with `--yes`. It reads its file before signing in, and refuses a parcel the tabs do not show, one not declared yet (whatever amount its row prints), a key listed twice, and a line another parcel already holds. `status`, the dashboard and any add-on then treat the parcel like any other.

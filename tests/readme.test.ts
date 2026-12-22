@@ -79,9 +79,9 @@ describe("the folds", () => {
 });
 
 describe("its commands", () => {
-  test("each bun command names a script that is there, and a verb its usage names", async () => {
-    // A path may hold a placeholder, `<your clone>`, spaces and all.
-    const commands = [...README.matchAll(/bun (?:<[^>]*>|[^\s<])*\/scripts\/([\w-]+\.ts)(?: ([a-z][\w-]*))?/g)];
+  test("each script's command names a script that is there, and a verb its usage names", async () => {
+    // A line that starts with the script's path, which may hold a placeholder, `<your clone>`, spaces and all.
+    const commands = [...README.matchAll(/^(?:<[^>]*>|[^\s<])*\/scripts\/([\w-]+\.ts)(?: ([a-z][\w-]*))?/gm)];
     expect(commands.length).toBeGreaterThan(1);
     for (const [, script, verb] of commands) {
       expect({ script, there: existsSync(join(SKILL_ROOT, "scripts", script!)) }).toEqual({ script, there: true });

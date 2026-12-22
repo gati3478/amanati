@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // doctor.ts — whether everything the skill leans on is there and answers: each program, the
 // browser, the password manager and its token's days, each forwarder's sign-in, each mailbox,
 // Amazon in the browser, each add-on's own lines, the installed plugin's version. A line each, in the order

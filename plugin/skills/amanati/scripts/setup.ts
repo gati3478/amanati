@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // setup.ts — the profile, made a part at a time by named commands. Each answer comes under a flag
 // named after its question, so a harness puts the questions to the user itself (setup-io.ts). A
 // command lacking answers stops and states every question it can already know; one with them

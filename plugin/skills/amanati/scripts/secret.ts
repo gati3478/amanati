@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // secret.ts — a mailbox's password, for the mail client alone: himalaya's config names this script
 // as each mailbox's password command (profile.ts), so the password it signs in with comes from the
 // one guarded read (secrets.ts) and from no command line of a manager's own.

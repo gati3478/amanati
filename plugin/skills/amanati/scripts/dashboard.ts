@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // dashboard.ts — the parcel dashboard, made current (reference/dashboard.md). It only
 // reads: the forwarders' parcel lists and customs line, the ledger, the last whole mail search
 // (state.ts), and what an add-on reads for its part (addon.ts). It writes two files, for their owner alone:

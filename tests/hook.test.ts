@@ -221,7 +221,7 @@ describe("the stop hook", () => {
     expect(reason).toContain("no page of the user's own yet");
     const setup = join(ROOT, "skills", "amanati", "scripts", "setup.ts");
     expect(reason).toContain(
-      `With no tool for the page in this session, run \`bun ${setup} set dashboard.artifact false\` and then that command, and say in one line that no page is made and \`setup.ts set dashboard.artifact true\` asks for one again.`,
+      `With no tool for the page in this session, run \`${setup} set dashboard.artifact false\` and then that command, and say in one line that no page is made and \`setup.ts set dashboard.artifact true\` asks for one again.`,
     );
   });
 

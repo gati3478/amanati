@@ -4,7 +4,7 @@ Amazon has no order API and mails no invoice, so `scripts/amazon.ts` reads an or
 
 ```bash
 A="$S/amazon.ts"   # $S: the skill's scripts folder, as SKILL.md sets it
-bun $A order <orderId> --pdf <scratch>/amazon-<orderId>.pdf --json
+$A order <orderId> --pdf <scratch>/amazon-<orderId>.pdf --json
 ```
 
 `--host` reads another Amazon site: amazon.co.uk, amazon.de and amazon.es are mapped beside amazon.com (19-11-2026), each in its own money, and any other host is refused. The pages are read in English only, American or British: the wording is the account's language on that site, not the site's own. Without `--json` it prints a summary; without `--pdf` it saves no invoice. It only reads: nothing is ordered, cancelled or changed.

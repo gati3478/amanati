@@ -5,6 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { dataDir } from "../plugin/skills/amanati/scripts/core/dirs.ts";
+import { BUN_FLAGS } from "../plugin/skills/amanati/scripts/core/launch.ts";
 
 // The plugin a user installs is plugin/ at the repository's top; the tests sit beside it, outside
 // what Claude Code copies into a user's cache.
@@ -83,15 +84,16 @@ export function passItem(login: { email?: string; username?: string | undefined;
   return JSON.stringify({ item: { id: "id", content, state: "Active" }, attachments: [] });
 }
 
-// `args` after the script; "-e" as the script runs code. `env` is the whole environment.
-export async function runScript(script: string, args: string[], env: Record<string, string>): Promise<Ran> {
+// `args` after the script; "-e" as the script runs code. `env` is the whole environment; `cwd` the
+// folder it starts in. bun starts with BUN_FLAGS, as a script's first line has it.
+export async function runScript(script: string, args: string[], env: Record<string, string>, cwd: string = SKILL_ROOT): Promise<Ran> {
   sealed();
   const target = script === "-e" ? "-e" : join(SCRIPTS, script);
-  const proc = Bun.spawn([process.execPath, target, ...args], {
+  const proc = Bun.spawn([process.execPath, ...BUN_FLAGS, target, ...args], {
     env: { AMANATI_NBG_URL: DEAD_NBG, AMANATI_TRACKERS_URL: DEAD_TRACKERS, AMANATI_APPLICATIONS: NO_APPLICATIONS, ...env },
     stdout: "pipe",
     stderr: "pipe",
-    cwd: SKILL_ROOT,
+    cwd,
   });
   const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   if ([...secrets].some((s) => out.includes(s) || err.includes(s))) {

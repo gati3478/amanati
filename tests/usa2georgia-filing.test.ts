@@ -28,6 +28,7 @@ import {
 } from "../plugin/skills/amanati/scripts/forwarders/usa2georgia/usa2georgia-rules.ts";
 import { CODES, SHOPS, startFakeU2g, type FakeU2g } from "./fake-usa2georgia.ts";
 import { fakeBin, ledgerFile, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
+import { BUN_FLAGS } from "../plugin/skills/amanati/scripts/core/launch.ts";
 
 const USER = "user@example.test";
 const PASSWORD = secret("sesame-0000");
@@ -507,7 +508,7 @@ describe("the command", () => {
       writes,
       run: (args: string[]) => runScript("usa2georgia.ts", args, env),
       start: (args: string[]) =>
-        Bun.spawn([process.execPath, join(SCRIPTS, "usa2georgia.ts"), ...args], { env, stdout: "ignore", stderr: "ignore" }),
+        Bun.spawn([process.execPath, ...BUN_FLAGS, join(SCRIPTS, "usa2georgia.ts"), ...args], { env, stdout: "ignore", stderr: "ignore" }),
     };
   }
 

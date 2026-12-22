@@ -15,11 +15,11 @@ const DOCS = join(REPO_ROOT, "docs");
 const PROFILE = "~/.config/amanati/profile.toml";
 const API = "https://api.boxette.ge/api/v1/";
 
-// Each ```console block: a `$ bun $S/<script> <arguments>` line, then what it prints.
+// Each ```console block: a `$ $S/<script> <arguments>` line, then what it prints.
 function steps(page: string): { script: string; argv: string[]; printed: string[] }[] {
   return [...page.matchAll(/```console\n([\s\S]*?)```/g)].map(([, block]) => {
     const [command, ...printed] = block!.trimEnd().split("\n");
-    const [, script, rest] = /^\$ bun \$S\/([\w-]+\.ts)(.*)$/.exec(command!) ?? [];
+    const [, script, rest] = /^\$ \$S\/([\w-]+\.ts)(.*)$/.exec(command!) ?? [];
     expect(script, `not a command of the skill's: ${command}`).toBeDefined();
     return { script: script!, argv: [...rest!.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!), printed };
   });
@@ -54,11 +54,11 @@ test("the walk-through's commands print what it says, and leave the sample profi
     const r = step.script === "setup.ts" ? await named(w, argv, registry(w, "read")) : await runScript(step.script, argv, w.env);
     const said = plain(`${r.out}${r.err}`).trimEnd().split("\n");
     if (process.env.WALK_DUMP) {
-      console.log(`$ bun $S/${step.script} ${step.argv.join(" ")}\n${said.join("\n")}\n`);
+      console.log(`$ $S/${step.script} ${step.argv.join(" ")}\n${said.join("\n")}\n`);
       continue;
     }
 
-    expect(said, `$ bun $S/${step.script} ${step.argv.join(" ")}`).toEqual(step.printed);
+    expect(said, `$ $S/${step.script} ${step.argv.join(" ")}`).toEqual(step.printed);
   }
 
   // WALK_DUMP=1 prints what each command says and the profile left, to write the page from.

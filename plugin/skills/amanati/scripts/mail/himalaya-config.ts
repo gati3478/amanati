@@ -3,6 +3,7 @@
 
 import { join } from "node:path";
 import { SKILL_DIR } from "../core/dirs.ts";
+import { BUN_FLAGS } from "../core/launch.ts";
 import type { Profile } from "../core/profile.ts";
 
 // The script himalaya runs for a mailbox's password: the guarded read, by the mailbox's name.
@@ -22,7 +23,7 @@ export function himalayaConfig(p: Profile): string {
         ...(m.starttls ? ["imap.starttls = true"] : []),
         ...(m.cert ? [`imap.tls.cert = ${q(m.cert)}`] : []),
         `imap.sasl.plain.username = ${q(m.user)}`,
-        `imap.sasl.plain.password.command = [${[process.execPath, PASSWORD_SCRIPT, "password", m.name].map((a) => q(a)).join(", ")}]`,
+        `imap.sasl.plain.password.command = [${[process.execPath, ...BUN_FLAGS, PASSWORD_SCRIPT, "password", m.name].map((a) => q(a)).join(", ")}]`,
       ].join("\n"),
     )
     .join("\n\n");

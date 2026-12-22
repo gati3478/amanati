@@ -68,6 +68,7 @@ const LAYER: Record<string, Layer> = {
   "core/cache": "driver",
   "core/dirs": "driver",
   "core/files": "driver",
+  "core/launch": "driver",
   "ledger/ledger-store": "driver",
   "mail/mail-driver": "driver",
   secret: "command",

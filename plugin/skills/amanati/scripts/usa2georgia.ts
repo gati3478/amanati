@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // usa2georgia.ts — a USA2Georgia account (forwarders/usa2georgia.md): its parcels, a declaration
 // filed or corrected through its API, the ledger entry for a parcel declared there by hand, and a
 // parcel's comment.

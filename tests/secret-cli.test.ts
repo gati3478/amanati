@@ -9,6 +9,7 @@ import { LOCKED_MARK } from "../plugin/skills/amanati/scripts/managers/credentia
 import { parseProfile } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import { himalayaConfig } from "../plugin/skills/amanati/scripts/mail/himalaya-config.ts";
 import { fakeBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
+import { BUN_FLAGS } from "../plugin/skills/amanati/scripts/core/launch.ts";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 const PROTON = readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8");
@@ -42,7 +43,7 @@ describe("secret.ts password", () => {
     fakeBin(dir, "pass-cli", `${LOGS}; echo '${item("someone@example.test")}'`);
     const profile = join(dir, "profile.toml");
     writeFileSync(profile, PROTON);
-    const ran = Bun.spawnSync([process.execPath, join(SCRIPTS, "secret.ts"), "password", "mail"], {
+    const ran = Bun.spawnSync([process.execPath, ...BUN_FLAGS, join(SCRIPTS, "secret.ts"), "password", "mail"], {
       env: { PATH: dir, HOME: dir, AMANATI_PROFILE: profile, CALLS: join(dir, "calls") },
     });
 
@@ -89,7 +90,7 @@ describe("secret.ts password", () => {
     fakeBin(dir, "op", op);
     const profile = join(dir, "profile.toml");
     writeFileSync(profile, ONE_PASSWORD);
-    const ran = Bun.spawnSync([process.execPath, join(SCRIPTS, "secret.ts"), "password", "mail"], {
+    const ran = Bun.spawnSync([process.execPath, ...BUN_FLAGS, join(SCRIPTS, "secret.ts"), "password", "mail"], {
       env: { PATH: dir, HOME: dir, AMANATI_PROFILE: profile, CALLS: join(dir, "calls") },
     });
 
@@ -131,6 +132,7 @@ describe("himalaya's password command", () => {
       };
       expect(config.accounts.mail.imap.sasl.plain.password.command).toEqual([
         process.execPath,
+        ...BUN_FLAGS,
         join(SCRIPTS, "secret.ts"),
         "password",
         "mail",

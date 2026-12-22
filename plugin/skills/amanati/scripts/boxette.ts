@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // boxette.ts — the command line for a Boxette (boxette.ge) account. Mapped from the web app in
 // October 2026; its add/edit form rules were read from the bundle on 15/16-11-2026. The API is
 // boxette-client.ts; the arithmetic and checks live in the pure, tested modules (order, invoice,

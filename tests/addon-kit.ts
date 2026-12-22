@@ -26,6 +26,7 @@ export {
   type Secret,
 } from "../plugin/skills/amanati/scripts/dashboard/dashboard-data.ts";
 export { withPanels } from "../plugin/skills/amanati/scripts/dashboard/dashboard-page.ts";
+export { BUN_FLAGS } from "../plugin/skills/amanati/scripts/core/launch.ts";
 export { parseProfile } from "../plugin/skills/amanati/scripts/core/profile.ts";
 export { readState } from "../plugin/skills/amanati/scripts/core/state.ts";
 export {

@@ -30,7 +30,7 @@ Short, plain sentences. Script output is for you: tell the user what it means, n
 
 ## Setting up
 
-`bun $S/setup.ts show` prints the profile, a line a part, or says there is none. With none, set the skill up with the user before any job; `reference/setup.md` has every command and question.
+`$S/setup.ts show` prints the profile, a line a part, or says there is none. With none, set the skill up with the user before any job; `reference/setup.md` has every command and question.
 
 1. `setup.ts add forwarder` begins the profile. It finds the password manager by its program or its app, asking which with more than one, and installs a missing program on one yes; it reads through the user's own unlocked session, takes the forwarder whose site holds a login there, and asks about no token. A command that lacks answers stops and states each question under the `--<flag>` that answers it. Put each to the user in its own words, through your harness's question tool, then run the command again with every answer so far.
 2. Each part is proven before it is written (a sign-in, a mailbox read). A `FIX` line means nothing was written: relay it.
@@ -40,16 +40,16 @@ That is enough to file from an invoice PDF. `add mailbox <address>`, `add amazon
 
 ## Every job
 
-`S` is the `scripts` folder beside this file, `<scratch>` any folder of the session's own. A command may run in a fresh shell: set `S` in the call that uses it.
+`S` is the `scripts` folder beside this file, `<scratch>` any folder of the session's own. A command may run in a fresh shell: set `S` in the call that uses it. Run a script as its path, as below, never as `bun $S/…`: its first line starts bun so that it reads no `bunfig.toml` or `.env` from the session's folder, which may be a project's.
 
 ```bash
 S="<this skill's folder>/scripts"
-bun $S/status.ts                                           # 0 what needs the user: run first
-bun $S/mail.ts find --since <YYYY-MM-DD a month back>      # 1 the order and shipping mail
-bun $S/mail.ts invoice <account> <mailbox> <id> <scratch>  # 2 the invoice PDF and its text
-bun $S/amazon.ts order <orderId> --pdf <out.pdf> --json    #   Amazon: order, tracking, invoice
-bun $S/boxette.ts phrases                                  # 3 Georgian descriptions from past filings
-bun $S/boxette.ts create spec.json                         # 4 a preview; on the user's yes, --yes
+$S/status.ts                                           # 0 what needs the user: run first
+$S/mail.ts find --since <YYYY-MM-DD a month back>      # 1 the order and shipping mail
+$S/mail.ts invoice <account> <mailbox> <id> <scratch>  # 2 the invoice PDF and its text
+$S/amazon.ts order <orderId> --pdf <out.pdf> --json    #   Amazon: order, tracking, invoice
+$S/boxette.ts phrases                                  # 3 Georgian descriptions from past filings
+$S/boxette.ts create spec.json                         # 4 a preview; on the user's yes, --yes
 ```
 
 - **0 Status first.** Tell the user its items before anything else, most urgent first. Orders not shipped yet are waiting, not work. A parcel or order that will never be filed here is silenced with `ledger.ts dismiss`, on the user's yes (`reference/status.md`).

@@ -7,7 +7,7 @@ Made up from end to end: Ana, her mailbox at `provider.test` and her order from 
 ## 1. Nothing yet
 
 ```console
-$ bun $S/setup.ts show
+$ $S/setup.ts show
 setup: no profile at ~/.config/amanati/profile.toml: begin with `setup.ts add forwarder`
 ```
 
@@ -18,7 +18,7 @@ The first forwarder begins the profile. Ana has Proton Pass's `pass-cli` install
 She has saved the login with Boxette's address, so the command, which names no forwarder, takes Boxette and asks for nothing. Had she stored logins at two forwarders' sites, it would ask which forwarder (`--forwarder`); two at Boxette's, which login, by number (`--login`); none, it would stop and say where to store one. The login is proven by signing in and reading the parcel list, and the office her parcels are collected from is read from her account.
 
 ```console
-$ bun $S/setup.ts add forwarder
+$ $S/setup.ts add forwarder
   ok   Boxette: login Parcels/Boxette, found by its address
   ok   Boxette: signed in, 0 parcels read
   ok   pick-up office: Office One, the account's own
@@ -32,7 +32,7 @@ No answer, one run. Had Boxette already carried parcels for her, they would be l
 An order has shipped to Ana's Boxette address, and she hands over its invoice PDF. It is transcribed as printed into a spec, [`sample-spec.json`](sample-spec.json): one order of two lines, $6.50 postage, $48.50 paid. Without `--yes`, `create` sends nothing.
 
 ```console
-$ bun $S/boxette.ts create spec.json
+$ $S/boxette.ts create spec.json
 Set for you, until you rule otherwise:
   postage is left out of a declaration — `setup.ts set declare.shipping true`
   what a gift card or store credit paid is left out of a declaration — `setup.ts set declare.gift_cards true`
@@ -55,7 +55,7 @@ Postage is left out of the declared value, the first of the rulings set for her,
 Nothing above needed one. With a mailbox the skill finds an order's mail itself; it is added when Ana wants that, from its address and the item holding its app password. The server comes from what the provider publishes; the folders to search, from what the server marks.
 
 ```console
-$ bun $S/setup.ts add mailbox ana@provider.test --login "Parcels/Mail"
+$ $S/setup.ts add mailbox ana@provider.test --login "Parcels/Mail"
   ok   provider: 2 folders answer
 The profile is ~/.config/amanati/profile.toml.
 ```
@@ -65,7 +65,7 @@ A received order's mail stays where it is. `setup.ts set mailboxes.provider.arch
 ## 5. What was set up
 
 ```console
-$ bun $S/setup.ts show
+$ $S/setup.ts show
 ~/.config/amanati/profile.toml
 secrets: proton-pass, the user's own session
 declare: shipping no, gift cards no

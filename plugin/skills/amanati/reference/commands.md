@@ -5,36 +5,36 @@
 `S` is the `scripts` folder, as in `SKILL.md`.
 
 ```bash
-bun $S/doctor.ts                            # every program, sign-in and mailbox, a line each with its fix; files nothing
-bun $S/setup.ts show                        # the profile, a line a part; add, set and remove are in reference/setup.md
-bun $S/boxette.ts me                        # room code, user id
-bun $S/boxette.ts list                      # parcels in flight; --all, or --status expected | warehouse | transit | arrived | all; --json
-bun $S/boxette.ts show <shipmentId>         # the edit form; once shipped, the read-only view
-bun $S/boxette.ts arrived [--all]           # in Tbilisi: freight unpaid, held at customs, not declared
-bun $S/boxette.ts check-track <code>        # exists | new
-bun $S/boxette.ts limits                    # 300 GEL limit, NBG rate, service prices; --json
-bun $S/boxette.ts update <shipmentId> spec.json                 # a preview; --yes sends
-bun $S/boxette.ts update <shipmentId> spec.json --replaces <expected>  # the same for a parcel listed under a new id: the expected one is deleted, its lines moved
-bun $S/boxette.ts delete <shipmentId>       # a preview; --yes deletes (expected parcels only, on the user's yes)
-bun $S/ledger.ts check                      # a verdict per forwarder, then entries its list contradicts and live parcels the ledger lacks
-bun $S/boxette.ts ledger-add entry.json     # a preview; --yes appends an entry by hand (reference/ledger.md)
-bun $S/camex.ts list [--all]                # Camex's parcels on their way; --all adds its history
-bun $S/camex.ts categories                  # Camex's package types, a spec's categoryId there
-bun $S/camex.ts update <id> spec.json       # a preview; --yes sends (a parcel not flown yet, or not declared yet)
-bun $S/camex.ts ledger-add entry.json       # the order lines of a parcel declared by hand; a preview until --yes
-bun $S/camex.ts ledger-move <advance> <id>  # a parcel declared in advance and listed under a new id on arrival: its ledger lines move there; a preview until --yes
-bun $S/usa2georgia.ts list [--all]          # USA2Georgia's parcels on their way; --all adds its latest received
-bun $S/usa2georgia.ts categories            # USA2Georgia's product codes, a spec's categoryId there, with what was filed under each
-bun $S/usa2georgia.ts update <id> spec.json # a preview; --yes sends (a parcel still expected, or not declared yet)
-bun $S/usa2georgia.ts ledger-add entry.json # the order lines of a parcel declared there by hand; a preview until --yes
-bun $S/usa2georgia.ts comment               # each parcel on its way with the comment its ledger lines give; --yes writes it where none is
-bun $S/boxette.ts login                     # signs in and caches the token; prints where, never the token
-bun $S/boxette.ts categories [--refresh]    # Boxette's category list; --refresh reads it again into the cache
-bun $S/ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; a parcel as status prints it, camex:2000000 (a bare id only with one forwarder)
-bun $S/mail.ts eml <account> <mailbox> <id> <out.eml>          # one raw message
-bun $S/mail.ts pdf <in.eml> <out.pdf>                           # a saved message, printed
-bun $S/mail.ts inbox <account> <query>                          # the inbox's matches, for archive (an opted-in mailbox only)
-bun $S/mail.ts archive <account> <id,id,…>                      # moves them to the mailbox's archive folder
+$S/doctor.ts                            # every program, sign-in and mailbox, a line each with its fix; files nothing
+$S/setup.ts show                        # the profile, a line a part; add, set and remove are in reference/setup.md
+$S/boxette.ts me                        # room code, user id
+$S/boxette.ts list                      # parcels in flight; --all, or --status expected | warehouse | transit | arrived | all; --json
+$S/boxette.ts show <shipmentId>         # the edit form; once shipped, the read-only view
+$S/boxette.ts arrived [--all]           # in Tbilisi: freight unpaid, held at customs, not declared
+$S/boxette.ts check-track <code>        # exists | new
+$S/boxette.ts limits                    # 300 GEL limit, NBG rate, service prices; --json
+$S/boxette.ts update <shipmentId> spec.json                 # a preview; --yes sends
+$S/boxette.ts update <shipmentId> spec.json --replaces <expected>  # the same for a parcel listed under a new id: the expected one is deleted, its lines moved
+$S/boxette.ts delete <shipmentId>       # a preview; --yes deletes (expected parcels only, on the user's yes)
+$S/ledger.ts check                      # a verdict per forwarder, then entries its list contradicts and live parcels the ledger lacks
+$S/boxette.ts ledger-add entry.json     # a preview; --yes appends an entry by hand (reference/ledger.md)
+$S/camex.ts list [--all]                # Camex's parcels on their way; --all adds its history
+$S/camex.ts categories                  # Camex's package types, a spec's categoryId there
+$S/camex.ts update <id> spec.json       # a preview; --yes sends (a parcel not flown yet, or not declared yet)
+$S/camex.ts ledger-add entry.json       # the order lines of a parcel declared by hand; a preview until --yes
+$S/camex.ts ledger-move <advance> <id>  # a parcel declared in advance and listed under a new id on arrival: its ledger lines move there; a preview until --yes
+$S/usa2georgia.ts list [--all]          # USA2Georgia's parcels on their way; --all adds its latest received
+$S/usa2georgia.ts categories            # USA2Georgia's product codes, a spec's categoryId there, with what was filed under each
+$S/usa2georgia.ts update <id> spec.json # a preview; --yes sends (a parcel still expected, or not declared yet)
+$S/usa2georgia.ts ledger-add entry.json # the order lines of a parcel declared there by hand; a preview until --yes
+$S/usa2georgia.ts comment               # each parcel on its way with the comment its ledger lines give; --yes writes it where none is
+$S/boxette.ts login                     # signs in and caches the token; prints where, never the token
+$S/boxette.ts categories [--refresh]    # Boxette's category list; --refresh reads it again into the cache
+$S/ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; a parcel as status prints it, camex:2000000 (a bare id only with one forwarder)
+$S/mail.ts eml <account> <mailbox> <id> <out.eml>          # one raw message
+$S/mail.ts pdf <in.eml> <out.pdf>                           # a saved message, printed
+$S/mail.ts inbox <account> <query>                          # the inbox's matches, for archive (an opted-in mailbox only)
+$S/mail.ts archive <account> <id,id,…>                      # moves them to the mailbox's archive folder
 ```
 
 A parcel added without tracking, or one Boxette added itself on arrival (`NOT DECLARED`), is finished with `update`: a full replacement, so the spec carries everything again; `"invoice": null` keeps the stored invoice. Read the dry run's change list before filing. "My US address" is the Pass item `Boxette Address` (or the Boxette profile); `me` prints the room number its line 2 carries.
@@ -43,6 +43,8 @@ A parcel added without tracking, or one Boxette added itself on arrival (`NOT DE
 
 | Symptom | What to do |
 |---|---|
+| "bun read … into this run" | The script was started as `bun <script>` in a folder holding a `bunfig.toml` or a `.env`, which bun read into it. Run it as its path (`$S/<script> …`): its first line starts bun so that it reads neither. |
+| "permission denied" on `$S/<script>` | The install lost the scripts' executable mode. Run `bun --no-env-file --config=/dev/null $S/<script> …` in its place, the same start as the script's first line, written whole. |
 | A sign-in fails, a program is missing, or the skill behaves like older code | `doctor.ts`: relay each `FIX` line. A `plugin` line names the update that brings the installed copy up to its source. |
 | "… token: … days left" as a `FIX` | The token nears its end: the line says how it is renewed (`reference/setup.md` § Changing it later). |
 | "amazon: … finish it in the Chromium window brought forward" | Amazon wants something only the user can give (captcha, SMS code, approval): tell the user; the run waits up to five minutes. Exit 2 means the wait ran out: the user finishes in the tab left open, then run it again (`stores/amazon.md`). |
