@@ -17,7 +17,8 @@ import { localPage, readLook, withPanels } from "./dashboard-page.ts";
 import { writeOwnerOnly } from "../core/files.ts";
 import type { LedgerEntry } from "../ledger/ledger-format.ts";
 import { readDismissals, readLedger } from "../ledger/ledger-store.ts";
-import type { ParcelSource, ParcelView } from "../core/parcel.ts";
+import type { Landing, ParcelSource, ParcelView } from "../core/parcel.ts";
+import { inAir } from "./flights.ts";
 import { mergeLines, sourcesFor } from "../forwarders/parcel-sources.ts";
 import type { Profile } from "../core/profile.ts";
 import { readState, saveState } from "../core/state.ts";
@@ -30,7 +31,7 @@ const PAGE_FILE = "dashboard.html";
 const SHIPPED = join(SKILL_DIR, "dashboard");
 export const shipped = (name: string): string => readFileSync(join(SHIPPED, name), "utf8");
 
-export type DashboardReads = { parcels: ParcelView[]; line: Line300; ledger: Map<string, LedgerEntry> };
+export type DashboardReads = { parcels: ParcelView[]; line: Line300; ledger: Map<string, LedgerEntry>; landings?: Landing[] };
 export type Written = { page: string; file: string; at: string; datasets: ReturnType<typeof buildDashboard>; handOver: boolean };
 
 // While a page of the user's waits for the data (the profile's [dashboard] url), or is still to be
@@ -44,11 +45,15 @@ const handOverPath = (): string => join(ensureCacheDir(), DASHBOARD_FOLDER, HAND
 // Stop hook knows the session by.
 export const handOverLine = (w: Written): string | null => (w.handOver ? `dashboard written ${w.at}, to hand over` : null);
 
-// Every forwarder's list, then their limits on the sign-in the lists made, and the ledger as it is.
+// Every forwarder's list, then their limits on the sign-in the lists made, the landings of those
+// that tell them apart while one of their parcels flies to an expected day, and the ledger as it is.
 export const readsOf = (profile: Profile, sources: ParcelSource[]): Promise<DashboardReads> =>
   Promise.all(sources.map((f) => f.parcels())).then(async (parcels) => ({
     parcels: parcels.flat(),
     line: mergeLines(await Promise.all(sources.map((f) => f.line()))),
+    landings: (
+      await Promise.all(sources.map((f, n) => (f.landings && parcels[n]!.some((v) => inAir(v) && v.eta) ? f.landings() : [])))
+    ).flat(),
     ledger: readLedger(profile.ledgerPath),
   }));
 
@@ -61,9 +66,10 @@ export async function writeDashboard(
   on: { installed: Addon[]; opts: Map<string, string>; out: string },
 ): Promise<Written> {
   const read = reads.then((r) => ({ parcels: r.parcels, ledger: r.ledger, sources, at: new Date().toISOString() }));
-  const [input, line, added, rooms] = await Promise.all([
+  const [input, line, landings, added, rooms] = await Promise.all([
     read,
     reads.then((r) => r.line),
+    reads.then((r) => r.landings ?? []),
     Promise.all(on.installed.map((a) => a.dashboard.extras(profile, on.opts, read))),
     reads.then(() => Promise.all(sources.map((f) => f.secrets()))),
   ]);
@@ -84,6 +90,7 @@ export async function writeDashboard(
     dismissed: readDismissals(profile.ledgerPath),
     mail,
     handoffs: keptHandoffs(state.handoffs),
+    landings,
     extras,
     at,
   });

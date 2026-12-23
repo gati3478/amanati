@@ -9,7 +9,7 @@ import { dirname, resolve } from "node:path";
 import { addons, type Filing } from "../addon/addon.ts";
 import { die } from "../core/cli.ts";
 import { NotFiled } from "../core/errors.ts";
-import type { Line } from "../core/invoice.ts";
+import { declare, type DeclarePolicy, type Line } from "../core/invoice.ts";
 import { rewriteDashboard } from "../dashboard/dashboard-write.ts";
 import { appendDismissal, appendEntry, readDismissals, readLedger } from "../ledger/ledger-store.ts";
 import { arrivalEntries, ledgerAddRefusal, type Keeps, type LedgerInput } from "../ledger/ledger-entry.ts";
@@ -18,6 +18,8 @@ import { CENTS, formatMinor, type Currency } from "../core/money.ts";
 import { isObject, parseKey, parseSpec, type Spec } from "../core/order.ts";
 import type { ParcelView } from "../core/parcel.ts";
 import type { Profile } from "../core/profile.ts";
+import { forwarderOf } from "./forwarder.ts";
+import { sourcesFor } from "./parcel-sources.ts";
 import { defaultsSaid, type Ruled } from "./rulings.ts";
 import { normalizeStored } from "../core/track.ts";
 
@@ -124,6 +126,64 @@ export function expectedView(e: LedgerDraft, id: number): ParcelView {
     readyForPickup: false,
     since: null,
   };
+}
+
+// An order's own figures, before any filing: no postage, and gift credit counted in, so no credit
+// refuses an order that declares nothing yet. A line's paid price is the same under any policy.
+const ORDER_ONLY: DeclarePolicy = { shipping: false, giftCards: true };
+
+// An order as a create of its spec would record it, for an add-on that plans ahead of the filing:
+// numbered NEW_PARCEL, its forwarder the one whose warehouse the ship-to address is, each line at
+// its paid price, as the filing will record it, and its parcel as that forwarder will list it. Its
+// declared figures are the order's own; the filing's come from the profile's policy. Refused once
+// the order has shipped: its filing records it then.
+export async function orderedEntry(profile: Profile, specPath: string): Promise<{ entry: LedgerEntry; listed: ParcelView }> {
+  const spec = parseSpec(await readSpec(specPath));
+  if (spec.trackCode) {
+    die("the order has shipped (its spec has a trackCode): file it with its forwarder's command");
+  }
+
+  if (!spec.shipTo) {
+    die("the spec needs shipTo, the address the order ships to as it prints it: its room code says whose warehouse");
+  }
+
+  const forwarder = await addressee(profile, spec.shipTo);
+  const d = declare(spec, spec.orders[0]!.currency, ORDER_ONLY);
+  const draft: LedgerDraft = {
+    forwarder,
+    trackCode: null,
+    currency: spec.orders[0]!.currency,
+    declared: d.declaredCents,
+    lines: d.lines.map((l) => ({
+      key: l.key,
+      title: l.title,
+      qty: l.qty,
+      paid: l.paid,
+      declared: l.declared,
+      ...(l.categoryId === null ? {} : { categoryId: l.categoryId }),
+    })),
+  };
+  return { entry: { ...draft, at: now(), parcel: NEW_PARCEL, event: "create" }, listed: expectedView(draft, NEW_PARCEL) };
+}
+
+// Whose warehouse an address is, by the room code it holds: the profile's codes first, then each
+// account's own, read live (Boxette's is never kept in the profile), until one holds it. A forwarder
+// without a script is refused: no filing would ever record the order.
+async function addressee(profile: Profile, shipTo: string[]): Promise<string> {
+  const listed = profile.forwarders.find((f) => forwarderOf(shipTo, [f]));
+  if (listed) {
+    return profile.scripted.some((s) => s.id === listed.id)
+      ? listed.id
+      : die(`ships to ${listed.name}'s warehouse, a forwarder without a script: no filing here records it`);
+  }
+
+  for (const source of sourcesFor(profile)) {
+    if (forwarderOf(shipTo, [{ id: source.forwarder, name: source.forwarder, roomCodes: await source.secrets() }])) {
+      return source.forwarder;
+    }
+  }
+
+  return die(`ships to an address with no forwarder's room code: ${shipTo.join(", ")}`);
 }
 
 // An order the address gate refused, recorded once so status stops raising its mail. A local record

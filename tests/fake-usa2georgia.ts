@@ -29,7 +29,7 @@ export type FakeU2g = {
   inTransit?: FakeShipment[];
   arrived?: FakeShipment[];
   received?: FakeShipment[];
-  flights?: { hawb: string; hawbDate: string; comments?: string }[];
+  flights?: { hawb: string; hawbDate: string; comments?: string; country?: string }[];
   miscount?: number; // added to every list's stated parcel count
   endSessionAt?: string; // a path answered 401 though signed in
   fail?: string; // a path answered 500 {success: false, error: {message}}
@@ -278,7 +278,7 @@ export function startFakeU2g(state: FakeU2g): {
       }
 
       if (path === "shipments/hawb/list") {
-        return ok({ shipments: (state.flights ?? []).map((f) => ({ comments: "", ...f, country: "DELAWARE", proxyCountry: "" })) });
+        return ok({ shipments: (state.flights ?? []).map((f) => ({ comments: "", country: "DELAWARE", proxyCountry: "", ...f })) });
       }
 
       if (path === "startup") {

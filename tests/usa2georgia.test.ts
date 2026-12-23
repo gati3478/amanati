@@ -182,6 +182,36 @@ describe("the flights' days", () => {
       eta(42),
     ]).toEqual(["2026-12-02", "2026-12-10", null, null, null, null, null, null, null, null]);
   });
+
+  // Read on 23-12-2026 across the list's 100 flights: 67 landed saying how many days early ("Arrived
+  // 4 Day Earlier", the day always singular), 18 saying only "Arrived.", 15 in the air.
+  test("a landed flight says how it came against the day it was expected: so many days early, or only that it arrived; its day is the delivery's, its origin the flight's", () => {
+    const landing = (comments: unknown, country: unknown = "DELAWARE") =>
+      parseFlights({ shipments: [{ hawb: "H0000001", hawbDate: "November 18, 2026", comments, country }] }).get("H0000001")!.landing ??
+      null;
+    const at = (day: string) => `Delivery of Parcels Will Start from ${day}, at 4:00 PM.`;
+    expect([
+      landing(`Arrived 4 Day Earlier. ${at("December 16, 2026")}`),
+      landing(`Arrived 2 Days Earlier. ${at("December 1, 2026")}`),
+      landing(`Arrived. ${at("November 25, 2026")}`, "GREECE"),
+    ]).toEqual([
+      { forwarder: "usa2georgia", origin: "DELAWARE", of: "flight", day: "2026-12-16", after: -4, stated: true },
+      { forwarder: "usa2georgia", origin: "DELAWARE", of: "flight", day: "2026-12-01", after: -2, stated: true },
+      { forwarder: "usa2georgia", origin: "GREECE", of: "flight", day: "2026-11-25", after: 0, stated: false },
+    ]);
+    // Anything else is no landing: in the air, another wording, no day it is handed out, no origin.
+    expect([
+      landing("Expected Arrival: December 2, 2026. "),
+      landing(`Arrived 2 Days Later. ${at("December 1, 2026")}`),
+      landing(`Arrived Earlier. ${at("December 1, 2026")}`),
+      landing(`Not Arrived. ${at("December 1, 2026")}`),
+      landing("Arrived 4 Day Earlier. "),
+      landing(`Arrived 4 Day Earlier. ${at("Decembre 16, 2026")}`),
+      landing(`Arrived 4 Day Earlier. ${at("December 16, 2026")}`, null),
+      landing(`Arrived 4 Day Earlier. ${at("December 16, 2026")}`, " "),
+      landing(undefined),
+    ]).toEqual([null, null, null, null, null, null, null, null, null]);
+  });
 });
 
 describe("a parcel's view", () => {
@@ -358,6 +388,24 @@ describe("the source", () => {
       await asked([parcel({ stage: "delivered" }), parcel({ stage: "expected", flight: null })]),
       await asked([]),
     ]).toEqual(["flights", "flights owes", "", ""]);
+  });
+
+  test("its landings are its landed flights', from the one read of the flight list its parcels made", async () => {
+    const landing = { forwarder: "usa2georgia", origin: "DELAWARE", of: "flight", day: "2026-11-30", after: -2, stated: true } as const;
+    const calls: string[] = [];
+    const source = u2gSource({
+      ...client([parcel({})]),
+      flights: async () => {
+        calls.push("flights");
+        return new Map([
+          ["H0000001", { left: "2026-11-18", eta: "2026-12-02" }],
+          ["H0000000", { left: "2026-11-16", eta: null, landing }],
+        ]);
+      },
+    } as unknown as Usa2Georgia);
+    await source.parcels();
+    expect(await source.landings!()).toEqual([landing]);
+    expect(calls).toEqual(["flights"]);
   });
 
   test("an arrived parcel's freight is paid when the account owes nothing", async () => {
@@ -619,6 +667,22 @@ describe("the client", () => {
         )
       ).map,
     ).toEqual([["H0000001", { left: "2026-11-18", eta: "2026-12-02" }]]);
+    const landed = {
+      hawb: "H0000002",
+      hawbDate: "November 16, 2026",
+      comments: "Arrived 2 Day Earlier. Delivery of Parcels Will Start from November 28, 2026, at 4:00 PM.",
+      country: "GREECE",
+    };
+    expect((await withClient(site({ flights: [landed] }), "flights")).map).toEqual([
+      [
+        "H0000002",
+        {
+          left: "2026-11-16",
+          eta: null,
+          landing: { forwarder: "usa2georgia", origin: "GREECE", of: "flight", day: "2026-11-28", after: -2, stated: true },
+        },
+      ],
+    ]);
     expect((await withClient(site({ suite: " UG0000 " }), "roomCode")).got).toBe("UG0000");
     expect((await withClient(site({ suite: " " }), "roomCode")).error).toBe("USA2Georgia's account data has no room code");
   });

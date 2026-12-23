@@ -46,21 +46,25 @@ export function camexSource(cx: Camex, rates: () => Promise<Line300["rates"]> = 
 }
 
 // USA2Georgia states neither the line nor a rate either. Its received list is read only as far as
-// its latest page, and its lists carry no category (a filing's ledger entry does).
+// its latest page, and its lists carry no category (a filing's ledger entry does). Its landings are
+// its landed flights', from the same read of the flight list as its parcels' days.
 export function u2gSource(ug: Usa2Georgia, rates: () => Promise<Line300["rates"]> = nbgRates): ParcelSource {
+  let read: ReturnType<Usa2Georgia["flights"]> | null = null;
+  const flightList = (): ReturnType<Usa2Georgia["flights"]> => (read ??= ug.flights());
   return {
     forwarder: U2G_ID,
     keepsDelivered: false,
     parcels: async () => {
       const parcels = await ug.parcels();
       // The flights' days date only a parcel on a flight: without one, the request is not made.
-      const flights = parcels.some((p) => p.flight && p.stage !== "delivered") ? await ug.flights() : new Map();
+      const flights = parcels.some((p) => p.flight && p.stage !== "delivered") ? await flightList() : new Map();
       // Freight is known only for the account as a whole, and matters only for a parcel in Tbilisi.
       const settled = parcels.some((p) => p.stage === "arrived") && !(await ug.owes());
       return parcels.map((p) => u2gView(p, flights, settled));
     },
     line: async () => ({ limitGel: CUSTOMS_LINE_GEL, rates: await rates() }),
     secrets: async () => [await ug.roomCode()],
+    landings: async () => [...(await flightList()).values()].flatMap((f) => (f.landing ? [f.landing] : [])),
   };
 }
 

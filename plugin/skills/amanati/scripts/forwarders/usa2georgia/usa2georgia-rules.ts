@@ -7,7 +7,7 @@
 
 import { ParcelError } from "../../core/errors.ts";
 import { CENTS, type Currency } from "../../core/money.ts";
-import type { ParcelView, STAGES } from "../../core/parcel.ts";
+import type { Landing, ParcelView, STAGES } from "../../core/parcel.ts";
 
 export const U2G_ID = "usa2georgia";
 export const U2G_NAME = "USA2Georgia";
@@ -140,11 +140,27 @@ const dayOf = (m: RegExpExecArray | null): string | null => {
 // 2026. ", or when late "… Expected package delivery date: December 10, 2026. ". A landed one says
 // "Arrived …" and gives none (read 29-11-2026 across the list's 100 flights).
 const EXPECTED = new RegExp(`(?:Expected Arrival|Expected package delivery date): ${DAY.source}\\.`);
+// A landed one says how it came against that day, then the day its parcels are handed out: "Arrived
+// 4 Day Earlier. Delivery of Parcels Will Start from December 16, 2026, at 4:00 PM.", or only
+// "Arrived. Delivery …" (read 23-12-2026 across the list's 100 flights: 67 and 18, "Day" always singular).
+const LANDED = new RegExp(`^Arrived(?: (\\d+) Days? Earlier)?\\. Delivery of Parcels Will Start from ${DAY.source},`);
 
-export type Flight = { left: string; eta: string | null };
+// `landing`: a landed flight's, from its comment and the warehouse it flew from (`country`).
+export type Flight = { left: string; eta: string | null; landing?: Landing };
 
-// `shipments/hawb/list`: the latest flights, the day each left and the day it is expected. A flight
-// it does not name, or whose day of leaving is written another way, is not one.
+function landingOf(comments: string, country: unknown): Landing | null {
+  const m = LANDED.exec(comments);
+  const day = m ? dayOf(DAY.exec(m[0])) : null;
+  if (!m || !day || typeof country !== "string" || country.trim() === "") {
+    return null;
+  }
+
+  const stated = m[1] !== undefined;
+  return { forwarder: U2G_ID, origin: country, of: "flight", day, after: stated ? 0 - Number(m[1]) : 0, stated };
+}
+
+// `shipments/hawb/list`: the latest flights, the day each left and the day it is expected, or how it
+// landed. A flight it does not name, or whose day of leaving is written another way, is not one.
 export function parseFlights(data: unknown): Map<string, Flight> {
   const days = new Map<string, Flight>();
   const flights = isObject(data) && Array.isArray(data.shipments) ? data.shipments : [];
@@ -154,8 +170,10 @@ export function parseFlights(data: unknown): Map<string, Flight> {
         ? dayOf(new RegExp(`^${DAY.source}$`).exec(f.hawbDate))
         : null;
     if (left) {
-      const comments = (f as { comments?: unknown }).comments;
-      days.set((f as { hawb: string }).hawb.trim(), { left, eta: typeof comments === "string" ? dayOf(EXPECTED.exec(comments)) : null });
+      const raw = (f as { comments?: unknown }).comments;
+      const comments = typeof raw === "string" ? raw : "";
+      const landing = landingOf(comments, (f as { country?: unknown }).country);
+      days.set((f as { hawb: string }).hawb.trim(), { left, eta: dayOf(EXPECTED.exec(comments)), ...(landing ? { landing } : {}) });
     }
   }
 

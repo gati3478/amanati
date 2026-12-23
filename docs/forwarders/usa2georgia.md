@@ -11,7 +11,7 @@ The skill requests only the rows marked ✓. The rest are listed so that none is
 | ✓ `POST auth/login` | signs in (seen) |
 | ✓ `GET auth/me` | reads the account: room code, name, phone (seen) |
 | ✓ `GET packages/awaiting`, `warehouse`, `in-transit`, `arrived`, `received` | read a stage's parcels (seen) |
-| ✓ `GET shipments/hawb/list` | reads the latest flights, the day each left and the day each is expected (seen) |
+| ✓ `GET shipments/hawb/list` | reads the latest flights, the day each left and the day each is expected, or how each landed (seen) |
 | ✓ `GET startup?include=balance` | reads the balance and what the account owes (seen, with nothing owed) |
 | `GET packages/summary` | reads the five lists' counts (seen) |
 | ✓ `GET packages/<id>/declaration`, `…/orders` | read one parcel's stored declaration and its uploaded files (seen) |

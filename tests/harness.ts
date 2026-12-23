@@ -14,6 +14,8 @@ export const PLUGIN_ROOT = join(REPO_ROOT, "plugin");
 export const SKILL_ROOT = join(PLUGIN_ROOT, "skills", "amanati");
 export const SCRIPTS = join(SKILL_ROOT, "scripts");
 export const FIXTURES = join(import.meta.dir, "fixtures");
+// The preload that stops a script's clock at FAKE_NOW (fake-clock.ts), for BUN_OPTIONS.
+export const FAKE_CLOCK = join(import.meta.dir, "fake-clock.ts");
 
 // tests/setup.ts removes these after the tests (bunfig.toml preloads it): `bun test` fires no
 // process exit event.

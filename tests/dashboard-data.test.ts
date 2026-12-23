@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { boxetteView, type Limits, type ListedParcel } from "../plugin/skills/amanati/scripts/forwarders/boxette/boxette-rules.ts";
-import type { ParcelView } from "../plugin/skills/amanati/scripts/core/parcel.ts";
+import type { Landing, ParcelView } from "../plugin/skills/amanati/scripts/core/parcel.ts";
 import type { Loose } from "./specs.ts";
 import {
   buildDashboard as whole,
@@ -704,10 +704,41 @@ describe("flights", () => {
         days: null,
         basis: null,
         inside: null,
+        unstated: null,
+        recordOf: null,
+        recordFrom: null,
         today: "2026-11-17",
       },
     ]);
     expect(rows("2026-11-17T21:00:00Z")[0]!.today).toBe("2026-11-18");
+  });
+
+  // USA2Georgia's flights land from several warehouses, each with its own record.
+  test("a record of flights says the place it rests on, as a word; one of parcels, and a lane with no record, none", () => {
+    const at = (n: number, stated = true): Landing => ({
+      forwarder: "usa2georgia",
+      origin: "DELAWARE",
+      of: "flight",
+      day: `2026-10-${String(10 + n).padStart(2, "0")}`,
+      after: stated ? -2 : 0,
+      stated,
+    });
+    const u2g = { ...flying(1), forwarder: "usa2georgia", origin: "DELAWARE" };
+    const landings = [...Array.from({ length: 9 }, (_, n) => at(n)), at(9, false)];
+    const [row] = whole(input({ parcels: [u2g], landings })).flights.rows;
+    expect(row).toMatchObject({
+      earliest: "2026-11-19",
+      likely: "2026-11-19",
+      basis: 10,
+      inside: 90,
+      unstated: 1,
+      recordOf: "flight",
+      recordFrom: "Delaware",
+    });
+    const named = (origin: string) =>
+      whole(input({ parcels: [{ ...u2g, origin }], landings: landings.map((l) => ({ ...l, origin })) })).flights.rows[0]!.recordFrom;
+    expect([named("NEW JERSEY"), named("Hong Kong"), named("uk")]).toEqual(["New Jersey", "Hong Kong", "uk"]);
+    expect(whole(input({ parcels: [{ ...u2g, origin: "TURKEY" }], landings })).flights.rows[0]!.recordFrom).toBeNull();
   });
 
   test("a forwarder's hue is its place in the profile; one the profile does not name comes after", () => {
@@ -755,7 +786,7 @@ describe("what a newer page reads", () => {
 
   test("the limits row says which shape the export has, so an older page can say it is older than its data", () => {
     expect(all({}).limits.rows[0]!.schema).toBe(SCHEMA);
-    expect(SCHEMA).toBe(2);
+    expect(SCHEMA).toBe(3);
   });
 
   test("a parcel in the air says when it lands, as its lane does; one not in the air says nothing", () => {

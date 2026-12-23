@@ -248,6 +248,8 @@
   <span data-word="in-transit">in transit</span>
   <span data-word="today">today</span>
   <span data-word="record">{forwarder}: {inside} % of its last {basis} parcels landed inside the window, on or before the day it expected.</span>
+  <span data-word="record-flights">{forwarder}, from {from}: {inside} % of its last {basis} flights landed inside the window, on or before the day it expected, by its own notes.</span>
+  <span data-word="record-flights-floor">{forwarder}, from {from}: at least {inside} % of its last {basis} flights landed inside the window, by its own notes; for {unstated} of them the note says only “arrived”.</span>
   <span data-word="sr-lane">{forwarder}: {parcels}, flew {day}. {arrival}</span>
   <span data-word="sr-lane-unflown">{forwarder}: {parcels}, no flight day. {arrival}</span>
   <span data-word="sr-ahead">Lands {window}, most likely {day}.</span>
@@ -328,7 +330,7 @@
 
   // The export this page was written for (dashboard-data.ts, SCHEMA): a higher one may hold what
   // this page cannot draw, and the page then says it is the older of the two.
-  const SCHEMA = 2;
+  const SCHEMA = 3;
   const HOUR_MS = 3600000;
   const DAY_MS = 86400000;
   const CAP = 1.5; // a meter's scale ends at 1.5 × the line; a sum past it runs to the edge
@@ -654,8 +656,21 @@
       };
 
       const { ticks, today } = views.axis(rows, w);
-      const records = rows.filter((r, n) => r.basis !== null && rows.findIndex((x) => x.forwarder === r.forwarder && x.basis !== null) === n);
-      const record = (r) => phrase(w("record"), { forwarder: mark(r, "forwarder", r.forwarder), inside: mark(r, "inside", String(r.inside)), basis: mark(r, "basis", String(r.basis)) });
+      // One note per record: a forwarder's, or one of its origins' (recordFrom, from SCHEMA 3).
+      const records = rows.filter(
+        (r, n) => r.basis !== null && rows.findIndex((x) => x.forwarder === r.forwarder && x.recordFrom === r.recordFrom && x.basis !== null) === n,
+      );
+      const record = (r) => {
+        const said = { forwarder: mark(r, "forwarder", r.forwarder), inside: mark(r, "inside", String(r.inside)), basis: mark(r, "basis", String(r.basis)) };
+        if (r.recordOf !== "flight") {
+          return phrase(w("record"), said);
+        }
+
+        const from = { from: mark(r, "recordFrom", r.recordFrom) };
+        return r.unstated
+          ? phrase(w("record-flights-floor"), { ...said, ...from, unstated: mark(r, "unstated", String(r.unstated)) })
+          : phrase(w("record-flights"), { ...said, ...from });
+      };
       return [
         h("div", { class: "pd-axis", "aria-hidden": "true" }, h("div", { class: "pd-scale" }, ticks)),
         h("ul", { class: "pd-flights" }, rows.map(lane)),

@@ -1,10 +1,10 @@
 // flights.ts — the dashboard's timeline (docs/DECISIONS.md § The dashboard): the parcels in the air
 // as flights, each with the day its forwarder expects it in Tbilisi where one is given, and a
-// window around that day from how the forwarder's own landed parcels kept it. Nothing is
-// invented: a forwarder that gives no expected day gets no window and no day. Pure.
+// window around that day from how the forwarder's own landed parcels, or flights, kept it. Nothing
+// is invented: a forwarder that gives no expected day gets no window and no day. Pure.
 
 import { DAY_MS, ISO_DAY_LENGTH } from "../core/calendar.ts";
-import type { ParcelView } from "../core/parcel.ts";
+import type { Landing, ParcelView } from "../core/parcel.ts";
 
 // A record is the last this many landings; fewer than RECORD_MIN say too little to draw a window.
 export const RECORD_SIZE = 100;
@@ -13,10 +13,12 @@ const EARLY_PERCENTILE = 0.1;
 const MEDIAN = 0.5;
 const PERCENT = 100;
 
-// How a forwarder's landed parcels came against the day it expected them, in days (−2: two days
-// early). `early` and `likely` never pass the expected day: it is the window's end, and a parcel
-// after it is late. `inside`: the percentage of the record that landed in that window.
-export type ArrivalRecord = { basis: number; early: number; likely: number; inside: number };
+// How a forwarder's landed parcels, or flights from one origin, came against the day it expected
+// them, in days (−2: two days early). `early` and `likely` never pass the expected day: it is the
+// window's end, and a landing after it is late. `inside`: the percentage of the record that landed
+// in that window, counting only landings that said by how much; `unstated` said only that they
+// arrived, so where there are any, `inside` is a floor.
+export type ArrivalRecord = { basis: number; early: number; likely: number; inside: number; unstated: number; of: Landing["of"] };
 
 export const LANE_STATES = ["ahead", "likely", "due", "due-today", "late", "open", "unknown"] as const;
 type LaneState = (typeof LANE_STATES)[number];
@@ -38,6 +40,8 @@ export type Lane = {
   days: number | null;
   basis: number | null;
   inside: number | null;
+  unstated: number | null;
+  recordOf: Landing["of"] | null;
 };
 
 const serial = (day: string): number => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
@@ -51,34 +55,58 @@ export const inAir = (v: ParcelView): boolean => v.stage === "transit" && !v.lan
 // The flight a parcel in the air is on, as far as its forwarder's list tells flights apart.
 export const laneKey = (v: ParcelView): string => [v.forwarder, v.origin ?? "", v.since ?? "", v.eta ?? ""].join("|");
 
-// The record of the parcels given (one forwarder's), from those that carry both days.
-export function arrivalRecord(views: ParcelView[]): ArrivalRecord | null {
-  const diffs = views
+// The landings among parcel views: those that carry both days.
+export const parcelLandings = (views: ParcelView[]): Landing[] =>
+  views
     .filter((v) => v.eta && v.landed)
-    .sort((a, b) => b.landed!.localeCompare(a.landed!))
-    .slice(0, RECORD_SIZE)
-    .map((v) => serial(v.landed!) - serial(v.eta!));
-  if (diffs.length < RECORD_MIN) {
+    .map((v) => ({
+      forwarder: v.forwarder,
+      origin: v.origin ?? null,
+      of: "parcel",
+      day: v.landed!,
+      after: serial(v.landed!) - serial(v.eta!),
+      stated: true,
+    }));
+
+// The record of the landings given (one forwarder's, from one origin), the latest first. One that
+// said only that it arrived counts as on the day, which no window can pass, and never as inside;
+// a record none of whose landings said by how much is none.
+export function arrivalRecord(landings: Landing[]): ArrivalRecord | null {
+  const latest = [...landings].sort((a, b) => b.day.localeCompare(a.day)).slice(0, RECORD_SIZE);
+  if (latest.length < RECORD_MIN || !latest.some((l) => l.stated)) {
     return null;
   }
 
-  const sorted = [...diffs].sort((a, b) => a - b);
+  const sorted = latest.map((l) => l.after).sort((a, b) => a - b);
   const early = Math.min(0, at(sorted, EARLY_PERCENTILE));
   const likely = Math.min(0, at(sorted, MEDIAN));
-  const inside = diffs.filter((d) => d >= early && d <= 0).length;
-  return { basis: diffs.length, early, likely, inside: Math.round((inside / diffs.length) * PERCENT) };
+  const inside = latest.filter((l) => l.stated && l.after >= early && l.after <= 0).length;
+  return {
+    basis: latest.length,
+    early,
+    likely,
+    inside: Math.round((inside / latest.length) * PERCENT),
+    unstated: latest.filter((l) => !l.stated).length,
+    of: latest[0]!.of,
+  };
 }
+
+// A record is one forwarder's from one origin.
+const recordKey = (l: { forwarder: string; origin: string | null }): string => `${l.forwarder}|${l.origin ?? ""}`;
 
 // Every flight among the views, in order: those with an expected day, the earliest first; then
 // open ones, the oldest flight first; then those with no flight day. `today` is a Tbilisi day.
-export function lanes(views: ParcelView[], today: string): Lane[] {
+// `given`: the landings a forwarder tells apart from its parcels (ParcelSource.landings).
+export function lanes(views: ParcelView[], today: string, given: Landing[] = []): Lane[] {
+  const landings = [...parcelLandings(views), ...given];
   const records = new Map<string, ArrivalRecord | null>();
-  const recordOf = (forwarder: string): ArrivalRecord | null => {
-    if (!records.has(forwarder)) {
-      records.set(forwarder, arrivalRecord(views.filter((v) => v.forwarder === forwarder)));
+  const recordOf = (v: ParcelView): ArrivalRecord | null => {
+    const key = recordKey({ forwarder: v.forwarder, origin: v.origin ?? null });
+    if (!records.has(key)) {
+      records.set(key, arrivalRecord(landings.filter((l) => recordKey(l) === key)));
     }
 
-    return records.get(forwarder)!;
+    return records.get(key)!;
   };
 
   const groups = new Map<string, [ParcelView, ...ParcelView[]]>();
@@ -89,13 +117,13 @@ export function lanes(views: ParcelView[], today: string): Lane[] {
   const all = [...groups.values()].map(([v, ...rest]): Lane => {
     const base = { key: laneKey(v), forwarder: v.forwarder, origin: v.origin ?? null, flew: v.since, parcels: rest.length + 1 };
     if (!v.eta) {
-      const none = { earliest: null, likely: null, expected: null, basis: null, inside: null };
+      const none = { earliest: null, likely: null, expected: null, basis: null, inside: null, unstated: null, recordOf: null };
       return v.since
         ? { ...base, ...none, state: "open", days: serial(today) - serial(v.since) }
         : { ...base, ...none, state: "unknown", days: null };
     }
 
-    const r = recordOf(v.forwarder);
+    const r = recordOf(v);
     const likely = r ? shift(v.eta, r.likely) : null;
     const t = serial(today);
     const state: LaneState =
@@ -117,6 +145,8 @@ export function lanes(views: ParcelView[], today: string): Lane[] {
       days: state === "late" ? t - serial(v.eta) : null,
       basis: r?.basis ?? null,
       inside: r?.inside ?? null,
+      unstated: r?.unstated ?? null,
+      recordOf: r?.of ?? null,
     };
   });
 

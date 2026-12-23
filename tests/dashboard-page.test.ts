@@ -504,6 +504,47 @@ describe("the timeline", () => {
     expect(texts(classed(tree([d.flights[0]!, { ...d.flights[0]!, lane: "boxette||2026-11-12|2026-11-23" }]), "pd-note"))).toEqual(notes);
   });
 
+  // USA2Georgia's record rests on its flights' notes, one per warehouse; a note that says only
+  // "Arrived." gives no day, so the share counted from the others is a floor.
+  test("a record of flights, once per place it rests on: by its own notes, and at least so much where some said only that they arrived", () => {
+    const flight = (lane: string, from: string, unstated: number) => ({
+      ...d.flights[0]!,
+      lane,
+      forwarder: "USA2Georgia",
+      hue: 1,
+      basis: 46,
+      inside: 93,
+      unstated,
+      recordOf: "flight",
+      recordFrom: from,
+    });
+    const rows = [d.flights[0]!, flight("a", "Delaware", 1), flight("b", "Delaware", 1), flight("c", "Turkey", 0)];
+    expect(texts(classed(tree(rows), "pd-note"))).toEqual([
+      "Boxette: 100 % of its last 10 parcels landed inside the window, on or before the day it expected.",
+      "USA2Georgia, from Delaware: at least 93 % of its last 46 flights landed inside the window, by its own notes; for 1 of them the note says only \u201carrived\u201d.",
+      "USA2Georgia, from Turkey: 93 % of its last 46 flights landed inside the window, on or before the day it expected, by its own notes.",
+    ]);
+    expect(
+      classed(tree(rows), "pd-note")
+        .flatMap((n) => all(n))
+        .filter((n) => n.attrs["data-field"])
+        .map((n) => `${n.attrs["data-field"]}@${n.attrs["data-where"]}`),
+    ).toEqual([
+      "forwarder@lane=boxette||2026-11-10|2026-11-21",
+      "inside@lane=boxette||2026-11-10|2026-11-21",
+      "basis@lane=boxette||2026-11-10|2026-11-21",
+      "forwarder@lane=a",
+      "recordFrom@lane=a",
+      "inside@lane=a",
+      "basis@lane=a",
+      "unstated@lane=a",
+      "forwarder@lane=c",
+      "recordFrom@lane=c",
+      "inside@lane=c",
+      "basis@lane=c",
+    ]);
+  });
+
   test("every state in words; a window's days within a month, across two, or one day", () => {
     const lane = d.flights[0];
     const says = (over: Record<string, unknown>) => lanesOf([{ ...lane, ...over }])[0]!.slice(2);

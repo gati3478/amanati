@@ -10,7 +10,7 @@ export { TIER, type Extras, type TodoKind, type TodoRow } from "../dashboard/das
 export { rewriteDashboard } from "../dashboard/dashboard-write.ts";
 export { ParcelError } from "../core/errors.ts";
 export { writeOwnerOnly } from "../core/files.ts";
-export { NEW_PARCEL } from "../forwarders/filing.ts";
+export { NEW_PARCEL, orderedEntry } from "../forwarders/filing.ts";
 export { ledgerId, type LedgerEntry, type LedgerLine } from "../ledger/ledger-format.ts";
 export { readLedger } from "../ledger/ledger-store.ts";
 export { CENTS, CURRENCY_SYMBOL, formatMinor } from "../core/money.ts";

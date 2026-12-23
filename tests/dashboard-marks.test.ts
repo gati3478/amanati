@@ -17,6 +17,9 @@ beforeAll(() => setSystemTime(new Date(AT)));
 afterAll(() => setSystemTime());
 const busy = buildDashboard(scene("busy", AT));
 const rows = (id: keyof typeof busy) => busy[id].rows as Record<string, unknown>[];
+// The same day without USA2Georgia's landed flights: its lane has the expected day alone.
+const lone = buildDashboard({ ...scene("busy", AT), landings: [] });
+const loneRows = (id: keyof typeof lone) => lone[id].rows as Record<string, unknown>[];
 
 type El = Exclude<Node, string>;
 const cls = (n: El): string => String(n.attrs.class ?? "");
@@ -60,12 +63,15 @@ describe("to do", () => {
 
 describe("a parcel's row", () => {
   const tree = views.parcels(rows("parcels"), rows("lines"), rows("todo"), COLORS, word);
-  const rowOf = (label: string): El => having(tree, "pd-row").find((r) => textOf(one(r, "pd-label")) === label)!;
-  const when = (label: string): string => textOf(one(rowOf(label), "pd-when"));
+  const rowOf = (label: string, t: Node[] = tree): El => having(t, "pd-row").find((r) => textOf(one(r, "pd-label")) === label)!;
+  const when = (label: string, t: Node[] = tree): string => textOf(one(rowOf(label, t), "pd-when"));
 
   test("says when it lands, or where it waits, in the page's words: never a stage's id, never a bare day", () => {
     expect(when("store.moma.org …4335")).toBe("lands 14–17 Dec");
-    expect(when("perfume.example …5758")).toBe("lands 19 Dec");
+    expect(when("perfume.example …5758")).toBe("lands 12–19 Dec");
+    expect(when("perfume.example …5758", views.parcels(loneRows("parcels"), loneRows("lines"), loneRows("todo"), COLORS, word))).toBe(
+      "lands 19 Dec",
+    );
     expect(when("decants.example …6781")).toBe("+2 d late");
     expect(when("uniqlo.example …7568")).toBe("4 days in the air");
     expect(when("crystals.example …3333")).toBe("at forwarder since 9 Dec");
@@ -234,9 +240,13 @@ describe("no meaning by colour alone", () => {
     expect(read).toEqual([
       "Boxette: 1 parcel, flew 28 Nov. 2 days late: it was expected 10 Dec.",
       "Boxette: 2 parcels, flew 6 Dec. Lands 14–17 Dec, most likely 16 Dec.",
-      "USA2Georgia: 1 parcel, flew 5 Dec. Lands by 19 Dec.",
+      "USA2Georgia: 1 parcel, flew 5 Dec. Lands 12–19 Dec, most likely 15 Dec.",
       "Camex: 1 parcel, flew 8 Dec. 4 days in the air, no arrival day given.",
     ]);
+    const alone = views.flights(loneRows("flights"), loneRows("parcels"), COLORS, word);
+    expect(having(alone, "pd-lane").map((lane) => textOf(one(lane, "pd-sr")))[2]).toBe(
+      "USA2Georgia: 1 parcel, flew 5 Dec. Lands by 19 Dec.",
+    );
     for (const lane of having(lanes, "pd-lane")) {
       const seen = lane.children.filter((c): c is El => typeof c !== "string" && !cls(c).includes("pd-sr"));
       expect(seen.every((c) => c.attrs["aria-hidden"] === "true")).toBe(true);

@@ -35,6 +35,18 @@ export type ParcelView = {
   origin?: string; // where it flies from, for a forwarder with several warehouses: parcels of two origins never share a flight
 };
 
+// A parcel or flight that landed in Tbilisi, as its forwarder tells it: the day it was handed out,
+// and how many days after the day the forwarder expected it (−2: two days early). `stated` is false
+// where the forwarder said only that it arrived: not early, and how late it does not say (`after` 0).
+export type Landing = {
+  forwarder: string;
+  origin: string | null;
+  of: "parcel" | "flight";
+  day: string;
+  after: number;
+  stated: boolean;
+};
+
 // One forwarder's side of the seam: its parcels, and the customs line at its rates.
 export interface ParcelSource {
   readonly forwarder: string;
@@ -50,6 +62,9 @@ export interface ParcelSource {
   // Only for a source that keeps its sign-in between runs: signs in again with the profile's
   // login, so a check proves that login and not the sign-in kept.
   relogin?(): Promise<void>;
+  // Only for a source whose flights say how they landed, where its parcels' own days do not: the
+  // latest that landed. Asked while one of its parcels is in the air with an expected day.
+  landings?(): Promise<Landing[]>;
 }
 
 // Two parcels of one forwarder may share a flight unless both name an origin and the two differ: one

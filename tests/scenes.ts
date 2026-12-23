@@ -6,7 +6,7 @@ import type { Line300 } from "../plugin/skills/amanati/scripts/core/customs.ts";
 import { tbilisiDay } from "../plugin/skills/amanati/scripts/core/calendar.ts";
 import { NO_EXTRAS, type DashboardInput, type Extras } from "../plugin/skills/amanati/scripts/dashboard/dashboard-data.ts";
 import type { LedgerEntry } from "../plugin/skills/amanati/scripts/ledger/ledger-format.ts";
-import type { ParcelView } from "../plugin/skills/amanati/scripts/core/parcel.ts";
+import type { Landing, ParcelView } from "../plugin/skills/amanati/scripts/core/parcel.ts";
 
 export const SCENES = ["busy", "one", "empty"] as const;
 export type SceneName = (typeof SCENES)[number];
@@ -70,6 +70,18 @@ const landed = (day: (n: number) => string): ParcelView[] =>
     }),
   );
 
+// A forwarder's flights that landed, as their notes tell them (USA2Georgia's, from one warehouse):
+// one to seven days early, every fifteenth saying only that it arrived.
+const flown = (day: (n: number) => string): Landing[] =>
+  Array.from({ length: 30 }, (_, n) => ({
+    forwarder: "usa2georgia",
+    origin: "DELAWARE",
+    of: "flight",
+    day: day(-3 - n),
+    after: n % 15 === 7 ? 0 : -(1 + ((n * 3) % 7)),
+    stated: n % 15 !== 7,
+  }));
+
 // A year of parcel money by month, for a page whose add-on reads a budget.
 export const monthsFrom = (at: string): Extras["months"] => {
   const [year, month] = tbilisiDay(at).split("-").map(Number);
@@ -130,6 +142,7 @@ export function scene(name: SceneName, at: string, extras: Extras = NO_EXTRAS): 
     declared: 8762,
     since: day(-7),
     eta: day(7),
+    origin: "DELAWARE",
   });
   const coat = view({
     forwarder: "camex",
@@ -181,6 +194,7 @@ export function scene(name: SceneName, at: string, extras: Extras = NO_EXTRAS): 
   return {
     ...base,
     parcels,
+    landings: flown(day),
     ledger: new Map([
       entry(moma, at, [
         ["Sky Umbrella", 1, 3600],

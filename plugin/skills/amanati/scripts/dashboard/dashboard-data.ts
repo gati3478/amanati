@@ -18,7 +18,7 @@ import {
   type Line300,
 } from "../core/customs.ts";
 import { ledgerId, type Dismissal, type LedgerEntry } from "../ledger/ledger-format.ts";
-import { flightGroups, neighboursOf, STAGES, type ParcelView } from "../core/parcel.ts";
+import { flightGroups, neighboursOf, STAGES, type Landing, type ParcelView } from "../core/parcel.ts";
 import { DAY_MS, isIsoDay, shortDay, tbilisiDay } from "../core/calendar.ts";
 import { inAir, laneKey, lanes, type Lane } from "./flights.ts";
 import { stillUnfiled } from "../mail/mail-orders.ts";
@@ -94,7 +94,7 @@ const markOf = (kind: TodoKind): Mark => (BLOCKED.includes(kind) ? "blocked" : M
 
 // The export's shape, counted up when a page must change to read it. A page holds the number it
 // was written for, and says it is older than its data when the export's is higher.
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 // A parcel's `arrival` when it has landed: a lane's states are of parcels still in the air.
 const LANDED = "landed";
 
@@ -120,6 +120,7 @@ export type DashboardInput = {
   dismissed: Dismissal[];
   mail: NonNullable<State["mail"]> | null; // the last whole mail search, as state.ts keeps it; null when none ran
   handoffs?: Handoff[]; // the hand-offs status found and keeps (state.ts); none when left out
+  landings?: Landing[]; // the landings sources gave apart from their parcels (ParcelSource.landings); none when left out
   extras: Extras;
   at: string;
 };
@@ -216,7 +217,7 @@ export function buildDashboard(i: DashboardInput): Datasets {
         a.id - b.id,
     );
   const entryOf = (p: ParcelView): LedgerEntry | undefined => i.ledger.get(refOf(p));
-  const flying = lanes(i.parcels, tbilisiDay(i.at));
+  const flying = lanes(i.parcels, tbilisiDay(i.at), i.landings);
   const laneOf = new Map(flying.map((l) => [l.key, l]));
   // "MoMA …2075": the shop as an add-on names it, else its host.
   const label = (p: ParcelView): string => parcelLabel(p, (host) => i.extras.shops.get(host));
@@ -337,14 +338,22 @@ function flightRows(i: DashboardInput, flying: Lane[], listed: (p: ParcelView) =
   const today = tbilisiDay(i.at);
   const named = (id: string): string => i.forwarders.find((f) => f.id === id)?.name ?? id;
   const hue = (id: string): number => listed({ forwarder: id } as ParcelView);
-  return flying.map(({ key, origin: _, ...l }) => ({
+  return flying.map(({ key, origin, ...l }) => ({
     lane: key,
     ...l,
     forwarder: named(l.forwarder),
     hue: hue(l.forwarder),
+    // The origin a record rests on, as a word: "DELAWARE" as the forwarder lists it reads "Delaware".
+    recordFrom: l.basis !== null && origin ? placeName(origin) : null,
     today,
   }));
 }
+
+// A place's name written all in capitals, as a word; any other is as given.
+const placeName = (name: string): string =>
+  name === name.toUpperCase() && name !== name.toLowerCase()
+    ? name.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toUpperCase())
+    : name;
 
 // One row per thing that waits, by whose move it is (TIER) and within a tier most urgent first:
 // what status raises (the parcels' items, live parcels the ledger lacks, order mail with no
