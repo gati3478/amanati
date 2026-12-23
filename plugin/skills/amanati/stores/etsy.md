@@ -1,9 +1,35 @@
 # Etsy
 
-Etsy is a marketplace: each order is one seller's, shipped by that seller, and mailed about by Etsy. No script reads Etsy; this is where its facts are, for filing an Etsy order by hand. Met on two orders, 17 and 18-11-2026.
+Etsy is a marketplace: each order is one seller's, shipped by that seller, and mailed about by Etsy. Its mail lacks what a filing needs: the purchase mail gives the order's money but names no item (the listings it shows are recommendations), and the shipping mail names the item but carries no track code. Both are on the order's purchase page, which `scripts/etsy.ts` reads in the debugging browser Amazon's orders are read in (`stores/amazon.md`), where the user signs in to Etsy once.
 
-- **The track code is not in the mail.** Etsy's shipping notice links to "Track package", which leads to the purchase page. The code and the carrier are on that page: `https://www.etsy.com/your/purchases/<order id>`, open in the debugging Chromium (signed in to Etsy), under the order's shipping status. Read it there and put it in the spec's `trackCode`.
-- **A seller may ship untracked**, even when the order paid for tracking. The purchase page then shows no code. File the parcel with `"trackCode": null`: Boxette has nothing to match the box by, so when it arrives, check it landed on the filed parcel and not on a new `NOT DECLARED` one.
+```bash
+E="$S/etsy.ts"   # $S: the skill's scripts folder, as SKILL.md sets it
+$E order <orderId> --pdf <scratch>/etsy-<orderId>.pdf --json
+```
+
+Without `--json` it prints a summary; without `--pdf` it saves no invoice. It only reads: nothing is ordered, changed or sent to the seller.
+
+## What comes back
+
+| Field | Meaning |
+|---|---|
+| `orderDate` | The day it was bought, as `YYYY-MM-DD`. |
+| `state`, `note` | Etsy's own words for where the order is ("In the works", "Getting ready to ship", "On the way", "Delivered") and the sentence under them: when it should ship or arrive, and how ("… via La Poste."). |
+| `carrier`, `trackCode` | The carrier the note names, and the code of its tracker's link on the page. Both `null` before it ships; a parcel shipped untracked has a carrier and no code. |
+| `items[]` | `title`, `priceCents` (as printed beside it), `qty`, and `options` such as "Color: Teal". |
+| `totals` | Integer cents: `items`, `shipping`, `tax`, `total`, and `other`, rows the script has no name for. The rows must add up to the total or the run stops. |
+| `invoicePath` | The page printed as an A4 PDF, or `null`. |
+| `order` | `null` when the page cannot give one, with the reason on stderr: a quantity above 1, which no page read so far showed, or items that do not add up to Item(s) total; the rest still comes back, and the spec is written by hand. Otherwise the spec's `orders` entry: `shop` `etsy.com`, `currency` `USD`, each line's price as printed. Add each line's `categoryId` and `description`. |
+| `unresolved` | Summary rows with no known meaning (a shop's discount, a gift card: neither seen), as `label amount`. The order's `total` leaves them in, so the spec is refused until each is placed by hand. |
+
 - **The order id** is the number in the mail's subject, in brackets with no `#` (`Your Etsy Purchase from <Seller> (1000000001)`); `mail.ts find` reads it from the body.
 - **The spec's `shop` is `etsy.com`**, whoever the seller is: the mail comes from `account.etsy.com`, and `status` names an unfiled Etsy order by that host.
-- **The invoice** is the purchase confirmation mail, printed by `mail.ts invoice`; it lists each item, the shop's discount, shipping and tax.
+- **Before it ships**, the page already names the items, so an order can be written down the day it is placed.
+- **A seller may ship untracked**, even when the order paid for tracking: `trackCode` stays `null` beside a carrier. File the parcel with `"trackCode": null`: Boxette has nothing to match the box by, so when it arrives, check it landed on the filed parcel and not on a new `NOT DECLARED` one.
+- **The invoice** is the page printed (`--pdf`): it names each item with its price, the totals and the ship-to address, which neither mail does alone.
+
+## Sign-in
+
+Etsy's login is the user's alone: it is in no password manager here, and Etsy mails a code to sign in. When the page shows no purchase (not signed in, or a check of Etsy's own), the script brings its tab forward, says why, and waits up to five minutes for the purchase page to show: the user signs in there, and opens the order again if Etsy lands elsewhere. When the wait runs out it stops with exit code 2, the tab left open: the user finishes there, then the command is run again.
+
+Pages read 23-12-2026: seven orders, each one item bought once, in US dollars. Not seen: two items in one order, a quantity above 1, a shop's discount, tax above 0, another money.

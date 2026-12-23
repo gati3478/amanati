@@ -62,7 +62,7 @@ $S/boxette.ts create spec.json                         # 4 a preview; on the use
 
 **An order in hand.** When the user says an order arrived, and its mailbox has an `archive` folder in the profile, archive that order's mail unasked, never another order's (`reference/mail.md`).
 
-**Long runs.** `dashboard.ts refresh`, `status.ts --all`, `amazon.ts` and, with an add-on that reads through the browser, a forwarder's `create` and `update` can wait up to five minutes for a sign-in only the user can finish. Give them ten minutes or run them in the background (`harness/`). Their stderr says when they wait and for what: relay that line at once.
+**Long runs.** `dashboard.ts refresh`, `status.ts --all`, `amazon.ts`, `etsy.ts` and, with an add-on that reads through the browser, a forwarder's `create` and `update` can wait up to five minutes for a sign-in only the user can finish. Give them ten minutes or run them in the background (`harness/`). Their stderr says when they wait and for what: relay that line at once.
 
 **When something fails.** `doctor.ts` says, a line each, whether every program, the password manager, each sign-in and each mailbox answers, with what to do beside each `FIX`. It files nothing and waits for no one. `reference/commands.md` has a table of failures by their message.
 

@@ -47,6 +47,22 @@ export type Spec = {
   orders: Order[];
 };
 
+// A spec's `orders` entry as JSON, decimals as printed: what Claude writes into the spec file and
+// order.ts parses into an Order, as a shop's reader builds it (amazon-order.ts, etsy-order.ts). No
+// `shippingTaxed`: a shop's page does not say, so Claude adds it.
+export type SpecOrder = {
+  shop: string;
+  orderId: string;
+  currency: Currency;
+  lines: { line: number; title: string; qty: number; price: number }[];
+  discount: number;
+  tax: number;
+  shipping: number;
+  credit: number;
+  total: number;
+  pricesIncludeTax?: boolean; // a VAT site's: its `tax` is the postage's, never the items'
+};
+
 const SPEC_KEYS = ["trackCode", "shipTo", "invoice", "services", "orders"];
 const MONEY_KEYS = ["discount", "tax", "shipping", "shippingTaxed", "pricesIncludeTax", "credit", "total"];
 const ORDER_KEYS = ["shop", "orderId", "currency", "lines", ...MONEY_KEYS];

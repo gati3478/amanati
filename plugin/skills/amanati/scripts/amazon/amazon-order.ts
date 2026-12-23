@@ -2,7 +2,10 @@
 // for a declaration, and what is left for Claude to place. Pure; amazon-pages.ts reads the page.
 
 import { OrderError, siteOf, SITES, type Item, type OrderPage, type Totals } from "./amazon-pages.ts";
-import { CENTS, formatMinor, type Currency } from "../core/money.ts";
+import { CENTS, formatMinor } from "../core/money.ts";
+import type { SpecOrder } from "../core/order.ts";
+
+export type { SpecOrder };
 
 function fail(msg: string): never {
   throw new OrderError(msg);
@@ -101,18 +104,3 @@ export function orderOrWarning(host: string, page: OrderPage): { order: SpecOrde
     return { order: null, unresolved: unresolvedRows(page.totals, SITES[host]?.pricesIncludeTax ?? false), warning: e.message };
   }
 }
-
-// A spec's `orders` entry as JSON, decimals as printed: what Claude writes into the spec file and
-// order.ts parses into an Order. No `shippingTaxed`: the page does not say, so Claude adds it.
-export type SpecOrder = {
-  shop: string;
-  orderId: string;
-  currency: Currency;
-  lines: { line: number; title: string; qty: number; price: number }[];
-  discount: number;
-  tax: number;
-  shipping: number;
-  credit: number;
-  total: number;
-  pricesIncludeTax?: boolean; // a VAT site's: its `tax` is the postage's, never the items'
-};

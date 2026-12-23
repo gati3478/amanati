@@ -35,7 +35,7 @@ In daily use on macOS. On Linux it ran in a Debian 13 container on stand-in forw
 | A password manager's CLI | always: every sign-in is read from it | `brew install proton-pass-cli`, `1password-cli` or `bitwarden-cli` | Proton's installer, 1Password's package, or Bitwarden's release binary |
 | [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox: it reads mail over IMAP | `brew install himalaya` | its release binary, into `~/.local/bin` |
 | `pdftotext` | with a mailbox: it reads an invoice PDF | `brew install poppler` | `poppler-utils` (apt, dnf), `poppler` (pacman) |
-| Chrome, Brave, Edge or Chromium | with a mailbox, or for Amazon | with none of the four, setup installs Google Chrome through Homebrew on one yes | `chromium` (apt, dnf, pacman), which setup names to paste for a mailbox |
+| Chrome, Brave, Edge or Chromium | with a mailbox, or for Amazon and Etsy | with none of the four, setup installs Google Chrome through Homebrew on one yes | `chromium` (apt, dnf, pacman), which setup names to paste for a mailbox |
 | `secret-tool` | Linux, for an access token: the keyring | not needed (Keychain) | `libsecret-tools` (apt), `libsecret` (dnf, pacman) |
 
 `setup.ts install` installs what needs no password on one yes, and names one line to paste where `sudo` is; `doctor.ts` checks it all. What only you can do, setup names when it comes, such as signing in to your password manager or pasting a line that asks for your password. Claude Code's shell keeps the PATH its session started with, so Bun or Homebrew installed during a session is found only by the next. Your agent runs both; by hand, from a clone:
@@ -47,7 +47,7 @@ In daily use on macOS. On Linux it ran in a Debian 13 container on stand-in forw
 
 **Two of these cost money.** Proton Pass's CLI comes with a paid Pass plan, and Proton Mail is read through Proton Mail Bridge, which needs a paid Mail plan.
 
-**The browser** does two jobs. With a mailbox, it prints an order's mail as the invoice a filing uploads, on a throwaway profile: no window, no sign-in. For Amazon, setup takes the first of Chrome, Brave, Edge and Chromium it finds and starts it on a profile of its own with a debugging port, where you sign in once. Any process on your machine can drive that profile through the port, as you: [`reference/credentials.md`](plugin/skills/amanati/reference/credentials.md) has the reasoning.
+**The browser** does two jobs. With a mailbox, it prints an order's mail as the invoice a filing uploads, on a throwaway profile: no window, no sign-in. For Amazon, and Etsy's order pages, setup takes the first of Chrome, Brave, Edge and Chromium it finds and starts it on a profile of its own with a debugging port, where you sign in once. Any process on your machine can drive that profile through the port, as you: [`reference/credentials.md`](plugin/skills/amanati/reference/credentials.md) has the reasoning.
 </details>
 
 <details>
