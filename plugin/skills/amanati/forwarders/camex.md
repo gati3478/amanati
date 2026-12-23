@@ -22,14 +22,14 @@ Read on 19-11-2026: the pages signed in, and the site's public scripts (`js/cust
 | `t=3` | Received | `arrived` |
 | `t=7` | (the history icon) | `delivered` |
 
-A tab lists flights, each a box named like `LON-TB000` (London) or `DE 01.01.2026` (Germany, with its day), its origin in the box's `countrys<cc>` class. A parcel row gives:
+A tab lists flights, each a box named like `LON-TB000` (London) or `DE 01.01.2026` (Germany, with its day), its origin in the box's `countrys<cc>` class. A box's heading may add the day Camex expects the flight in Tbilisi, `(Estimated date 30/11/26)`, which the dashboard's timeline takes as the flight's expected day; seen so far only on landed flights, in the history. A parcel row gives:
 
 - its id, in the tracking link `?module=tracking&order_id=<id>` (the same number the declaration and invoice links carry);
 - the track code, the shop as typed, and `(amount CUR)`: the declared value in the invoice's currency;
 - weight, freight in ₾, the pick-up office;
 - a class: `paid`, `to-be-paid`, or `needs-to-declared` (no declaration yet).
 
-A parcel declared before Camex received it (seen 20-11-2026, in tab 6) has a box of its own, its `countryss` class naming no origin and its heading the declaration's time, and a row of no class: the track code as plain text, the shop and `(amount CUR)`, no weight, freight or office, and the id only in its declaration link (`data-id`). That id is from another series than a received parcel's (six digits beside seven). It is read as declared and expected, with no origin and no flight; its stored declaration says `is_pre: 1`, `country_id: 0`.
+A parcel declared before Camex received it (seen 20-11-2026, in tab 6) has a box of its own, its `countryss` class naming no origin and its heading a time (the page's own clock), and a row of no class: the track code as plain text, the shop and `(amount CUR)`, no weight, freight or office, and the id only in its declaration link (`data-id`). That id is from another series than a received parcel's (six digits beside seven). It is read as declared and expected, with no origin and no flight; its stored declaration says `is_pre: 1`, `country_id: 0`.
 
 The history prints the amount without its currency (the flight's origin gives it: `gb` → GBP; `eu`, `de` and `gr` → EUR; `ledger-add` says so in its preview, since a parcel declared in another money would read wrongly), adds the hand-over day, and lists only the latest parcels: eight on the day it was read.
 

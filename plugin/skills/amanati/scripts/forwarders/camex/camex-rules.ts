@@ -4,6 +4,7 @@
 // A tab that does not read as a whole is refused, never returned short: a parcel missing from the
 // list reads as "nothing on its way".
 
+import { isIsoDay } from "../../core/calendar.ts";
 import { ParcelError } from "../../core/errors.ts";
 import { CENTS, CURRENCIES, type Currency } from "../../core/money.ts";
 import type { ParcelView, STAGES } from "../../core/parcel.ts";
@@ -44,6 +45,7 @@ export type CamexParcel = {
   flight: string; // as printed: "LON-TB000", "DE 01.01.2026"
   origin: string; // the cc of its flight's countrys<cc> class
   day: string | null; // YYYY-MM-DD: a dated flight's day, or a history row's hand-over day
+  estimate: string | null; // YYYY-MM-DD: the day Camex expects the flight in Tbilisi, where its heading says
 };
 
 const fail = (tab: number, what: string): never => {
@@ -72,6 +74,13 @@ const flightDay = (flight: string): string | null => {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 };
 
+// "(Estimated date 30/11/26)" → 2026-11-30; a day that does not exist is none.
+const estimate = (heading: string): string | null => {
+  const m = ESTIMATE.exec(heading);
+  const day = m ? `${CENTURY}${m[3]}-${m[2]}-${m[1]}` : null;
+  return day && isIsoDay(day) ? day : null;
+};
+
 // "Nov 3, 2026" → 2026-11-03, the day a history row was handed over.
 const handedOver = (cell: string): string | null => {
   const m = /\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\b/.exec(cell);
@@ -93,6 +102,12 @@ function minor(amount: string, tab: number): number | null {
 }
 
 const FLIGHT = /<div class="countrys(\w+)">\s*<span[^>]*>([^<]*)/;
+const HEADING = /<div class="countrys\w+">([\s\S]*?)<\/div>/;
+// A heading's note of the day Camex expects the flight in Tbilisi: "(Estimated date 30/11/26)" under
+// lang=en (read 23-12-2026, on landed flights only), "(სავარაუდო ჩამოსვლის თარიღი 04/11/26)" in
+// Georgian (captured 19-11-2026). Where a flight in the air prints it is unseen: the whole heading is read.
+const ESTIMATE = /(?:Estimated date|სავარაუდო ჩამოსვლის თარიღი) (\d{2})\/(\d{2})\/(\d{2})\b/;
+const CENTURY = "20"; // a two-digit year's first two digits
 const ROW = /<div class="item ([^"]*)">\s*<div class="check-box">/g;
 const ID = /module=tracking&(?:amp;)?order_id=(\d+)['"][^>]*class="trackorder"[^>]*>([^<]*)</;
 const CELL = (n: number): RegExp => new RegExp(`<div class="box size${n}[^"]*"[^>]*>([\\s\\S]*?)</div>`);
@@ -100,7 +115,7 @@ const CELL = (n: number): RegExp => new RegExp(`<div class="box size${n}[^"]*"[^
 const SHOP = /<\/a>\s*<\/span>\s*<span[^>]*>([^<]*)\(\s*([\d.]*)\s*([A-Z]{3})?\s*\)\s*<\/span>/;
 
 // Parcels declared before Camex received them (seen 20-11-2026, in tab 6): a box of their own, whose
-// `countryss` class names no origin and whose span is the declaration's time; rows of no class,
+// `countryss` class names no origin and whose span is a time, the page's own clock (read 23-12-2026); rows of no class,
 // the track code as plain text, the id only in the declaration link.
 const PRE_BOX = /<div class="countryss">/;
 const PRE_CELL = /<div class="box size1"[^>]*>\s*<span>([^<]*)<\/span>\s*<span>([^<]*)\(\s*([\d.]*)\s*([A-Z]{3})?\s*\)\s*<\/span>/;
@@ -133,6 +148,7 @@ function preDeclared(box: string, tab: number): CamexParcel[] {
       flight: "",
       origin: "",
       day: null,
+      estimate: null,
     };
   });
 }
@@ -155,8 +171,9 @@ export function parseTab(html: string, tab: number): CamexParcel[] {
 
     const flight = FLIGHT.exec(box) ?? fail(tab, "a flight without a name");
     const origin = flight[1]!;
-    // History adds "(სავარაუდო … 04/11/26)" after the name: the name is what precedes it.
+    // A heading may add Camex's estimate after the name: the name is what precedes it.
     const name = text(flight[2]!).replace(/\s*\(.*$/, "");
+    const expected = estimate(HEADING.exec(box)![1]!);
     const rows = [...box.matchAll(ROW)];
     rows.forEach((row, n) => {
       const state = (STATES as readonly string[]).includes(row[1]!.trim())
@@ -194,6 +211,7 @@ export function parseTab(html: string, tab: number): CamexParcel[] {
             : stage === "transit" || stage === "arrived"
               ? flightDay(name)
               : null,
+        estimate: expected,
       });
     });
   }
@@ -235,6 +253,7 @@ export function camexView(p: CamexParcel): ParcelView {
     readyForPickup: p.stage === "arrived",
     since: p.day,
     origin: p.origin,
+    ...(p.estimate ? { eta: p.estimate } : {}),
   };
 }
 

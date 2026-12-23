@@ -20,6 +20,8 @@ export type FakeParcel = {
   state?: string; // the row's class
   freight?: string; // "36.53 ₾"; "" before a weight
   flight?: string;
+  note?: string; // the flight heading's note, "(Estimated date 30/11/26)" as read 23-12-2026 (tab 7, raw: the name, three spaces, the note, a space); "" for none. Tab 7 defaults to the one captured 19-11-2026
+  noteAfterLink?: boolean; // the note after the pick-up office link, not before it (never captured: where a flight in the air prints one is unseen)
   origin?: string; // the cc of the flight's countrys<cc> class
   handedOver?: string; // the history's day, "Nov 3, 2026"
   comment?: string; // the declaration's other fields, as ?module=predeclare&id= gives them
@@ -137,7 +139,7 @@ const preRow = (p: FakeParcel): string => `
               </div>
             </div>`;
 
-// Its box: a `countryss` class naming no origin, the declaration's time, and the column headings.
+// Its box: a `countryss` class naming no origin, a time (the page's own clock, read 23-12-2026), and the column headings.
 const preBox = (declaredAt: string, rows: FakeParcel[]): string => `
           <div class="arrival-box ">
             <div class="branch-row">
@@ -192,12 +194,22 @@ export function tabPage(state: FakeCamex, tab: number): string {
     flights
       .map((flight, n) => {
         const rows = arrived.filter((p) => (p.flight ?? "DE 01.01.2026") === flight);
+        const { note, noteAfterLink } = rows[0]!;
+        const link = ` <a href="#offices-modal" id="offices" data-id="${flight}"><img src="img/pencil.png">Pick-up office location</a>`;
+        const heading =
+          tab === 7
+            ? `${flight}   ${note ?? "(სავარაუდო ჩამოსვლის თარიღი 04/01/26)"} `
+            : note
+              ? noteAfterLink
+                ? `${flight}${link} ${note}`
+                : `${flight} ${note}${link}`
+              : `${flight}${link}`;
         return `
           <div class="arrival-box ${n ? "arrival-box2" : ""}">
             <div class="branch-row">
               <div class="col-lg-6 lg-pl-0 col-xs-12">
                 <div class="countrys${rows[0]!.origin ?? "eu"}">
-                  <span>${flight}${tab === 7 ? "   (სავარაუდო ჩამოსვლის თარიღი 04/01/26) " : ` <a href="#offices-modal" id="offices" data-id="${flight}"><img src="img/pencil.png">Pick-up office location</a>`}</span>
+                  <span>${heading}</span>
                 </div>
               </div>
               <div class="declaration" id="offices-modal"><div class="head-row"><div class="item "><h1>Pick-up office location</h1></div></div></div>

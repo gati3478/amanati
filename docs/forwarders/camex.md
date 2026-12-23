@@ -30,4 +30,5 @@ The skill requests only the rows marked ✓. The rest are listed so that none is
 - A comment's longest length. An edit in the warehouse is taken (21-11-2026: type and comment changed, invoice replaced); one in transit is not sent.
 - What a refused sign-in answers; a `to-be-paid` or `needs-to-declared` row outside the history; a parcel Camex registered itself in tab 6 or 1. The stand-in (`tests/fake-camex.ts`) shapes those after the captured rows and says so.
 - Whether the history ever shows more than its latest parcels. An older parcel cannot be given a ledger entry through `camex.ts`.
+- Whether a flight in the air prints Camex's estimate. Read 23-12-2026 under `lang=en`, the history's headings add `(Estimated date dd/mm/yy)` on 10 of its 12 flights (the two newest Germany flights none); the in-transit heading captured 19-11-2026 holds only the pick-up office link. The skill reads the whole heading, so an estimate printed before the link or after it is taken; one in other words is none.
 - A currency other than EUR, GBP and USD (a Turkish or Chinese parcel): it is listed without a declared value, and `status` says its value cannot be read.

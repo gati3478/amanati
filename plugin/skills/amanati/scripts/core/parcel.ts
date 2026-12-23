@@ -30,7 +30,7 @@ export type ParcelView = {
   splitFlights: boolean; // kept off a flight with same-store parcels
   readyForPickup: boolean;
   since: string | null; // YYYY-MM-DD the parcel entered its stage, when the forwarder says
-  eta?: string; // YYYY-MM-DD the forwarder expects it in Tbilisi, where it gives one (Boxette, once flown)
+  eta?: string; // YYYY-MM-DD the forwarder expects it in Tbilisi, where it gives one (Boxette once flown, USA2Georgia in the air, Camex where its flight's heading says)
   landed?: string; // YYYY-MM-DD it reached Tbilisi, where the forwarder keeps that day
   origin?: string; // where it flies from, for a forwarder with several warehouses: parcels of two origins never share a flight
 };

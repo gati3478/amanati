@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { camexView, parseTab, TABS, type CamexParcel } from "../plugin/skills/amanati/scripts/forwarders/camex/camex-rules.ts";
 import { nbgRates, parseNbgRates } from "../plugin/skills/amanati/scripts/core/nbg.ts";
+import { lanes } from "../plugin/skills/amanati/scripts/dashboard/flights.ts";
 import { camexOpener, camexSource, sourcesFor } from "../plugin/skills/amanati/scripts/forwarders/parcel-sources.ts";
 import { parseProfile } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import type { Camex } from "../plugin/skills/amanati/scripts/forwarders/camex/camex-client.ts";
@@ -55,6 +56,7 @@ describe("a tab's parcels", () => {
         flight: "DE 14.11.2026",
         origin: "eu",
         day: "2026-11-14",
+        estimate: null,
       },
     ]);
   });
@@ -137,6 +139,81 @@ describe("a tab's parcels", () => {
     ]);
   });
 
+  // The history's headings in the shapes read 23-12-2026 under lang=en ("Lon-TB 300" spaced, as some are), and the Georgian one captured 19-11-2026 (the stand-in's default).
+  test("a flight's heading may give the day Camex expects it in Tbilisi, in English or Georgian; the flight's name and day are read as before", () => {
+    const rows = read(
+      [
+        {
+          id: 20000001,
+          tab: 7,
+          currency: "",
+          origin: "gb",
+          flight: "Lon-TB 300",
+          note: "(Estimated date 30/11/26)",
+          handedOver: "Dec 2, 2026",
+        },
+        {
+          id: 20000002,
+          tab: 7,
+          currency: "",
+          origin: "eu",
+          flight: "DE 01.11.2026",
+          note: "(Estimated date 13/11/26)",
+          handedOver: "Nov 16, 2026",
+        },
+        { id: 20000003, tab: 7, currency: "", origin: "eu", flight: "DE 05.12.2026", note: "", handedOver: "Dec 9, 2026" },
+        { id: 20000004, tab: 7, currency: "", origin: "gb", flight: "LON-TB000", handedOver: "Jan 6, 2026" },
+      ],
+      7,
+    );
+    expect(rows.map((r) => [r.flight, r.estimate, r.day])).toEqual([
+      ["Lon-TB 300", "2026-11-30", "2026-12-02"],
+      ["DE 01.11.2026", "2026-11-13", "2026-11-16"],
+      ["DE 05.12.2026", null, "2026-12-09"],
+      ["LON-TB000", "2026-01-04", "2026-01-06"],
+    ]);
+  });
+
+  test("in the air, the estimate is read wherever the heading prints it, before the pick-up office link or after it", () => {
+    const rows = read(
+      [
+        { id: 20000001, tab: 2, flight: "LON-TB356", origin: "gb", currency: "GBP", note: "(Estimated date 05/01/27)" },
+        {
+          id: 20000002,
+          tab: 2,
+          flight: "LON-TB357",
+          origin: "gb",
+          currency: "GBP",
+          note: "(Estimated date 09/01/27)",
+          noteAfterLink: true,
+        },
+        { id: 20000003, tab: 2, flight: "DE 19.12.2026" },
+      ],
+      2,
+    );
+    expect(rows.map((r) => [r.flight, r.day, r.estimate])).toEqual([
+      ["LON-TB356", null, "2027-01-05"],
+      ["LON-TB357", null, "2027-01-09"],
+      ["DE 19.12.2026", "2026-12-19", null],
+    ]);
+  });
+
+  test("no estimate: a day that does not exist, one not written dd/mm/yy, or another note", () => {
+    const notes = [
+      "(Estimated date 31/02/27)",
+      "(Estimated date 00/01/27)",
+      "(Estimated date 05/13/27)",
+      "(Estimated date 5/1/27)",
+      "(Estimated date 05/01/2027)",
+      "(Departed 05/01/27)",
+    ];
+    const rows = read(
+      notes.map((note, n) => ({ id: 20000001 + n, tab: 2, flight: `LON-TB${360 + n}`, origin: "gb", currency: "GBP", note })),
+      2,
+    );
+    expect(rows.map((r) => r.estimate)).toEqual(notes.map(() => null));
+  });
+
   test("a shop's name is read as text: PHP's apostrophe, an ampersand, doubled spaces", () => {
     expect(read([{ id: 20000001, tab: 2, shop: "Smith&#039;s  &amp; Sons" }], 2)[0]!.shop).toBe("Smith's & Sons");
   });
@@ -173,6 +250,7 @@ describe("a tab's parcels", () => {
         flight: "",
         origin: "",
         day: null,
+        estimate: null,
       },
       {
         id: 20000001,
@@ -186,6 +264,7 @@ describe("a tab's parcels", () => {
         flight: "LON-TB000",
         origin: "gb",
         day: null,
+        estimate: null,
       },
     ]);
     expect(camexView(rows[0]!)).toMatchObject({ notDeclared: false, freightPaid: null, origin: "" });
@@ -326,6 +405,46 @@ describe("a parcel as every forwarder's view", () => {
       view({ state: "paid", freight: "" }).freightPaid,
       view({ state: "to-be-paid", freight: "1,036.53 ₾" }).freightPaid,
     ]).toEqual([true, false, null, null, true, null, false]);
+  });
+
+  test("Camex's estimate is the day it expects the parcel in Tbilisi; a flight that gives none gives no day", () => {
+    expect(view({ flight: "LON-TB356", origin: "gb", currency: "GBP", note: "(Estimated date 05/01/27)" }).eta).toBe("2027-01-05");
+    expect(view({ tab: 7, currency: "", origin: "gb", flight: "LON-TB300", note: "(Estimated date 30/11/26)" }).eta).toBe("2026-11-30");
+    expect("eta" in view({ flight: "LON-TB356", origin: "gb", currency: "GBP" })).toBe(false);
+  });
+
+  // The timeline (flights.ts) draws Camex's lanes from these views: its own day, and no window, since no landing is ever read.
+  test("on the timeline: a lane per flight and estimate, its expected day Camex's, with no window; flights with none share one lane of no day", () => {
+    const flying = (id: number, flight: string, note?: string): FakeParcel => ({
+      id,
+      tab: 2,
+      flight,
+      origin: "gb",
+      currency: "GBP",
+      ...(note ? { note } : {}),
+    });
+    const views = read(
+      [
+        flying(20000001, "LON-TB356", "(Estimated date 05/01/27)"),
+        flying(20000002, "LON-TB356", "(Estimated date 05/01/27)"),
+        flying(20000003, "LON-TB357", "(Estimated date 09/01/27)"),
+        flying(20000004, "LON-TB358"),
+        flying(20000005, "LON-TB359"),
+      ],
+      2,
+    ).map(camexView);
+    expect(
+      lanes(views, "2026-12-23").map((l) => [l.parcels, l.earliest, l.likely, l.expected, l.state, l.days, l.basis, l.recordOf]),
+    ).toEqual([
+      [2, "2027-01-05", null, "2027-01-05", "due", null, null, null],
+      [1, "2027-01-09", null, "2027-01-09", "due", null, null, null],
+      [2, null, null, null, "unknown", null, null, null],
+    ]);
+    expect(lanes(views, "2027-01-07").map((l) => [l.state, l.days])).toEqual([
+      ["late", 2],
+      ["due", null],
+      ["unknown", null],
+    ]);
   });
 
   test("a row waiting for its declaration is not declared; only an arrived parcel is ready for pick-up", () => {
