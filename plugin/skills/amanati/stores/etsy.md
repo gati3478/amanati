@@ -30,6 +30,6 @@ Without `--json` it prints a summary; without `--pdf` it saves no invoice. It on
 
 ## Sign-in
 
-Etsy's login is the user's alone: it is in no password manager here, and Etsy mails a code to sign in. When the page shows no purchase (not signed in, or a check of Etsy's own), the script brings its tab forward, says why, and waits up to five minutes for the purchase page to show: the user signs in there, and opens the order again if Etsy lands elsewhere. When the wait runs out it stops with exit code 2, the tab left open: the user finishes there, then the command is run again.
+Etsy's login is the user's alone: it is in no password manager here, and Etsy mails a code to sign in. When the page shows no purchase (not signed in, or a check of Etsy's own), the script brings its tab forward, says why, and waits up to five minutes for the purchase page to show: the user signs in there, and opens the order again if Etsy lands elsewhere. When the wait runs out it stops with exit code 2, the tab left open: the user finishes there, then the command is run again. A cancelled order is no sign-in: Etsy sends its purchase page to the cancelled orders, and the script says so and stops at once with exit code 1, nothing read.
 
-Pages read 23-12-2026: seven orders, each one item bought once, in US dollars. Not seen: two items in one order, a quantity above 1, a shop's discount, tax above 0, another money.
+Pages read 23-12-2026: seven orders, each one item bought once, in US dollars, and one cancelled order's redirect. Not seen: two items in one order, a quantity above 1, a shop's discount, tax above 0, another money.

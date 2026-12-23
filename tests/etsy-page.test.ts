@@ -1,6 +1,7 @@
 // etsy-page.ts and etsy-order.ts on made-up purchase pages shaped like the seven read on
 // 23-12-2026: EXTRACT run in a stand-in document, where the address after the progress bar must
-// never come out, then the blocks read into an order and a spec entry.
+// never come out, then the blocks read into an order and a spec entry. A cancelled order's page is
+// Etsy's redirect to /your/purchases/canceled, as one showed that day.
 
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
@@ -9,10 +10,12 @@ import {
   type Blocks,
   checkOrderId,
   EXTRACT,
+  isCanceled,
   isPurchasePage,
   OrderError,
   parsePage,
   purchaseUrl,
+  READY,
 } from "../plugin/skills/amanati/scripts/etsy/etsy-page.ts";
 
 const ID = "1000000001";
@@ -42,11 +45,18 @@ function page(s: Shape): string {
   </body>`;
 }
 
-function extract(html: string): Blocks {
-  const window = new Window({ url: purchaseUrl(ID) });
+const CANCELED_URL = "https://www.etsy.com/your/purchases/canceled";
+const SIGN_IN_URL = "https://www.etsy.com/signin?from_page=https%3A%2F%2Fwww.etsy.com%2Fyour%2Fpurchases%2F1000000001";
+const CANCELED_PAGE = "<body><h1>This order was canceled on Dec 23, 2026</h1><p>Refunded</p></body>";
+
+// An expression the tab would evaluate, run in a stand-in document at `url`, where Etsy landed.
+function inPage<T>(expression: string, html: string, url: string): T {
+  const window = new Window({ url });
   window.document.write(html);
-  return new Function("document", "Node", "URL", `return ${EXTRACT}`)(window.document, window.Node, window.URL) as Blocks;
+  return new Function("document", "Node", "URL", `return ${expression}`)(window.document, window.Node, window.URL) as T;
 }
+
+const extract = (html: string, url: string = purchaseUrl(ID)): Blocks => inPage<Blocks>(EXTRACT, html, url);
 
 const WORKS = { state: "In the works", note: "Crafted for you, with an estimated delivery of Dec 26–Jan 7." };
 const POSTE = { state: "On the way", note: "Shipped on Nov 10 and expected to arrive Nov 12–23 via La Poste." };
@@ -86,8 +96,8 @@ describe("EXTRACT", () => {
   });
 
   test("a page with no receipt (signed out, or a check) is no purchase page", () => {
-    const b = extract("<body><p>etsy.com</p></body>");
-    expect(b).toEqual({ info: [], items: [], summary: [], status: [], links: [] });
+    const b = extract("<body><p>etsy.com</p></body>", SIGN_IN_URL);
+    expect(b).toEqual({ path: "/signin", info: [], items: [], summary: [], status: [], links: [] });
     expect(isPurchasePage(b)).toBe(false);
     expect(isPurchasePage(extract(page(WORKS)))).toBe(true);
   });
@@ -96,6 +106,29 @@ describe("EXTRACT", () => {
     const b = extract(page({ ...WORKS, items: "" }));
     expect(b.summary).not.toEqual([]);
     expect(isPurchasePage(b)).toBe(false);
+  });
+
+  test("hands out the path Etsy landed on, and nothing of its query", () => {
+    expect(extract(page(WORKS)).path).toBe(`/your/purchases/${ID}`);
+    expect(extract(CANCELED_PAGE, `${CANCELED_URL}?ref=made-up`).path).toBe("/your/purchases/canceled");
+  });
+
+  test("a cancelled order's page is Etsy's cancelled orders, which is no purchase page and no sign-in", () => {
+    const canceled = extract(CANCELED_PAGE, CANCELED_URL);
+    expect(isCanceled(canceled)).toBe(true);
+    expect(isPurchasePage(canceled)).toBe(false);
+    expect(isCanceled(extract(page(WORKS)))).toBe(false);
+    expect(isCanceled(extract("<body><p>etsy.com</p></body>", SIGN_IN_URL))).toBe(false);
+    expect(isCanceled(extract(CANCELED_PAGE, "https://www.etsy.com/your/purchases/canceled-made-up"))).toBe(false);
+  });
+});
+
+describe("READY", () => {
+  test("waits on a page that is neither, and ends on a purchase page or a cancelled order's", () => {
+    expect(inPage<boolean | null>(READY, "<body><p>etsy.com</p></body>", SIGN_IN_URL)).toBeNull();
+    expect(inPage<boolean | null>(READY, page({ ...WORKS, items: "" }), purchaseUrl(ID))).toBeNull();
+    expect(inPage<boolean | null>(READY, page(WORKS), purchaseUrl(ID))).toBe(true);
+    expect(inPage<boolean | null>(READY, CANCELED_PAGE, CANCELED_URL)).toBe(true);
   });
 });
 

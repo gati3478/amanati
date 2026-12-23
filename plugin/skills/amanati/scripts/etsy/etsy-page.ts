@@ -3,7 +3,9 @@
 // I/O, so tests/etsy-page.test.ts runs it offline. Page shape: www.etsy.com/your/purchases/<id> as
 // of 23-12-2026, seven orders of one item each, read in US dollars. Its status block also holds the
 // shipping address, after a progress bar (`.receipt-subway`): EXTRACT reads that block only up to
-// the bar, so the address never leaves the page. The order as a spec entry is etsy-order.ts's.
+// the bar, so the address never leaves the page. A cancelled order's purchase page redirects to
+// Etsy's cancelled orders (one order, 23-12-2026), which hold none of the blocks. The order as a
+// spec entry is etsy-order.ts's.
 
 import { ParcelError } from "../core/errors.ts";
 import { CENTS, formatMinor } from "../core/money.ts";
@@ -27,9 +29,18 @@ export function checkOrderId(id: string): string {
 
 export const purchaseUrl = (id: string): string => `https://www.etsy.com/your/purchases/${id}`;
 
-// Each block's lines as the page shows them; `links` are those of the status block's first part
-// that leave Etsy (a carrier's tracker).
-export type Blocks = { info: string[]; items: string[][]; summary: string[]; status: string[]; links: { host: string; text: string }[] };
+// The path Etsy landed on, after its redirects; each block's lines as the page shows them; `links`
+// are those of the status block's first part that leave Etsy (a carrier's tracker).
+export type Blocks = {
+  path: string;
+  info: string[];
+  items: string[][];
+  summary: string[];
+  status: string[];
+  links: { host: string; text: string }[];
+};
+
+const CANCELED_PATH = "/your/purchases/canceled";
 
 // Runs in the page. The status block is read through the path to its progress bar: at each level,
 // only what comes before the bar's branch, so nothing after the bar is ever read.
@@ -46,6 +57,7 @@ export const EXTRACT = `(() => {
   }
   const links = head.flatMap((e) => [...(e.matches("a[href]") ? [e] : []), ...e.querySelectorAll("a[href]")]);
   return {
+    path: document.location.pathname,
     info: lines(document.querySelector(".receipt-print-order-info")),
     items: [...document.querySelectorAll(".receipt-product-details")].map(lines),
     summary: lines(document.querySelector(".receipt-order-summary")),
@@ -54,9 +66,11 @@ export const EXTRACT = `(() => {
   };
 })()`;
 
-// The purchase page is showing: a signed-out browser, or Etsy's check, shows neither block.
-export const READY = `document.querySelector(".receipt-order-summary") && document.querySelector(".receipt-product-details") ? true : null`;
+// The purchase page is showing, or the order's cancelled: a signed-out browser, or Etsy's check,
+// shows neither block and is elsewhere.
+export const READY = `document.location.pathname === "${CANCELED_PATH}" || (document.querySelector(".receipt-order-summary") && document.querySelector(".receipt-product-details")) ? true : null`;
 export const isPurchasePage = (b: Blocks): boolean => b.summary.length > 0 && b.items.length > 0;
+export const isCanceled = (b: Blocks): boolean => b.path === CANCELED_PATH;
 
 export type Item = { title: string; priceCents: number; qty: number; options: string[] };
 export type Totals = { items: number; shipping: number; tax: number; total: number; other: { label: string; cents: number }[] };

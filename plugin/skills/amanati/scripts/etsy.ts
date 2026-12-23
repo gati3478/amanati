@@ -9,7 +9,9 @@
 //
 // Sign-in is the user's: Etsy's login is in no password manager here, and it asks for a code by
 // email. A page that is no purchase page (signed out, or Etsy's check) brings the tab forward and
-// waits for the user; when the wait runs out the run ends with exit code 2, the tab left open.
+// waits for the user; when the wait runs out the run ends with exit code 2, the tab left open. A
+// cancelled order, which Etsy redirects to its cancelled orders, is refused at once, before or
+// after that wait.
 
 import { resolve } from "node:path";
 import { BrowserError, openTab, printPage, withTab, type Tab } from "./browser/browser.ts";
@@ -26,6 +28,7 @@ import {
   type Blocks,
   checkOrderId,
   EXTRACT,
+  isCanceled,
   isPurchasePage,
   type Item,
   type PurchasePage,
@@ -52,6 +55,15 @@ export class HandOver extends ParcelError {
   }
 }
 
+// Etsy shows the order cancelled: there is nothing to read, and nothing for the user to do in the tab.
+export class Canceled extends ParcelError {
+  constructor(orderId: string) {
+    super(
+      `Etsy order ${orderId} was cancelled: Etsy opens its cancelled orders in place of the purchase page, so there is nothing to read or file`,
+    );
+  }
+}
+
 type OrderRecord = Omit<PurchasePage, "items" | "totals"> & {
   shop: string;
   items: Item[];
@@ -61,16 +73,21 @@ type OrderRecord = Omit<PurchasePage, "items" | "totals"> & {
   unresolved: string[]; // summary rows to place by hand before filing
 };
 
-// The purchase page's blocks; a page that is none brings the tab forward and waits for the user.
+// The order's purchase page's blocks; a page that is none brings the tab forward and waits for the
+// user, and a cancelled order is refused.
 export async function readBlocks(
   tab: Pick<Tab, "navigate" | "evaluate" | "front" | "waitFor">,
-  url: string,
+  orderId: string,
   waitMs = WAIT_MS,
 ): Promise<Blocks> {
-  await tab.navigate(url);
+  await tab.navigate(purchaseUrl(orderId));
   const first = await tab.evaluate<Blocks>(EXTRACT);
   if (isPurchasePage(first)) {
     return first;
+  }
+
+  if (isCanceled(first)) {
+    throw new Canceled(orderId);
   }
 
   await tab.front();
@@ -83,7 +100,12 @@ export async function readBlocks(
     throw e instanceof BrowserError ? new HandOver() : e;
   }
 
-  return tab.evaluate<Blocks>(EXTRACT);
+  const shown = await tab.evaluate<Blocks>(EXTRACT);
+  if (isCanceled(shown)) {
+    throw new Canceled(orderId);
+  }
+
+  return shown;
 }
 
 async function saveInvoice(tab: Tab, url: string, path: string): Promise<string> {
@@ -103,7 +125,7 @@ async function order(profile: Profile, orderId: string, pdfPath: string | undefi
   return withTab(
     tab,
     async () => {
-      const page = parsePage(await readBlocks(tab, url), orderId);
+      const page = parsePage(await readBlocks(tab, orderId), orderId);
       const invoicePath = pdfPath ? await saveInvoice(tab, url, pdfPath) : null;
       const { order: built, unresolved, warning } = orderOrWarning(page);
       if (warning) {
