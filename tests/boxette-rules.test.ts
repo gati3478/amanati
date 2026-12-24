@@ -37,7 +37,10 @@ describe("services (C13, I4)", () => {
   });
 
   test("208 exactly at the line, both ways", () => {
-    refuses(() => resolveServices([113, 39, 203, 209, 208], 11111, L270, SETTINGS), /web app rejects/);
+    refuses(
+      () => resolveServices([113, 39, 203, 209, 208], 11111, L270, SETTINGS),
+      /\(299\.99 GEL at 2\.7\) is under 300 GEL — the web app rejects/,
+    );
     refuses(() => resolveServices([113, 39, 203, 209], 11112, L270, SETTINGS), /208 must be on/);
   });
 });

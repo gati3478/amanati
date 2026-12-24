@@ -3,7 +3,13 @@
 
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { nearLimitWarning, neighbourWarnings, reachesLimit, type Neighbour } from "../plugin/skills/amanati/scripts/core/customs.ts";
+import {
+  gelText,
+  nearLimitWarning,
+  neighbourWarnings,
+  reachesLimit,
+  type Neighbour,
+} from "../plugin/skills/amanati/scripts/core/customs.ts";
 import { neighbours, type Parcel } from "../plugin/skills/amanati/scripts/forwarders/boxette/boxette-rules.ts";
 import { SCRIPTS } from "./harness.ts";
 import { at, L270 } from "./specs.ts";
@@ -128,6 +134,26 @@ describe("the line's edges", () => {
 
   test("exactly 95 % of the line is near it", () => {
     expect(nearLimitWarning(11_400, "USD", { limitGel: 300, rates: { USD: 2.5 } })).toContain("285.00 GEL today");
+  });
+});
+
+// The dashboard's rule since 19-11-2026, for every figure printed beside the line: one under it is
+// cut to the tetri, so it never reads as the line; one at or over it is rounded.
+describe("a parcel's GEL as printed", () => {
+  test("under the line it is cut: 299.997 is 299.99, never the line's 300.00", () => {
+    expect(gelText(11111, "USD", L270)).toBe("299.99");
+    expect(gelText(3101, "USD", L270)).toBe("83.72"); // 83.727
+    expect(nearLimitWarning(11111, "USD", L270)).toContain("299.99 GEL today");
+  });
+
+  test("at or over the line it is rounded", () => {
+    expect(gelText(12000, "USD", at(2.5))).toBe("300.00");
+    expect(gelText(11114, "USD", L270)).toBe("300.08"); // 300.078
+  });
+
+  test("a figure with two decimals is itself, at a four-decimal rate too", () => {
+    expect(gelText(1168, "USD", at(2.5))).toBe("29.20");
+    expect(gelText(10000, "USD", at(2.6129))).toBe("261.29"); // 100 × 2.6129 is 261.28999… in floating point
   });
 });
 

@@ -15,7 +15,7 @@
 
 import { extname } from "node:path";
 import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
-import { gel, rateOf, type Line300 } from "./core/customs.ts";
+import { gelText, rateOf, type Line300 } from "./core/customs.ts";
 import { AmbiguousWrite, ParcelError } from "./core/errors.ts";
 import { backfill, type FilingPort, ledgerForChecks, printLines, readEntry, refuseHeldLines, runFiling } from "./forwarders/filing.ts";
 import { parseLedgerInput, type LedgerInput } from "./ledger/ledger-entry.ts";
@@ -121,7 +121,7 @@ function preview(plan: U2gPlan, all: ReadonlyMap<string, string>, line: Line300,
   const { declaration: d, body, ledger } = plan;
   printLines(d.lines);
   console.log(
-    `declared ${formatMinor(d.declaredCents)} ${ledger.currency} = ${gel(d.declaredCents, ledger.currency, line).toFixed(2)} GEL at NBG ${rateOf(line, ledger.currency)} (limit ${line.limitGel} GEL)`,
+    `declared ${formatMinor(d.declaredCents)} ${ledger.currency} = ${gelText(d.declaredCents, ledger.currency, line)} GEL at NBG ${rateOf(line, ledger.currency)} (limit ${line.limitGel} GEL)`,
   );
   plan.warnings.forEach(warn);
   console.log(`track code ${plan.trackCode}, warehouse ${body.country}, shop ${body.shipperName} (${body.shipper})`);

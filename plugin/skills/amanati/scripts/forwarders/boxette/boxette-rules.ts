@@ -1,7 +1,7 @@
 // boxette-rules.ts — Boxette's form rules: its services, statuses and limits, the request body
 // and the update diff. Pure.
 
-import { gel, RATE_SCALE, rateOf, reachesLimit, type Line300, type Neighbour } from "../../core/customs.ts";
+import { gelText, RATE_SCALE, rateOf, reachesLimit, type Line300, type Neighbour } from "../../core/customs.ts";
 import type { Declaration, Line } from "../../core/invoice.ts";
 import { GEORGIAN, isObject } from "../../core/order.ts";
 import { CENTS, formatMinor } from "../../core/money.ts";
@@ -294,7 +294,7 @@ export function resolveServices(requested: unknown, declaredCents: number, l: Li
     fail(`services drops ${dropped.join(", ")}, which are on every parcel by your profile's ruling`);
   }
 
-  const amount = `${formatMinor(declaredCents)} USD (${gel(declaredCents, BOXETTE_CURRENCY, l).toFixed(2)} GEL at ${rateOf(l, BOXETTE_CURRENCY)})`;
+  const amount = `${formatMinor(declaredCents)} USD (${gelText(declaredCents, BOXETTE_CURRENCY, l)} GEL at ${rateOf(l, BOXETTE_CURRENCY)})`;
   if (services.includes(SERVICE.customs) && !atLimit) {
     fail(`208 (customs declaration) is on but ${amount} is under ${l.limitGel} GEL — the web app rejects that`);
   }

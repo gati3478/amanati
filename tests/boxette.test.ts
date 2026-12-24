@@ -200,6 +200,15 @@ describe("create", () => {
     expect(writes(t.fake.requests)).toEqual([]);
   });
 
+  test("a total just under the line is said under it: 299.997 GEL prints as 299.99, with no 208", async () => {
+    const t = await setup();
+    const r = await t.run(["create", t.spec({ orders: [order(111.11)] })]);
+    expect(r.out).toContain(
+      "declared 111.11 USD = 299.99 GEL at NBG 2.7 (limit 300 GEL)\nservices: service 113, service 39, service 203, service 209;",
+    );
+    expect(r.err).toContain("299.99 GEL today is within 5% of 300");
+  });
+
   test("an update's dry run opens with its parcel, and still lists what changes against the parcel as Boxette has it", async () => {
     const t = await setup({ parcels: [parcel({ shipmentId: 4 })] });
     const r = await t.run(["update", "4", t.spec({ invoice: null })]);

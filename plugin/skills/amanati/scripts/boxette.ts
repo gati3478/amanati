@@ -6,7 +6,7 @@
 //
 //   boxette.ts login                          fresh login, cache the token
 //   boxette.ts me                             room number, user id
-//   boxette.ts list [--status expected|warehouse|transit|arrived|all] [--all] [--json]   --all is --status all
+//   boxette.ts list [--status flight|expected|warehouse|transit|arrived|all] [--all] [--json]   flight, the default: not delivered
 //   boxette.ts show <shipmentId>              the edit form's view; once shipped, the read-only view
 //   boxette.ts arrived [--all] [--json]       parcels in Tbilisi and what is left to do for each
 //   boxette.ts check-track <trackCode>        does a parcel with this code already exist
@@ -47,7 +47,7 @@ import {
   type Limits,
   type ListedParcel,
 } from "./forwarders/boxette/boxette-rules.ts";
-import { gel, rateOf } from "./core/customs.ts";
+import { gelText, rateOf } from "./core/customs.ts";
 import {
   addedParcel,
   planFiling,
@@ -136,7 +136,7 @@ function printBreakdown(id: number | null, d: CheckedDeclaration, services: numb
   );
   printLines(d.lines);
   console.log(
-    `declared ${formatMinor(d.declaredCents)} USD = ${gel(d.declaredCents, BOXETTE_CURRENCY, l).toFixed(2)} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} (limit ${l.limitGel} GEL)`,
+    `declared ${formatMinor(d.declaredCents)} USD = ${gelText(d.declaredCents, BOXETTE_CURRENCY, l)} GEL at NBG ${rateOf(l, BOXETTE_CURRENCY)} (limit ${l.limitGel} GEL)`,
   );
   const named = services.map((s) => l.services[s]?.labelEn ?? String(s));
   console.log(`services: ${named.join(", ") || "none"}; extra insurance: ${body.isInsuranceAddPayment ? "yes" : "no"}`);

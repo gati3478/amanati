@@ -33,7 +33,7 @@ Money is read, not interpreted: the forwarder's rules file decides what goes int
 
 ## Sign-in
 
-Amazon asks to sign in again about every hour. The script then types the email, password and authenticator code itself, each at most once, from the profile's `amazon.login` in its password manager: Proton Pass fields `email`, `password` and the item's TOTP; 1Password fields `username`, `password`, `one-time password`.
+Amazon asks to sign in again about every hour. The script then types the email, password and authenticator code itself, each at most once, from the profile's `amazon.login` in its password manager: Proton Pass fields `email` (else its user name), `password` and the item's TOTP; 1Password fields `username`, `password`, `one-time password`; Bitwarden's user name, password and `bw get totp`.
 
 ## Hand-over: the user signs in, the run waits
 

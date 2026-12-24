@@ -7,7 +7,7 @@ Read on 19-11-2026: the pages signed in, and the site's public scripts (`js/cust
 ## Account
 
 - Profile: the `[forwarders.camex]` table — `name`, `login`, `room_codes`, optional `api` (https, or loopback for a stand-in) and `handed_over`: ids of parcels the site still lists under "Received" though the user has them (its list can lag for months), read as delivered. A key an add-on keeps there per origin names the origins as Camex's list does: London is `gb`, Germany `eu`.
-- Login: the table's `login`, read by the script from the profile's password manager (Proton Pass fields `email`, `password`). Sign-in is a form POST to `?module=login` (`username`, `password`, `submited=1`), answered by a redirect to `?module=profile` and session cookies; a refused sign-in is anything else. The session lives for one run and is stored nowhere; signing in here does not sign the browser out.
+- Login: the table's `login`, read by the script from the profile's password manager: the item's login (Proton Pass's email, else its user name; 1Password's and Bitwarden's user name) and its password. Sign-in is a form POST to `?module=login` (`username`, `password`, `submited=1`), answered by a redirect to `?module=profile` and session cookies; a refused sign-in is anything else. The session lives for one run and is stored nowhere; signing in here does not sign the browser out.
 - Room code: one for every origin, on line 2 of the UK address and on the company line of the German one (`?module=profile&c=gb`, `&c=de`). The script does not read those pages (they print the account holder's name and phone), so the profile's `room_codes` is its one source and is required: the address gate and the dashboard's leak check need it.
 
 ## Parcels

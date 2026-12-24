@@ -351,8 +351,9 @@ describe("the customs line", () => {
     expect(plan(raw([{ price: 85.72 }])).warnings).toEqual([
       "300.02 GEL at NBG 3.5 reaches the 300 GEL limit: customs will charge this parcel",
     ]);
+    // 299.985 GEL: under the line, cut to the tetri, never rounded up toward it.
     expect(plan(raw([{ price: 85.71 }])).warnings).toEqual([
-      "299.99 GEL today is within 5% of 300; customs uses the NBG rate of the arrival day",
+      "299.98 GEL today is within 5% of 300; customs uses the NBG rate of the arrival day",
     ]);
     expect(plan(raw([{ price: 81 }])).warnings).toEqual([]);
   });
@@ -490,6 +491,12 @@ describe("camex.ts create and update", () => {
       ` 1 ${KA.padEnd(28)}     37.20      0.00      0.00      3.00      0.00     40.20`,
       "declared 40.20 GBP = 140.70 GEL at NBG 3.5 (limit 300 GEL)",
     ]);
+  });
+
+  test("a total just under the line is said under it: 299.985 GEL prints as 299.98", async () => {
+    const s = setup();
+    const r = await s.run(["create", s.spec(raw([{ price: 85.71 }]))]);
+    expect(r.out).toContain("declared 85.71 GBP = 299.98 GEL at NBG 3.5 (limit 300 GEL)");
   });
 
   test("categories: the form's package types, for a spec's categoryId; `types` and `arrived`, names before 4.5.0, are refused with their replacement", async () => {

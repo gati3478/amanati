@@ -556,6 +556,9 @@ describe("the command", () => {
     const r = await s.run(["create", s.spec(raw([{ price: 39 }, { price: 9, categoryId: 902, qty: 2, title: "Tea" }]))]);
     expect(r.code).toBe(0);
     expect(r.out).toContain("declared 48.00 USD = 129.60 GEL at NBG 2.7 (limit 300 GEL)");
+    // Just under the line it is said under it: 299.997 GEL, cut to the tetri.
+    const under = await s.run(["create", s.spec(raw([{ price: 111.11 }]))]);
+    expect(under.out).toContain("declared 111.11 USD = 299.99 GEL at NBG 2.7 (limit 300 GEL)");
     expect(r.out).toContain(`track code ${TRACK}, warehouse DELAWARE, shop books.example (108)`);
     expect(r.out).toContain("  4901 Printed Books: 1 × 39.00\n  0902 Tea: 2 × 4.50\n");
     expect(r.out).toContain(

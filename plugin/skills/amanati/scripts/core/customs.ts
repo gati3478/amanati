@@ -37,6 +37,18 @@ export const RATE_SCALE = 10_000;
 
 export const gel = (minor: number, currency: Currency, l: Line300): number => (minor * rateOf(l, currency)) / CENTS;
 
+// A parcel's value in GEL as printed beside the line, the dashboard's rule: under the line it is
+// cut to the tetri, in integers, so 299.997 reads 299.99 and never the line itself; at or over it,
+// rounded.
+export function gelText(minor: number, currency: Currency, l: Line300): string {
+  if (reachesLimit(minor, currency, l)) {
+    return gel(minor, currency, l).toFixed(2);
+  }
+
+  const tetri = Math.floor((minor * Math.round(rateOf(l, currency) * RATE_SCALE)) / RATE_SCALE);
+  return (tetri / CENTS).toFixed(2);
+}
+
 // ≥, in integers: 120.00 USD at 2.5 is exactly 300 GEL and counts as over (the web app refuses
 // 208 only below the line).
 export function reachesLimit(minor: number, currency: Currency, l: Line300): boolean {
@@ -58,7 +70,7 @@ export function nearLimitWarning(declared: number, currency: Currency, l: Line30
     return null;
   }
 
-  return `${value.toFixed(2)} GEL today is within ${NEAR_LIMIT_MARGIN * 100}% of ${l.limitGel}; customs uses the NBG rate of the arrival day`;
+  return `${gelText(declared, currency, l)} GEL today is within ${NEAR_LIMIT_MARGIN * 100}% of ${l.limitGel}; customs uses the NBG rate of the arrival day`;
 }
 
 // Customs sums one recipient's parcels from the same store on the same flight (the law; the

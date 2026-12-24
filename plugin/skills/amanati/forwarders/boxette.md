@@ -5,7 +5,7 @@ A forwarder for US shopping: a US warehouse address, then air freight to Tbilisi
 ## Account
 
 - Profile: the `[forwarders.boxette]` table — `name`, `login`, the settings below, optional `api` and `room_codes` (when given, the account's live room code must be among them), and any key an add-on keeps there, which the add-on's own docs name.
-- Login: the table's `login`, read by the script itself from the profile's password manager — Proton Pass fields `email`, `password`; 1Password fields `username`, `password`.
+- Login: the table's `login`, read by the script itself from the profile's password manager: the item's login (Proton Pass's email, else its user name; 1Password's and Bitwarden's user name) and its password.
 - US address for a shop: the user's Boxette profile page. Line 2 carries the room number (`me` prints it); Boxette matches an unannounced parcel by it, so such a parcel still lands in the profile, `NOT DECLARED`.
 - Origin, mode and pick-up office: the profile's `from_country_id`, `delivery_type_id` and `pickup_office_id`: USA is origin 2, **air** is mode 1; the pick-up office is the user's own. An update keeps the parcel's own pick-up office.
 
@@ -37,7 +37,7 @@ Transcribe; don't compute. The script derives every declared price, so the spec 
 | `services` | As below; optional. |
 | `shipTo` | The order's ship-to address as printed, one string per line. Required on create, checked on update when given: the script files only an order whose address carries this account's room code, read from the account (`me`). Any other address is refused as not filed, naming the forwarder when a `[forwarders.<id>]` table in the profile lists its room code. |
 
-Unknown fields are refused, so a typo cannot drop a value. A spec written before 17-11-2026 uses other names (`products`, `amount`, `priceUsd`, `discountUsd`, `taxUsd`, `shippingUsd`, `creditUsd`, `orderTotalUsd`, a top-level `onlineShop`): each is refused with the name that replaced it.
+Unknown fields are refused, named beside the fields known, so a typo cannot drop a value.
 
 ## Declared value
 
@@ -60,7 +60,7 @@ One line per product, or per unit where the user's past filings list each one (p
 | 203 | Parcel registration, $0 | On where the profile's `always_on_services` lists it. |
 | 209 | Ship on different flights, $0 | On where the profile's `always_on_services` lists it, even when 208 is on. |
 | 208 | Customs declaration, $7.5 | Never below 300 GEL at the NBG rate: the web app rejects it there. At and above, required when the profile's `customs_service` is true, else the spec's choice. The script refuses 208 below the limit, and its absence above it while `customs_service` is true. |
-| 2 | Decrease box | On where the profile's `always_on_services` lists it, as a new profile's does in place of 39 (14-12-2026); whether Boxette takes the two together is unseen. |
+| 2 | Decrease box, $0 | On where the profile's `always_on_services` lists it, as a new profile's does in place of 39 (14-12-2026); whether Boxette takes the two together is unseen. |
 | 201 | Content photo, $4 | Off unless the user asks. |
 
 `[forwarders.boxette] always_on_services` is the one home of that list, with `insurance_top_up` and `customs_service` beside it (`boxette-rulings.md` says what each does). A spec's `services` replaces the default list: it may add any service `limits` lists, but one that drops an always-on service, names an unknown id or repeats one is refused, and the 208 check still applies.
@@ -107,7 +107,7 @@ A create answers `{"shipmentId": <id>}` (seen in the first live filing, 17-11-20
 
 ## Parcel states
 
-`list --status`: `expected` (added, not yet at the US warehouse), `warehouse` (received, processed or prepared there), `transit` (shipped, or at the Tbilisi office), `arrived` (ready for pick-up, delivery, delivered). `isDetainedAtCustoms` marks a parcel customs taxed; `isDutyCharged` is false on every parcel and means nothing here.
+`list --status`: `flight` by default, every parcel not yet delivered; one stage, `expected` (added, not yet at the US warehouse), `warehouse` (received, processed or prepared there), `transit` (shipped, or at the Tbilisi office) or `arrived` (ready for pick-up, delivery, delivered); or `all`, which `--all` also gives. `isDetainedAtCustoms` marks a parcel customs taxed; `isDutyCharged` is false on every parcel and means nothing here.
 
 Two days of the list date a flight (read 29-11-2026, on 308 and 296 of 320 parcels): `receiveTcountryExpectedDate`, the day Boxette expects a parcel in Tbilisi, set once it flies (its flight's day + 11 on every parcel in transit that day), and `readyForPickupDate`, the day it got there. Of the 296 that landed, 92 % came on the expected day or up to 4 days before it. The dashboard's timeline reads both (`flights.ts`).
 
