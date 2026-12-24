@@ -9,8 +9,8 @@ import { lanes } from "../plugin/skills/amanati/scripts/dashboard/flights.ts";
 import { camexOpener, camexSource, sourcesFor } from "../plugin/skills/amanati/scripts/forwarders/parcel-sources.ts";
 import { parseProfile } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import type { Camex } from "../plugin/skills/amanati/scripts/forwarders/camex/camex-client.ts";
-import { startFakeCamex, tabPage, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { camexSession, startFakeCamex, tabPage, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./harness.ts";
 
@@ -788,7 +788,7 @@ describe("the client", () => {
     });
     stop?.();
     expect((await withClient(site(one, { tabAnswer: { 3: { status: 302, body: "" } } }))).out).toEqual({
-      error: "Camex ended the session before tab 3: run it again",
+      error: "Camex ended 3 sessions in a row before tab 3: run it again",
       parcelError: true,
     });
     stop?.();
@@ -797,11 +797,139 @@ describe("the client", () => {
     );
   });
 
+  test("a session that ends again and again stops the list, after three", async () => {
+    const r = await withClient(site([{ id: 20000001, tab: 6 }], { signedInElsewhere: (q) => q.endsWith("&t=1") }));
+    expect(r.out).toEqual({ error: "Camex ended 3 sessions in a row before tab 1: run it again", parcelError: true });
+    expect(r.requests.map((q) => `${q.method} ${q.query.slice(1)}`)).toEqual([
+      "POST module=login&lang=en",
+      "GET module=profile&lang=en&t=6",
+      "GET module=profile&lang=en&t=1",
+      "POST module=login&lang=en",
+      "GET module=profile&lang=en&t=1",
+      "POST module=login&lang=en",
+      "GET module=profile&lang=en&t=1",
+    ]);
+  });
+
   test("a tab that never answers ends at the timeout", async () => {
     expect((await withClient(site([], { hangs: true }), PASSWORD, 300)).out).toEqual({
       error: "Camex did not answer ?module=profile within 0.3 s",
       parcelError: true,
     });
+  });
+});
+
+// Camex keeps one session per account, and a sign-in anywhere ends the one before (seen
+// 24-12-2026): the scripts share one, kept in the cache.
+describe("the session the scripts share", () => {
+  let stop: (() => void) | null = null;
+  afterEach(() => {
+    stop?.();
+    stop = null;
+  });
+
+  const KEPT = [".cache", "amanati", "camex.json"];
+  const LOGIN = "POST ?module=login&lang=en";
+  const tab = (t: number): string => `GET ?module=profile&lang=en&t=${t}`;
+  const ALL_TABS = [6, 1, 2, 3, 7].map(tab);
+  const PARCELS: FakeParcel[] = [
+    { id: 20000001, tab: 1, track: "GB000000001GB", invoice: true },
+    { id: 20000007, tab: 7 },
+  ];
+
+  // `kept` is the cache file an earlier run left; `body` runs with two clients of one home, a and b.
+  async function run(body: string, over: Partial<FakeCamex> = {}, kept?: string) {
+    const fake = startFakeCamex(site(PARCELS, over));
+    stop = fake.stop;
+    const home = tempDir();
+    fakeBin(home, "pass-cli", `echo '${passItem({ email: USER, password: PASSWORD, urls: ["https://camex.ge/"] })}'`);
+    const file = join(home, ...KEPT);
+    if (kept !== undefined) {
+      mkdirSync(join(home, ".cache", "amanati"), { recursive: true });
+      writeFileSync(file, kept);
+    }
+
+    const settings = JSON.stringify({ name: "Camex", roomCodes: ["CX0000"], login: "Test/Camex", api: fake.url, handedOver: [] });
+    const r = await runScript(
+      "-e",
+      [
+        `import { Camex } from "./scripts/forwarders/camex/camex-client.ts";
+       import { camexSource } from "./scripts/forwarders/parcel-sources.ts";
+       const open = () => new Camex(${settings}, { manager: "proton-pass", token: null });
+       const [a, b] = [open(), open()];
+       const ids = async (cx) => (await cx.parcels()).map((p) => p.id);
+       try {
+         console.log(JSON.stringify(await (async () => { ${body} })()));
+       } catch (e) {
+         console.log(JSON.stringify({ error: e.message }));
+       }`,
+      ],
+      { HOME: home, PATH: `${home}:/bin:/usr/bin` },
+    );
+    return { out: JSON.parse(r.out) as unknown, file, asked: fake.requests.map((q) => `${q.method} ${q.query}`) };
+  }
+
+  test("one sign-in serves every client, in a file only its owner can read", async () => {
+    const r = await run("return [await ids(a), await ids(b), await ids(a)];");
+    expect(r.out).toEqual([
+      [20000001, 20000007],
+      [20000001, 20000007],
+      [20000001, 20000007],
+    ]);
+    expect(r.asked).toEqual([LOGIN, ...ALL_TABS, ...ALL_TABS, ...ALL_TABS]);
+    expect(statSync(r.file).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(r.file, "utf8")).cookies).toBe(camexSession(1));
+  });
+
+  test("a session ended between two tabs: one sign-in, and only the tab it stopped is read again", async () => {
+    const r = await run("return ids(a);", { signedInElsewhere: (q, nth) => q === tab(2) && nth === 1 });
+    expect(r.out).toEqual([20000001, 20000007]);
+    expect(r.asked).toEqual([LOGIN, tab(6), tab(1), tab(2), LOGIN, tab(2), tab(3), tab(7)]);
+    expect(JSON.parse(readFileSync(r.file, "utf8")).cookies).toBe(camexSession(3));
+  });
+
+  test("a kept session that has ended is replaced by one sign-in", async () => {
+    const r = await run("return ids(a);", {}, JSON.stringify({ cookies: "PHPSESSID=old; id=1; hash=old" }));
+    expect(r.out).toEqual([20000001, 20000007]);
+    expect(r.asked).toEqual([tab(6), LOGIN, ...ALL_TABS]);
+  });
+
+  test("a session another script has opened since is taken up, with no sign-in", async () => {
+    const r = await run("const before = await ids(a); await camexSource(b).relogin(); return [before, await ids(a)];");
+    expect(r.asked).toEqual([LOGIN, ...ALL_TABS, LOGIN, ...ALL_TABS]);
+  });
+
+  test("a file that holds no session is a sign-in", async () => {
+    for (const kept of ["", "{", "null", "{}", '{"cookies":""}', '{"cookies":7}']) {
+      const r = await run("return ids(a);", {}, kept);
+      expect([kept, r.out, r.asked]).toEqual([kept, [20000001, 20000007], [LOGIN, ...ALL_TABS]]);
+      stop?.();
+    }
+  });
+
+  // An ended session answers these two with an empty page, HTTP 200, as a parcel in the history does.
+  test("a declaration and an invoice check on an ended session are read again on a new one", async () => {
+    const [decl, invoice] = ["GET ?module=predeclare&id=20000001", "GET ?module=check_invoice&id=20000001"];
+    const r = await run("await a.parcels(); return [(await a.stored(20000001)).track, await a.invoiceOnFile(20000001)];", {
+      signedInElsewhere: (q, nth) => (q === decl || q === invoice) && nth === 1,
+    });
+    expect(r.out).toEqual(["GB000000001GB", true]);
+    expect(r.asked).toEqual([LOGIN, ...ALL_TABS, decl, LOGIN, decl, invoice, LOGIN, invoice]);
+  });
+
+  test("the empty page of a parcel in the history is its answer, not an ended session", async () => {
+    const r = await run("await a.parcels(); return a.stored(20000007);");
+    expect(r.out).toEqual({
+      error: "Camex did not give parcel 20000007's declaration: it answers only for a parcel not yet handed over",
+    });
+    expect(r.asked).toEqual([LOGIN, ...ALL_TABS, "GET ?module=predeclare&id=20000007"]);
+  });
+
+  // doctor and setup prove the login item: a session kept from an earlier run would hide a bad one.
+  test("a check signs in afresh, whatever is kept", async () => {
+    const r = await run("await a.parcels(); await camexSource(b).relogin(); return ids(b);");
+    expect(r.out).toEqual([20000001, 20000007]);
+    expect(r.asked).toEqual([LOGIN, ...ALL_TABS, LOGIN, ...ALL_TABS]);
   });
 });
 
@@ -984,8 +1112,7 @@ describe("camex.ts", () => {
       lines: [{ key: LINE.key, paid: 3900, declared: null }],
     });
     expect(s.fake.requests.filter((q) => q.method !== "GET").map((q) => q.query)).toEqual([
-      "?module=login&lang=en",
-      "?module=login&lang=en",
+      "?module=login&lang=en", // the preview's: the run with --yes reads on its session
     ]);
   });
 

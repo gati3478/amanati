@@ -42,6 +42,7 @@ export type FakeCamex = {
   signInCookies?: string[]; // what a working sign-in sets, in order, in place of the session's three cookies
   hangs?: boolean; // the tabs never answer
   challenged?: boolean; // Cloudflare, before the site, asks every visitor to prove it is human
+  signedInElsewhere?: (request: string, nth: number) => boolean; // whether someone else signs in to the account just before this request ("GET ?module=…", its nth time)
   signInForbidden?: boolean; // the sign-in answers a plain 403, with no mark of Cloudflare's check
   form?: string; // the declaration form's markup, in place of DECL_FORM
   declare?: { answer?: string; status?: number; stores?: boolean; hidden?: boolean; breaksTabs?: boolean; breaksStored?: boolean }; // a write's answer in place of "1"; whether it is stored all the same (default: not); a new parcel no tab shows; every tab failing once the write is in; the stored declaration's read failing once it is in
@@ -86,7 +87,14 @@ const TAB_NAMES: [number, string][] = [
   [2, "On the way"],
   [3, "Received"],
 ];
-const SESSION = "PHPSESSID=s1; id=1; hash=h1";
+// The account's nth session. Camex keeps one per account: each sign-in ends the one before.
+export const camexSession = (n: number): string => `PHPSESSID=s${n}; id=1; hash=h${n}`;
+// What every answer on an ended session sets, as captured on 24-12-2026: a tab is a redirect to the
+// sign-in, and the two JSON reads an empty page.
+const SIGNED_OUT = ["id", "hash"].map((n): [string, string] => [
+  "Set-Cookie",
+  `${n}=deleted; expires=Thu, 01-Jan-1970 00:00:01 GMT; Max-Age=0; path=/`,
+]);
 
 const row = (p: FakeParcel): string => `
             <div class="item-box">
@@ -242,6 +250,8 @@ export function startFakeCamex(state: FakeCamex): {
 } {
   const requests: { method: string; query: string; body: string }[] = [];
   let declared = false;
+  let session = 0;
+  const seen = new Map<string, number>();
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -268,6 +278,13 @@ export function startFakeCamex(state: FakeCamex): {
         return new Response("<title>Just a moment...</title>", { status: 403, headers: { "cf-mitigated": "challenge" } });
       }
 
+      const request = `${req.method} ${url.search}`;
+      seen.set(request, (seen.get(request) ?? 0) + 1);
+      if (state.signedInElsewhere?.(request, seen.get(request)!)) {
+        session++;
+      }
+
+      const signedIn = req.headers.get("cookie") === camexSession(session);
       const module = url.searchParams.get("module");
       if (module === "login" && req.method === "POST") {
         if (state.signInForbidden) {
@@ -276,20 +293,24 @@ export function startFakeCamex(state: FakeCamex): {
 
         const form = new URLSearchParams(body);
         const ok = form.get("username") === state.username && form.get("password") === state.password && form.get("submited") === "1";
+        if (ok) {
+          session++;
+        }
+
         return ok
           ? new Response("", {
               status: 302,
               headers: [
                 ["Location", `${url.origin}/?module=profile&lang=en`],
-                ...(state.signInCookies ?? SESSION.split("; ")).map((c): [string, string] => ["Set-Cookie", `${c}; path=/`]),
+                ...(state.signInCookies ?? camexSession(session).split("; ")).map((c): [string, string] => ["Set-Cookie", `${c}; path=/`]),
               ],
             })
           : new Response(LOGIN_FORM, { headers: { "Set-Cookie": "PHPSESSID=anon; path=/" } });
       }
 
       if (module === "profile" && req.method === "GET") {
-        if (req.headers.get("cookie") !== SESSION) {
-          return new Response("", { status: 302, headers: { Location: `${url.origin}/?module=login&lang=en` } });
+        if (!signedIn) {
+          return new Response("", { status: 302, headers: [["Location", `${url.origin}/?module=login&lang=en`], ...SIGNED_OUT] });
         }
 
         const tab = Number(url.searchParams.get("t"));
@@ -303,13 +324,17 @@ export function startFakeCamex(state: FakeCamex): {
           : new Response(tabPage(state, tab), { headers: { "Content-Type": "text/html; charset=UTF-8" } });
       }
 
-      const signedIn = req.headers.get("cookie") === SESSION;
       const fromPage = req.headers.get("x-requested-with") === "XMLHttpRequest";
       const parcel = state.parcels.find((p) => String(p.id) === url.searchParams.get("id"));
+      // Any other address on an ended session. Captured for the two JSON reads; not for a write.
+      if (!signedIn) {
+        return new Response("", { headers: SIGNED_OUT });
+      }
+
       // The two JSON reads: "Error!" to a request that is not the page's own script, nothing for
       // a parcel in the history.
       if (module === "predeclare" && req.method === "GET") {
-        if (!signedIn || !fromPage || (declared && state.declare?.breaksStored)) {
+        if (!fromPage || (declared && state.declare?.breaksStored)) {
           return new Response("Error!");
         }
 
@@ -334,10 +359,10 @@ export function startFakeCamex(state: FakeCamex): {
       }
 
       if (module === "check_invoice" && req.method === "GET") {
-        return new Response(signedIn && fromPage ? JSON.stringify({ invoice: parcel?.invoice ? 1 : 0 }) : "Error!");
+        return new Response(fromPage ? JSON.stringify({ invoice: parcel?.invoice ? 1 : 0 }) : "Error!");
       }
 
-      if (module === "predeclare" && req.method === "POST" && signedIn) {
+      if (module === "predeclare" && req.method === "POST") {
         const form = new URLSearchParams(body);
         const d = state.declare ?? {};
         const edited = state.parcels.find((p) => String(p.id) === form.get("id"));
@@ -380,7 +405,7 @@ export function startFakeCamex(state: FakeCamex): {
         return new Response(d.answer ?? "1", { status: d.status ?? 200 });
       }
 
-      if (module === "upload" && req.method === "POST" && signedIn) {
+      if (module === "upload" && req.method === "POST") {
         const target = state.parcels.find((p) => new RegExp(`name="package_id"\\r\\n\\r\\n${p.id}\\r\\n`).test(body));
         if (target && state.upload?.stores !== false && (state.upload?.status ?? 200) === 200) {
           target.invoice = true;

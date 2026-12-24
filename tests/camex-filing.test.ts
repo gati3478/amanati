@@ -621,6 +621,45 @@ describe("camex.ts create and update", () => {
     }
   });
 
+  test("a filing signs in once, its two writes included, and the run after it not at all", async () => {
+    const s = setup();
+    const signIns = () => s.fake.requests.filter((r) => r.query.includes("module=login")).length;
+    expect((await s.run(["create", s.spec(), "--yes"])).code).toBe(0);
+    expect([s.writes().map((w) => w.query), signIns()]).toEqual([["?module=predeclare", "?module=upload"], 1]);
+    expect((await s.run(["list"])).out).toContain("20000100");
+    expect(signIns()).toBe(1);
+  });
+
+  // Another sign-in to the account may end the session at any step of a filing.
+  test("a session ended in a filing: the declaration is never sent twice, and the read-back still settles it", async () => {
+    const DECLARE = "POST ?module=predeclare";
+    const TAB_6 = "GET ?module=profile&lang=en&t=6";
+    const sent = (s: ReturnType<typeof setup>) => s.writes().map((w) => w.query);
+
+    const before = setup([], { signedInElsewhere: (q) => q === DECLARE });
+    const lost = await before.run(["create", before.spec(), "--yes"]);
+    expect([lost.code, sent(before), before.entries(), before.state.parcels]).toEqual([1, ["?module=predeclare"], [], []]);
+    expect(lost.err).toContain('Camex answered "": the declaration may have been stored: run `list` before filing again');
+    expect(before.fake.requests.at(-1)!.query).toBe("?module=profile&lang=en&t=7"); // the list was read whole, on a new session
+    stop?.();
+
+    const after = setup([], { declare: { answer: "?", stores: true }, signedInElsewhere: (q, nth) => q === TAB_6 && nth === 2 });
+    const held = await after.run(["create", after.spec(), "--yes"]);
+    expect(held.out).toContain('Camex answered "?", but Camex holds the declaration');
+    expect([held.code, sent(after), after.entries().map((e) => e.parcel)]).toEqual([
+      0,
+      ["?module=predeclare", "?module=upload"],
+      [20000100],
+    ]);
+  });
+
+  test("a session ended before the invoice goes up: it is not sent twice, and the filing says how to repair it", async () => {
+    const s = setup([], { signedInElsewhere: (q) => q === "POST ?module=upload" });
+    const r = await s.run(["create", s.spec(), "--yes"]);
+    expect([r.code, s.writes().map((w) => w.query), s.entries().length]).toEqual([0, ["?module=predeclare", "?module=upload"], 1]);
+    expect(r.err).toContain("the invoice was sent, but Camex does not show one on file for 20000100: run `update 20000100");
+  });
+
   // A review, 19-11-2026: whenever Camex may hold the declaration and the run cannot name its
   // parcel, the entry is printed, so the record is never lost with the answer.
   test("stored, and then the list cannot say so: the entry is printed whatever the answer was", async () => {

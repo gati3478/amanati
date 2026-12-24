@@ -42,6 +42,7 @@ export function camexSource(cx: Camex, rates: () => Promise<Line300["rates"]> = 
     parcels: async () => (await cx.parcels()).map(camexView),
     line: async () => ({ limitGel: CUSTOMS_LINE_GEL, rates: await rates() }),
     secrets: async () => [],
+    relogin: async () => void (await cx.login()),
   };
 }
 

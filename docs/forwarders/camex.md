@@ -8,7 +8,7 @@ The skill requests only the rows marked ✓. The rest are listed so that none is
 
 | Address | Does |
 |---|---|
-| ✓ `POST ?module=login` | signs in |
+| ✓ `POST ?module=login` | signs in, and ends the account's session before it. Its `id` and `hash` cookies are set to last 30 days |
 | ✓ `GET ?module=profile&t=<n>` | reads a parcel tab, and the declaration form every tab carries |
 | `GET ?module=profile&c=<cc>` | reads an origin's warehouse address (not requested: read once, by hand) |
 | ✓ `GET ?module=predeclare&id=<id>` | reads a parcel's declaration as JSON, for a parcel not yet handed over and only with the header `X-Requested-With: XMLHttpRequest` (without it: `Error!`): `country_id`, `id`, `track`, `is_pre`, `shop`, `comment`, `shen` (the price), `invoice_ccy`, `item_count`, `package_type_id`, `user_id_card`, `invoice_file`, `receipt_file` |
@@ -22,8 +22,13 @@ The skill requests only the rows marked ✓. The rest are listed so that none is
 | `POST ?module=pay`, `POST ?module=balance`, the bank forms | **pay** freight from the balance, top the balance up |
 | `POST ?module=calc` | reads a freight estimate as HTML |
 
+## An ended session
+
+Read 24-12-2026, with two sign-ins and reads only: the first session read for 12 idle seconds, and its next request after the second sign-in found it ended. A tab then answers 302 to `?module=login`; `predeclare` and `check_invoice` answer HTTP 200 with an empty page, as `predeclare` does for a parcel in the history. All three delete the cookies `id` and `hash`, which no answer on a live session did. Requests made side by side on one session were all answered. A kept session still answered after 23 minutes unused; how long one lasts is not known.
+
 ## Not known
 
+- What a declaration or an upload sent on an ended session answers, and whether it is applied: the scripts take it as unclear and never send it twice. Whether a script's sign-in signs the user's browser out: most likely, since the browser holds a session like any other.
 - What the upload answers: the stand-in shapes it after the site's own script, and `check_invoice` is the check. The first declaration, on 20-11-2026, was taken (`1`) and gave the pre-declared row above. The first `create` to reach its upload ran on 08-12-2026: `check_invoice` answered 1 after it, and the parcel was listed once, expected, with its amount. The upload's own body is still unread: the script trusts `check_invoice`, not that body.
 - ~~Whether a pre-declared parcel keeps its id~~ Seen 21-11-2026: it does not. Received, it took an id of the received series (583322 → 2339899) with the declaration carried over, in a classed row that keeps the advance shape: the track code as plain text, the id only in the declaration link. `status` then offers the pair by its track code, and `camex.ts ledger-move <advance> <new id>` moves the advance id's ledger lines onto the new id and closes the advance, a preview until `--yes`; nothing is sent to Camex. Seen again 24-12-2026, on a London parcel: the track code and the declared amount kept, and the first live `ledger-move` joined the pair.
 - Whether Germany's "proof of purchase" (`upload_receipt`) is ever needed beside the invoice: the four parcels declared by hand have none.
