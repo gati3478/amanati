@@ -8,7 +8,7 @@ import type { PurchasePage, Totals } from "./etsy-page.ts";
 // Etsy mails about every seller's order from its own host, so the spec's shop is Etsy's.
 export const ETSY_SHOP = "etsy.com";
 
-// Rows with no known meaning (a shop's discount, a gift card: neither seen), as "label amount",
+// Rows with no known meaning (a gift card: not seen), as "label amount",
 // for Claude to place before filing; the order's total leaves them in, so the spec is refused
 // until each is placed.
 const unresolvedRows = (t: Totals): string[] => t.other.map((o) => `${o.label} ${formatMinor(o.cents)}`);
@@ -45,7 +45,7 @@ export function orderOrWarning(page: PurchasePage): { order: SpecOrder | null; u
       orderId: page.orderId,
       currency: "USD",
       lines: page.items.map((i, n) => ({ line: n + 1, title: i.title, qty: i.qty, price: dec(i.priceCents) })),
-      discount: 0,
+      discount: dec(t.discount),
       tax: dec(t.tax),
       shipping: dec(t.shipping),
       credit: 0,

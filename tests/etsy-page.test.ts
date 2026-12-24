@@ -6,6 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
+import { parseSpec } from "../plugin/skills/amanati/scripts/core/order.ts";
 import { orderOrWarning } from "../plugin/skills/amanati/scripts/etsy/etsy-order.ts";
 import {
   type Blocks,
@@ -186,7 +187,7 @@ describe("parsePage", () => {
       trackCode: null,
       shipTo: [ADDRESS],
       items: [{ title: "A Made-Up Mod", priceCents: 1399, qty: 1, options: ["Color: Teal", "Height: Low", "Style: Round"] }],
-      totals: { items: 1399, shipping: 705, tax: 0, total: 2104, other: [] },
+      totals: { items: 1399, discount: 0, shipping: 705, tax: 0, total: 2104, other: [] },
     });
   });
 
@@ -209,9 +210,16 @@ describe("parsePage", () => {
   });
 
   test("free shipping, sales tax and a row with no known meaning", () => {
-    const summary = `<p>Order summary</p><p>Item(s) total</p><p>$13.99</p><p>Shipping</p><p>$0.00</p><p>Free shipping (USPS First-Class Mail)</p><p>Sales tax</p><p>$1.12</p><p>Shop discount</p><p>-$1.40</p><p>Total</p><p>$13.71</p>`;
+    const summary = `<p>Order summary</p><p>Item(s) total</p><p>$13.99</p><p>Shipping</p><p>$0.00</p><p>Free shipping (USPS First-Class Mail)</p><p>Sales tax</p><p>$1.12</p><p>Gift card</p><p>-$1.40</p><p>Total</p><p>$13.71</p>`;
     const p = parsePage(extract(page({ ...WORKS, summary })), ID);
-    expect(p.totals).toEqual({ items: 1399, shipping: 0, tax: 112, total: 1371, other: [{ label: "Shop discount", cents: -140 }] });
+    expect(p.totals).toEqual({
+      items: 1399,
+      discount: 0,
+      shipping: 0,
+      tax: 112,
+      total: 1371,
+      other: [{ label: "Gift card", cents: -140 }],
+    });
   });
 
   test("a page for another order is refused", () => {
@@ -273,9 +281,9 @@ describe("orderOrWarning", () => {
   });
 
   test("sales tax is the spec's tax; a row with no known meaning is left to place by hand", () => {
-    const summary = `<p>Order summary</p><p>Item(s) total</p><p>$13.99</p><p>Shipping</p><p>$0.00</p><p>Sales tax</p><p>$1.12</p><p>Shop discount</p><p>-$1.40</p><p>Total</p><p>$13.71</p>`;
+    const summary = `<p>Order summary</p><p>Item(s) total</p><p>$13.99</p><p>Shipping</p><p>$0.00</p><p>Sales tax</p><p>$1.12</p><p>Gift card</p><p>-$1.40</p><p>Total</p><p>$13.71</p>`;
     const { order, unresolved } = orderOrWarning(parsePage(extract(page({ ...WORKS, summary })), ID));
-    expect(unresolved).toEqual(["Shop discount -1.40"]);
+    expect(unresolved).toEqual(["Gift card -1.40"]);
     expect(order?.tax).toBe(1.12);
     expect(order?.total).toBe(13.71);
   });
@@ -292,6 +300,62 @@ describe("orderOrWarning", () => {
     const r = orderOrWarning(parsePage(extract(page({ ...WORKS, items })), ID));
     expect(r.order).toBeNull();
     expect(r.warning).toMatch(/item 1 is bought 2 times/);
+  });
+});
+
+// The summaries of two orders read on 24-12-2026, their figures made up: a shop's discount is
+// followed by a Subtotal of the rows above it, and a VAT row names the amount it is of.
+describe("a shop's discount, its Subtotal and VAT", () => {
+  const DISCOUNTED = `<p>Order summary</p><p>Item(s) total</p><p>$40.00</p><p>Shop discount</p><p>-$4.00</p><p>Subtotal</p><p>$36.00</p><p>Shipping</p><p>$9.00</p><p>Standard (with tracking)</p><p>Total</p><p>$45.00</p><p>* Additional duties and taxes may apply</p>`;
+  const product = (title: string, price: string) =>
+    `<div class="receipt-product-details"><a href="https://www.etsy.com/listing/1/x">${title}</a><div>${price}</div><p>Qty: 1; Size: Small</p><p>Transaction #2</p></div>`;
+  const TWO = product("A Made-Up Mod", "$30.00") + product("A Made-Up Decal", "$20.00");
+  const VAT = `<p>Order summary</p><p>Item(s) total</p><p>$50.00</p><p>Shop discount</p><p>-$5.00</p><p>Subtotal</p><p>$45.00</p><p>Shipping</p><p>$15.00</p><p>Free tracking upgrade</p><p>VAT 20% of $60.00</p><p>$12.00</p><p>Total</p><p>$72.00</p>`;
+
+  // Claude adds categoryId and description; the rest is the read's.
+  const filed = (order: ReturnType<typeof orderOrWarning>["order"]) =>
+    parseSpec({ invoice: "/x/a.pdf", orders: [{ ...order, lines: order!.lines.map((l) => ({ ...l, categoryId: 3, description: "x" })) }] })
+      .orders[0]!;
+
+  test("the discount is the spec's, and the Subtotal is checked, never added", () => {
+    const p = parsePage(extract(page({ ...POSTE, items: product("A Made-Up Mod", "$40.00"), summary: DISCOUNTED })), ID);
+    expect(p.totals).toEqual({ items: 4000, discount: 400, shipping: 900, tax: 0, total: 4500, other: [] });
+
+    const { order, unresolved, warning } = orderOrWarning(p);
+    expect([warning, unresolved]).toEqual([null, []]);
+    expect(order).toMatchObject({ discount: 4, tax: 0, shipping: 9, total: 45 });
+    expect(filed(order)).toMatchObject({ discount: 400, shipping: 900, total: 4500 });
+  });
+
+  test("two items, a discount and VAT: the VAT is the spec's tax", () => {
+    const p = parsePage(extract(page({ ...POSTE, items: TWO, summary: VAT })), ID);
+    expect(p.totals).toEqual({ items: 5000, discount: 500, shipping: 1500, tax: 1200, total: 7200, other: [] });
+
+    const { order, unresolved, warning } = orderOrWarning(p);
+    expect([warning, unresolved]).toEqual([null, []]);
+    expect(order).toMatchObject({ discount: 5, tax: 12, shipping: 15, total: 72 });
+    expect(order?.lines.map((l) => [l.line, l.title, l.price])).toEqual([
+      [1, "A Made-Up Mod", 30],
+      [2, "A Made-Up Decal", 20],
+    ]);
+    expect(filed(order)).toMatchObject({ discount: 500, tax: 1200, total: 7200 });
+  });
+
+  test("a Subtotal that is not the rows above it is refused, naming both", () => {
+    const summary = DISCOUNTED.replace("<p>$36.00</p>", "<p>$37.00</p>");
+    expect(() => parsePage(extract(page({ ...POSTE, summary })), ID)).toThrow(/Subtotal is 37.00, but the rows above it add up to 36.00/);
+  });
+
+  test("a shop's discount printed as a charge is refused", () => {
+    const summary = DISCOUNTED.replace("<p>-$4.00</p>", "<p>$4.00</p>");
+    expect(() => parsePage(extract(page({ ...POSTE, summary })), ID)).toThrow(/Shop discount: \$4.00 is no discount/);
+  });
+
+  test("a VAT row worded another way is a row of no known meaning", () => {
+    const summary = VAT.replace("VAT 20% of $60.00", "VAT");
+    const { order, unresolved } = orderOrWarning(parsePage(extract(page({ ...POSTE, items: TWO, summary })), ID));
+    expect(unresolved).toEqual(["VAT 12.00"]);
+    expect(order?.tax).toBe(0);
   });
 });
 

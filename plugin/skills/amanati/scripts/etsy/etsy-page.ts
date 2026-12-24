@@ -1,7 +1,8 @@
 // etsy-page.ts — what an Etsy purchase page says, from the blocks EXTRACT hands out of it: the
 // order's id and day, each item, the order summary, and the status with its carrier and code. No
 // I/O, so tests/etsy-page.test.ts runs it offline. Page shape: www.etsy.com/your/purchases/<id> as
-// of 23-12-2026, seven orders of one item each, read in US dollars. Its status block also holds the
+// of 23-12-2026, seven orders of one item each, read in US dollars, and of 24-12-2026, one account's
+// 19 orders: two items on three, a shop's discount on two, VAT on one. Its status block also holds the
 // shipping address, after a progress bar (`.receipt-subway`): EXTRACT reads that block up to the
 // bar, and after it only the line under "Shipping to" ("Shipped to" once delivered), the address as
 // one line, which a spec's shipTo needs (four orders, 24-12-2026); the shipping updates after it
@@ -82,7 +83,14 @@ export const isPurchasePage = (b: Blocks): boolean => b.summary.length > 0 && b.
 export const isCanceled = (b: Blocks): boolean => b.path === CANCELED_PATH;
 
 export type Item = { title: string; priceCents: number; qty: number; options: string[] };
-export type Totals = { items: number; shipping: number; tax: number; total: number; other: { label: string; cents: number }[] };
+export type Totals = {
+  items: number;
+  discount: number; // a shop's discount, as an amount ≥ 0
+  shipping: number;
+  tax: number;
+  total: number;
+  other: { label: string; cents: number }[];
+};
 export type PurchasePage = {
   orderId: string;
   orderDate: string; // YYYY-MM-DD
@@ -145,24 +153,52 @@ function item(lines: string[], n: number): Item {
   };
 }
 
-const ROW = { "item(s) total": "items", shipping: "shipping", "sales tax": "tax", tax: "tax", total: "total" } as const;
+const ROW = {
+  "item(s) total": "items",
+  "shop discount": "discount",
+  shipping: "shipping",
+  "sales tax": "tax",
+  tax: "tax",
+  total: "total",
+} as const;
 type Field = (typeof ROW)[keyof typeof ROW];
 
+// Rows seen on 24-12-2026: a shop's discount is followed by "Subtotal", the rows above it restated,
+// and VAT names its rate and the amount it is of ("VAT 20% of $60.00").
+const SUBTOTAL = "subtotal";
+const VAT = /^VAT \d+% of \$[\d,]+\.\d{2}$/;
+
 // The summary's rows: a label, then its amount; a line that is neither (the shipping method, "part
-// of a purchase from multiple shops") is the page's note. Every row must add up to Total.
+// of a purchase from multiple shops") is the page's note. A Subtotal must restate the rows above
+// it and is not one; every other row must add up to Total.
 function totals(summary: string[]): Totals {
   const found = new Map<Field, number>();
   const other: Totals["other"] = [];
+  let above = 0;
   for (let i = 0; i < summary.length - 1; i++) {
     const label = summary[i]!;
     if (MONEY.test(label) || !MONEY.test(summary[i + 1]!)) {
       continue;
     }
 
-    const value = cents(summary[++i]!, label);
-    const field = ROW[label.toLowerCase() as keyof typeof ROW];
+    const printed = summary[++i]!;
+    const value = cents(printed, label);
+    if (label.toLowerCase() === SUBTOTAL) {
+      if (value !== above) {
+        fail(`purchase page: Subtotal is ${formatMinor(value)}, but the rows above it add up to ${formatMinor(above)}`);
+      }
+
+      continue;
+    }
+
+    above += value;
+    const field = VAT.test(label) ? "tax" : ROW[label.toLowerCase() as keyof typeof ROW];
+    if (field === "discount" && value > 0) {
+      fail(`purchase page: ${label}: ${printed} is no discount, which the page prints as a negative amount`);
+    }
+
     if (field) {
-      found.set(field, value);
+      found.set(field, field === "discount" ? -value : value);
     } else {
       other.push({ label, cents: value });
     }
@@ -171,12 +207,13 @@ function totals(summary: string[]): Totals {
   const need = (f: Field, label: string): number => found.get(f) ?? fail(`purchase page: no "${label}" row in the order summary`);
   const t = {
     items: need("items", "Item(s) total"),
+    discount: found.get("discount") ?? 0,
     shipping: found.get("shipping") ?? 0,
     tax: found.get("tax") ?? 0,
     total: need("total", "Total"),
     other,
   };
-  const sum = t.items + t.shipping + t.tax + other.reduce((s, o) => s + o.cents, 0);
+  const sum = t.items - t.discount + t.shipping + t.tax + other.reduce((s, o) => s + o.cents, 0);
   if (sum !== t.total) {
     fail(`purchase page: the summary's rows add up to ${formatMinor(sum)}, but Total is ${formatMinor(t.total)}`);
   }
