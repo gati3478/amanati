@@ -328,7 +328,12 @@ export function buildDashboard(i: DashboardInput): Datasets {
       rows: currencies.map((c) => ({ currency: CURRENCY_SYMBOL[c], rate: rateOf(i.line, c) })),
       meta: meta("the forwarders' rates (NBG's)"),
     },
-    flights: { rows: flightRows(i, flying, listed), meta: meta("the forwarders' parcel lists, delivered parcels included") },
+    flights: {
+      rows: flightRows(i, flying, listed),
+      meta: meta(
+        "the forwarders' parcel lists, delivered parcels included, and the landed flights a forwarder lists apart from its parcels",
+      ),
+    },
   };
 }
 

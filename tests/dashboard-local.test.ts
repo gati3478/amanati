@@ -300,4 +300,14 @@ describe("the look", () => {
       "look.json: fonts.text is not a list of font names",
     );
   });
+
+  test("a look whose two themes hold different numbers of chart colours is refused, naming both counts", () => {
+    const fewer = (theme: "light" | "dark") => ({ ...look, [theme]: { ...look[theme], charts: look[theme].charts.slice(0, 2) } });
+    expect(() => readLook(JSON.stringify(fewer("dark")))).toThrow(
+      "look.json: light.charts holds 4 colours and dark.charts 2: give both the same number",
+    );
+    expect(() => readLook(JSON.stringify(fewer("light")))).toThrow(
+      "look.json: light.charts holds 2 colours and dark.charts 4: give both the same number",
+    );
+  });
 });

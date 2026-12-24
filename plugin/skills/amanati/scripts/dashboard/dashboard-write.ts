@@ -2,8 +2,8 @@
 // refresh and status.ts each pass theirs, so neither reads a forwarder twice. dashboard.json holds one
 // {rows, meta} per dataset of dashboard-data.ts; dashboard.html is the page that draws them as one
 // local file (dashboard-page.ts), an add-on's panel in it. Both are for their owner alone, and
-// neither is written when free text in the data carries a full track code, a room code or a
-// mailbox's login.
+// neither is written when free text in the data carries a full track code, a room code, a
+// mailbox's login or an email address.
 
 import { readFileSync, rmSync } from "node:fs";
 import { basename, join, resolve } from "node:path";

@@ -60,6 +60,13 @@ export function readLook(text: string): Look {
     );
   }
 
+  // The page names as many chart colours as the light palette holds, in either theme: with fewer in
+  // the dark, a forwarder past them would keep its light colour on the dark ground.
+  const [light, dark] = ["light", "dark"].map((theme) => (part(theme).charts as unknown[]).length);
+  if (light !== dark) {
+    bad(`light.charts holds ${light} colours and dark.charts ${dark}: give both the same number`);
+  }
+
   held("corners", raw.corners, PX, "a length in px");
   SIZES.forEach((key) => held(`sizes.${key}`, part("sizes")[key], PX, "a length in px"));
   ["text", "display"].forEach((key) => held(`fonts.${key}`, part("fonts")[key], FONT_NAMES, "a list of font names"));
@@ -150,8 +157,8 @@ const rule = (selector: string, tokens: Record<string, string>): string =>
     .join(";")}}`;
 
 // The page's frame: what the type's own document gives a page (a ground, the text defaults, a
-// gutter, `hidden`, the loading placeholder), a measure the two columns read well at, and
-// nothing let in from outside.
+// gutter, `hidden`, the loading placeholder), a measure its bands read well at, and nothing let
+// in from outside.
 const POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 const FRAME = [
   'html{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}',
