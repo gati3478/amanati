@@ -51,6 +51,8 @@ const CHALLENGE = { header: "cf-mitigated", value: "challenge" };
 const DECLARED = "1";
 const TRACK_EXISTS = "2";
 
+const signedOut = (res: Response): boolean => res.status === HTTP_FOUND || res.headers.getSetCookie().some((c) => SESSION_ENDED.test(c));
+
 export class Camex {
   private ended: string | null = null; // the last session Camex ended, never sent again
   private page: string | null = null; // the last tab read: every tab carries the declaration form
@@ -129,7 +131,7 @@ export class Camex {
     for (let i = 0; i < SESSIONS; i++) {
       const cookies = await this.session();
       const res = await this.reach(path, { headers: { Cookie: cookies, ...headers } });
-      if (res.status !== HTTP_FOUND && !res.headers.getSetCookie().some((c) => SESSION_ENDED.test(c))) {
+      if (!signedOut(res)) {
         return res;
       }
 
@@ -215,7 +217,8 @@ export class Camex {
     }
   }
 
-  // WRITES a parcel's invoice file. The answer's shape has not been seen: invoiceOnFile is the check.
+  // WRITES a parcel's invoice file. The answer's shape has not been seen: invoiceOnFile is the check,
+  // but an update's parcel may show its old invoice there, so an ended session is told here.
   async uploadInvoice(id: number, track: string, file: Blob, name: string): Promise<void> {
     const cookies = await this.session();
     const body = new FormData();
@@ -223,6 +226,10 @@ export class Camex {
     body.append("package_id", String(id));
     body.append("file", file, name);
     const res = await this.reach(UPLOAD, { method: "POST", headers: { Cookie: cookies, ...FROM_PAGE }, body });
+    if (signedOut(res)) {
+      throw new ParcelError("Camex ended the session before it, and may not have kept the file");
+    }
+
     if (!res.ok) {
       throw new ParcelError(`Camex's invoice upload: HTTP ${res.status}`);
     }

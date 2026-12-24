@@ -653,11 +653,21 @@ describe("camex.ts create and update", () => {
     ]);
   });
 
+  // The parcel's old invoice must not pass for the new one, so the upload's own answer is what tells.
   test("a session ended before the invoice goes up: it is not sent twice, and the filing says how to repair it", async () => {
-    const s = setup([], { signedInElsewhere: (q) => q === "POST ?module=upload" });
-    const r = await s.run(["create", s.spec(), "--yes"]);
-    expect([r.code, s.writes().map((w) => w.query), s.entries().length]).toEqual([0, ["?module=predeclare", "?module=upload"], 1]);
-    expect(r.err).toContain("the invoice was sent, but Camex does not show one on file for 20000100: run `update 20000100");
+    const updated: FakeParcel = { ...WAITING, invoice: true, comment: KA, type: "23" };
+    for (const [parcels, command, id] of [
+      [[], ["create"], 20000100],
+      [[updated], ["update", "20000001"], 20000001],
+    ] as const) {
+      const s = setup([...parcels], { signedInElsewhere: (q) => q === "POST ?module=upload" });
+      const r = await s.run([...command, s.spec(raw([{ price: 30 }])), "--yes"]);
+      expect([r.code, s.writes().map((w) => w.query), s.entries().length]).toEqual([0, ["?module=predeclare", "?module=upload"], 1]);
+      expect(r.out).not.toContain("invoice on file");
+      expect(r.err).toContain(
+        `its invoice did not go up (Camex ended the session before it, and may not have kept the file): run \`update ${id}`,
+      );
+    }
   });
 
   // A review, 19-11-2026: whenever Camex may hold the declaration and the run cannot name its
