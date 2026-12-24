@@ -2,10 +2,11 @@
 // order's id and day, each item, the order summary, and the status with its carrier and code. No
 // I/O, so tests/etsy-page.test.ts runs it offline. Page shape: www.etsy.com/your/purchases/<id> as
 // of 23-12-2026, seven orders of one item each, read in US dollars. Its status block also holds the
-// shipping address, after a progress bar (`.receipt-subway`): EXTRACT reads that block only up to
-// the bar, so the address never leaves the page. A cancelled order's purchase page redirects to
-// Etsy's cancelled orders (one order, 23-12-2026), which hold none of the blocks. The order as a
-// spec entry is etsy-order.ts's.
+// shipping address, after a progress bar (`.receipt-subway`): EXTRACT reads that block up to the
+// bar, and after it only the line under "Shipping to" ("Shipped to" once delivered), the address as
+// one line, which a spec's shipTo needs (four orders, 24-12-2026); the shipping updates after it
+// stay on the page. A cancelled order's purchase page redirects to Etsy's cancelled orders (one
+// order, 23-12-2026), which hold none of the blocks. The order as a spec entry is etsy-order.ts's.
 
 import { ParcelError } from "../core/errors.ts";
 import { CENTS, formatMinor } from "../core/money.ts";
@@ -30,7 +31,8 @@ export function checkOrderId(id: string): string {
 export const purchaseUrl = (id: string): string => `https://www.etsy.com/your/purchases/${id}`;
 
 // The path Etsy landed on, after its redirects; each block's lines as the page shows them; `links`
-// are those of the status block's first part that leave Etsy (a carrier's tracker).
+// are those of the status block's first part that leave Etsy (a carrier's tracker); `shipTo` the
+// line under the status block's ship-to heading, or null.
 export type Blocks = {
   path: string;
   info: string[];
@@ -38,12 +40,15 @@ export type Blocks = {
   summary: string[];
   status: string[];
   links: { host: string; text: string }[];
+  shipTo: string | null;
 };
 
 const CANCELED_PATH = "/your/purchases/canceled";
+const SHIP_TO = ["Shipping to", "Shipped to"]; // before delivery, and once delivered
 
 // Runs in the page. The status block is read through the path to its progress bar: at each level,
-// only what comes before the bar's branch, so nothing after the bar is ever read.
+// only what comes before the bar's branch. Of the rest of the block, only the line under the
+// ship-to heading leaves the page, and only where the bar is there.
 export const EXTRACT = `(() => {
   const lines = (el) => (el ? (el.innerText || "").split("\\n").map((l) => l.trim()).filter(Boolean) : []);
   const box = document.querySelector(".order-tracking-details");
@@ -56,6 +61,9 @@ export const EXTRACT = `(() => {
     at = next;
   }
   const links = head.flatMap((e) => [...(e.matches("a[href]") ? [e] : []), ...e.querySelectorAll("a[href]")]);
+  const all = bar ? lines(box) : [];
+  const heading = all.findIndex((l) => ${JSON.stringify(SHIP_TO)}.includes(l));
+  const shipTo = heading < 0 ? null : (all[heading + 1] ?? null);
   return {
     path: document.location.pathname,
     info: lines(document.querySelector(".receipt-print-order-info")),
@@ -63,6 +71,7 @@ export const EXTRACT = `(() => {
     summary: lines(document.querySelector(".receipt-order-summary")),
     status: head.flatMap(lines),
     links: links.map((a) => ({ host: new URL(a.href).host, text: (a.innerText || "").trim() })).filter((l) => !/(^|\\.)etsy\\.com$/.test(l.host)),
+    shipTo,
   };
 })()`;
 
@@ -81,6 +90,7 @@ export type PurchasePage = {
   note: string | null; // the sentence under it: when it ships or shipped, and how
   carrier: string | null; // as the note names it: "USPS", "La Poste"
   trackCode: string | null; // the carrier link's code; null for a parcel shipped untracked or not yet shipped
+  shipTo: string[] | null; // the ship-to address as the page prints it, one line; null when the page shows none
   items: Item[];
   totals: Totals;
 };
@@ -196,6 +206,7 @@ export function parsePage(b: Blocks, orderId: string): PurchasePage {
     note,
     carrier: (note && VIA.exec(note)?.[1]) ?? null,
     trackCode: code ?? null,
+    shipTo: b.shipTo ? [b.shipTo] : null,
     items: b.items.map((lines, i) => item(lines, i + 1)),
     totals: totals(b.summary),
   };

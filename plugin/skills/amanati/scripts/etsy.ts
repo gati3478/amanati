@@ -147,6 +147,7 @@ function printSummary(o: OrderRecord): void {
   console.log(
     `tracking: ${o.trackCode ? `${o.carrier ?? "carrier not named"} ${o.trackCode}` : o.carrier ? `none (${o.carrier})` : "none yet"}`,
   );
+  console.log(`ship to: ${o.shipTo?.join("; ") ?? "not shown"}`);
   console.log(
     `items ${formatMinor(t.items)}  shipping ${formatMinor(t.shipping)}  tax ${formatMinor(t.tax)}  total ${formatMinor(t.total)}`,
   );

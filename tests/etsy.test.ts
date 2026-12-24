@@ -1,5 +1,6 @@
 // etsy.ts: the purchase page read on a scripted tab, the wait for the user when it is not showing,
-// a cancelled order refused, and the arguments refused before any profile or browser is touched.
+// a cancelled order refused, the arguments refused before any profile or browser is touched, and a
+// whole read on a stand-in Chromium, its ship-to address in the record and the summary.
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -12,7 +13,7 @@ import { runScript, sealedHome, tempDir } from "./harness.ts";
 
 const ID = "1000000001";
 const URL = `https://www.etsy.com/your/purchases/${ID}`;
-const NONE: Blocks = { path: "/signin", info: [], items: [], summary: [], status: [], links: [] };
+const NONE: Blocks = { path: "/signin", info: [], items: [], summary: [], status: [], links: [], shipTo: null };
 const SHOWN: Blocks = {
   ...NONE,
   path: `/your/purchases/${ID}`,
@@ -21,6 +22,14 @@ const SHOWN: Blocks = {
   summary: ["Total", "$1.00"],
 };
 const CANCELED: Blocks = { ...NONE, path: "/your/purchases/canceled" };
+const ADDRESS = "Jane Example, 1 Made-Up Street, Room XX0000, Testville";
+const READ: Blocks = {
+  ...SHOWN,
+  info: [`Order #${ID}`, "Purchased on Dec 22, 2026"],
+  summary: ["Item(s) total", "$1.00", "Total", "$1.00"],
+  status: ["Order status", "In the works"],
+  shipTo: ADDRESS,
+};
 
 // Each EXTRACT answers the next page in `pages`; waitFor answers as `waited` says.
 function scripted(pages: Blocks[], waited: () => Promise<boolean> = async () => true) {
@@ -123,20 +132,45 @@ describe("etsy.ts order's arguments", () => {
 });
 
 describe("etsy.ts order on a stand-in Chromium", () => {
-  test("a cancelled order: its own page opened, one line naming it, exit code 1, nothing brought forward, the tab closed", async () => {
+  // A stand-in Chromium whose EXTRACT answers `blocks`, and the env of a profile that names it.
+  function world(blocks: Blocks) {
     const chromium = startFakeChromium();
     stops.push(chromium.stop);
-    chromium.evaluate = (expression) => (expression === EXTRACT ? CANCELED : expression === READY ? true : undefined);
+    chromium.evaluate = (expression) => (expression === EXTRACT ? blocks : expression === READY ? true : undefined);
     const dir = tempDir();
     const fixture = readFileSync(join(import.meta.dir, "fixtures", "profile-proton.toml"), "utf8");
     writeFileSync(join(dir, "profile.toml"), `${fixture}\n[browser]\ncdp_url = "${chromium.url}"\nchromium = "/nonexistent/chromium"\n`);
+    const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml"), AMANATI_NBG_URL: "http://127.0.0.1:1/nbg" };
+    return { chromium, env };
+  }
 
-    const r = await runScript("etsy.ts", ["order", ID], {
-      PATH: dir,
-      HOME: dir,
-      AMANATI_PROFILE: join(dir, "profile.toml"),
-      AMANATI_NBG_URL: "http://127.0.0.1:1/nbg",
-    });
+  test("an order read: its ship-to address as the page prints it, in the record and in the summary", async () => {
+    const { env } = world(READ);
+    const json = await runScript("etsy.ts", ["order", ID, "--json"], env);
+    expect(json.code).toBe(0);
+    const record = JSON.parse(json.out) as { shipTo: string[] | null; order: { total: number } | null };
+    expect(record.shipTo).toEqual([ADDRESS]);
+    expect(record.order?.total).toBe(1);
+
+    const plain = await runScript("etsy.ts", ["order", ID], env);
+    expect(plain.code).toBe(0);
+    expect(plain.out.split("\n")).toContain(`ship to: ${ADDRESS}`);
+  });
+
+  test("a page that shows no address: shipTo null in the record, and the summary says so", async () => {
+    const { env } = world({ ...READ, shipTo: null });
+    const json = await runScript("etsy.ts", ["order", ID, "--json"], env);
+    expect(json.code).toBe(0);
+    expect((JSON.parse(json.out) as { shipTo: unknown }).shipTo).toBeNull();
+
+    const plain = await runScript("etsy.ts", ["order", ID], env);
+    expect(plain.out.split("\n")).toContain("ship to: not shown");
+  });
+
+  test("a cancelled order: its own page opened, one line naming it, exit code 1, nothing brought forward, the tab closed", async () => {
+    const { chromium, env } = world(CANCELED);
+
+    const r = await runScript("etsy.ts", ["order", ID], env);
     expect(r.code).toBe(1);
     expect(r.err.trim().split("\n")).toEqual([
       `etsy: Etsy order ${ID} was cancelled: Etsy opens its cancelled orders in place of the purchase page, so there is nothing to read or file`,

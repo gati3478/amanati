@@ -1,7 +1,8 @@
 // etsy-page.ts and etsy-order.ts on made-up purchase pages shaped like the seven read on
-// 23-12-2026: EXTRACT run in a stand-in document, where the address after the progress bar must
-// never come out, then the blocks read into an order and a spec entry. A cancelled order's page is
-// Etsy's redirect to /your/purchases/canceled, as one showed that day.
+// 23-12-2026: EXTRACT run in a stand-in document, where of the status block after its progress bar
+// only the ship-to line under its heading may come out (as four orders showed it on 24-12-2026),
+// then the blocks read into an order and a spec entry. A cancelled order's page is Etsy's redirect
+// to /your/purchases/canceled, as one showed on 23-12-2026.
 
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
@@ -21,9 +22,18 @@ import {
 const ID = "1000000001";
 const ADDRESS = "Jane Example, 1 Made-Up Street, Room XX0000, Testville";
 
-type Shape = { state: string; note: string; tracker?: string; items?: string; summary?: string; bar?: boolean };
+type Shape = {
+  state: string;
+  note: string;
+  tracker?: string;
+  items?: string;
+  summary?: string;
+  bar?: boolean;
+  shipHead?: string;
+};
 
-// A purchase page in the shape Etsy prints, the address placed after the progress bar as there.
+// A purchase page in the shape Etsy prints, the address placed after the progress bar as there, its
+// heading "Shipping to" until delivered, then the shipping updates, which the print hides.
 function page(s: Shape): string {
   const items =
     s.items ??
@@ -38,7 +48,8 @@ function page(s: Shape): string {
     <div class="receipt-print-order-info"><div>Order #${ID}</div><div>Purchased on Dec 22, 2026</div></div>
     <div class="order-tracking-details">
       <div><p>Order status</p><p>${s.state}</p><p><span>${s.note}${s.tracker ?? ""}</span></p></div>
-      <div><div>${bar}</div><p>Shipped from</p><p>Somewhere, CA</p><p>Shipping to</p><p>${ADDRESS}</p></div>
+      <div><div>${bar}</div><div><p>Shipped from</p><p>Somewhere, CA</p><p>${s.shipHead ?? "Shipping to"}</p><p>${ADDRESS}</p></div>
+        <div class="receipt-hide-print"><p>Shipping updates</p><p>Nov 25, 10:12am</p><p>Elsewhere, DE</p></div></div>
     </div>
     ${items}
     <div class="receipt-order-summary">${summary}</div>
@@ -67,10 +78,14 @@ const USPS = {
 };
 
 describe("EXTRACT", () => {
-  test("hands out the receipt's blocks and nothing of the status block after its progress bar", () => {
+  test("hands out the receipt's blocks, and of the status block after its progress bar only the ship-to line", () => {
     const b = extract(page(USPS));
-    expect(JSON.stringify(b)).not.toContain("Made-Up Street");
-    expect(JSON.stringify(b)).not.toContain("Somewhere");
+    expect(b.shipTo).toBe(ADDRESS);
+    expect(JSON.stringify(b).split("Made-Up Street")).toHaveLength(2);
+    for (const after of ["Somewhere", "Shipped from", "Shipping to", "Shipping updates", "Elsewhere"]) {
+      expect(JSON.stringify(b)).not.toContain(after);
+    }
+
     expect(b.info).toEqual([`Order #${ID}`, "Purchased on Dec 22, 2026"]);
     expect(b.status).toEqual(["Order status", "Delivered", "Arrived on Nov 25 via USPS · 9400100000000000000001"]);
     expect(b.links).toEqual([{ host: "tools.usps.com", text: "9400100000000000000001" }]);
@@ -88,16 +103,43 @@ describe("EXTRACT", () => {
     expect(b.summary[0]).toBe("Order summary");
   });
 
+  test(`a delivered order's heading is "Shipped to": the line under it is the address too`, () => {
+    expect(extract(page({ ...USPS, shipHead: "Shipped to" })).shipTo).toBe(ADDRESS);
+  });
+
+  test("no ship-to heading after the bar, or one worded otherwise: no address, and the rest still read", () => {
+    for (const shipHead of ["Shipped from", "Shipping to:", "Ship to", "shipping to"]) {
+      const b = extract(page({ ...USPS, shipHead }));
+      expect(b.shipTo).toBeNull();
+      expect(JSON.stringify(b)).not.toContain("Made-Up Street");
+      expect(b.status).toEqual(["Order status", "Delivered", "Arrived on Nov 25 via USPS · 9400100000000000000001"]);
+    }
+  });
+
+  test("a ship-to heading outside the status block, in the seller's note, is not the address", () => {
+    const note = `<div><p>Order notes with A Made-Up Shop</p><p>Shipping to</p><p>A Note's Line</p></div></body>`;
+    expect(extract(page({ ...USPS, shipHead: "Shipped from" }).replace("</body>", note)).shipTo).toBeNull();
+    expect(extract(page(USPS).replace("</body>", note)).shipTo).toBe(ADDRESS);
+  });
+
+  test("a heading with nothing under it gives no address", () => {
+    const html = page(WORKS)
+      .replace(`<p>${ADDRESS}</p>`, "")
+      .replace(/<div class="receipt-hide-print">.*?<\/div>/s, "");
+    expect(extract(html).shipTo).toBeNull();
+  });
+
   test("a status block without its progress bar gives nothing of it, since the address could follow anywhere", () => {
     const b = extract(page({ ...USPS, bar: false }));
     expect(b.status).toEqual([]);
     expect(b.links).toEqual([]);
+    expect(b.shipTo).toBeNull();
     expect(JSON.stringify(b)).not.toContain("Made-Up Street");
   });
 
   test("a page with no receipt (signed out, or a check) is no purchase page", () => {
     const b = extract("<body><p>etsy.com</p></body>", SIGN_IN_URL);
-    expect(b).toEqual({ path: "/signin", info: [], items: [], summary: [], status: [], links: [] });
+    expect(b).toEqual({ path: "/signin", info: [], items: [], summary: [], status: [], links: [], shipTo: null });
     expect(isPurchasePage(b)).toBe(false);
     expect(isPurchasePage(extract(page(WORKS)))).toBe(true);
   });
@@ -142,6 +184,7 @@ describe("parsePage", () => {
       note: WORKS.note,
       carrier: null,
       trackCode: null,
+      shipTo: [ADDRESS],
       items: [{ title: "A Made-Up Mod", priceCents: 1399, qty: 1, options: ["Color: Teal", "Height: Low", "Style: Round"] }],
       totals: { items: 1399, shipping: 705, tax: 0, total: 2104, other: [] },
     });
@@ -202,6 +245,12 @@ describe("parsePage", () => {
   test("no status block: the order still reads, its state unknown", () => {
     const p = parsePage({ ...extract(page(WORKS)), status: [], links: [] }, ID);
     expect([p.state, p.note, p.carrier, p.trackCode]).toEqual([null, null, null, null]);
+  });
+
+  test("no address on the page: shipTo is null, the rest still read", () => {
+    const p = parsePage({ ...extract(page(WORKS)), shipTo: null }, ID);
+    expect(p.shipTo).toBeNull();
+    expect(p.items).toHaveLength(1);
   });
 });
 

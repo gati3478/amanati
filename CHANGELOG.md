@@ -2,6 +2,7 @@
 
 What each release changes for a user, newest first. Before 4.15.3, the public history's commit messages say it.
 
+- **5.12.0**, 24-12-2026: `etsy.ts order` now gives the order's ship-to address as `shipTo`, as the page prints it, so a filing's spec comes from the read alone. The saved invoice never showed it: Etsy's print leaves out the order's status, address and track code. Nothing to do.
 - **5.11.0**, 23-12-2026: The dashboard's timeline now gives a Camex flight the day Camex expects it in Tbilisi, where Camex's list prints one ("Estimated date"), as a Boxette or USA2Georgia flight is given; with no record of how Camex's flights landed, it draws that day alone, with no window. London flights with different days are drawn apart. A flight with none is drawn as before. Nothing to do.
 - **5.10.1**, 23-12-2026: `etsy.ts order` refuses a cancelled Etsy order at once and says so. 5.10.0 took a cancelled order's page for a missing sign-in, brought the browser forward and waited five minutes. Nothing to do.
 - **5.10.0**, 23-12-2026: `etsy.ts order <id>` reads an Etsy order off its purchase page in the debugging browser, where you sign in to Etsy once: each item with its price and options, the totals, Etsy's own status, and, once it ships, the carrier and track code, with the order as a spec entry; `--pdf` saves the page as the invoice. Etsy's purchase mail names no item and its shipping mail no track code, so both were read by hand before. Nothing to do: the first read brings the browser forward if Etsy wants you to sign in.
