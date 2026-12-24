@@ -6,6 +6,8 @@
 
 A commit that changes the skill bumps `version` in `plugin/.claude-plugin/plugin.json`, by § Versioning: a harness that runs an installed copy sees a change only through it (`harness/` has the update).
 
+The maintainer's own sessions load the plugin from `~/Development/amanati-live`, a git worktree of this repository that Claude Code's marketplace `gati3478` names, with no copy between: what is checked out there is what files real parcels. Nothing is edited there. It moves only to a finished commit, by `git -C ~/Development/amanati-live checkout --detach main`; an earlier commit in place of `main` takes a bad one back. `doctor.ts`'s plugin line names the folder and the version in it.
+
 Forked from github.com/NodarDavituri/shipping-forwarders at `4064fc4` (21-10-2026); its `f4232cd` taken 16-11-2026.
 
 ## Reading a run
@@ -14,7 +16,7 @@ Under an agent harness bun prints no `(pass)` lines, and a pipe hides the exit c
 
 ## A change's end
 
-The check green and the differential clean; one commit; the version bump; the installed copy updated (`harness/` has the command) and `scripts/doctor.ts` all good; a release, on the maintainer's yes; `docs/DECISIONS.md` true of the code, each closed finding moved out of its § Open into the section that owns it, as a dated decision.
+The check green and the differential clean; one commit; the version bump; `~/Development/amanati-live` moved to the commit (above) and its `scripts/doctor.ts` all good; a release, on the maintainer's yes; `docs/DECISIONS.md` true of the code, each closed finding moved out of its § Open into the section that owns it, as a dated decision.
 
 ## Versioning
 

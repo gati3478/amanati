@@ -329,27 +329,36 @@ export async function amazon(profile: Profile): Promise<Verdict[]> {
 
 const PLUGIN = "plugin";
 type Install = { scope?: string; version?: string; projectPath?: string };
+// What a marketplace holds of this plugin now; `folder` when Claude Code loads it from there in place.
+type Source = { version: string; folder?: string };
 
-// Each install of this plugin against the version its marketplace's folder holds now: Claude Code
-// runs a copy keyed by version, so an install behind its source runs older code.
-export function pluginVerdicts(name: string, installs: Record<string, Install[]>, sources: Record<string, string>): Verdict[] {
+// Each install of this plugin against its marketplace's own files. Claude Code loads a plugin of a
+// marketplace added from a local folder in place, whatever version it recorded at the install
+// (code.claude.com/docs/en/plugins/loading.md, read 24-12-2026). Of any other it runs a copy keyed
+// by version, so an install behind its source runs older code.
+export function pluginVerdicts(name: string, installs: Record<string, Install[]>, sources: Record<string, Source>): Verdict[] {
   return Object.entries(installs)
     .filter(([key]) => key.startsWith(`${name}@`))
     .flatMap(([key, entries]) => {
       const market = key.slice(name.length + 1);
       const source = sources[market];
       return entries.map((i): Verdict => {
-        const runs = `Claude Code runs ${i.version}${i.projectPath ? ` in ${basename(i.projectPath)}` : ""}`;
+        const project = i.projectPath ? ` in ${basename(i.projectPath)}` : "";
+        if (source?.folder) {
+          return { state: "ok", name: PLUGIN, fact: `Claude Code loads ${source.version}${project}, in place from ${source.folder}` };
+        }
+
+        const runs = `Claude Code runs ${i.version}${project}`;
         if (!source) {
           return { state: "note", name: PLUGIN, fact: `${runs}; its source (marketplace ${market}) could not be read` };
         }
 
-        return source === i.version
+        return source.version === i.version
           ? { state: "ok", name: PLUGIN, fact: `${runs}, as its source` }
           : {
               state: "fix",
               name: PLUGIN,
-              fact: `${runs}, its source is ${source}`,
+              fact: `${runs}, its source is ${source.version}`,
               fix: `claude plugin update ${key} --scope ${i.scope}${i.projectPath ? ", from that project" : ""}; a session already open runs the older copy until restarted`,
             };
       });
@@ -358,6 +367,7 @@ export function pluginVerdicts(name: string, installs: Record<string, Install[]>
 
 const PLUGIN_MANIFEST = join(".claude-plugin", "plugin.json");
 const MARKETPLACE_MANIFEST = join(".claude-plugin", "marketplace.json");
+const LOCAL_FOLDER = "directory";
 
 const json = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
@@ -372,14 +382,18 @@ export function plugin(env: Record<string, string | undefined>, root: string = j
   try {
     const name = (json(join(root, PLUGIN_MANIFEST)) as { name: string }).name;
     const installs = (json(join(plugins, "installed_plugins.json")) as { plugins: Record<string, Install[]> }).plugins;
-    const markets = json(join(plugins, "known_marketplaces.json")) as Record<string, { installLocation?: string }>;
-    const sources: Record<string, string> = {};
-    for (const [market, { installLocation }] of Object.entries(markets)) {
+    const markets = json(join(plugins, "known_marketplaces.json")) as Record<
+      string,
+      { source?: { source?: string }; installLocation?: string }
+    >;
+    const sources: Record<string, Source> = {};
+    for (const [market, { source, installLocation }] of Object.entries(markets)) {
       try {
         const listed = (
           json(join(installLocation ?? "", MARKETPLACE_MANIFEST)) as { plugins: { name: string; source: string }[] }
         ).plugins.find((p) => p.name === name);
-        sources[market] = (json(join(installLocation ?? "", listed?.source ?? "", PLUGIN_MANIFEST)) as { version: string }).version;
+        const { version } = json(join(installLocation ?? "", listed?.source ?? "", PLUGIN_MANIFEST)) as { version: string };
+        sources[market] = source?.source === LOCAL_FOLDER && installLocation ? { version, folder: installLocation } : { version };
       } catch {
         // a marketplace that does not hold this plugin, or holds it elsewhere than a folder
       }

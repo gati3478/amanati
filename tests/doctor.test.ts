@@ -355,7 +355,7 @@ describe("doctor.ts", () => {
     expect(t.code).toBe(1);
   });
 
-  test("an installed plugin older than its source is a fix with the update command", async () => {
+  test("an installed plugin older than its source is a fix with the update command, unless its source loads in place", async () => {
     const dir = tempDir();
     const source = join(dir, "source");
     mkdirSync(join(source, ".claude-plugin"), { recursive: true });
@@ -374,12 +374,22 @@ describe("doctor.ts", () => {
         plugins: { "amanati@market": [{ scope: "local", projectPath: "/somewhere/Notes", version: "9.9.8" }] },
       }),
     );
-    writeFileSync(join(dir, "claude", "plugins", "known_marketplaces.json"), JSON.stringify({ market: { installLocation: source } }));
+    const addedFrom = (kind: string) =>
+      writeFileSync(
+        join(dir, "claude", "plugins", "known_marketplaces.json"),
+        JSON.stringify({ market: { source: { source: kind }, installLocation: source } }),
+      );
+    addedFrom("github");
     const again = await setup({ env: { CLAUDE_CONFIG_DIR: join(dir, "claude") } });
     expect(line(again.lines, "plugin")).toBe(
       "  FIX  plugin: Claude Code runs 9.9.8 in Notes, its source is 9.9.9 → claude plugin update amanati@market --scope local, from that project; a session already open runs the older copy until restarted",
     );
     expect(again.code).toBe(1);
+
+    // the same record, its marketplace a local folder: that folder is what loads, so nothing is behind
+    addedFrom("directory");
+    const local = await setup({ env: { CLAUDE_CONFIG_DIR: join(dir, "claude") } });
+    expect(line(local.lines, "plugin")).toBe(`  ok   plugin: Claude Code loads 9.9.9 in Notes, in place from ${source}`);
   });
 });
 
@@ -432,7 +442,7 @@ describe("pluginVerdicts", () => {
   });
 
   test("the installed version equal to the source's is ok, per install", () => {
-    expect(pluginVerdicts("p", { "p@m": [install("1.2.0"), install("1.1.0", "local", "/a/Vault")] }, { m: "1.2.0" })).toEqual([
+    expect(pluginVerdicts("p", { "p@m": [install("1.2.0"), install("1.1.0", "local", "/a/Vault")] }, { m: { version: "1.2.0" } })).toEqual([
       { state: "ok", name: "plugin", fact: "Claude Code runs 1.2.0, as its source" },
       {
         state: "fix",
@@ -440,6 +450,14 @@ describe("pluginVerdicts", () => {
         fact: "Claude Code runs 1.1.0 in Vault, its source is 1.2.0",
         fix: "claude plugin update p@m --scope local, from that project; a session already open runs the older copy until restarted",
       },
+    ]);
+  });
+
+  test("a source loaded in place is what runs, whatever version the install recorded", () => {
+    const installs = { "p@m": [install("1.2.0"), install("1.1.0", "local", "/a/Vault")] };
+    expect(pluginVerdicts("p", installs, { m: { version: "1.2.0", folder: "/code/p" } })).toEqual([
+      { state: "ok", name: "plugin", fact: "Claude Code loads 1.2.0, in place from /code/p" },
+      { state: "ok", name: "plugin", fact: "Claude Code loads 1.2.0 in Vault, in place from /code/p" },
     ]);
   });
 
