@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join } from "node:path";
 import { LIMITS, writes } from "./fake-boxette.ts";
 import { install } from "../plugin/skills/amanati/scripts/setup/machine.ts";
-import { fakeBin, passItem, runScript } from "./harness.ts";
+import { fakeBin, passItem, runScript, SKILL_ROOT } from "./harness.ts";
 import {
   ALL_MAIL,
   BW,
@@ -22,6 +22,7 @@ import {
   TOKEN,
   browserIn,
   calls,
+  DEAD_CAMEX,
   debuggingPort,
   folders,
   installable,
@@ -1170,6 +1171,19 @@ describe("an add that stops", () => {
       ].join("\n"),
     );
     expect(text(w)).toBe(SECRETS + DECLARE);
+  });
+
+  // reference/setup.md shows the agent one stop whole: a ruling that changes what a stop asks turns
+  // this red (D17's defaults left the last example asking what no stop asked, found 24-12-2026).
+  test("the stop reference/setup.md shows is what its command prints, on a first profile", async () => {
+    const doc = readFileSync(join(SKILL_ROOT, "reference", "setup.md"), "utf8");
+    const shown = [...doc.matchAll(/^```\n(setup: [\s\S]*?)\n```$/gm)].map((m) => m[1]!);
+    expect(shown).toHaveLength(1);
+    const w = seeded(SECRETS);
+    stored(w, { vault: "Personal", title: "Camex", urls: ["https://camex.ge"] });
+    const stop = await named(w, shown[0]!.match(/^setup: (.+?) needs /)![1]!.split(" "), DEAD_CAMEX);
+    expect(stop.err.trim()).toBe(shown[0]!);
+    expect(text(w)).toBe(SECRETS);
   });
 });
 

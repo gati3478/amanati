@@ -6,7 +6,7 @@ A forwarder for US shopping: a US warehouse address, then air freight to Tbilisi
 
 - Profile: the `[forwarders.boxette]` table — `name`, `login`, the settings below, optional `api` and `room_codes` (when given, the account's live room code must be among them), and any key an add-on keeps there, which the add-on's own docs name.
 - Login: the table's `login`, read by the script itself from the profile's password manager — Proton Pass fields `email`, `password`; 1Password fields `username`, `password`.
-- US address for a shop: Pass item `Boxette Address`, or the Boxette profile. Line 2 carries the room number (`me` prints it); Boxette matches an unannounced parcel by it, so such a parcel still lands in the profile, `NOT DECLARED`.
+- US address for a shop: the user's Boxette profile page. Line 2 carries the room number (`me` prints it); Boxette matches an unannounced parcel by it, so such a parcel still lands in the profile, `NOT DECLARED`.
 - Origin, mode and pick-up office: the profile's `from_country_id`, `delivery_type_id` and `pickup_office_id`: USA is origin 2, **air** is mode 1; the pick-up office is the user's own. An update keeps the parcel's own pick-up office.
 
 ## The spec: the invoice as printed

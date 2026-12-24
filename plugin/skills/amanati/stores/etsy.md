@@ -1,6 +1,6 @@
 # Etsy
 
-Etsy is a marketplace: each order is one seller's, shipped by that seller, and mailed about by Etsy. Its mail lacks what a filing needs: the purchase mail gives the order's money but names no item (the listings it shows are recommendations), and the shipping mail names the item but carries no track code. Both are on the order's purchase page, which `scripts/etsy.ts` reads in the debugging browser Amazon's orders are read in (`stores/amazon.md`), where the user signs in to Etsy once.
+Etsy is a marketplace: each order is one seller's, shipped by that seller, and mailed about by Etsy. Its mail lacks what a filing needs: the purchase mail gives the order's money but names no item (the listings it shows are recommendations), and the shipping mail names the item but carries no track code. Both are on the order's purchase page, which `scripts/etsy.ts` reads in the debugging browser Amazon's orders are read in (`stores/amazon.md`), where the user signs in to Etsy once. A profile set up without Amazon has no such browser yet: no step makes one for Etsy alone.
 
 ```bash
 E="$S/etsy.ts"   # $S: the skill's scripts folder, as SKILL.md sets it

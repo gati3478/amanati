@@ -37,7 +37,7 @@ $S/mail.ts inbox <account> <query>                          # the inbox's matche
 $S/mail.ts archive <account> <id,id,…>                      # moves them to the mailbox's archive folder
 ```
 
-A parcel added without tracking, or one Boxette added itself on arrival (`NOT DECLARED`), is finished with `update`: a full replacement, so the spec carries everything again; `"invoice": null` keeps the stored invoice. Read the dry run's change list before filing. "My US address" is the Pass item `Boxette Address` (or the Boxette profile); `me` prints the room number its line 2 carries.
+A parcel added without tracking, or one Boxette added itself on arrival (`NOT DECLARED`), is finished with `update`: a full replacement, so the spec carries everything again; `"invoice": null` keeps the stored invoice. Read the dry run's change list before filing. "My US address" is the warehouse address on the user's Boxette profile page; `me` prints the room number its line 2 carries.
 
 ## When something goes wrong
 
@@ -57,7 +57,7 @@ A parcel added without tracking, or one Boxette added itself on arrival (`NOT DE
 | "… sends mail for many shops" | The host is a mail relay, not the shop: use the shop's own site (from the invoice or the display name) as the spec's `shop` or an order dismissal's host. |
 | "… is shared by many shops" | The host is a store platform or a bare suffix (`co.uk`), and a sender dismissal covers every host under it: dismiss the shop's own host (`brand.myshopify.com`), or its orders one by one. |
 | "the ledger could not be read" | Fix the line it names in `ledger.jsonl` (append-only: never rewrite filed entries) before filing. |
-| A filing warns the ledger append failed, or the new id is unknown | Save the line after the warning as `entry.json` (when its `"parcel"` is null, put in the id `list --status expected` shows), run `boxette.ts ledger-add entry.json`, check it, then add `--yes`. |
+| A filing warns the ledger append failed, or the new id is unknown | Save the line after the warning as `entry.json` (when its `"parcel"` is null, put in the id the `list` the warning names shows), run that forwarder's `ledger-add entry.json`, check it, then add `--yes`. |
 | "Proton Pass … is locked" | The user's own session locked: the user runs `pass-cli session unlock` in a terminal of their own (a command run through the harness has none), then run it again. A profile with an access token never meets this (`reference/credentials.md`). |
 | "… is not the login for …", "… carries no address", "… neither its email nor its user name says so" | The item the profile names is another site's or mailbox's, or does not say whose it is, so nothing of it was read out (`reference/credentials.md` § Whose login an item is). Tell the user which item and what the message says to add; never name another item to get past it. |
 | "… took no sign-in with the token" | The token expired or was revoked, or there is no network: `reference/setup.md` § Changing it later says how it is renewed. |

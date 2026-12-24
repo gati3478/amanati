@@ -25,16 +25,13 @@ A mailbox, Amazon and a token of the scripts' own come later, when the user want
 Run a command with the answers the user has given. One that lacks answers stops, writes nothing and states each question under the flag that answers it:
 
 ```
-setup: add forwarder boxette needs 5 answers: 1 typed, 4 yes or no. Put each to the user, then run it again with every flag.
+setup: add forwarder camex needs an answer. Put the question to the user, then run it again with every flag.
 
---shipping
-  Declare the shop's shipping charge as part of a parcel's value?
-    The law counts it (Customs Code Art. 44 §6); 18% VAT starts at 300 GEL.
-    y  items and shipping
-    n  items only
+--room-code
+  Your room code at Camex, from the address it gave you to ship to?
 ```
 
-Put each to the user as it stands, with what each answer does. The first line says how they split: a yes-or-no question goes as options where the harness has a question tool, never more than four to a stop, and a typed one (a login's item, an address, a day) is asked as text. A list to pick from shows a number before each choice; show the user the names (and prices), take the answer as text and pass the numbers. Never answer one for them: two are statements to customs. Then run the command again with every flag. A question that depends on a sign-in (Boxette's services, an office where the account names none, parcels it already carries) comes in a second stop. `--<flag> "<value>" is no answer to:` means the value was not one the question takes. A flag the command does not ask for is refused with the list of those it takes, so an answer cannot land on another question.
+Put each to the user as it stands, with what each answer does. The first line says how they split: a yes-or-no question goes as options where the harness has a question tool, never more than four to a stop, and a typed one (a login's item, an address, a day) is asked as text. A list to pick from shows a number before each choice; show the user the names, take the answer as text and pass the numbers. Never answer one for them: two are statements to customs. Then run the command again with every flag. A question that depends on a sign-in, Boxette's office where the account names none, comes in a second stop. `--<flag> "<value>" is no answer to:` means the value was not one the question takes. A flag the command does not ask for is refused with the list of those it takes, so an answer cannot land on another question.
 
 **A login is found, not recalled.** With one login at the site's address, setup uses it and says so; with several, the `--login` question lists them: pass the number the user picks. With none, it stops and says where to store one. A whole reference given with `--login` is taken as it is.
 
@@ -63,11 +60,11 @@ A token is kept in the machine's keyring: the macOS Keychain, or libsecret's `se
 
 ## What a profile may leave out
 
-Only `[secrets]`, `[declare]` and a forwarder are needed. Without `[dashboard]`, the local page is the dashboard until a harness that can makes the user a page of their own (`reference/dashboard.md`). Without `[[mailboxes]]`, `status` has no mail source and `mail.ts` refuses in one line; without `[amazon]`, `amazon.ts` does. Each is held by a test.
+Only `[secrets]`, `[declare]` and a forwarder are needed. Without `[dashboard]`, the local page is the dashboard until a harness that can makes the user a page of their own (`reference/dashboard.md`). Without `[[mailboxes]]`, `status` has no mail source and `mail.ts` refuses in one line; without `[amazon]`, `amazon.ts` does. Each is held by a test. `etsy.ts` reads in the browser `add amazon` starts on a profile of its own: without `[browser]`, which only that step writes, there is none, and none is made for Etsy alone yet.
 
 ## Checking
 
-`scripts/doctor.ts` says, a line each, whether every program, the password manager and its token, each forwarder's sign-in, each mailbox, the browser and the installed copy answer, with what to do beside each `FIX`: for a missing program, the command that installs it. It asks only for what the profile uses: with no profile, bun and a password manager's program; himalaya and `pdftotext` once the profile has a mailbox; a browser with a mailbox (the profile's, else the first of Chrome, Brave, Edge and Chromium found) or Amazon. A mailbox or Amazon not set up is a `--` line naming the command that adds it, never a `FIX`. When a program is missing, its last line names `setup.ts install`. That installs every one on one yes where no password is needed (Homebrew on macOS; on Linux himalaya's release binary and Proton's installer, into `~/.local/bin`), and names the one line to paste in a terminal where `sudo` is. Run doctor after setting up, and when a job fails in a way a sign-in, a missing program or an old install would explain.
+`scripts/doctor.ts` says, a line each, whether every program, the password manager and its token, each forwarder's sign-in, each mailbox, the browser and the installed copy answer, with what to do beside each `FIX`: for a missing program, the command that installs it. It asks only for what the profile uses: with no profile, bun and a password manager's program; himalaya and `pdftotext` once the profile has a mailbox; a browser with a mailbox (the profile's, else the first of Chrome, Brave, Edge and Chromium found) or Amazon. A mailbox or Amazon not set up is a `--` line naming the command that adds it, never a `FIX`. When a program is missing, its line before the count names `setup.ts install`. That installs every one on one yes where no password is needed (Homebrew on macOS; on Linux himalaya's release binary and Proton's installer, into `~/.local/bin`), and names the one line to paste in a terminal where `sudo` is. Run doctor after setting up, and when a job fails in a way a sign-in, a missing program or an old install would explain.
 
 ## Not on macOS
 

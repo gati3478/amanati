@@ -2,6 +2,7 @@
 
 What each release changes for a user, newest first. Before 4.15.3, the public history's commit messages say it.
 
+- **5.12.1**, 24-12-2026: The skill's documents now say what the code does. The README's security notes name Claude Code's gate beside agy's and pi's; the guard against filing twice and `ledger-add` are described for Camex and USA2Georgia as well as Boxette; setup's example question is one setup still asks, held by a test; Etsy's order pages are said to need the browser Amazon's setup starts; the notes on 1Password and on agy 1.6.3's print mode are brought up to date. Nothing to do.
 - **5.12.0**, 24-12-2026: `etsy.ts order` now gives the order's ship-to address as `shipTo`, as the page prints it, so a filing's spec comes from the read alone. The saved invoice never showed it: Etsy's print leaves out the order's status, address and track code. Nothing to do.
 - **5.11.0**, 23-12-2026: The dashboard's timeline now gives a Camex flight the day Camex expects it in Tbilisi, where Camex's list prints one ("Estimated date"), as a Boxette or USA2Georgia flight is given; with no record of how Camex's flights landed, it draws that day alone, with no window. London flights with different days are drawn apart. A flight with none is drawn as before. Nothing to do.
 - **5.10.1**, 23-12-2026: `etsy.ts order` refuses a cancelled Etsy order at once and says so. 5.10.0 took a cancelled order's page for a missing sign-in, brought the browser forward and waited five minutes. Nothing to do.

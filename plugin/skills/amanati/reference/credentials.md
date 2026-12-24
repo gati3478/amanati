@@ -1,6 +1,6 @@
 # Credentials
 
-Credentials come from the profile's password manager, Proton Pass, 1Password or Bitwarden (`secrets.manager`), read by `scripts/managers/secrets.ts` (the command lines and their parsing are `scripts/managers/credentials.ts`). An item is named in the manager's form: Proton Pass `<vault>/<item title>`, 1Password `op://<vault>/<item>`, Bitwarden the login's title alone. No script prints a password, and nothing logs what it types.
+Credentials come from the profile's password manager, Proton Pass, 1Password or Bitwarden (`secrets.manager`), read by `scripts/managers/secrets.ts` (the command lines and their parsing are each manager's own module beside it, such as `scripts/managers/manager-proton-pass.ts`). An item is named in the manager's form: Proton Pass `<vault>/<item title>`, 1Password `op://<vault>/<item>`, Bitwarden the login's title alone. No script prints a password, and nothing logs what it types.
 
 ## Whose login an item is
 
@@ -35,7 +35,7 @@ Renewing: a token expires (a year at most). Under thirty days from its end `doct
 
 ## 1Password
 
-The scripts need no sign-in step of their own: its CLI, `op`, asks its own app, which shows its Touch ID prompt. Before several readers start at once, one `op vault list` makes that prompt appear once; if it is refused, the script stops and says to unlock the app with its CLI integration on (Settings → Developer). Seen on a real `op` only with no account added (2.42.0, 25-11-2026): it says "No accounts configured for use with 1Password CLI", and the scripts report that as locked or not signed in. A signed-in read, a one-time code and a signed-out session are tested against a stand-in only: `tests/live/onepassword.ts` is the check to run in a 1Password account that holds nothing real.
+The scripts need no sign-in step of their own: its CLI, `op`, asks its own app, which shows its Touch ID prompt. Before several readers start at once, one `op vault list` makes that prompt appear once; if it is refused, the script stops and says to unlock the app with its CLI integration on (Settings → Developer). Seen on a Mac on 22-12-2026 (1Password 8.12.50, `op` 2.44.0), from setup to a dry run: with the app's CLI integration off, `op` says "No accounts configured for use with 1Password CLI", which the scripts report as locked or not signed in; with the app locked, a call raises its Touch ID dialog and waits until it is unlocked; with the dialog dismissed, it says "authorization prompt dismissed, please try again". A trial account was read through the scripts' own code in a Linux container on 13-12-2026, signed in and under service accounts, a login with a one-time code included: `tests/live/onepassword.ts` is that check, run in a 1Password account that holds nothing real. Not seen: a filing's `--yes` through the app.
 
 With more than one 1Password account on the machine, name the one the logins are in, by its sign-in address, id or shorthand (`op account list` shows them):
 
@@ -81,4 +81,4 @@ Not supported, each for one reason, as its maker's pages said in December 2026.
 
 ## The debugging browser
 
-A trade-off, chosen 17-11-2026. Amazon, and what an add-on reads in the user's own accounts, are read through a Chromium started with a remote-debugging port, signed in to each. Any process on the machine can drive that browser through the port, as the user. It was chosen over giving the scripts credentials of their own (an API key, Amazon's password typed on every run); the scripts open their own tabs and never touch another. Since 15-12-2026 (D14) a new profile's browser runs on a profile of its own, so the port reaches only the sessions signed in there, not the user's everyday browser; a profile made before keeps its Chromium on its default profile until 5.0.0 moves it.
+A trade-off, chosen 17-11-2026. Amazon, Etsy's order pages, and what an add-on reads in the user's own accounts, are read through a Chromium started with a remote-debugging port, signed in to each. Any process on the machine can drive that browser through the port, as the user. It was chosen over giving the scripts credentials of their own (an API key, Amazon's password typed on every run); the scripts open their own tabs and never touch another. Since 15-12-2026 (D14) a new profile's browser runs on a profile of its own, so the port reaches only the sessions signed in there, not the user's everyday browser; a profile made before keeps its Chromium on its default profile, since nothing moves an existing one.

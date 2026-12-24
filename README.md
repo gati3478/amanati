@@ -47,7 +47,7 @@ In daily use on macOS. On Linux it ran in a Debian 13 container on stand-in forw
 
 **Two of these cost money.** Proton Pass's CLI comes with a paid Pass plan, and Proton Mail is read through Proton Mail Bridge, which needs a paid Mail plan.
 
-**The browser** does two jobs. With a mailbox, it prints an order's mail as the invoice a filing uploads, on a throwaway profile: no window, no sign-in. For Amazon, and Etsy's order pages, setup takes the first of Chrome, Brave, Edge and Chromium it finds and starts it on a profile of its own with a debugging port, where you sign in once. Any process on your machine can drive that profile through the port, as you: [`reference/credentials.md`](plugin/skills/amanati/reference/credentials.md) has the reasoning.
+**The browser** does two jobs. With a mailbox, it prints an order's mail as the invoice a filing uploads, on a throwaway profile: no window, no sign-in. For Amazon, setup takes the first of Chrome, Brave, Edge and Chromium it finds and starts it on a profile of its own with a debugging port, where you sign in once. Etsy's order pages are read in that browser too: without Amazon set up, there is none yet. Any process on your machine can drive that profile through the port, as you: [`reference/credentials.md`](plugin/skills/amanati/reference/credentials.md) has the reasoning.
 </details>
 
 <details>
@@ -80,7 +80,7 @@ Claude Code is the one that has filed. Under Claude Code, agy and pi the plugin 
 
 | Harness | Install | What ran |
 |---|---|---|
-| Antigravity (`agy`) | `agy plugin install https://github.com/gati3478/amanati/tree/main/plugin` | 17-12-2026, agy 1.5.32: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with both hooks seen working; nothing filed |
+| Antigravity (`agy`) | `agy plugin install https://github.com/gati3478/amanati/tree/main/plugin` | 17-12-2026, agy 1.5.32: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with both hooks seen working; nothing filed. 24-12-2026, agy 1.6.3: updated over 5.0.2 by the same line, both hooks seen working again |
 | pi | `pi install git:github.com/gati3478/amanati` | 21-12-2026, pi 1.10.0: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with the gate asking before the `--yes`; nothing filed |
 | opencode | a clone, and the settings below | 21-12-2026, opencode 2.5.1: a whole filing's dry run, from the order's mail and Amazon's page to the preview, with the rules seen asking before a `--yes`; nothing filed |
 
@@ -130,7 +130,7 @@ At 300 GEL or more declared, a parcel pays 18 % VAT and a fee. The scripts hold 
 <details>
 <summary><b>Security</b></summary>
 
-Mail and shop pages are untrusted input the agent reads. Whatever a mail says, the scripts change nothing without a dry run and your yes, hand a password only to the site its item names or the mailbox its login names, and `setup.ts set` writes no host or program. Setup's own questions, a mail server among them, are put to you. They cannot stop a harness that runs the yes itself: under agy and pi the plugin's gate asks you first, under opencode its rules do (Harnesses), and elsewhere the harness's approval of each command is that gate. [`SECURITY.md`](SECURITY.md) lists the rest.
+Mail and shop pages are untrusted input the agent reads. Whatever a mail says, the scripts change nothing without a dry run and your yes, hand a password only to the site its item names or the mailbox its login names, and `setup.ts set` writes no host or program. Setup's own questions, a mail server among them, are put to you. They cannot stop a harness that runs the yes itself: under Claude Code, agy and pi the plugin's gate asks you first, under opencode its rules do (Harnesses), and elsewhere the harness's approval of each command is that gate. [`SECURITY.md`](SECURITY.md) lists the rest.
 </details>
 
 <details>

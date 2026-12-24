@@ -442,11 +442,15 @@ export const registry = (w: World, roomCode?: "asked" | "read" | "none"): string
   roomCode
     ? `{ boxette: { ...BOXETTE_TABLE, roomCode: ${JSON.stringify(roomCode)}, defaults: { ...BOXETTE_TABLE.defaults, api: ${JSON.stringify(w.boxetteUrl)} } } }`
     : "{}";
+// Camex as the registry has it, at a dead address: a run that got as far as its sign-in fails
+// there and never reaches camex.ge.
+export const DEAD_CAMEX = '{ camex: { ...CAMEX_TABLE, defaults: { api: "http://127.0.0.1:9/camex" } } }';
 
 // A named command as the command line makes it (`argv` after "setup.ts"), with no terminal.
 export async function named(w: World, argv: string[], forwarders = "{}") {
   const script = `import { named } from ${JSON.stringify(join(SCRIPTS, "setup/named.ts"))};
 import { BOXETTE_TABLE } from ${JSON.stringify(join(SCRIPTS, "forwarders/boxette/boxette-profile.ts"))};
+import { CAMEX_TABLE } from ${JSON.stringify(join(SCRIPTS, "forwarders/camex/camex-profile.ts"))};
 process.exit(await named(${JSON.stringify(argv)}, process.env, ${forwarders}));`;
   const r = await runScript("-e", [script], w.env);
   return { ...r, lines: r.out.trimEnd().split("\n") };
