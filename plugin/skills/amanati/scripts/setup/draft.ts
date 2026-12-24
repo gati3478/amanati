@@ -5,10 +5,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { addons, type Addon } from "../addon/addon.ts";
 import { render, type Verdict } from "./checks.ts";
-import { cacheDir, dataDir } from "../core/dirs.ts";
+import { cacheDir, dataDir, profilePath } from "../core/dirs.ts";
 import { ParcelError } from "../core/errors.ts";
 import { writeOwnerOnly } from "../core/files.ts";
-import { parseProfile, profilePath, type Profile } from "../core/profile.ts";
+import { parseProfile, type Profile } from "../core/profile.ts";
 import type { ForwarderTable } from "../forwarders/forwarder-table.ts";
 import type { Io } from "./setup-io.ts";
 

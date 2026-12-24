@@ -69,6 +69,17 @@ test("what needs the user, most urgent first, then how old each stored source is
   expect(writes(t.fake.requests)).toEqual([]);
 });
 
+test("a parcel on record too long, which its forwarder does not date, is raised by status and on the page it writes, an update since or not", async () => {
+  const t = await setup([listed({ shipmentId: 7, commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE" })]);
+  const filed = (at: string, event: string) =>
+    JSON.stringify({ at, forwarder: "boxette", parcel: 7, event, trackCode: null, currency: "USD", declared: 2000, lines: [] });
+  writeFileSync(ledgerFile(t.dir), `${filed("2026-01-05T10:00:00Z", "create")}\n${filed(new Date().toISOString(), "update")}\n`);
+  const r = await t.run([]);
+  expect(r.out).toMatch(/shop\.example: on record for \d+ days \(since 5 Jan\) and still expected: has the shop shipped it\?/);
+  const page = JSON.parse(readFileSync(join(t.dir, ".cache", "amanati", "dashboard", "dashboard.json"), "utf8"));
+  expect(page.todo.rows.map((x: { kind: string }) => x.kind)).toContain("stuck");
+});
+
 const LIST = "shipment/get-shipment-list";
 const listReads = (requests: { path: string }[]): number => requests.filter((r) => r.path === LIST).length;
 

@@ -9,7 +9,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { installedAddons } from "../addon/addon-files.ts";
 import { isIsoDay } from "./calendar.ts";
 import { MANAGERS, type Manager, type Secrets } from "../managers/credentials.ts";
-import { cacheDir, configDir, dataDir, SKILL_DIR } from "./dirs.ts";
+import { cacheDir, dataDir, PROFILE_ENV, profilePath, SKILL_DIR } from "./dirs.ts";
 import type { ForwarderProfile } from "../forwarders/forwarder.ts";
 import { FORWARDER_TABLES } from "../forwarders/forwarders.ts";
 import { PROVIDERS } from "../managers/managers.ts";
@@ -65,8 +65,6 @@ export type Profile = {
   mailboxes: Mailbox[];
 };
 
-const PROFILE_ENV = "AMANATI_PROFILE";
-const PROFILE_FILE = "profile.toml";
 const DEFAULT_CDP_URL = "http://127.0.0.1:9333";
 const LEDGER_FILE = "ledger.jsonl";
 const PASS_SESSION_DIR = "pass-session"; // in the cache: a token signs it in again
@@ -309,10 +307,6 @@ export function parseProfile(
 
 // A forwarder that files makes [declare] required, so its command always finds one.
 export const declarePolicy = (p: Profile): DeclarePolicy => p.declare ?? fail("[declare] is missing: it says what is declared");
-
-// Where the profile is: the file AMANATI_PROFILE names, else profile.toml in the config folder.
-export const profilePath = (env: Record<string, string | undefined>): string =>
-  resolve(env[PROFILE_ENV]?.trim() || join(configDir(env), PROFILE_FILE));
 
 export async function loadProfile(env: Record<string, string | undefined>): Promise<Profile> {
   const path = profilePath(env);

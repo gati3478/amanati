@@ -9,7 +9,7 @@ import { lanes } from "../plugin/skills/amanati/scripts/dashboard/flights.ts";
 import { camexOpener, camexSource, sourcesFor } from "../plugin/skills/amanati/scripts/forwarders/parcel-sources.ts";
 import { parseProfile } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import type { Camex } from "../plugin/skills/amanati/scripts/forwarders/camex/camex-client.ts";
-import { camexSession, startFakeCamex, tabPage, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
+import { camexSession, OLD_INVOICE, startFakeCamex, tabPage, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./harness.ts";
@@ -829,6 +829,7 @@ describe("the session the scripts share", () => {
   });
 
   const KEPT = [".cache", "amanati", "camex.json"];
+  const PROFILE = "/profiles/mine.toml"; // named by the clients, never read
   const LOGIN = "POST ?module=login&lang=en";
   const tab = (t: number): string => `GET ?module=profile&lang=en&t=${t}`;
   const ALL_TABS = [6, 1, 2, 3, 7].map(tab);
@@ -837,8 +838,9 @@ describe("the session the scripts share", () => {
     { id: 20000007, tab: 7 },
   ];
 
-  // `kept` is the cache file an earlier run left; `body` runs with two clients of one home, a and b.
-  async function run(body: string, over: Partial<FakeCamex> = {}, kept?: string) {
+  // `kept` is the cache file an earlier run left, given the site's address; `body` runs with two
+  // clients of one home, a and b.
+  async function run(body: string, over: Partial<FakeCamex> = {}, kept?: (api: string) => string) {
     const fake = startFakeCamex(site(PARCELS, over));
     stop = fake.stop;
     const home = tempDir();
@@ -846,7 +848,7 @@ describe("the session the scripts share", () => {
     const file = join(home, ...KEPT);
     if (kept !== undefined) {
       mkdirSync(join(home, ".cache", "amanati"), { recursive: true });
-      writeFileSync(file, kept);
+      writeFileSync(file, kept(fake.url));
     }
 
     const settings = JSON.stringify({ name: "Camex", roomCodes: ["CX0000"], login: "Test/Camex", api: fake.url, handedOver: [] });
@@ -864,7 +866,7 @@ describe("the session the scripts share", () => {
          console.log(JSON.stringify({ error: e.message }));
        }`,
       ],
-      { HOME: home, PATH: `${home}:/bin:/usr/bin` },
+      { HOME: home, PATH: `${home}:/bin:/usr/bin`, AMANATI_PROFILE: PROFILE },
     );
     return { out: JSON.parse(r.out) as unknown, file, asked: fake.requests.map((q) => `${q.method} ${q.query}`) };
   }
@@ -889,7 +891,9 @@ describe("the session the scripts share", () => {
   });
 
   test("a kept session that has ended is replaced by one sign-in", async () => {
-    const r = await run("return ids(a);", {}, JSON.stringify({ cookies: "PHPSESSID=old; id=1; hash=old" }));
+    const r = await run("return ids(a);", {}, (api) =>
+      JSON.stringify({ cookies: "PHPSESSID=old; id=1; hash=old", profile: PROFILE, login: "Test/Camex", api }),
+    );
     expect(r.out).toEqual([20000001, 20000007]);
     expect(r.asked).toEqual([tab(6), LOGIN, ...ALL_TABS]);
   });
@@ -900,21 +904,53 @@ describe("the session the scripts share", () => {
   });
 
   test("a file that holds no session is a sign-in", async () => {
-    for (const kept of ["", "{", "null", "{}", '{"cookies":""}', '{"cookies":7}']) {
+    const mine = (cookies: unknown) => (api: string) => JSON.stringify({ cookies, profile: PROFILE, login: "Test/Camex", api });
+    for (const kept of [() => "", () => "{", () => "null", mine(undefined), mine(""), mine(7)]) {
       const r = await run("return ids(a);", {}, kept);
-      expect([kept, r.out, r.asked]).toEqual([kept, [20000001, 20000007], [LOGIN, ...ALL_TABS]]);
+      expect([kept(""), r.out, r.asked]).toEqual([kept(""), [20000001, 20000007], [LOGIN, ...ALL_TABS]]);
+      stop?.();
+    }
+  });
+
+  // A review, 25-12-2026: a login changed by hand, or a second profile, read and could have filed on
+  // the account the session was made for.
+  test("a session made with another login, at another address, under another profile, or with none named is never sent", async () => {
+    const cookies = "PHPSESSID=theirs; id=2; hash=theirs";
+    for (const of of [
+      (api: string) => ({ profile: PROFILE, login: "Test/Another", api }),
+      () => ({ profile: PROFILE, login: "Test/Camex", api: "https://camex.ge/" }),
+      (api: string) => ({ profile: "/profiles/another.toml", login: "Test/Camex", api }),
+      () => ({}),
+    ]) {
+      const r = await run("return ids(a);", {}, (api) => JSON.stringify({ cookies, ...of(api) }));
+      expect([r.out, r.asked]).toEqual([
+        [20000001, 20000007],
+        [LOGIN, ...ALL_TABS],
+      ]);
+      expect(JSON.parse(readFileSync(r.file, "utf8"))).toMatchObject({ cookies: camexSession(1), profile: PROFILE, login: "Test/Camex" });
       stop?.();
     }
   });
 
   // An ended session answers these two with an empty page, HTTP 200, as a parcel in the history does.
-  test("a declaration and an invoice check on an ended session are read again on a new one", async () => {
-    const [decl, invoice] = ["GET ?module=predeclare&id=20000001", "GET ?module=check_invoice&id=20000001"];
-    const r = await run("await a.parcels(); return [(await a.stored(20000001)).track, await a.invoiceOnFile(20000001)];", {
-      signedInElsewhere: (q, nth) => (q === decl || q === invoice) && nth === 1,
-    });
-    expect(r.out).toEqual(["GB000000001GB", true]);
+  test("a declaration and an invoice's file on an ended session are read again on a new one", async () => {
+    const [decl, invoice] = ["GET ?module=predeclare&id=20000001", "GET ?module=invoice&package_id=20000001"];
+    const r = await run(
+      "await a.parcels(); return [(await a.stored(20000001)).track, new TextDecoder().decode(await a.invoiceFile(20000001))];",
+      { signedInElsewhere: (q, nth) => (q === decl || q === invoice) && nth === 1 },
+    );
+    expect(r.out).toEqual(["GB000000001GB", new TextDecoder().decode(OLD_INVOICE)]);
     expect(r.asked).toEqual([LOGIN, ...ALL_TABS, decl, LOGIN, decl, invoice, LOGIN, invoice]);
+  });
+
+  test("the page Camex gives in place of a file it does not hold is no file", async () => {
+    const r = await run("return [await a.invoiceFile(20000007), await a.invoiceFile(20000002)];", {
+      parcels: [
+        { id: 20000007, tab: 7, invoice: true },
+        { id: 20000002, tab: 1 },
+      ],
+    });
+    expect(r.out).toEqual([null, null]);
   });
 
   test("the empty page of a parcel in the history is its answer, not an ended session", async () => {

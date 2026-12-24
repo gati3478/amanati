@@ -105,6 +105,15 @@ export async function runScript(script: string, args: string[], env: Record<stri
   return { code, out, err };
 }
 
+// What a forwarder's client keeps in the cache between runs, as an earlier run left it: its token or
+// cookies, and the profile, login and address they were made with, without which it is not taken.
+export function keptSignIn(home: string, file: string, kept: Record<string, string>): string {
+  const dir = join(home, ".cache", "amanati");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, file), JSON.stringify({ profile: join(home, "profile.toml"), ...kept }));
+  return join(dir, file);
+}
+
 // The ledger a sealed run with HOME = home writes when its profile names no path, its folder made.
 export function ledgerFile(home: string): string {
   const dir = dataDir({ HOME: home });

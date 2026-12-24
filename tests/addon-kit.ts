@@ -8,7 +8,18 @@ export { startFakeBoxette, writes, type FakeState } from "./fake-boxette.ts";
 export { startFakeCamex, type FakeCamex, type FakeParcel } from "./fake-camex.ts";
 export { startFakeChromium, type FakeChromium } from "./fake-chromium.ts";
 export { startFakeU2g, type FakeU2g } from "./fake-usa2georgia.ts";
-export { FAKE_CLOCK, fakeBin, FIXTURES as CORE_FIXTURES, ledgerFile, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
+export {
+  FAKE_CLOCK,
+  fakeBin,
+  FIXTURES as CORE_FIXTURES,
+  keptSignIn,
+  ledgerFile,
+  passItem,
+  runScript,
+  SCRIPTS,
+  secret,
+  tempDir,
+} from "./harness.ts";
 export { all, COLORS, loadPage, mountPage, PAGE, textOf, type Node } from "./page.ts";
 export { scene, withMonths } from "./scenes.ts";
 export { named, OP_OWN, opStored, put, registry, stopWorlds, world, written, type World } from "./setup-world.ts";

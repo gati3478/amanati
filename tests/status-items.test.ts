@@ -49,6 +49,9 @@ const entry = {
   lines: [],
 } as LedgerEntry;
 
+// No parcel on record: the day a forwarder gives is the only one.
+const NONE: ReadonlyMap<string, string> = new Map();
+
 describe("ledgerGaps", () => {
   test("a live parcel the ledger lacks is raised; filed, delivered or dismissed ones are not", () => {
     const views = [view(1), view(2, { shop: "moma.org", since: "2026-11-10" }), view(3, { stage: "delivered" }), view(4)];
@@ -172,21 +175,40 @@ describe("a parcel another carrier took over under a new code", () => {
 
     test("a parcel its ledger line files, by a hand-off or an advance id, is declared by that line's fix, not one of its own", () => {
       const own = { ...arrived, declareHint: OWN };
-      expect(declareOf([...parcelItems([own], at, {}), ...ledgerGaps([declared, own], ledger, [], undefined, [handoff])])).toMatchObject({
+      expect(
+        declareOf([...parcelItems([own], NONE, at, {}), ...ledgerGaps([declared, own], ledger, [], undefined, [handoff])]),
+      ).toMatchObject({
         text: "NOT DECLARED",
         hint: DEFERS,
       });
       const renumbered = { ...own, track: CODE, arrivalCommand: "boxette.ts arrived" };
-      expect(declareOf([...parcelItems([renumbered], at, {}), ...ledgerGaps([renumbered], ledger, [])]).hint).toBe(DEFERS);
+      expect(declareOf([...parcelItems([renumbered], NONE, at, {}), ...ledgerGaps([renumbered], ledger, [])]).hint).toBe(DEFERS);
+    });
+
+    // A review, 25-12-2026: the old parcel stays listed as expected until its declaration is moved.
+    test("the parcel it arrived as is not asked about too, by a hand-off or an advance id; any other still is", () => {
+      const old = { ...declared, since: null };
+      const recorded = new Map([["boxette:20000001", "2026-10-01"]]);
+      const stuck = (views: ParcelView[], gaps: Item[]) =>
+        oneFixEach([...parcelItems(views, recorded, at, {}), ...gaps]).filter((i) => i.kind === "stuck").length;
+      expect(stuck([old, arrived], ledgerGaps([old, arrived], ledger, [], undefined, [handoff]))).toBe(0);
+      const renumbered = { ...arrived, track: CODE, arrivalCommand: "boxette.ts arrived" };
+      expect(stuck([old, renumbered], ledgerGaps([old, renumbered], ledger, []))).toBe(0);
+      expect(stuck([old, arrived], ledgerGaps([old, arrived], ledger, []))).toBe(1);
+
+      // What its forwarder says of it is still said.
+      const held = { ...old, heldAtCustoms: true };
+      const said = oneFixEach([...parcelItems([held], recorded, at, {}), ...ledgerGaps([held, arrived], ledger, [], undefined, [handoff])]);
+      expect(said.map((i) => i.kind)).toEqual(["customs", "ledger-gap"]);
     });
 
     test("with no pair, or another parcel's, its own fix stays", () => {
       const own = { ...arrived, declareHint: OWN };
-      expect(declareOf([...parcelItems([own], at, {}), ...ledgerGaps([own], ledger, [])]).hint).toBe(OWN);
+      expect(declareOf([...parcelItems([own], NONE, at, {}), ...ledgerGaps([own], ledger, [])]).hint).toBe(OWN);
       const other = { ...own, id: 20000004 };
-      expect(declareOf([...parcelItems([other], at, {}), ...ledgerGaps([declared, arrived], ledger, [], undefined, [handoff])]).hint).toBe(
-        OWN,
-      );
+      expect(
+        declareOf([...parcelItems([other], NONE, at, {}), ...ledgerGaps([declared, arrived], ledger, [], undefined, [handoff])]).hint,
+      ).toBe(OWN);
     });
   });
 
@@ -265,7 +287,8 @@ describe("a parcel another carrier took over under a new code", () => {
 
 describe("parcel items", () => {
   const now = Date.parse("2026-11-17T12:00:00Z");
-  const items = (views: ParcelView[]) => parcelItems(views, now, STAGE_AGE_DAYS).map((i) => [i.kind, itemLine(i)]);
+  const items = (views: ParcelView[], recorded: ReadonlyMap<string, string> = NONE) =>
+    parcelItems(views, recorded, now, STAGE_AGE_DAYS).map((i) => [i.kind, itemLine(i)]);
 
   test("held, undeclared, unpaid, ready: each said with its label", () => {
     expect(items([view(1, { stage: "arrived", heldAtCustoms: true, track: "1Z9991234" })])).toContainEqual([
@@ -307,9 +330,26 @@ describe("parcel items", () => {
     ]);
   });
 
+  // A review, 25-12-2026: no forwarder dates an expected parcel, so one that never came was never raised.
+  test("a stage its forwarder does not date is counted from the day the parcel was recorded, the warehouse's age after the expected one's", () => {
+    const [EXPECTED_21, EXPECTED_22, WAREHOUSE_28, WAREHOUSE_29] = ["2026-10-27", "2026-10-26", "2026-10-20", "2026-10-19"];
+    const on = (stage: string, day: string, over: Partial<ParcelView> = {}) =>
+      items([view(9, { forwarder: "camex", stage, ...over })], new Map([["camex:9", day]]));
+    expect([on("expected", EXPECTED_21!), on("warehouse", WAREHOUSE_28!), on("transit", "2026-01-01")]).toEqual([[], [], []]);
+    expect(on("expected", EXPECTED_22!)).toEqual([
+      ["stuck", "a.com: on record for 22 days (since 26 Oct) and still expected: has the shop shipped it?"],
+    ]);
+    expect(on("warehouse", WAREHOUSE_29!)).toEqual([
+      ["stuck", "a.com: on record for 29 days (since 19 Oct) and still at the forwarder's warehouse: ask the forwarder"],
+    ]);
+    // The forwarder's own day is the better one, whatever the record says; another forwarder's parcel of the same id has its own.
+    expect(on("expected", "2026-01-01", { since: "2026-11-10" })).toEqual([]);
+    expect(on("expected", "2026-01-01", { forwarder: "usa2georgia" })).toEqual([]);
+  });
+
   // Only `status --json` reads these.
   test("an item carries its parcel's day in its stage and which parcel it is", () => {
-    const [item] = parcelItems([view(8, { forwarder: "camex", stage: "arrived", since: "2026-11-15" })], now, STAGE_AGE_DAYS);
+    const [item] = parcelItems([view(8, { forwarder: "camex", stage: "arrived", since: "2026-11-15" })], NONE, now, STAGE_AGE_DAYS);
     expect(item).toMatchObject({ kind: "pay-freight", since: "2026-11-15", of: { forwarder: "camex", parcel: 8 } });
   });
 });
@@ -430,7 +470,7 @@ test("another shop's parcel at the same origin neither joins a group nor hides o
 // A currency the skill holds no rate for: the forwarder has a value, the skill cannot weigh it.
 test("a parcel declared in a way the skill cannot read is said, once, and never as NOT DECLARED", () => {
   const now = Date.parse("2026-11-17T12:00:00Z");
-  const lines = (over: Partial<ParcelView>) => parcelItems([view(1, over)], now, STAGE_AGE_DAYS).map(itemLine);
+  const lines = (over: Partial<ParcelView>) => parcelItems([view(1, over)], NONE, now, STAGE_AGE_DAYS).map(itemLine);
   expect(lines({ declared: null })).toEqual(["a.com: its declared value cannot be read: check it against the 300 GEL limit by hand"]);
   expect(lines({ declared: null, notDeclared: true })).toEqual(["a.com: NOT DECLARED"]);
   expect(lines({ declared: 1_000 })).toEqual([]);

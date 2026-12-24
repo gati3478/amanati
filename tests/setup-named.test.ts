@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join } from "node:path";
 import { LIMITS, writes } from "./fake-boxette.ts";
 import { install } from "../plugin/skills/amanati/scripts/setup/machine.ts";
-import { fakeBin, passItem, runScript, SKILL_ROOT } from "./harness.ts";
+import { fakeBin, keptSignIn, passItem, runScript, SKILL_ROOT } from "./harness.ts";
 import {
   ALL_MAIL,
   BW,
@@ -1052,8 +1052,7 @@ describe("add forwarder, with a token of the scripts' own", () => {
 
   test("a sign-in kept from an earlier run does not stand in for the login given", async () => {
     const w = holding(seeded(TOKEN_SECRETS));
-    mkdirSync(join(w.dir, ".cache", "amanati"), { recursive: true });
-    writeFileSync(join(w.dir, ".cache", "amanati", "boxette.json"), JSON.stringify({ token: "t", at: new Date().toISOString() }));
+    keptSignIn(w.dir, "boxette.json", { token: "t", login: "Parcels/Missing", api: w.boxette.url });
     const r = await named(w, [...boxette, "--login", "Parcels/Missing", ...LAW, ...RULINGS], registry(w, "none"));
     expect(r.code).toBe(1);
     expect(r.lines).toContain(

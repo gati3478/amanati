@@ -25,6 +25,7 @@ const TRACK = "GB000000001GB";
 const ROOM = "CX0000";
 const SHIP_TO = ["A Reader", `Unit 1 ${ROOM}`, "London", "United Kingdom"];
 const KA = "ვიდეო თამაში";
+const INVOICE = "%PDF-1.4 an invoice";
 const LINE_300 = { limitGel: 300, rates: { GBP: 3.5, EUR: 3.1, USD: 2.7 } };
 const FORM = parseDeclForm(DECL_FORM);
 
@@ -367,6 +368,52 @@ describe("the customs line", () => {
     expect(plan(raw([{ price: 40 }]), { parcels: listed([{ ...eur, shop: "other.example" }]) }).warnings).toEqual([]);
   });
 
+  // A review, 25-12-2026: London and Germany fly apart, and only the parcel's own warehouse counts.
+  test("an update's parcel counts with those of its own warehouse, and with one whose warehouse is not known yet", () => {
+    const here: FakeParcel = { ...WAITING, tab: 1, origin: "gb" };
+    const beside = (over: Partial<FakeParcel>): FakeParcel => ({ ...here, id: 20000002, track: "GB000000002GB", amount: "50", ...over });
+    const with50 = (p: FakeParcel) => plan(raw([{ price: 40 }]), { ...updating(here), parcels: listed([here, p]) }).warnings;
+    const said = [
+      "with 20000002 (£50.00, NO split flights) from games.example, the same-store total is £90.00 ≥ 300 GEL if they share a flight; this parcel has NO split flights",
+    ];
+    expect([with50(beside({})), with50(beside({ tab: 6, pre: true })), with50(beside({ origin: "eu", flight: "DE 01.01.2026" }))]).toEqual([
+      said,
+      said,
+      [],
+    ]);
+  });
+
+  test("a new parcel may fly from either warehouse, never both: each one's parcels are counted apart, each warning said once", () => {
+    const at = (id: number, origin: string, amount: string, over: Partial<FakeParcel> = {}): FakeParcel => ({
+      id,
+      tab: 1,
+      track: `XX00000000${id % 10}XX`,
+      shop: "games.example",
+      amount,
+      currency: "GBP",
+      origin,
+      flight: `${origin} flight`,
+      ...over,
+    });
+    const said = (...parcels: FakeParcel[]) =>
+      plan(raw([{ price: 30 }]), { parcels: listed(parcels) }).warnings.map((w) => w.replace(/,? ?NO split flights/g, ""));
+    expect(said(at(20000002, "gb", "30"), at(20000003, "eu", "30"))).toEqual([]);
+    expect(said(at(20000002, "gb", "60"), at(20000003, "eu", "30"))).toEqual([
+      "with 20000002 (£60.00) from games.example, the same-store total is £90.00 ≥ 300 GEL if they share a flight; this parcel has",
+    ]);
+    // One declared in advance flies with either; a parcel of another shop, or one handed over, makes no flight to count apart.
+    const either = at(20000004, "", "60", { tab: 6, pre: true });
+    const all = [either, at(20000002, "gb", "10")];
+    for (const other of [at(20000005, "eu", "10", { shop: "other.example" }), at(20000006, "eu", "10", { tab: 7 })]) {
+      expect(said(...all, other)).toEqual([
+        "with 20000004 (£60.00), 20000002 (£10.00) from games.example, the same-store total is £100.00 ≥ 300 GEL if they share a flight; this parcel has",
+      ]);
+    }
+
+    // The one warning both flights share is said once.
+    expect(said(either, at(20000002, "gb", ""), at(20000003, "eu", ""))).toHaveLength(3);
+  });
+
   test("an update is not its own neighbour", () => {
     expect(plan(raw([{ price: 50 }]), updating({ ...WAITING, amount: "50" })).warnings).toEqual([]);
   });
@@ -460,7 +507,7 @@ describe("camex.ts create and update", () => {
       writeFileSync(ledgerFile(dir), `${ledger.map((e) => JSON.stringify(e)).join("\n")}\n`);
     }
 
-    writeFileSync(join(dir, "invoice.pdf"), "%PDF-1.4 an invoice");
+    writeFileSync(join(dir, "invoice.pdf"), INVOICE);
     const spec = (body: Record<string, unknown> = raw()) => {
       writeFileSync(
         join(dir, "spec.json"),
@@ -653,7 +700,7 @@ describe("camex.ts create and update", () => {
     ]);
   });
 
-  // The parcel's old invoice must not pass for the new one, so the upload's own answer is what tells.
+  // The parcel's old invoice must not pass for the new one: the file Camex holds is what tells.
   test("a session ended before the invoice goes up: it is not sent twice, and the filing says how to repair it", async () => {
     const updated: FakeParcel = { ...WAITING, invoice: true, comment: KA, type: "23" };
     for (const [parcels, command, id] of [
@@ -739,6 +786,57 @@ describe("camex.ts create and update", () => {
     const q = await dropped.run(["create", dropped.spec(), "--yes"]);
     expect(q.err).toContain("camex: warning: the invoice was sent, but Camex does not show one on file for 20000100");
     expect(q.out).not.toContain("invoice on file");
+  });
+
+  // A review, 25-12-2026: Camex answered the upload and kept the old file, and the run said the new
+  // one was on file, since any file at all answered its check. This one differs in its last byte.
+  test("an update whose new invoice Camex does not keep says so, never that it is on file", async () => {
+    const old = new TextEncoder().encode(INVOICE);
+    old[old.length - 1]! ^= 1;
+    const s = setup([{ ...WAITING, invoice: old, comment: KA, type: "23" }], { upload: { stores: false } });
+    const r = await s.run(["update", "20000001", s.spec(raw([{ price: 30 }])), "--yes"]);
+    expect([r.code, r.out.trim(), s.entries().length]).toEqual([0, `filed: 20000001  expected  ${TRACK}  games.example  £30.00`, 1]);
+    expect(r.err.trim()).toBe(
+      `camex: warning: the invoice was sent, but Camex holds another file for 20000001: run \`update 20000001 ${join(s.dir, "spec.json")} --yes\`, or upload it in Camex's web form`,
+    );
+  });
+
+  // The maintainer, 25-12-2026: the file Camex holds settles an upload whose answer does not.
+  test("an upload that fails with the file kept all the same is on file, and is not sent twice", async () => {
+    const s = setup([], { upload: { status: 500, stores: true } });
+    const r = await s.run(["create", s.spec(), "--yes"]);
+    expect([r.code, r.err, s.writes().map((w) => w.query)]).toEqual([0, "", ["?module=predeclare", "?module=upload"]]);
+    expect(r.out).toContain("invoice on file: invoice.pdf");
+  });
+
+  test("a stored file that cannot be read is said with its why; after a failed upload, the upload's, and that it may be there", async () => {
+    for (const [upload, says] of [
+      [
+        { breaksFile: true },
+        "the invoice was sent, but the file Camex holds for 20000100 could not be read (Camex's ?module=invoice: HTTP 500)",
+      ],
+      [
+        { breaksFile: true, status: 502 },
+        "the declaration is filed, but its invoice may not have gone up (Camex's invoice upload: HTTP 502)",
+      ],
+    ] as const) {
+      const s = setup([], { upload });
+      const r = await s.run(["create", s.spec(), "--yes"]);
+      expect([r.code, r.err.includes(`camex: warning: ${says}: run \`update 20000100`), r.out.includes("invoice on file")]).toEqual([
+        0,
+        true,
+        false,
+      ]);
+    }
+  });
+
+  test("a stored file whose read breaks off midway is a warning on a filing that stands", async () => {
+    const s = setup([], { upload: { cutsFile: true } });
+    const r = await s.run(["create", s.spec(), "--yes"]);
+    expect(r.err).toMatch(
+      /camex: warning: the invoice was sent, but the file Camex holds for 20000100 could not be read \(.+\): run `update 20000100/,
+    );
+    expect([r.code, r.out.includes("filed: 20000100"), s.entries().length]).toEqual([0, true, 1]);
   });
 
   test("a line the ledger holds on another parcel is refused before anything is sent", async () => {

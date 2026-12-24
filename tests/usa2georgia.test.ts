@@ -297,7 +297,7 @@ describe("a parcel's view", () => {
   // status calls an arrived parcel unpaid unless its freight is known paid: both wordings must be true.
   test("in status an arrived parcel is ready for pick-up when nothing is owed, and unpaid when the account owes", () => {
     const kinds = (settled: boolean) =>
-      parcelItems([u2gView(parcel({ stage: "arrived" }), FLIGHTS, settled)], Date.now(), STAGE_AGE_DAYS).map((i) => i.kind);
+      parcelItems([u2gView(parcel({ stage: "arrived" }), FLIGHTS, settled)], new Map(), Date.now(), STAGE_AGE_DAYS).map((i) => i.kind);
     expect([kinds(true), kinds(false)]).toEqual([["pick-up"], ["pay-freight"]]);
   });
 

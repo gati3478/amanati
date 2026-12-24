@@ -245,7 +245,7 @@ test("a list with nothing on it says nothing needs you", async () => {
   writeFileSync(t.env.AMANATI_PROFILE, readFileSync(t.env.AMANATI_PROFILE, "utf8").replace(/\n\[\[mailboxes\]\][\s\S]*$/, "\n"));
   writeFileSync(
     ledgerFile(t.dir),
-    `${JSON.stringify({ at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: TRACK, currency: "USD", declared: 5200, lines: [] })}\n`,
+    `${JSON.stringify({ at: new Date().toISOString(), forwarder: "boxette", parcel: 7, event: "create", trackCode: TRACK, currency: "USD", declared: 5200, lines: [] })}\n`,
   );
   const r = await t.run(["refresh", "--out", join(t.dir, "out")]);
   expect(r.err).toBe("");

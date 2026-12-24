@@ -4,7 +4,15 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ParcelError } from "../plugin/skills/amanati/scripts/core/errors.ts";
-import { dismissals, latestEntries, type Dismissal, type LedgerEntry } from "../plugin/skills/amanati/scripts/ledger/ledger-format.ts";
+import type { ParcelView } from "../plugin/skills/amanati/scripts/core/parcel.ts";
+import { arrivalEntries } from "../plugin/skills/amanati/scripts/ledger/ledger-entry.ts";
+import {
+  dismissals,
+  latestEntries,
+  recordedDays,
+  type Dismissal,
+  type LedgerEntry,
+} from "../plugin/skills/amanati/scripts/ledger/ledger-format.ts";
 import { appendEntry, readDismissals, readLedger } from "../plugin/skills/amanati/scripts/ledger/ledger-store.ts";
 import { tempDir } from "./harness.ts";
 
@@ -159,5 +167,87 @@ describe("dismissals", () => {
     const text = notFiled.map((d) => JSON.stringify(d)).join("\n");
     expect(latestEntries(text, "l.jsonl").size).toBe(0);
     expect(dismissals(text, "l.jsonl")).toEqual(notFiled);
+  });
+});
+
+// What a forwarder that dates no stage is counted from (status-items.ts).
+describe("the day each parcel was recorded", () => {
+  const line = (at: string, event: string, parcel = 1, forwarder = "camex") =>
+    JSON.stringify({ at, forwarder, parcel, event, trackCode: null, currency: "GBP", declared: 1, lines: [] });
+  const days = (...lines: string[]) => Object.fromEntries(recordedDays(lines.join("\n"), "l.jsonl"));
+
+  test("is its first entry's in Tbilisi, which an update does not move; each parcel has its own", () => {
+    expect(
+      days(
+        line("2026-11-01T21:30:00Z", "create"),
+        line("2026-11-20T10:00:00Z", "update"),
+        line("2026-11-05T10:00:00Z", "backfill", 1, "usa2georgia"),
+      ),
+    ).toEqual({ "camex:1": "2026-11-02", "usa2georgia:1": "2026-11-05" });
+  });
+
+  test("goes with a parcel its forwarder renumbers, an update before the move included", () => {
+    const [filed, updated, moved] = ["2026-10-01T10:00:00.111Z", "2026-11-20T10:00:00.222Z", "2026-11-25T10:00:00.333Z"];
+    const parcel = entry({ forwarder: "camex", parcel: 10000001, trackCode: "GB000000001GB" });
+    const text = [
+      { ...parcel, at: filed },
+      { ...parcel, at: updated, event: "update" },
+    ].map((e) => JSON.stringify(e));
+    const listed: ParcelView = {
+      forwarder: "camex",
+      id: 20000001,
+      track: parcel.trackCode,
+      shop: "a.com",
+      stage: "warehouse",
+      declared: parcel.declared,
+      currency: parcel.currency,
+      freightPaid: null,
+      heldAtCustoms: false,
+      notDeclared: false,
+      splitFlights: false,
+      readyForPickup: false,
+      since: null,
+    };
+    const move = arrivalEntries(latestEntries(text.join("\n"), "l.jsonl"), listed, 10000001, moved!, "Camex");
+    expect(days(...text, ...move.map((e) => JSON.stringify(e)))).toEqual({ "camex:20000001": "2026-10-01" });
+  });
+
+  test("is not taken from another forwarder's parcel recorded at the same moment", () => {
+    const moment = "2026-11-20T10:00:00.222Z";
+    expect(days(line("2026-10-01T10:00:00Z", "create"), line(moment, "update"), line(moment, "create", 2, "boxette"))).toEqual({
+      "camex:1": "2026-10-01",
+      "boxette:2": "2026-11-20",
+    });
+  });
+
+  test("ends with the parcel's own dismissal, and a filing after it begins again", () => {
+    const dismissed = (over: Record<string, unknown>) =>
+      JSON.stringify({ at: "2026-11-10T10:00:00Z", event: "not-filed", reason: "never came", ...over });
+    const filed = line("2026-11-01T10:00:00Z", "create");
+    expect(days(filed, dismissed({ forwarder: "camex", parcel: 1 }))).toEqual({});
+    expect(days(filed, dismissed({ forwarder: "camex", parcel: 1 }), line("2026-11-12T10:00:00Z", "update"))).toEqual({
+      "camex:1": "2026-11-12",
+    });
+    for (const other of [
+      { forwarder: "camex", parcel: 2 },
+      { forwarder: "boxette", parcel: 1 },
+      { order: "a.com #1" },
+      { shop: "a.com" },
+    ]) {
+      expect(days(filed, dismissed(other))).toEqual({ "camex:1": "2026-11-01" });
+    }
+  });
+
+  test("begins again after a delete, and a line that is no date, or a dismissal, gives none", () => {
+    expect(days(line("2026-11-01T10:00:00Z", "create"), line("2026-11-03T10:00:00Z", "delete"))).toEqual({});
+    expect(
+      days(line("2026-11-01T10:00:00Z", "create"), line("2026-11-03T10:00:00Z", "delete"), line("2026-11-09T10:00:00Z", "create")),
+    ).toEqual({ "camex:1": "2026-11-09" });
+    expect(
+      days(
+        line("by hand", "backfill"),
+        JSON.stringify({ at: "2026-11-01T10:00:00Z", event: "not-filed", forwarder: "camex", parcel: 2, reason: "r" }),
+      ),
+    ).toEqual({});
   });
 });

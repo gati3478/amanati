@@ -498,6 +498,19 @@ describe("what needs the user: status's whole list", () => {
     ]);
   });
 
+  test("a parcel its forwarder does not date is stuck by the day it was recorded, in status's words", () => {
+    const d = buildDashboard(
+      input({
+        parcels: [parcel({ shipmentId: 1 })],
+        ledger: new Map([["boxette:1", moma]]),
+        recorded: new Map([["boxette:1", "2026-10-26"]]),
+      }),
+    );
+    expect(d.todo.rows).toEqual([
+      { kind: "stuck", label: "MoMA …2075", text: "on record for 22 days (since 26 Oct) and still expected: has the shop shipped it?" },
+    ]);
+  });
+
   test("a live parcel its carrier handed on is said as what it arrived as, from the hand-offs status keeps", () => {
     const YT = "YT2600000000000001";
     const SWX = "SWX260000000000000099";
@@ -516,6 +529,11 @@ describe("what needs the user: status's whole list", () => {
     const gap = (over: Partial<DashboardInput>) =>
       buildDashboard(input({ parcels, ledger, ...over })).todo.rows.find((r) => r.kind === "ledger-gap")!;
     expect(gap({}).text).toBe("no order on record");
+    const stuck = (over: Partial<DashboardInput>) =>
+      buildDashboard(input({ parcels, ledger, recorded: new Map([["boxette:1", "2026-10-01"]]), ...over })).todo.rows.filter(
+        (r) => r.kind === "stuck",
+      ).length;
+    expect([stuck({}), stuck({ handoffs: [{ code: YT, carrier: "YunExpress", next: SWX, nextCarrier: "US SWIFTX" }] })]).toEqual([1, 0]);
     expect(gap({ handoffs: [{ code: YT, carrier: "YunExpress", next: SWX, nextCarrier: "US SWIFTX" }] }).text).toBe(
       "arrived as boxette:1 (store.moma.org #M1), which YunExpress handed to US SWIFTX under this code",
     );

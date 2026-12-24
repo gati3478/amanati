@@ -5,8 +5,9 @@
 //
 // Auth: POST common/log-in {email, password} -> data.token, sent as "Authorization: Bearer". The
 // login is read from the profile's password manager (secrets.ts). The token is cached in
-// ~/.cache/amanati/boxette.json (0600) and renewed on a 401, so the manager is touched
-// only on re-login. A login here does not log the browser out.
+// ~/.cache/amanati/boxette.json (0600) with the profile, login and address it was made with, and
+// renewed on a 401 or when one of the three is another, so the manager is touched only on re-login.
+// A login here does not log the browser out.
 
 import { join } from "node:path";
 import { BOXETTE_TABLE } from "./boxette-profile.ts";
@@ -25,11 +26,12 @@ import {
 import type { Secrets } from "../../managers/credentials.ts";
 import { AmbiguousWrite, ParcelError } from "../../core/errors.ts";
 import { cacheDir } from "../../core/dirs.ts";
-import { writePrivate } from "../../core/cache.ts";
+import { keepSignIn, keptSignIn } from "../../core/cache.ts";
 import { credentialSource, readSecret } from "../../managers/secrets.ts";
 import type { AccountAnswer } from "../forwarder-table.ts";
 
 const TOKEN_FILE = "boxette.json";
+const TOKEN = "token"; // its field there
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
@@ -118,7 +120,7 @@ export class Boxette {
       fail(httpFailure("login", res.status, text));
     }
 
-    writePrivate(TOKEN_FILE, JSON.stringify({ token, at: new Date().toISOString() }));
+    keepSignIn(TOKEN_FILE, this.settings, TOKEN, token);
 
     return token;
   }
@@ -147,16 +149,7 @@ export class Boxette {
   }
 
   private async token(): Promise<string> {
-    try {
-      const cached = (await Bun.file(this.tokenFile).json()).token;
-      if (typeof cached === "string" && cached) {
-        return cached;
-      }
-    } catch {
-      // missing or corrupt cache: log in afresh
-    }
-
-    return this.login();
+    return keptSignIn(TOKEN_FILE, this.settings, TOKEN) ?? this.login();
   }
 
   private async request(path: string, init: Init = {}): Promise<Response> {

@@ -18,7 +18,7 @@ import { tbilisiTime } from "./core/calendar.ts";
 import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { BUN_FLAGS } from "./core/launch.ts";
 import { DASHBOARD_FOLDER, handOverLine, readsOf, writeDashboard, type Written } from "./dashboard/dashboard-write.ts";
-import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
+import { readDismissals, readLedger, readRecordedDays } from "./ledger/ledger-store.ts";
 import { carrierOf } from "./core/carriers.ts";
 import { sourcesFor } from "./forwarders/parcel-sources.ts";
 import { stillUnfiled } from "./mail/mail-orders.ts";
@@ -143,7 +143,7 @@ async function main(): Promise<void> {
 
   const items = rank(
     oneFixEach([
-      ...parcelItems(views, now, STAGE_AGE_DAYS),
+      ...parcelItems(views, readRecordedDays(profile.ledgerPath), now, STAGE_AGE_DAYS),
       ...(line ? nearLineItems(views, line) : []),
       ...ledgerGaps(views, ledger, dismissed, undefined, handoffs),
       ...(token?.state === "fix"

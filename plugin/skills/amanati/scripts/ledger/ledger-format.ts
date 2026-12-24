@@ -2,7 +2,7 @@
 // order ids. Its entries, one JSON line per filing (ledger-store.ts reads and appends the file);
 // the latest entry per parcel is its state, and a delete ends it. Pure.
 
-import { DAY_MS } from "../core/calendar.ts";
+import { DAY_MS, tbilisiDay } from "../core/calendar.ts";
 import { ParcelError } from "../core/errors.ts";
 import type { Currency } from "../core/money.ts";
 import { isObject, parseKey } from "../core/order.ts";
@@ -173,6 +173,35 @@ export function latestEntries(text: string, path: string): Map<string, LedgerEnt
       out.delete(id(row.entry));
     } else {
       out.set(id(row.entry), row.entry);
+    }
+  }
+
+  return out;
+}
+
+// The day in Tbilisi each parcel was first recorded, keyed as latestEntries. An update since does not
+// move it, nor does a new id: `arrivalEntries` copies the old one's `at` to the millisecond, so an
+// entry at a time already met is the same parcel's. A delete ends it, and so does a dismissal. An
+// `at` that is no date, written by hand, gives none.
+export function recordedDays(text: string, path: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const byTime = new Map<string, string>();
+  for (const row of rows(text, path)) {
+    const of = "entry" in row ? row.entry : row.dismissal;
+    if (!("parcel" in of)) {
+      continue;
+    }
+
+    if (of.event === "delete" || of.event === NOT_FILED) {
+      out.delete(id(of));
+      continue;
+    }
+
+    const time = `${of.forwarder} ${of.at}`;
+    const day = out.get(id(of)) ?? byTime.get(time) ?? (Number.isFinite(Date.parse(of.at)) ? tbilisiDay(of.at) : null);
+    if (day) {
+      out.set(id(of), day);
+      byTime.set(time, day);
     }
   }
 

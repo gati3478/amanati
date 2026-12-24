@@ -106,23 +106,28 @@ function preview(plan: CamexPlan, form: DeclForm, line: Line300, invoice: string
   }
 }
 
+const orWhy = <T>(asked: Promise<T>): Promise<T | ParcelError> => asked.catch((e) => (e instanceof ParcelError ? e : Promise.reject(e)));
+
 // The invoice goes up after the declaration, which by then is filed: a failed upload is said and
-// repaired by running `update`, never a reason to fail the run.
+// repaired by running `update`, never a reason to fail the run. The file Camex then holds is what
+// tells, whatever the upload answered: an update's parcel may still hold its old one, and an upload
+// whose answer was lost may have been kept.
 async function upload(cx: Camex, id: number, track: string, path: string, again: string): Promise<void> {
-  try {
-    await cx.uploadInvoice(id, track, Bun.file(path), basename(path));
-    if (await cx.invoiceOnFile(id)) {
-      console.log(`invoice on file: ${basename(path)}`);
-      return;
-    }
+  const invoice = Bun.file(path);
+  const sent = await orWhy(cx.uploadInvoice(id, track, invoice, basename(path)));
+  const held = await orWhy(cx.invoiceFile(id));
+  if (held instanceof Uint8Array && Buffer.from(held).equals(await invoice.bytes())) {
+    console.log(`invoice on file: ${basename(path)}`);
+    return;
+  }
 
-    warn(`the invoice was sent, but Camex does not show one on file for ${id}: ${again}`);
-  } catch (e) {
-    if (!(e instanceof ParcelError)) {
-      throw e;
-    }
-
-    warn(`the declaration is filed, but its invoice did not go up (${e.message}): ${again}`);
+  if (sent instanceof ParcelError) {
+    const not = held instanceof ParcelError ? "may not have gone up" : "did not go up";
+    warn(`the declaration is filed, but its invoice ${not} (${sent.message}): ${again}`);
+  } else if (held instanceof ParcelError) {
+    warn(`the invoice was sent, but the file Camex holds for ${id} could not be read (${held.message}): ${again}`);
+  } else {
+    warn(`the invoice was sent, but Camex ${held ? "holds another file" : "does not show one on file"} for ${id}: ${again}`);
   }
 }
 

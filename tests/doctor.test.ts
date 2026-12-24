@@ -11,7 +11,7 @@ import type { ParcelSource } from "../plugin/skills/amanati/scripts/core/parcel.
 import type { Profile } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import { startFakeBoxette, type FakeState } from "./fake-boxette.ts";
 import { startFakeChromium, type FakeChromium } from "./fake-chromium.ts";
-import { fakeBin, passItem, runScript, secret, tempDir } from "./harness.ts";
+import { fakeBin, keptSignIn, passItem, runScript, secret, tempDir } from "./harness.ts";
 
 const PASSWORD = secret("invented-password");
 const PASS_CLI = `echo "pass-cli $*" >> "$CALLS"
@@ -112,8 +112,7 @@ async function setup(o: Options = {}) {
   }
 
   if (o.cachedToken) {
-    mkdirSync(join(dir, ".cache", "amanati"), { recursive: true });
-    writeFileSync(join(dir, ".cache", "amanati", "boxette.json"), JSON.stringify({ token: "t", at: new Date().toISOString() }));
+    keptSignIn(dir, "boxette.json", { token: "t", login: "Test/Boxette", api: o.api ?? boxette.url });
   }
 
   writeFileSync(

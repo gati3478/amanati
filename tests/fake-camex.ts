@@ -8,7 +8,10 @@
 // in tab 6 of a parcel declared before Camex received it, and its stored declaration. Not captured:
 // what a refused sign-in answers (here: the form again, HTTP 200), a row of class to-be-paid or
 // needs-to-declared outside the history, and a parcel Camex registered itself in tab 6 or 1. A
-// test that leans on one of those proves the script's logic, not Camex's behaviour.
+// test that leans on one of those proves the script's logic, not Camex's behaviour. On 25-12-2026: a
+// parcel's invoice file at its own address, byte for byte as it was uploaded, and the empty page that
+// address gives for a parcel in the history and on an ended session. Not captured: a parcel not yet
+// handed over that has no invoice (here: that empty page).
 
 export type FakeParcel = {
   id: number;
@@ -27,7 +30,7 @@ export type FakeParcel = {
   comment?: string; // the declaration's other fields, as ?module=predeclare&id= gives them
   type?: string;
   quantity?: string | null;
-  invoice?: boolean; // a file is stored
+  invoice?: boolean | Uint8Array<ArrayBuffer>; // the file stored; true: OLD_INVOICE
   pre?: boolean; // declared before Camex received it: its own box and row, as captured
   declaredAt?: string; // a pre-declared parcel's box: "20.11.2026 14:50"
   wasPre?: boolean; // declared in advance and since received: its row keeps the track code as plain text, as captured
@@ -46,7 +49,7 @@ export type FakeCamex = {
   signInForbidden?: boolean; // the sign-in answers a plain 403, with no mark of Cloudflare's check
   form?: string; // the declaration form's markup, in place of DECL_FORM
   declare?: { answer?: string; status?: number; stores?: boolean; hidden?: boolean; breaksTabs?: boolean; breaksStored?: boolean }; // a write's answer in place of "1"; whether it is stored all the same (default: not); a new parcel no tab shows; every tab failing once the write is in; the stored declaration's read failing once it is in
-  upload?: { status?: number; stores?: boolean }; // an upload's answer; whether the file is kept (default: yes)
+  upload?: { status?: number; stores?: boolean; breaksFile?: boolean; cutsFile?: boolean }; // an upload's answer; whether the file is kept (default: when the answer is 200); the stored file's read failing once it is in, or breaking off midway
 };
 
 // The declaration form as every tab of the live site carried it on 19-11-2026, its 33 package
@@ -79,6 +82,9 @@ export const DECL_FORM = `
                   <input type="hidden" name="id" id="id" />
                 </form>
               </div>`;
+
+// The file a parcel holds before a test uploads one.
+export const OLD_INVOICE = new TextEncoder().encode("%PDF-1.4 the invoice before");
 
 const HANG_MS = 10_000;
 const TAB_NAMES: [number, string][] = [
@@ -250,6 +256,7 @@ export function startFakeCamex(state: FakeCamex): {
 } {
   const requests: { method: string; query: string; body: string }[] = [];
   let declared = false;
+  let uploaded = false;
   let session = 0;
   const seen = new Map<string, number>();
   const server = Bun.serve({
@@ -271,7 +278,8 @@ export function startFakeCamex(state: FakeCamex): {
         ]);
       }
 
-      const body = await req.text();
+      const raw = await req.arrayBuffer();
+      const body = new TextDecoder().decode(raw);
       requests.push({ method: req.method, query: url.search, body });
       // As camex.ge answered its home page and its sign-in on 20-12-2026.
       if (state.challenged) {
@@ -358,6 +366,32 @@ export function startFakeCamex(state: FakeCamex): {
         );
       }
 
+      // The stored file itself: a link of the page, so it asks for no header.
+      if (module === "invoice" && req.method === "GET") {
+        if (uploaded && state.upload?.breaksFile) {
+          return new Response("", { status: 500 });
+        }
+
+        if (uploaded && state.upload?.cutsFile) {
+          const cut = new ReadableStream({
+            async start(c) {
+              c.enqueue(new TextEncoder().encode("%PDF"));
+              await Bun.sleep(20);
+              c.error();
+            },
+          });
+          return new Response(cut, { headers: { "Content-Disposition": 'attachment; filename="invoice.pdf"' } });
+        }
+
+        const held = state.parcels.find((p) => String(p.id) === url.searchParams.get("package_id"));
+        return held?.invoice && held.tab !== 7
+          ? new Response(held.invoice === true ? OLD_INVOICE : held.invoice, {
+              headers: { "Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="invoice.pdf"' },
+            })
+          : new Response("\ufeff", { headers: { "Content-Type": "text/html; charset=UTF-8" } });
+      }
+
+      // Asked by a script before 5.13.0 alone, the differentials' baseline among them.
       if (module === "check_invoice" && req.method === "GET") {
         return new Response(fromPage ? JSON.stringify({ invoice: parcel?.invoice ? 1 : 0 }) : "Error!");
       }
@@ -406,12 +440,15 @@ export function startFakeCamex(state: FakeCamex): {
       }
 
       if (module === "upload" && req.method === "POST") {
-        const target = state.parcels.find((p) => new RegExp(`name="package_id"\\r\\n\\r\\n${p.id}\\r\\n`).test(body));
-        if (target && state.upload?.stores !== false && (state.upload?.status ?? 200) === 200) {
-          target.invoice = true;
+        const form = await new Response(raw, { headers: { "Content-Type": req.headers.get("content-type")! } }).formData();
+        const target = state.parcels.find((p) => String(p.id) === form.get("package_id"));
+        const status = state.upload?.status ?? 200;
+        if (target && (state.upload?.stores ?? status === 200)) {
+          target.invoice = await (form.get("file") as File).bytes();
         }
 
-        return new Response('{"status":"ok"}', { status: state.upload?.status ?? 200 });
+        uploaded = true;
+        return new Response('{"status":"ok"}', { status });
       }
 
       return new Response("not found", { status: 404 });

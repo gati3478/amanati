@@ -5,7 +5,7 @@ import { DAY_MS, daysSince, isIsoDay, ISO_DAY_LENGTH, shortDay, tbilisiTime } fr
 import { nearLimitWarning, neighbourWarnings, type Line300 } from "./customs.ts";
 import { ledgerId, type Dismissal, type LedgerEntry } from "../ledger/ledger-format.ts";
 import { isMailRelay, shopBrand, shopHost, siteOf } from "./shop.ts";
-import { flightGroups, neighboursOf, type ParcelView } from "./parcel.ts";
+import { flightGroups, isWaiting, neighboursOf, type ParcelView } from "./parcel.ts";
 import { normalizeStored, sameTrack, trackSuffix } from "./track.ts";
 import { carrierOf, type Handoff } from "./carriers.ts";
 import { plain, prose } from "./plain.ts";
@@ -50,7 +50,8 @@ const rankOf = (kind: string): number =>
   ITEM_KINDS.indexOf((ITEM_KINDS as readonly string[]).includes(kind) ? (kind as (typeof ITEM_KINDS)[number]) : "addon");
 
 // `name`: the parcel or order an item is about; `text`: what is true of it; `hint`: what Claude
-// runs about it, which only status prints. `of`: the parcel, when it is about one.
+// runs about it, which only status prints. `of`: the parcel, when it is about one. `was`: the
+// parcel it arrived as, when that one is another.
 export type Item = {
   kind: ItemKind;
   name: string | null;
@@ -58,6 +59,7 @@ export type Item = {
   hint: string | null;
   since: string | null;
   of?: { forwarder: string; parcel: number };
+  was?: { forwarder: string; parcel: number };
 };
 
 // An item as status prints it: "name: text — hint", a part it lacks left out.
@@ -107,17 +109,23 @@ export function ledgerGaps(
         : `\`${v.forwarder}.ts ledger-add\` its lines, or \`ledger.ts dismiss ${ledgerId(v.forwarder, v.id)} --reason …\``,
       since: v.since,
       of,
+      ...(advance ? { was: { forwarder: v.forwarder, parcel: advance } } : {}),
     };
   });
 }
 
 // A parcel whose ledger-gap item files it onto its ledgered pair (an advance id, or a hand-off) is
-// declared by that fix: its NOT DECLARED item points there instead of naming a fix of its own.
+// declared by that fix: its NOT DECLARED item points there instead of naming a fix of its own. And
+// the pair has arrived: that it is still listed where it was is not asked about.
 const DEFERS = 'its "arrived as" line says how it is declared';
 export function oneFixEach(items: Item[]): Item[] {
   const key = (of: NonNullable<Item["of"]>): string => ledgerId(of.forwarder, of.parcel);
-  const paired = new Set(items.filter((i) => i.kind === "ledger-gap" && i.of && i.text !== NOT_IN_LEDGER).map((i) => key(i.of!)));
-  return items.map((i) => (i.kind === "declare" && i.text === NOT_DECLARED && i.of && paired.has(key(i.of)) ? { ...i, hint: DEFERS } : i));
+  const arrived = items.filter((i) => i.was);
+  const paired = new Set(arrived.map((i) => key(i.of!)));
+  const before = new Set(arrived.map((i) => key(i.was!)));
+  return items
+    .filter((i) => !(i.kind === "stuck" && i.of && before.has(key(i.of))))
+    .map((i) => (i.kind === "declare" && i.text === NOT_DECLARED && i.of && paired.has(key(i.of)) ? { ...i, hint: DEFERS } : i));
 }
 
 // A line key's order: "shop.example #5150 /2" is order "shop.example #5150" of shop "shop.example".
@@ -127,7 +135,7 @@ const ORDER_ID = / #.*$/;
 // At a forwarder that lists a parcel another carrier took over as a new one (`handoffCommand`): the
 // ledgered parcel of the same forwarder, still holding lines, whose carrier handed it on under this
 // parcel's track code, said with the fix that files its declaration onto this one.
-function handedOnOf(v: ParcelView, ledger: Map<string, LedgerEntry>, handoffs: Handoff[]): Pick<Item, "text" | "hint"> | null {
+function handedOnOf(v: ParcelView, ledger: Map<string, LedgerEntry>, handoffs: Handoff[]): Pick<Item, "text" | "hint" | "was"> | null {
   const track = normalizeStored(v.track);
   const matches = v.handoffCommand ? handoffs.filter((h) => sameTrack(h.next, track)) : [];
   for (const h of matches) {
@@ -144,6 +152,7 @@ function handedOnOf(v: ParcelView, ledger: Map<string, LedgerEntry>, handoffs: H
     return {
       text: `arrived as ${ledgerId(e.forwarder, e.parcel)} (${orders.join(", ")}), which ${h.carrier} handed to ${h.nextCarrier ? plain(h.nextCarrier, SHOP_MAX) : "another carrier"} under this code`,
       hint: `build its spec from ${shop}'s order mail (\`mail.ts find --from ${shop}\`), then \`${command}\` (a preview until --yes)`,
+      was: { forwarder: e.forwarder, parcel: e.parcel },
     };
   }
 
@@ -219,6 +228,9 @@ const SHOP_MAX = 60;
 
 // How long a parcel may sit in a stage before status asks about it (design call, 17-11-2026).
 export const STAGE_AGE_DAYS: Readonly<Record<string, number>> = { expected: 21, warehouse: 7 };
+// The same from the day it was recorded, for a stage its forwarder does not date (none dates an
+// expected parcel, read 25-12-2026): one at the warehouse has been through both.
+const RECORDED_AGE_DAYS: Readonly<Record<string, number>> = { expected: 21, warehouse: 21 + 7 };
 
 // A stored result older than this is said to be stale beside its items.
 export const FRESH_MS = DAY_MS;
@@ -241,8 +253,15 @@ const label: Namer = (v) => parcelLabel(v);
 const WAITING_ON: Readonly<Record<string, string>> = { expected: "has the shop shipped it?", warehouse: "ask the forwarder" };
 const WHERE: Readonly<Record<string, string>> = { expected: "expected", warehouse: "at the forwarder's warehouse" };
 
-// `name_` names a parcel: status's label, or the dashboard's own.
-export function parcelItems(views: ParcelView[], now: number, ages: Readonly<Record<string, number>>, name_: Namer = label): Item[] {
+// `recorded`: the day each parcel was first in the ledger, by its id there. `name_` names a parcel:
+// status's label, or the dashboard's own.
+export function parcelItems(
+  views: ParcelView[],
+  recorded: ReadonlyMap<string, string>,
+  now: number,
+  ages: Readonly<Record<string, number>>,
+  name_: Namer = label,
+): Item[] {
   const items: Item[] = [];
   for (const v of views.filter((x) => x.stage !== "delivered")) {
     const name = name_(v);
@@ -270,6 +289,15 @@ export function parcelItems(views: ParcelView[], now: number, ages: Readonly<Rec
     const limit = ages[v.stage];
     if (limit !== undefined && v.since && daysSince(v.since, now) > limit) {
       push("stuck", `${WHERE[v.stage]} for ${daysSince(v.since, now)} days (since ${shortDay(v.since)}): ${WAITING_ON[v.stage]}`);
+    }
+
+    const since = v.since ? undefined : recorded.get(ledgerId(v.forwarder, v.id));
+    const recordedLimit = RECORDED_AGE_DAYS[v.stage];
+    if (recordedLimit !== undefined && since && daysSince(since, now) > recordedLimit) {
+      push(
+        "stuck",
+        `on record for ${daysSince(since, now)} days (since ${shortDay(since)}) and still ${WHERE[v.stage]}: ${WAITING_ON[v.stage]}`,
+      );
     }
   }
 
@@ -371,7 +399,7 @@ export function storedItems(
 // Waiting parcels whose value sits just under the line (the arrival day's rate decides), and
 // same-shop parcels that reach it together if they share a flight: the dry run's own warnings.
 export function nearLineItems(views: ParcelView[], line: Line300, name: Namer = label): Item[] {
-  const waiting = views.filter((v) => (v.stage === "expected" || v.stage === "warehouse") && v.declared !== null);
+  const waiting = views.filter((v) => isWaiting(v) && v.declared !== null);
   // Every group of one shop's parcels that one flight may carry, once each, unless all are kept on
   // separate flights: said from its lowest parcel (a group of one says nothing).
   const groups = new Map<string, ParcelView[]>();

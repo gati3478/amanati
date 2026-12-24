@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { startFakeBoxette, writes, type FakeState } from "./fake-boxette.ts";
-import { fakeBin, ledgerFile, passItem, runScript, secret, SKILL_ROOT, tempDir } from "./harness.ts";
+import { fakeBin, keptSignIn, ledgerFile, passItem, runScript, secret, SKILL_ROOT, tempDir } from "./harness.ts";
 import { ADDON_SAYS } from "./addon-words.ts";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "profile-proton.toml");
@@ -20,6 +20,8 @@ const DELIVERED = "COMMON_STATUS_DELIVERED";
 const PASSWORD = secret("invented-password");
 const PASS_CLI = `case "$*" in "item view"*) echo '${passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://profile1.boxette.ge/"] })}';; *) echo "Error: no such field" >&2; exit 1;; esac`;
 
+const API_LINE = /^api = "?(.*?)"?$/m;
+
 let stop: (() => void) | null = null;
 const stops: (() => void)[] = [];
 afterEach(() => {
@@ -32,6 +34,7 @@ type Setup = {
   parcels?: Record<string, unknown>[];
   profile?: (toml: string) => string;
   cachedToken?: string;
+  cachedFor?: Record<string, string>; // the login or address the token was made with, in place of the profile's
   refuseWrites?: boolean;
   fake?: Partial<FakeState>;
 };
@@ -49,13 +52,13 @@ async function setup(s: Setup = {}) {
 
   const dir = tempDir();
   fakeBin(dir, "pass-cli", PASS_CLI);
-  const toml = readFileSync(FIXTURE, "utf8").replace(/^api = .*$/m, `api = "${fake.url}"`);
-  writeFileSync(join(dir, "profile.toml"), (s.profile ?? ((t) => t))(toml));
+  const toml = readFileSync(FIXTURE, "utf8").replace(API_LINE, `api = "${fake.url}"`);
+  const profile = (s.profile ?? ((t) => t))(toml);
+  writeFileSync(join(dir, "profile.toml"), profile);
   writeFileSync(join(dir, "invoice.pdf"), "%PDF-1.4 stand-in");
 
   if (s.cachedToken) {
-    mkdirSync(join(dir, ".cache", "amanati"), { recursive: true });
-    writeFileSync(join(dir, ".cache", "amanati", "boxette.json"), JSON.stringify({ token: s.cachedToken }));
+    keptSignIn(dir, "boxette.json", { token: s.cachedToken, login: "Test/Boxette", api: API_LINE.exec(profile)![1]!, ...s.cachedFor });
   }
 
   const env = { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") };
@@ -478,6 +481,20 @@ describe("login", () => {
       "POST common/log-in",
       "GET common/get-basic-user-data",
     ]);
+  });
+
+  test("a kept token is sent as it is; one made with another login, at another address, or under another profile, never is", async () => {
+    const asked = async (cachedFor: Record<string, string>) => {
+      const t = await setup({ cachedToken: TOKEN, cachedFor });
+      expect((await t.run(["me"])).out).toContain(ROOM);
+      stop?.();
+      return t.fake.requests.map((x) => `${x.method} ${x.path}`);
+    };
+    const [ME, SIGN_IN] = ["GET common/get-basic-user-data", "POST common/log-in"];
+    expect(await asked({})).toEqual([ME]);
+    expect(await asked({ login: "Test/Another" })).toEqual([SIGN_IN!, ME!]);
+    expect(await asked({ api: "https://api.boxette.ge/api/v1/" })).toEqual([SIGN_IN!, ME!]);
+    expect(await asked({ profile: "/another/profile.toml" })).toEqual([SIGN_IN!, ME!]);
   });
 });
 

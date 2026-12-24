@@ -30,6 +30,7 @@ import {
   ITEM_KINDS,
   ledgerGaps,
   NOT_DECLARED,
+  oneFixEach,
   parcelItems,
   parcelLabel,
   rank,
@@ -118,6 +119,7 @@ export type DashboardInput = {
   line: Line300;
   ledger: Map<string, LedgerEntry>;
   dismissed: Dismissal[];
+  recorded?: ReadonlyMap<string, string>; // the day each parcel was first in the ledger, by its id there; none when left out
   mail: NonNullable<State["mail"]> | null; // the last whole mail search, as state.ts keeps it; null when none ran
   handoffs?: Handoff[]; // the hand-offs status found and keeps (state.ts); none when left out
   landings?: Landing[]; // the landings sources gave apart from their parcels (ParcelSource.landings); none when left out
@@ -392,8 +394,10 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
     return kind === "unfiled-mail" || kind === "unshipped" ? mailDay(item) : item.text;
   };
   for (const item of rank([
-    ...parcelItems(live, now, STAGE_AGE_DAYS, name),
-    ...ledgerGaps(live, i.ledger, i.dismissed, name, i.handoffs ?? []),
+    ...oneFixEach([
+      ...parcelItems(live, i.recorded ?? new Map(), now, STAGE_AGE_DAYS, name),
+      ...ledgerGaps(live, i.ledger, i.dismissed, name, i.handoffs ?? []),
+    ]),
     ...unfiled,
   ])) {
     row(

@@ -67,29 +67,34 @@ export interface ParcelSource {
   landings?(): Promise<Landing[]>;
 }
 
+type Flyer = Pick<ParcelView, "forwarder" | "origin">;
+
 // Two parcels of one forwarder may share a flight unless both name an origin and the two differ: one
 // that names none yet (declared before it arrived) may fly from either.
-export const mayFlyTogether = (a: ParcelView, b: ParcelView): boolean =>
+export const mayFlyTogether = (a: Flyer, b: Flyer): boolean =>
   a.forwarder === b.forwarder && (!a.origin || !b.origin || a.origin === b.origin);
 
 // The parcels of `views` that each flight `p` may take could carry with it, `p` among them. A
 // parcel of no origin yet may take any origin's flight, never two: one group per origin beside it.
 // mayFlyTogether is not transitive (gb and eu each fly with it, never with each other), so its
 // mates are not one group.
-export function flightGroups(p: ParcelView, views: readonly ParcelView[]): ParcelView[][] {
+export function flightGroups(p: Flyer, views: readonly ParcelView[]): ParcelView[][] {
   const mates = views.filter((x) => mayFlyTogether(x, p));
   const origins = [...new Set(mates.map((x) => x.origin).filter(Boolean))];
   return origins.length > 1 ? origins.map((o) => mates.filter((x) => !x.origin || x.origin === o)) : [mates];
 }
 
-// Customs sums same-store parcels that may share a flight: those not yet left the origin warehouse.
+// Not yet left the origin warehouse.
+export const isWaiting = (v: ParcelView): boolean => v.stage === "expected" || v.stage === "warehouse";
+
+// Customs sums same-store parcels that may share a flight: those that wait.
 export function neighboursOf(views: ParcelView[]): Neighbour[] {
   return views.map((v) => ({
     id: v.id,
     shop: v.shop ?? "",
     declared: v.declared,
     currency: v.currency,
-    waiting: v.stage === "expected" || v.stage === "warehouse",
+    waiting: isWaiting(v),
     splitFlights: v.splitFlights,
   }));
 }

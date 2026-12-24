@@ -3,10 +3,10 @@
 // test can reach a real login. (In-process, os.homedir() ignores a HOME changed at run time.)
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startFakeBoxette, type FakeState } from "./fake-boxette.ts";
-import { runScript, SCRIPTS, tempDir } from "./harness.ts";
+import { keptSignIn, runScript, SCRIPTS, tempDir } from "./harness.ts";
 import { SETTINGS } from "./specs.ts";
 
 const TOKEN = "cached-token";
@@ -27,8 +27,7 @@ async function withClient(
   stop = fake.stop;
 
   const home = tempDir();
-  mkdirSync(join(home, ".cache", "amanati"), { recursive: true });
-  writeFileSync(join(home, ".cache", "amanati", "boxette.json"), JSON.stringify({ token: TOKEN }));
+  keptSignIn(home, "boxette.json", { token: TOKEN, login: SETTINGS.login, api: fake.url });
   const settings = JSON.stringify({ ...SETTINGS, api: fake.url, name: "Boxette", roomCodes: [] });
 
   const r = await runScript(
@@ -43,7 +42,7 @@ async function withClient(
        console.log(JSON.stringify({ error: e.message, parcelError: e instanceof ParcelError, ambiguous: e instanceof AmbiguousWrite }));
      }`,
     ],
-    { HOME: home, PATH: home },
+    { HOME: home, PATH: home, AMANATI_PROFILE: join(home, "profile.toml") },
   );
 
   return { code: r.code, out: r.out.trim() ? JSON.parse(r.out) : null, err: r.err };

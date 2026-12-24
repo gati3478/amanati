@@ -19,7 +19,8 @@ import { declare, type Declaration, type DeclarePolicy } from "../../core/invoic
 import type { LedgerDraft } from "../../ledger/ledger-format.ts";
 import { formatMinor } from "../../core/money.ts";
 import type { Spec } from "../../core/order.ts";
-import { neighboursOf } from "../../core/parcel.ts";
+import { flightGroups, isWaiting, neighboursOf } from "../../core/parcel.ts";
+import { shopBrand } from "../../core/shop.ts";
 import { normalizeStored, sameTrack } from "../../core/track.ts";
 
 export type CamexFacts = {
@@ -179,11 +180,15 @@ export function planCamexFiling(f: CamexFacts): CamexPlan {
     warnings.push(near);
   }
 
-  // A new parcel's origin is not known until it arrives, so every waiting same-store parcel of
-  // the account counts: the warning itself says "if they share a flight".
-  warnings.push(
-    ...neighbourWarnings(d.shop, d.declaredCents, currency, false, f.line, neighboursOf(f.parcels.map(camexView)), id ?? undefined),
+  // Same-store parcels share a flight only out of one warehouse. A new parcel's is not known until it
+  // arrives, so it is counted with each warehouse's parcels in turn: the warning itself says "if they
+  // share a flight". One that names no warehouse yet is in every count, so a warning may come twice.
+  const waiting = f.parcels.map(camexView).filter((v) => isWaiting(v) && shopBrand(v.shop) === shopBrand(d.shop));
+  const flights = flightGroups(parcel ? camexView(parcel) : { forwarder: CAMEX_ID }, waiting);
+  const together = flights.flatMap((g) =>
+    neighbourWarnings(d.shop, d.declaredCents, currency, false, f.line, neighboursOf(g), id ?? undefined),
   );
+  warnings.push(...new Set(together));
 
   return {
     declaration: { ...d, trackCode },

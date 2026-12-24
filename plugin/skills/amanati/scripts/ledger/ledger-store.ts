@@ -4,7 +4,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { OWNER_DIR, OWNER_FILE } from "../core/files.ts";
-import { dismissals, latestEntries, type Dismissal, type LedgerEntry } from "./ledger-format.ts";
+import { dismissals, latestEntries, recordedDays, type Dismissal, type LedgerEntry } from "./ledger-format.ts";
 
 // One line, appended: an earlier line is never rewritten, and a malformed one elsewhere in the
 // file cannot stop a filing from being recorded.
@@ -20,6 +20,11 @@ export const appendDismissal = (path: string, d: Dismissal): void => appendLine(
 // The latest entry per parcel; no file is an empty ledger.
 export function readLedger(path: string): Map<string, LedgerEntry> {
   return existsSync(path) ? latestEntries(readFileSync(path, "utf8"), path) : new Map();
+}
+
+// The day each parcel was first recorded.
+export function readRecordedDays(path: string): Map<string, string> {
+  return existsSync(path) ? recordedDays(readFileSync(path, "utf8"), path) : new Map();
 }
 
 export function readDismissals(path: string): Dismissal[] {

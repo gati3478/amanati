@@ -1,16 +1,15 @@
 // camex-client.ts — a Camex (camex.ge) account through its web pages: a server-rendered site with
 // no API, official or otherwise. It signs in, reads the parcel tabs and a parcel's declaration,
 // and holds the two writes of a filing: the declaration form and the invoice upload. Every other
-// address the site's scripts call is in forwarders/camex.md, so none is requested by accident:
+// address the site's scripts call is in docs/forwarders/camex.md, so none is requested by accident:
 // several change something with a plain GET.
 //
 // Auth: POST ?module=login {username, password, submited=1} -> 302 to ?module=profile, with session
 // cookies. The login is read from the profile's password manager (secrets.ts). Camex keeps one
 // session per account: a sign-in ends the one before, another script's included (seen 24-12-2026).
-// So the scripts share one, kept in ~/.cache/amanati/camex.json (0600), and sign in only once it
-// has ended.
+// So the scripts share one, kept in ~/.cache/amanati/camex.json (0600) with the profile, login and
+// address it was made with, and sign in only once it has ended or one of the three is another.
 
-import { join } from "node:path";
 import { CAMEX_TABLE, type CamexSettings } from "./camex-profile.ts";
 import {
   CAMEX_ID,
@@ -24,11 +23,11 @@ import {
 } from "./camex-rules.ts";
 import type { Secrets } from "../../managers/credentials.ts";
 import { AmbiguousWrite, ParcelError, Refusal } from "../../core/errors.ts";
-import { cacheDir } from "../../core/dirs.ts";
-import { writePrivate } from "../../core/cache.ts";
+import { keepSignIn, keptSignIn } from "../../core/cache.ts";
 import { credentialSource, readSecret } from "../../managers/secrets.ts";
 
 const SESSION_FILE = "camex.json";
+const COOKIES = "cookies"; // its field there
 // How many sessions a read may find ended: the kept one, one that a script beside it opened since,
 // and its own.
 const SESSIONS = 3;
@@ -39,7 +38,7 @@ const LOGIN = "?module=login&lang=en";
 const PROFILE = "?module=profile&lang=en";
 const DECLARE = "?module=predeclare";
 const UPLOAD = "?module=upload";
-const CHECK_INVOICE = "?module=check_invoice";
+const INVOICE = "?module=invoice";
 // The two JSON reads answer "Error!" to a request that does not say it is the page's own script.
 const FROM_PAGE = { "X-Requested-With": "XMLHttpRequest" };
 // The cookie every answer on an ended session deletes: a tab's redirect to the sign-in, and the
@@ -77,7 +76,9 @@ export class Camex {
 
   private async ask(path: string, init: RequestInit): Promise<Response> {
     try {
-      return await fetch(this.settings.api + path, { ...init, redirect: "manual", signal: AbortSignal.timeout(this.timeoutMs) });
+      const res = await fetch(this.settings.api + path, { ...init, redirect: "manual", signal: AbortSignal.timeout(this.timeoutMs) });
+      // The body is read here too: one that breaks off midway is no answer either.
+      return new Response(res.body && (await res.bytes()), res);
     } catch (e) {
       const what = path.split("&")[0];
       throw new ParcelError(
@@ -107,22 +108,14 @@ export class Camex {
     }
 
     const cookies = [...byName.values()].join("; ");
-    writePrivate(SESSION_FILE, JSON.stringify({ cookies, at: new Date().toISOString() }));
+    keepSignIn(SESSION_FILE, this.settings, COOKIES, cookies);
     return cookies;
   }
 
   // The kept session, read at each request: another script may have opened a newer one.
   private async session(): Promise<string> {
-    try {
-      const kept = (await Bun.file(join(cacheDir(), SESSION_FILE)).json()).cookies;
-      if (typeof kept === "string" && kept && kept !== this.ended) {
-        return kept;
-      }
-    } catch {
-      // missing or corrupt: sign in
-    }
-
-    return this.login();
+    const kept = keptSignIn(SESSION_FILE, this.settings, COOKIES);
+    return kept !== null && kept !== this.ended ? kept : this.login();
   }
 
   // A read, asked again on another session when Camex has ended the one it was sent with. Only a
@@ -183,13 +176,15 @@ export class Camex {
     return parseStored(await this.json(`${DECLARE}&id=${id}`), id);
   }
 
-  async invoiceOnFile(id: number): Promise<boolean> {
-    const body = await this.json(`${CHECK_INVOICE}&id=${id}`);
-    try {
-      return Number((JSON.parse(body) as { invoice?: unknown } | null)?.invoice) === 1;
-    } catch {
-      throw new ParcelError(`Camex did not say whether parcel ${id} has an invoice on file`);
+  // The invoice file Camex holds for a parcel not yet handed over, byte for byte as it was uploaded;
+  // null when it gives a page in the file's place.
+  async invoiceFile(id: number): Promise<Uint8Array | null> {
+    const res = await this.read(`${INVOICE}&package_id=${id}`, INVOICE);
+    if (!res.ok) {
+      throw new ParcelError(`Camex's ${INVOICE}: HTTP ${res.status}`);
     }
+
+    return (res.headers.get("content-disposition") ?? "").startsWith("attachment") ? res.bytes() : null;
   }
 
   // WRITES a declaration, new (`id` empty) or edited, as the site's own script sends the form.
@@ -217,8 +212,8 @@ export class Camex {
     }
   }
 
-  // WRITES a parcel's invoice file. The answer's shape has not been seen: invoiceOnFile is the check,
-  // but an update's parcel may show its old invoice there, so an ended session is told here.
+  // WRITES a parcel's invoice file. Its answer does not say which file Camex keeps, whatever it is:
+  // invoiceFile does.
   async uploadInvoice(id: number, track: string, file: Blob, name: string): Promise<void> {
     const cookies = await this.session();
     const body = new FormData();
