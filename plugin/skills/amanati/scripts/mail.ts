@@ -24,7 +24,7 @@ import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { emailToHtml, pdfAttachments } from "./mail/eml.ts";
 import { OWNER_FILE, writeOwnerOnly } from "./core/files.ts";
 import { run } from "./core/proc.ts";
-import { markFound, stillUnfiled, type UnfiledOrder } from "./mail/mail-orders.ts";
+import { markFound, ordersOf, stillUnfiled, type UnfiledOrder } from "./mail/mail-orders.ts";
 import {
   bodyQueries,
   checkSince,
@@ -121,8 +121,11 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   const waited = safeWaitingRead(profile);
   const window = windowQuery(since);
   // One sender's mail is its listing alone: the body search would add other senders'.
-  const known = new Set([...recentOrderIds(ledger, since, ORDER_MAIL_WINDOW_DAYS), ...numbersToAsk((waited ?? []).filter(open))]);
-  const bodies = sender === null ? bodyQueries(since, [...known]) : [];
+  const { named, told } = numbersToAsk((waited ?? []).filter(open));
+  const known = new Set([...recentOrderIds(ledger, since, ORDER_MAIL_WINDOW_DAYS), ...named]);
+  const queries = (ids: string[]): string[] => (sender === null ? bodyQueries(since, ids) : []);
+  const bodies = queries([...known]);
+  const toldBodies = queries(told.filter((id) => !known.has(id)));
   const mailboxes = only ? profile.mailboxes.filter((m) => m.name === only) : profile.mailboxes;
   if (!mailboxes.length) {
     die(only ? `no mailbox "${only}" in the profile` : NO_MAILBOXES);
@@ -166,12 +169,18 @@ async function find(profile: Profile, since: string, only: string | null, all: b
     searches.map(async ({ account, mailbox }) => {
       await held.get(account);
       const listed = await listAll((page) => search(account, mailbox, window, page));
-      const named: Awaited<ReturnType<typeof listAll>>[] = [];
-      for (const query of bodies) {
-        named.push(await listAll((page) => search(account, mailbox, query, page)));
-      }
+      const hits = async (asked: string[]): Promise<Awaited<ReturnType<typeof listAll>>[]> => {
+        const lists: Awaited<ReturnType<typeof listAll>>[] = [];
+        for (const query of asked) {
+          lists.push(await listAll((page) => search(account, mailbox, query, page)));
+        }
 
-      if ([listed, ...named].some((l) => l.cut)) {
+        return lists;
+      };
+      const byKnown = await hits(bodies);
+      const byTold = await hits(toldBodies);
+
+      if ([listed, ...byKnown, ...byTold].some((l) => l.cut)) {
         console.error(
           `mail: ${account}/${mailbox} holds more than ${PAGE_SIZE * MAX_PAGES} messages since ${since}, so the oldest are missing: search again with a later --since`,
         );
@@ -184,16 +193,18 @@ async function find(profile: Profile, since: string, only: string | null, all: b
         listed: listed.envelopes.length,
         envelopes: [
           ...listed.envelopes.filter((e) => (sender === null ? subjectMatches(e.subject) : senderMatches(e, sender))),
-          ...named.flatMap((l) => l.envelopes),
+          ...byKnown.flatMap((l) => l.envelopes),
         ],
+        byTold: byTold.flatMap((l) => l.envelopes),
       };
     }),
   );
 
   const batches = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
+  const seen = merge([...batches, ...batches.map((b) => ({ ...b, envelopes: b.byTold, told: true }))]);
   const read = await readBodies(
     profile.mailboxes.map((m) => m.user),
-    merge(batches),
+    seen,
     daysBefore(since, ORDER_MAIL_WINDOW_DAYS),
     {
       read: (m) => himalaya(config, ["-a", m.account, "message", "read", "-m", m.mailbox, "--raw", m.id]),
@@ -201,7 +212,9 @@ async function find(profile: Profile, since: string, only: string | null, all: b
     },
     process.env,
   );
-  const { messages, unfiled } = markFound(read.found, ledger, dismissed);
+  // `read.found` is in the order of `seen`.
+  const found = read.found.filter((f, n) => !seen[n]!.told || ordersOf(f).some((id) => told.includes(id)));
+  const { messages, unfiled } = markFound(found, ledger, dismissed);
   const folded = all ? [] : messages.filter((m) => m.settled);
   for (const m of messages.filter((m) => !folded.includes(m))) {
     console.log(
@@ -241,6 +254,13 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   for (const [where, count] of read.unreadable) {
     console.error(
       `mail: ${count} message${count === 1 ? " of" : "s of"} ${where} could not be read: ${count === 1 ? "its orders are" : "their orders are"} unknown`,
+    );
+  }
+
+  if (read.later) {
+    const one = read.later === 1;
+    console.error(
+      `mail: ${read.later} message${one ? "" : "s"} more hold${one ? "s" : ""} the number of an order waited on: the next search reads ${one ? "it" : "them"}`,
     );
   }
 

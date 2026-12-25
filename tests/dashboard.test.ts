@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { startFakeBoxette, type FakeState } from "./fake-boxette.ts";
 import { existsSync } from "node:fs";
 import { fakeBin, ledgerFile, passItem, runScript, secret, SKILL_ROOT, tempDir } from "./harness.ts";
@@ -183,6 +183,20 @@ describe("nothing identifying is written", () => {
     writeFileSync(ledgerFile(t.dir), entry(`Umbrella for ${login.split("@")[0]!.toUpperCase()}`));
     expect((await t.run(args(t))).err).toContain("lines row 1 title: a mailbox login");
     expect(r.err).not.toContain("BX5555");
+  });
+
+  test("an order a stranger names by a mailbox's login is shown without its number, and the page is written", async () => {
+    const t = await setup();
+    const login = /^user = "([^"@]+)@/m.exec(readFileSync(t.env.AMANATI_PROFILE, "utf8"))![1]!.toUpperCase();
+    const mailed = { from: "x@junk.test", fromName: "", subject: "Your order", date: "2026-11-20T10:00:00Z", account: "mail" };
+    const waiting = { at: "2026-11-20T10:00:00Z", unfiled: [{ ...mailed, order: `junk.test #${login}1` }] };
+    writeFileSync(ledgerFile(t.dir), entry("Umbrella"));
+    writeFileSync(join(dirname(ledgerFile(t.dir)), "waiting.json"), JSON.stringify(waiting));
+    const r = await t.run(args(t));
+    expect([r.code, r.err]).toEqual([0, ""]);
+    const page = readFileSync(join(t.dir, "out", "dashboard.json"), "utf8");
+    expect(page).toContain('"junk.test"');
+    expect(page.toUpperCase()).not.toContain(login);
   });
 
   test("a room code another forwarder's profile table lists is looked for", async () => {

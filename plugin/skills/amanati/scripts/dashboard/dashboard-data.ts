@@ -123,6 +123,7 @@ export type DashboardInput = {
   recorded?: ReadonlyMap<string, string>; // the day each parcel was first in the ledger, by its id there; none when left out
   mail: StoredMail | null; // the orders waited on, and when mail was last searched whole
   handoffs?: Handoff[]; // the hand-offs status found and keeps (state.ts); none when left out
+  secrets?: Secret[]; // what no order's name may carry onto the page; none when left out
   landings?: Landing[]; // the landings sources gave apart from their parcels (ParcelSource.landings); none when left out
   extras: Extras;
   at: string;
@@ -377,7 +378,14 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
 
   const now = Date.parse(i.at);
   const name = (v: ParcelView): string => labelOf.get(refOf(v))!;
-  const unfiled = unfiledItems(i.mail ?? undefined, stillUnfiled(i.ledger, i.dismissed));
+  // An order's number and its sender's name are a stranger's words: one that holds a secret is shown
+  // without it, where a refused export would let one mail stop the page (leaksIn).
+  const nameless = (name: string): string =>
+    [name, name.replace(/ #.*$/, ""), "an order"].find((n) => !secretsIn(n, i.secrets ?? []).length)!;
+  const unfiled = unfiledItems(i.mail ?? undefined, stillUnfiled(i.ledger, i.dismissed)).map((item) => ({
+    ...item,
+    name: nameless(item.name!),
+  }));
   // What a status item leaves to say once its verb is said: nothing, a day, or all of it.
   const detail = (item: Item): string | null => {
     const kind = item.kind as TodoKind;
@@ -433,26 +441,23 @@ const SECRET_MIN = 6;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i;
 const NOT_ALNUM = /[^\p{L}\p{N}]/gu;
 
-// Every string cell that carries a secret, or anything shaped like an email address:
-// "todo row 3 text: a full track code (…2075)". Every column is read, so one added later is covered
-// unasked. A secret is compared by its letters and digits alone, so case, spaces and hyphens do not
-// hide it; none is printed whole.
-export function leaksIn(datasets: Record<string, Dataset>, secrets: Secret[]): string[] {
-  const bare = (text: string): string => text.toLowerCase().replace(NOT_ALNUM, "");
-  const wanted = secrets.map((s) => ({ ...s, value: bare(s.value) })).filter((s) => s.value.length >= SECRET_MIN);
-  const said = (s: Secret): string => (s.kind === "track code" ? `a full track code (…${trackSuffix(s.value) ?? "?"})` : `a ${s.kind}`);
+// The secrets a text carries, and anything shaped like an email address, each said and none printed
+// whole. A secret is compared by its letters and digits alone, so case, spaces and hyphens do not hide it.
+function secretsIn(text: string, secrets: Secret[]): string[] {
+  const bare = (t: string): string => t.toLowerCase().replace(NOT_ALNUM, "");
+  const said = (s: Secret): string =>
+    s.kind === "track code" ? `a full track code (…${trackSuffix(bare(s.value)) ?? "?"})` : `a ${s.kind}`;
+  const found = secrets.filter((s) => bare(s.value).length >= SECRET_MIN && bare(text).includes(bare(s.value))).map(said);
+  return [...new Set([...found, ...(EMAIL.test(text) ? ["an email address"] : [])])];
+}
 
+// Every string cell that carries one: "todo row 3 text: a full track code (…2075)". Every column is
+// read, so one added later is covered unasked.
+export function leaksIn(datasets: Record<string, Dataset>, secrets: Secret[]): string[] {
   return Object.entries(datasets).flatMap(([id, set]) =>
     set.rows.flatMap((row, n) =>
       Object.entries(row).flatMap(([field, v]) => {
-        if (typeof v !== "string") {
-          return [];
-        }
-
-        const found = wanted.filter((s) => bare(v).includes(s.value)).map(said);
-        return [...new Set([...found, ...(EMAIL.test(v) ? ["an email address"] : [])])].map(
-          (what) => `${id} row ${n + 1} ${field}: ${what}`,
-        );
+        return typeof v === "string" ? secretsIn(v, secrets).map((what) => `${id} row ${n + 1} ${field}: ${what}`) : [];
       }),
     ),
   );

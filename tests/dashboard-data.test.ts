@@ -18,6 +18,7 @@ import {
   type Secret,
 } from "../plugin/skills/amanati/scripts/dashboard/dashboard-data.ts";
 import type { LedgerEntry } from "../plugin/skills/amanati/scripts/ledger/ledger-format.ts";
+import type { UnfiledOrder } from "../plugin/skills/amanati/scripts/mail/mail-orders.ts";
 
 const EXPECTED = "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE";
 const WAREHOUSE = "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK";
@@ -965,6 +966,32 @@ describe("nothing identifying leaves in the file", () => {
       "lines row 1 title: a full track code (…2075)",
     ]);
     expect(titled(TRACK.replace(/(.{4})/g, "$1-"))).toEqual(["lines row 1 title: a full track code (…2075)"]);
+  });
+
+  // An order's number and its sender's name are a stranger's words, and one mail must not stop the page.
+  test("an order whose name holds a secret is shown without its number, or without its shop too", () => {
+    const from = (order: string, fromName = ""): UnfiledOrder => ({
+      order,
+      from: `x@${order.split(" #")[0]}`,
+      fromName,
+      subject: "Your order",
+      date: "2026-11-20T10:00:00Z",
+      account: "mail",
+    });
+    const unfiled = [
+      from(`shop.example #${TRACK}`),
+      from("janeroe.example #AB1001"),
+      from("shopifyemail.com #AB1002", "jane.roe@mail.example"),
+    ];
+    const over = { mail: { at: input().at, unfiled }, secrets: SECRETS };
+    const labels = (o: Partial<DashboardInput>) =>
+      buildDashboard(input(o))
+        .todo.rows.filter((r) => r.kind === "unshipped")
+        .map((r) => r.label);
+    expect(labels(over)).toEqual(["shop.example", "an order", "the shop #AB1002 (via shopifyemail.com)"]);
+    expect(hits(over)).toEqual([]);
+    expect(hits({ mail: over.mail })).toHaveLength(2);
+    expect(labels({ mail: { ...over.mail, unfiled: [from("shop.example #AB1001")] }, secrets: SECRETS })).toEqual(["shop.example #AB1001"]);
   });
 
   test("every column is read, one the export gains later included", () => {

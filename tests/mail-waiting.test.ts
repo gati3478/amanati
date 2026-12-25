@@ -199,22 +199,21 @@ describe("an order added by hand", () => {
 });
 
 // One junk mail naming 5,000 orders made every later search a query of 90 KB (a review, 25-12-2026).
-test("a search asks for a bounded count of numbers: those added by hand, then the newest mailed", () => {
+test("a search asks for a bounded count of numbers: those added by hand apart, then the newest mailed", () => {
   const day = (n: number): string => new Date(Date.parse(OLD) + n * 60_000).toISOString();
   const many = Array.from({ length: NUMBERS_ASKED + 50 }, (_, n) => mailed(`junk.example #N${10_000 + n}`, day(n)));
   const asked = numbersToAsk([...many, byHand("shop.example", "AB1001")]);
-  expect(asked).toHaveLength(NUMBERS_ASKED);
-  expect(asked.slice(0, 3)).toEqual(["AB1001", `N${10_000 + NUMBERS_ASKED + 49}`, `N${10_000 + NUMBERS_ASKED + 48}`]);
-  expect(numbersToAsk([mailed("shop.example #AB1002", RECENT)])).toEqual(["AB1002"]);
+  expect(asked.named).toEqual(["AB1001"]);
+  expect(asked.told).toHaveLength(NUMBERS_ASKED);
+  expect(asked.told.slice(0, 2)).toEqual([`N${10_000 + NUMBERS_ASKED + 49}`, `N${10_000 + NUMBERS_ASKED + 48}`]);
 
   // An order of several senders takes one place; a mail with no day, or a number too short to search
   // for, takes none from one that has both.
   const twice = many.flatMap((u) => [u, { ...u, order: `mail.${u.order}` }]);
-  expect(new Set(numbersToAsk(twice)).size).toBe(NUMBERS_ASKED);
+  expect(new Set(numbersToAsk(twice).told).size).toBe(NUMBERS_ASKED);
   const undated = Array.from({ length: NUMBERS_ASKED }, (_, n) => mailed(`junk.example #U${10_000 + n}`, ""));
   const short = Array.from({ length: NUMBERS_ASKED }, (_, n) => mailed(`junk.example #${1000 + n}`, LATER));
-  const kept = numbersToAsk([...undated, ...short, mailed("shop.example #AB1002", RECENT), byHand("shop.example", "AB1001")]);
-  expect(kept.slice(0, 2)).toEqual(["AB1001", "AB1002"]);
+  expect(numbersToAsk([...undated, ...short, mailed("shop.example #AB1002", RECENT)]).told[0]).toBe("AB1002");
 });
 
 test("of two orders one mail names, the one filed is settled and the other waits", () => {

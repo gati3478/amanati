@@ -161,6 +161,12 @@ export function lastWord(a: UnfiledOrder, b: UnfiledOrder): UnfiledOrder {
   return saysShipped(older.subject) && !subjectMatches(newer.subject) ? older : newer;
 }
 
+// The orders a message names: its subject's, else its body's.
+export function ordersOf(f: Found): string[] {
+  const inSubject = orderIdsIn(f.subject);
+  return inSubject.length ? inSubject : f.bodyOrders;
+}
+
 // An order mail names a few orders; one naming thousands is junk, and each would wait until dismissed.
 const UNFILED_PER_MAIL = 20;
 
@@ -195,8 +201,7 @@ export function markFound(
 
   const hosts = found.map((f) => senderHost(f.from));
   const messages = found.map((f, i): Marked => {
-    const inSubject = orderIdsIn(f.subject);
-    const orders = inSubject.length ? inSubject : f.bodyOrders;
+    const orders = ordersOf(f);
     const settled = fromSilenced(hosts[i]!) || (orders.length > 0 && orders.every((o) => parcelsFor(f, o).length > 0 || isSilenced(f, o)));
     return { ...f, orders, filed: [...new Set(orders.flatMap((o) => parcelsFor(f, o)))], settled };
   });

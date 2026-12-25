@@ -13,14 +13,17 @@ export type StoredMail = { at: string | null; unfiled: UnfiledOrder[] };
 
 const partsOf = (u: UnfiledOrder): [string, string] => u.order.split(" #") as [string, string];
 
-// The numbers one search asks for, newest first: a single query carries them all, and one junk mail
-// can name thousands, which a mail server would refuse, and so every search after it. An order
-// added by hand (no mail, so no account) goes first: its number is all there is to find it by.
+// The numbers one search asks for: `named`, of the orders the user added by hand (no mail, so no
+// account), and `told`, which a mail alone gave, newest first. A told one may be any word of mail's
+// own HTML ("#1A1A1A", "#BASE64"), so what it finds counts only where it names the order. Bounded:
+// one junk mail can name thousands, and each query costs a search of every folder.
 export const NUMBERS_ASKED = 100;
-export function numbersToAsk(waiting: UnfiledOrder[]): string[] {
-  const rank = (u: UnfiledOrder): number => (u.account === "" ? Number.MAX_SAFE_INTEGER : Date.parse(u.date) || 0);
-  const numbers = waiting.toSorted((a, b) => rank(b) - rank(a)).map((u) => partsOf(u)[1]);
-  return [...new Set(numbers)].filter(isSearchable).slice(0, NUMBERS_ASKED);
+export function numbersToAsk(waiting: UnfiledOrder[]): { named: string[]; told: string[] } {
+  const day = (u: UnfiledOrder): number => Date.parse(u.date) || 0;
+  const numbers = (orders: UnfiledOrder[]): string[] =>
+    [...new Set(orders.toSorted((a, b) => day(b) - day(a)).map((u) => partsOf(u)[1]))].filter(isSearchable).slice(0, NUMBERS_ASKED);
+  const { named = [], told = [] } = Object.groupBy(waiting, (u) => (u.account === "" ? "named" : "told"));
+  return { named: numbers(named), told: numbers(told) };
 }
 
 // Whether two entries are one order to the user: one number, from one shop's site (a relay's, under

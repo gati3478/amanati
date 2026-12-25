@@ -80,6 +80,17 @@ export async function writeDashboard(
   // An add-on with a part in the data has its panel in the page.
   const panels = on.installed.filter((_, n) => added[n] !== null).map((a) => a.dashboard.panel());
 
+  const of = (kind: Secret["kind"], values: (string | null)[]): Secret[] =>
+    values.filter((v): v is string => v !== null).map((value) => ({ kind, value }));
+  const secrets = [
+    ...of("track code", [...input.parcels.map((p) => p.track), ...[...input.ledger.values()].map((e) => e.trackCode)]),
+    ...of("room code", [...rooms.flat(), ...profile.forwarders.flatMap((f) => f.roomCodes)]),
+    ...of(
+      "mailbox login",
+      profile.mailboxes.map((m) => m.user.split("@")[0]!),
+    ),
+  ];
+
   // Without a mailbox there is no mail to search, so none is owed.
   const { state } = readState();
   const mail = profile.mailboxes.length ? readWaiting(profile.ledgerPath) : { at, unfiled: [] };
@@ -92,21 +103,13 @@ export async function writeDashboard(
     recorded: readRecordedDays(profile.ledgerPath),
     mail,
     handoffs: keptHandoffs(state.handoffs),
+    secrets,
     landings,
     extras,
     at,
   });
 
-  const of = (kind: Secret["kind"], values: (string | null)[]): Secret[] =>
-    values.filter((v): v is string => v !== null).map((value) => ({ kind, value }));
-  const leaks = leaksIn(datasets, [
-    ...of("track code", [...input.parcels.map((p) => p.track), ...[...input.ledger.values()].map((e) => e.trackCode)]),
-    ...of("room code", [...rooms.flat(), ...profile.forwarders.flatMap((f) => f.roomCodes)]),
-    ...of(
-      "mailbox login",
-      profile.mailboxes.map((m) => m.user.split("@")[0]!),
-    ),
-  ]);
+  const leaks = leaksIn(datasets, secrets);
   if (leaks.length) {
     die(`not written: ${leaks.join("; ")}. Fix the text at its source, then refresh again`);
   }

@@ -864,6 +864,75 @@ describe("the orders status waits on outlive their mail", () => {
     expect(w.listed()).toEqual([expect.objectContaining({ order: NAMED.order, subject: "New Fulfillment Date" })]);
   });
 
+  // Two security reviews, 25-12-2026: a stranger's "Order #000000" matched the HTML of 98 of a month's 815 messages.
+  test("what the number of an order known by its mail alone brings is listed only when it names that order", async () => {
+    const junk = envelope("5", "Order #1A1A1A confirmed", "2026-11-13 09:00+00:00", "x@junk.test");
+    const letter = envelope("6", "Season's greetings", "2027-01-21 09:00+00:00", "friend@other.test");
+    const other = envelope("7", "Thank you", "2027-01-21 10:00+00:00", "till@third.test");
+    const update = envelope("2", "New Fulfillment Date", "2027-01-19 09:00+00:00");
+    const hits = {
+      bodyHits: { INBOX: [letter, other, update] },
+      raws: {
+        "2": raw("orders@shop.test", "Order number: NEW123"),
+        "6": raw("friend@other.test", "color: 1A1A1A"),
+        "7": raw("till@third.test", "Order number: ELSE99"),
+      },
+    };
+    const w = world();
+    await w.find(FIRST, { INBOX: [order, junk] });
+    const r = await w.find(LATER, { INBOX: [news] }, hits);
+    expect([r.code, r.err]).toEqual([0, ""]);
+    expect(lines(r.out).map((m) => m.subject)).toEqual(["New Fulfillment Date"]);
+    expect(w.listed().map((o) => o.order)).toEqual([NAMED.order, "junk.test #1A1A1A"]);
+
+    // One the user added by hand is theirs: all its number finds is listed, once.
+    const byHand = { order: "shop.test #NEW123", from: "@shop.test", fromName: "", subject: "added by hand", date: "", account: "" };
+    const mine = world();
+    writeFileSync(mine.waiting, JSON.stringify({ at: FIRST, unfiled: [byHand] }));
+    const all = await mine.find(LATER, { INBOX: [news] }, hits);
+    expect(lines(all.out).map((m) => m.subject)).toEqual(["New Fulfillment Date", "Season's greetings", "Thank you"]);
+  });
+
+  test("a number that much mail holds costs a bounded count of reads, and the rest are said", async () => {
+    const w = world();
+    await w.find(FIRST, { INBOX: [order] });
+    const many = Array.from({ length: 43 }, (_, n) => envelope(`m${n}`, "Hello", `2027-01-20 09:${10 + n}+00:00`));
+    const r = await w.find(LATER, { INBOX: [news] }, { bodyHits: { INBOX: many } });
+    expect(r.reads.filter((l) => l.startsWith("start"))).toHaveLength(40);
+    expect(r.err).toBe("mail: 3 messages more hold the number of an order waited on: the next search reads them\n");
+    expect(w.listed()).toEqual([expect.objectContaining(NAMED)]);
+  });
+
+  test("a search by a mail's number that never pages to its end is cut too, and its run not stored", async () => {
+    const w = world();
+    await w.find(FIRST, { INBOX: [order] });
+    const before = readFileSync(w.waiting, "utf8");
+    const page = Array.from({ length: PAGE_SIZE }, (_, n) => envelope(`p${n}`, "Hello", "2027-01-20 09:00+00:00"));
+    const r = await w.find(LATER, { INBOX: [news] }, { bodyHits: { INBOX: page }, unpaged: true });
+    expect(r.err).toContain(`INBOX holds more than ${PAGE_SIZE * MAX_PAGES} messages`);
+    expect(r.err).toContain("mail: not stored for status: a listing was cut");
+    expect(readFileSync(w.waiting, "utf8")).toBe(before);
+  });
+
+  test("a number the ledger holds too, from another shop, is asked for once", async () => {
+    const w = world();
+    await w.find(FIRST, { INBOX: [order] });
+    const line = { key: "else.test #NEW123 /1", title: "x", qty: 1, paid: 100, declared: 100 };
+    const at = "2027-01-10T10:00:00Z";
+    w.ledger({ at, forwarder: "boxette", parcel: 7, event: "create", trackCode: null, currency: "USD", declared: 100, lines: [line] });
+    rmSync(join(w.home, "calls"));
+    const r = await w.find(LATER, { INBOX: [news] });
+    expect(r.calls.filter((c) => c.includes(" -m INBOX ") && c.includes('body:"NEW123"'))).toHaveLength(1);
+  });
+
+  test("a message its subject lists stays listed though a mail's number finds it too", async () => {
+    const w = world();
+    await w.find(FIRST, { INBOX: [order] });
+    const shipping = envelope("8", "Your parcel is on its way: delivery today", "2027-01-20 11:00+00:00", "info@carrier.test");
+    const r = await w.find(LATER, { INBOX: [news, shipping] }, { bodyHits: { INBOX: [shipping] } });
+    expect(lines(r.out).map((m) => m.subject)).toEqual([shipping.subject]);
+  });
+
   test("an order filed or dismissed since leaves the list, and its number the search", async () => {
     const w = world();
     await w.find(FIRST, { INBOX: [order, envelope("3", "Order #OTHER77 confirmed", "2026-11-14 09:00+00:00")] });

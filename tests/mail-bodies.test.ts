@@ -5,13 +5,33 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { ParcelError } from "../plugin/skills/amanati/scripts/core/errors.ts";
-import { BODY_READS_AT_ONCE, readBodies, type BodyIo } from "../plugin/skills/amanati/scripts/mail/mail-bodies.ts";
+import { BODY_READS_AT_ONCE, readBodies, TOLD_READS_A_RUN, type BodyIo } from "../plugin/skills/amanati/scripts/mail/mail-bodies.ts";
 import type { Seen } from "../plugin/skills/amanati/scripts/mail/mail-search.ts";
 import { PassLocked } from "../plugin/skills/amanati/scripts/mail/mail-driver.ts";
 import type { Found } from "../plugin/skills/amanati/scripts/mail/mail-orders.ts";
 import { tempDir } from "./harness.ts";
 
 describe("readBodies", () => {
+  // Seen 26-12-2026: some 270 reads in three minutes, each a password read, and Proton Pass refused every login for a while.
+  test("of the messages only a mail's number found, a run reads the newest few and the next run more; any other is read", async () => {
+    const env = fresh();
+    const read: string[] = [];
+    const logged = io(async (m) => {
+      read.push(m.id);
+      return text("");
+    });
+    const told = Array.from({ length: TOLD_READS_A_RUN + 5 }, (_, n) => ({ ...seen(`t${n}`, `<told-${n}@x>`), told: true }));
+    const known = Array.from({ length: TOLD_READS_A_RUN + 1 }, (_, n) => seen(`k${n}`, `<known-${n}@x>`));
+    const first = await readBodies(own, [...told, ...known], SINCE, logged, env);
+    expect(first.later).toBe(5);
+    expect(first.found).toHaveLength(told.length + known.length);
+    expect(read.toSorted()).toEqual([...told.slice(5), ...known].map((s) => s.message.id).toSorted());
+
+    read.length = 0;
+    expect((await readBodies(own, [...told, ...known], SINCE, logged, env)).later).toBe(0);
+    expect(read.toSorted()).toEqual(told.slice(0, 5).map((s) => s.message.id));
+  });
+
   const own = ["me@own.test"];
   const SINCE = "2026-11-01";
   const seen = (id: string, mid: string | null, from = "orders@shop.test", subject = "Your parcel shipped"): Seen => ({

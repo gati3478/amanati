@@ -8,8 +8,8 @@ import { HOSTNAME, isMailRelay, relayNames } from "../core/shop.ts";
 import { plain, prose } from "../core/plain.ts";
 
 // A message with its Message-ID, trimmed, null when it has none: the id is the cache key and is
-// never printed or stored in state.
-export type Seen = { message: Found; messageId: string | null };
+// never printed or stored in state. `told`: found by a number a mail alone gave, and in no other way.
+export type Seen = { message: Found; messageId: string | null; told?: boolean };
 
 const NAME_MAX = 120;
 const ADDRESS_MAX = 254; // RFC 5321's longest address
@@ -125,15 +125,15 @@ export async function listAll(
   return { envelopes, cut: true };
 }
 
-type SearchBatch = { account: string; mailbox: string; envelopes: Envelope[] };
+type SearchBatch = { account: string; mailbox: string; envelopes: Envelope[]; told?: boolean };
 
 // A message filed in two mailboxes of one account (Gmail's All Mail and a label) is one message:
-// the first mailbox listed for the account wins.
+// the first mailbox listed for the account wins, so `told` batches go last.
 export function merge(batches: SearchBatch[]): Seen[] {
   const keys = new Set<string>();
   const found: Seen[] = [];
 
-  for (const { account, mailbox, envelopes } of batches) {
+  for (const { account, mailbox, envelopes, told = false } of batches) {
     for (const envelope of envelopes) {
       const messageId = envelope.messageId?.trim() || null;
       const key = `${account}\n${messageId ?? `${mailbox}\n${envelope.id}`}`;
@@ -156,6 +156,7 @@ export function merge(batches: SearchBatch[]): Seen[] {
           bodyOrders: [],
         },
         messageId,
+        told,
       });
     }
   }

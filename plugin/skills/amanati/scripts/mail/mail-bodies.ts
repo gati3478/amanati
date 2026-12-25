@@ -13,6 +13,10 @@ type Env = Record<string, string | undefined>;
 // Each read is an IMAP fetch, so a few at once, across all mailboxes.
 export const BODY_READS_AT_ONCE = 6;
 
+// And a password read each: Proton Pass has refused every login for a while after some hundreds in a
+// few minutes, which a number that much mail holds could cost.
+export const TOLD_READS_A_RUN = 40;
+
 // How a body is fetched and turned into ids: a seam for tests.
 export type BodyIo = { read: (m: Found) => Promise<Uint8Array>; parse: (raw: Uint8Array, from: string) => string[] };
 
@@ -26,19 +30,20 @@ export const parseBody = (raw: Uint8Array, from: string): string[] => orderIdsIn
 // ids leave a body. `keepFrom`, an ISO day, is the oldest mail the cache keeps; `env` names the
 // cache's folder, and `cacheUnwritten` says the cache could not be saved, which costs only the
 // next run's reads. A message present in two accounts is read once per account: the cache key
-// holds the account.
+// holds the account. Of the messages only a mail's number found (`told`) the newest TOLD_READS_A_RUN
+// are read, and `later` counts the rest, which the next runs read.
 export async function readBodies(
   ownAddresses: string[],
   seen: Seen[],
   keepFrom: string,
   io: BodyIo,
   env: Env,
-): Promise<{ found: Found[]; unreadable: Map<string, number>; locked: boolean; cacheUnwritten: boolean }> {
+): Promise<{ found: Found[]; unreadable: Map<string, number>; later: number; locked: boolean; cacheUnwritten: boolean }> {
   const own = new Set(ownAddresses.map((a) => a.trim().toLowerCase()));
   const cache = readIdCache(env);
   const bodies = new Map<Found, string[]>();
   const unreadable = new Map<string, number>();
-  const toRead: Seen[] = [];
+  const unread: Seen[] = [];
 
   for (const s of seen) {
     if (orderIdsIn(s.message.subject).length || own.has(s.message.from.trim().toLowerCase())) {
@@ -49,9 +54,13 @@ export async function readBodies(
     if (hit) {
       bodies.set(s.message, hit.ids);
     } else {
-      toRead.push(s);
+      unread.push(s);
     }
   }
+
+  // `seen` runs oldest first.
+  const later = new Set(unread.filter((s) => s.told).slice(0, -TOLD_READS_A_RUN));
+  const toRead = unread.filter((s) => !later.has(s));
 
   let next = 0;
   let read = 0;
@@ -117,5 +126,11 @@ export async function readBodies(
     }
   }
 
-  return { found: seen.map((s) => ({ ...s.message, bodyOrders: bodies.get(s.message) ?? [] })), unreadable, locked, cacheUnwritten };
+  return {
+    found: seen.map((s) => ({ ...s.message, bodyOrders: bodies.get(s.message) ?? [] })),
+    unreadable,
+    later: later.size,
+    locked,
+    cacheUnwritten,
+  };
 }
