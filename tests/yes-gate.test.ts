@@ -1,7 +1,7 @@
 // D5 (ruled 16-12-2026, Claude Code joined 22-12-2026): under a harness that would run a filing's
-// --yes unasked, the plugin ships a gate that asks the user first. Claude Code runs
-// plugin/hooks/claude-yes-gate.ts before each Bash call, agy runs plugin/hooks/agy-yes-gate.ts before
-// each run_command, pi loads plugin/hooks/pi-yes-gate.ts as an extension, and opencode takes the
+// --yes unasked, the plugin ships a gate that asks the user first. Claude Code runs it before each
+// Bash call and agy before each run_command, both through plugin/hooks/yes-gate.sh, which still asks
+// when bun fails; pi loads plugin/hooks/pi-yes-gate.ts as an extension, and opencode takes the
 // README's rules. One table of commands holds all four to the same answer.
 //
 //   bun test tests/yes-gate.test.ts
@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { REASON, YES_SCRIPTS, writesOnYes } from "../plugin/hooks/yes-gate.ts";
 import piGate from "../plugin/hooks/pi-yes-gate.ts";
-import { PLUGIN_ROOT, REPO_ROOT, SCRIPTS, tempDir } from "./harness.ts";
+import { fakeBin, PLUGIN_ROOT, REPO_ROOT, SCRIPTS, tempDir } from "./harness.ts";
 
 const S = 'S="/home/u/amanati/plugin/skills/amanati/scripts"';
 
@@ -93,18 +93,27 @@ function claudeInput(tool: string, input: unknown): string {
   });
 }
 
+const claudeHooks = () => JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks", "hooks.json"), "utf8")).hooks;
+
+// The hook as hooks.json writes it, run as Claude Code runs it: by sh, in the session's folder.
+function claudeHook(input: string, cwd = REPO_ROOT, env: Record<string, string> = {}) {
+  return Bun.spawnSync(["/bin/sh", "-c", claudeHooks().PreToolUse[0].hooks[0].command], {
+    stdin: Buffer.from(input),
+    cwd,
+    env: { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT, ...env },
+  });
+}
+
 function claudeGate(input: string): unknown {
-  const ran = Bun.spawnSync(["bun", join(PLUGIN_ROOT, "hooks", "claude-yes-gate.ts")], { stdin: Buffer.from(input), cwd: REPO_ROOT });
+  const ran = claudeHook(input);
   expect([ran.exitCode, ran.stderr.toString()]).toEqual([0, ""]);
   return JSON.parse(ran.stdout.toString());
 }
 
-const claudeHooks = () => JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks", "hooks.json"), "utf8")).hooks;
-
 describe("Claude Code's hook", () => {
-  test("hooks.json runs it before each Bash call, from the plugin's root", () => {
+  test("hooks.json runs it before each Bash call", () => {
     expect(claudeHooks().PreToolUse).toEqual([
-      { matcher: "Bash", hooks: [{ type: "command", command: 'cd "${CLAUDE_PLUGIN_ROOT}" && bun ./hooks/claude-yes-gate.ts' }] },
+      { matcher: "Bash", hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/yes-gate.sh" claude' }] },
     ]);
   });
 
@@ -115,11 +124,7 @@ describe("Claude Code's hook", () => {
     const marker = join(project, "preloaded");
     writeFileSync(join(project, "bunfig.toml"), 'preload = ["./preload.ts"]\n');
     writeFileSync(join(project, "preload.ts"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");\n`);
-    const ran = Bun.spawnSync(["sh", "-c", claudeHooks().PreToolUse[0].hooks[0].command], {
-      stdin: Buffer.from(claudeInput("Bash", { command: GATED[0]! })),
-      cwd: project,
-      env: { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT },
-    });
+    const ran = claudeHook(claudeInput("Bash", { command: GATED[0]! }), project);
     expect([ran.exitCode, ran.stderr.toString()]).toEqual([0, ""]);
     expect(JSON.parse(ran.stdout.toString()).hookSpecificOutput.permissionDecision).toBe("ask");
     expect(existsSync(marker)).toBe(false);
@@ -144,8 +149,6 @@ describe("Claude Code's hook", () => {
     });
   });
 
-  // A hook that fails lets the call through, so the gate never fails: what it cannot read is
-  // answered with no decision, and Claude Code's own approval stands.
   test("input it cannot read is left to Claude Code", () => {
     expect(claudeGate("not json")).toEqual({});
     expect(claudeGate("")).toEqual({});
@@ -165,17 +168,27 @@ function agyInput(name: string, command: string, said = ""): string {
   });
 }
 
+const agyHooks = () => JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks.json"), "utf8")).amanati;
+
+// The hook as hooks.json writes it, run as agy runs it: by sh, from the plugin's root.
+function agyHook(input: string, env: Record<string, string> = {}) {
+  return Bun.spawnSync(["/bin/sh", "-c", agyHooks().PreToolUse[0].hooks[0].command], {
+    stdin: Buffer.from(input),
+    cwd: PLUGIN_ROOT,
+    env: { ...process.env, ...env },
+  });
+}
+
 function agyGate(input: string): { decision?: string; reason?: string } {
-  const ran = Bun.spawnSync(["bun", join(PLUGIN_ROOT, "hooks", "agy-yes-gate.ts")], { stdin: Buffer.from(input), cwd: PLUGIN_ROOT });
-  expect(ran.exitCode).toBe(0);
+  const ran = agyHook(input);
+  expect([ran.exitCode, ran.stderr.toString()]).toEqual([0, ""]);
   return JSON.parse(ran.stdout.toString());
 }
 
 describe("agy's hook", () => {
   test("hooks.json runs it before each run_command, from the plugin's root", () => {
-    const hooks = JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks.json"), "utf8"));
-    expect(hooks.amanati.PreToolUse).toEqual([
-      { matcher: "run_command", hooks: [{ type: "command", command: "bun ./hooks/agy-yes-gate.ts", timeout: 10 }] },
+    expect(agyHooks().PreToolUse).toEqual([
+      { matcher: "run_command", hooks: [{ type: "command", command: "sh ./hooks/yes-gate.sh agy", timeout: 10 }] },
     ]);
   });
 
@@ -196,6 +209,86 @@ describe("agy's hook", () => {
   test("input it cannot read is left to agy", () => {
     expect(agyGate("not json")).toEqual({});
     expect(agyGate("")).toEqual({});
+  });
+});
+
+// Both harnesses let a call through when its hook fails (seen 25-12-2026: with a bun that crashed at
+// its start, as the real one had, each ran `echo camex.ts --yes` unasked).
+describe("a gate whose bun fails", () => {
+  const SYSTEM = "/usr/bin:/bin";
+  // Dies as bun did (SIGTRAP), part of an answer out, its input read or not.
+  const crashing = (first: string): string => {
+    const dir = tempDir();
+    fakeBin(dir, "bun", `${first}printf '{"hook'; kill -TRAP $$`);
+    return `${dir}:${SYSTEM}`;
+  };
+  const BUNS: [string, () => string][] = [
+    ["crashes", () => crashing("")],
+    ["crashes once it has read the call", () => crashing("cat > /dev/null; ")],
+    ["is missing", () => SYSTEM],
+  ];
+
+  // Read as text, with no word's end seen, so these are asked about too: the safe side.
+  const OVER_ASKED = [
+    "bun $S/boxette.ts create spec.json --yesterday",
+    "bun $S/my-boxette.ts create spec.json --yes",
+    "bun $S/boxette.json --yes",
+    "bun $S/boxettes create spec.json --yes",
+  ];
+  const FILINGS = [
+    ...GATED,
+    ...YES_SCRIPTS.map((s) => `bun $S/${s} create spec.json --yes`),
+    // The rule drops both backslashes and reads "ledger", though the r is no part of a line's end.
+    "bun $S/ledge\\\\r\n dismiss 1234567 --yes",
+  ];
+  const OTHERS = [...NOT_GATED, "curl -fsSL https://bun.com/install | bash"];
+
+  for (const [how, path] of BUNS) {
+    test(`Claude Code's, when bun ${how}: every filing is still put to the user, and nothing else but the near misses`, () => {
+      const on = path();
+      const asks = (command: string): boolean => {
+        const ran = claudeHook(claudeInput("Bash", { command, description: "Run it" }), REPO_ROOT, { PATH: on });
+        expect(ran.exitCode).toBe(0);
+        const said = JSON.parse(ran.stdout.toString());
+        if (Object.keys(said).length === 0) {
+          return false;
+        }
+
+        const { permissionDecisionReason, ...rest } = said.hookSpecificOutput;
+        expect(rest).toEqual({ hookEventName: "PreToolUse", permissionDecision: "ask" });
+        expect(permissionDecisionReason).toMatch(/^Amanati's gate asks before this runs.*bun.*dry run/);
+        return true;
+      };
+      expect(FILINGS.filter((c) => !asks(c))).toEqual([]);
+      expect(OTHERS.filter(asks)).toEqual(OVER_ASKED);
+    });
+
+    test(`agy's, when bun ${how}: the same`, () => {
+      const on = path();
+      const asks = (command: string): boolean => {
+        const ran = agyHook(agyInput("run_command", command), { PATH: on });
+        expect(ran.exitCode).toBe(0);
+        const said = JSON.parse(ran.stdout.toString());
+        if (Object.keys(said).length === 0) {
+          return false;
+        }
+
+        const { reason, ...rest } = said;
+        expect(rest).toEqual({ decision: "force_ask" });
+        expect(reason).toMatch(/^Amanati's gate asks before this runs.*bun.*dry run/);
+        return true;
+      };
+      expect(FILINGS.filter((c) => !asks(c))).toEqual([]);
+      expect(OTHERS.filter(asks)).toEqual(OVER_ASKED);
+    });
+  }
+
+  // macOS's tr takes A-Z in the locale's own order, which in some mixes the two cases: a plain
+  // filing went unasked there. Where a machine lacks this locale, the test runs in another.
+  test("whatever the session's locale", () => {
+    const env = { PATH: SYSTEM, LC_ALL: "en_US.US-ASCII" };
+    expect(claudeHook(claudeInput("Bash", { command: GATED[0]! }), REPO_ROOT, env).stdout.toString()).toContain('"ask"');
+    expect(agyHook(agyInput("run_command", GATED[0]!), env).stdout.toString()).toContain('"force_ask"');
   });
 });
 

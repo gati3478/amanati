@@ -45,9 +45,7 @@ describe("the session-start hook", () => {
     const { hooks } = JSON.parse(readFileSync(HOOKS, "utf8"));
     expect(hooks).toEqual({
       SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"' }] }],
-      PreToolUse: [
-        { matcher: "Bash", hooks: [{ type: "command", command: 'cd "${CLAUDE_PLUGIN_ROOT}" && bun ./hooks/claude-yes-gate.ts' }] },
-      ],
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/yes-gate.sh" claude' }] }],
       Stop: [{ hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh"' }] }],
     });
     expect(existsSync(SCRIPT)).toBe(true);

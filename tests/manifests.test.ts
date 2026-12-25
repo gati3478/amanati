@@ -64,7 +64,7 @@ describe("every path is there", () => {
       ),
     );
     expect(commands.length).toBe(2);
-    const files = commands.map((c) => /^(?:sh|bun) (\.\/\S+)$/.exec(c)?.[1]);
+    const files = commands.map((c) => /^sh (\.\/\S+)(?: agy)?$/.exec(c)?.[1]);
     expect(files.every((f) => f !== undefined && existsSync(join(PLUGIN_ROOT, f)))).toBe(true);
   });
 });

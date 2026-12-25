@@ -1,7 +1,7 @@
-// agy runs this before each run_command (hooks.json, beside this folder). A command that writes on
-// the user's yes is put to the user every time, whatever they allowed before: force_ask
-// (antigravity.google/docs/hooks/, read 16-12-2026). Anything else, and input it cannot read, is
-// left to agy. It runs on bun, as the scripts it gates do: where bun is missing, so are they.
+// agy runs this before each run_command (hooks.json, beside this folder); yes-gate.sh starts it, and
+// answers in its place where bun fails. A command that writes on the user's yes is put to the user
+// every time, whatever they allowed before: force_ask (antigravity.google/docs/hooks/, read
+// 16-12-2026). Anything else, and input it cannot read, is left to agy.
 
 import { REASON, writesOnYes } from "./yes-gate.ts";
 

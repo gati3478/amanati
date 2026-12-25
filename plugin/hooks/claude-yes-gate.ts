@@ -1,11 +1,9 @@
 // Claude Code runs this before each Bash call (hooks/hooks.json), a Monitor command included: the
-// matcher picks the calls, this reads their command. It starts in the plugin's root, so bun reads no
-// project's bunfig.toml or .env. A command that writes on the user's yes is put to the user in
-// Claude Code's own prompt, whatever an allow rule or auto mode would pass; where no one can answer
-// (-p) Claude Code refuses it (code.claude.com/docs/en/hooks, read 22-12-2026; seen on 2.1.352 that
-// day). A hook that fails lets the call through, so this one never fails: anything else, and input
-// it cannot read, is left to Claude Code. It runs on bun, as the scripts it gates do: where bun is
-// missing, so are they.
+// matcher picks the calls, this reads their command. yes-gate.sh starts it, and answers in its place
+// where bun fails. A command that writes on the user's yes is put to the user in Claude Code's own
+// prompt, whatever an allow rule or auto mode would pass; where no one can answer (-p) Claude Code
+// refuses it (code.claude.com/docs/en/hooks, read 22-12-2026; seen on 2.1.352 that day). Anything
+// else, and input it cannot read, is left to Claude Code.
 
 import { REASON, writesOnYes } from "./yes-gate.ts";
 
