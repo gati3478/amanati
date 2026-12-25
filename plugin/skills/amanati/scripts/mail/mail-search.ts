@@ -1,10 +1,9 @@
-// mail-search.ts — what the mail search asks for and how its listings become one list: the subject
-// stems, the two queries, a listing read to its end, and one message per Message-ID. Pure: mail.ts
-// does the reading.
+// mail-search.ts — what the mail search asks for and how its listings become one list: the two
+// queries, a listing read to its end, and one message per Message-ID. Pure: mail.ts does the reading.
 
 import { DAY_MS, ISO_DAY_LENGTH, isIsoDay } from "../core/calendar.ts";
 import { ParcelError } from "../core/errors.ts";
-import { SUBJECT_MAX, senderHost, type Found } from "./mail-orders.ts";
+import { ORDER_ID_MAX, SUBJECT_MAX, senderHost, type Found } from "./mail-orders.ts";
 import { HOSTNAME, isMailRelay, relayNames } from "../core/shop.ts";
 import { plain, prose } from "../core/plain.ts";
 
@@ -15,34 +14,6 @@ export type Seen = { message: Found; messageId: string | null };
 const NAME_MAX = 120;
 const ADDRESS_MAX = 254; // RFC 5321's longest address
 
-// Stems an order or shipping mail's subject holds, matched here as substrings in any case
-// ("ship" finds "Shipped: …" and "shipment"). No server is asked to match a subject: Gmail's IMAP
-// search matches whole words and others substrings (seen 20-11-2026), so one query gave different
-// mail per server. MoMA's second shipping notice (17-11-2026) was subjected "Good Design Is On Its Way",
-// Moonrise Crystals' (27-11-2026) "Your Crystals Are In The Mail!". German too, since Camex ships
-// from Germany: Banzaï Editions' carrier (08-12-2026) wrote "Ihre Bestellung #… wurde versandt".
-export const SUBJECT_TERMS = [
-  "order",
-  "ship",
-  "dispatch",
-  "despatch",
-  "deliver",
-  "tracking",
-  "receipt",
-  "invoice",
-  "purchase",
-  "on its way",
-  "on the way",
-  "on their way",
-  "in the mail",
-  "bestell",
-  "versand",
-  "versendet",
-  "sendung",
-  "lieferung",
-  "rechnung",
-  "zugestellt",
-];
 // Shipping mail follows an order within weeks; older ledger entries add no body term, which keeps
 // the IMAP command short as the ledger grows.
 export const ORDER_MAIL_WINDOW_DAYS = 90;
@@ -57,35 +28,15 @@ export function monthBack(at: Date): string {
   return `${back.getFullYear()}-${two(back.getMonth() + 1)}-${two(back.getDate())}`;
 }
 
-// What a subject says once the parcel has left the shop. Read on an order's newest mail, it tells
-// an order to file from one still waiting on its shop (unfiledItem). English and German, and a
-// list, as the search's stems are (mail-search.ts); "Shipping soon", "Delivery estimate update"
-// (both seen 26-11-2026) and "versandbereit" (08-12-2026) say it has not.
-export const SHIPPED_TERMS = [
-  "shipped",
-  "dispatched",
-  "despatched",
-  "delivered",
-  "out for delivery",
-  "shipment",
-  "tracking",
-  "shipping confirmation",
-  "on its way",
-  "on the way",
-  "on their way",
-  "in the mail",
-  "versandt",
-  "versendet",
-  "zugestellt",
-  "unterwegs",
-];
-export const saysShipped = (subject: string): boolean => SHIPPED_TERMS.some((term) => subject.toLowerCase().includes(term));
+// The first moment of that day, by the same calendar.
+export const monthStart = (at: Date): Date => new Date(`${monthBack(at)}T00:00:00`);
 
 // Never escaped by guess: an id holding either is left out of the body search.
 const UNQUOTABLE = /["\\]/;
 // A body search is a substring search: a short id ("#1042", a small Shopify shop's) would match
 // prices, ZIP codes and tracking numbers.
 const MIN_BODY_ID_LENGTH = 6;
+export const isSearchable = (id: string): boolean => id.length >= MIN_BODY_ID_LENGTH && id.length <= ORDER_ID_MAX && !UNQUOTABLE.test(id);
 export const PAGE_SIZE = 500;
 // A month of one folder is a page or two; a listing still full here is a server that does not page.
 export const MAX_PAGES = 20;
@@ -94,7 +45,7 @@ export type Envelope = {
   id: string;
   messageId: string | null;
   subject: string | null;
-  date: string;
+  date: string | null;
   from: { name: string | null; email: string }[];
 };
 
@@ -121,11 +72,6 @@ export function senderMatches(envelope: Envelope, part: string): boolean {
   return relayed || [sender.email, sender.name ?? ""].some((field) => field.toLowerCase().includes(wanted));
 }
 
-export function subjectMatches(subject: string | null): boolean {
-  const lower = (subject ?? "").toLowerCase();
-  return SUBJECT_TERMS.some((term) => lower.includes(term));
-}
-
 // Every message of the window, in himalaya 3's query language (pimdir SEARCH §8): `date:D..` is an
 // open range that includes D. A query in himalaya 2's form (`after D`) is read there as two words
 // to find and matches nothing, exit 0 (seen 27-11-2026).
@@ -134,13 +80,27 @@ export function windowQuery(since: string): string {
   return `date:${since}..`;
 }
 
-// A body naming an order already filed: a follow-up on a known order is found whatever its subject
-// says. An id is one token, which a word-matching server and a substring-matching one find alike.
-// Terms side by side are all required; `and` is no operator there, only a word. null when no id
-// is left to ask for.
-export function bodyQuery(since: string, orderIds: string[]): string | null {
-  const bodies = orderIds.filter((id) => id.length >= MIN_BODY_ID_LENGTH && !UNQUOTABLE.test(id)).map((id) => `body:"${id}"`);
-  return bodies.length ? `${windowQuery(since)} (${bodies.join(" or ")})` : null;
+// himalaya refuses a longer query whole (its SEARCH spec, §8.3: 1,024 characters; its 128 terms are
+// more than fit). Seen 25-12-2026.
+const QUERY_MAX = 1024;
+
+// A body naming an order already filed, or one status waits on: a follow-up on a known order is
+// found whatever its subject says. An id is one token, which a word-matching server and a
+// substring-matching one find alike. Terms side by side are all required; `and` is no operator
+// there, only a word. As many queries as the ids need, none when no id is left to ask for.
+export function bodyQueries(since: string, orderIds: string[]): string[] {
+  const query = (ids: string[]): string => `${windowQuery(since)} (${ids.map((id) => `body:"${id}"`).join(" or ")})`;
+  const groups: string[][] = [];
+  for (const id of orderIds.filter(isSearchable)) {
+    const last = groups.at(-1);
+    if (last && query([...last, id]).length <= QUERY_MAX) {
+      last.push(id);
+    } else {
+      groups.push([id]);
+    }
+  }
+
+  return groups.map(query);
 }
 
 // A listing read to its end, newest first: a page shorter than `pageSize` is the last. Mail that
@@ -188,7 +148,7 @@ export function merge(batches: SearchBatch[]): Seen[] {
           account,
           mailbox,
           id: envelope.id,
-          date: envelope.date,
+          date: envelope.date ?? "",
           from: plain(envelope.from[0]?.email ?? "", ADDRESS_MAX),
           // What a mail says reaches Claude: one line, nothing that could pass for a command.
           fromName: prose(envelope.from[0]?.name ?? "", NAME_MAX),

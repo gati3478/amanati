@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { startFakeBoxette } from "./fake-boxette.ts";
 import { startFakeCamex, type FakeParcel } from "./fake-camex.ts";
 import { fakeBin, ledgerFile, passItem, runScript, secret, tempDir } from "./harness.ts";
@@ -57,7 +57,14 @@ function setup(
   };
   const write = (entries: object[]): void => writeFileSync(ledgerFile(dir), `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`);
 
-  return { dir, ledger, write, run: (script: string, args: string[]) => runScript(script, args, env) };
+  const rates = { AMANATI_NBG_URL: `${camex.url}nbg` };
+  return {
+    dir,
+    ledger,
+    write,
+    rates,
+    run: (script: string, args: string[], more: Record<string, string> = {}) => runScript(script, args, { ...env, ...more }),
+  };
 }
 
 const camexOnly = (urls: { camex: string }): string => BASE + camexTable(urls.camex);
@@ -262,4 +269,121 @@ test("an entry edited out of shape stops the check in one line that names its li
   expect(r.err.trim()).toBe(
     `ledger: ledger ${ledgerFile(t.dir)}: line 2 is not a ledger entry (lines must be a list) — fix or remove it by hand`,
   );
+});
+
+// The orders whose mail is gone or was never recognised: status waits on them by the user's word.
+describe("ledger.ts wait", () => {
+  const listOf = (dir: string): string => join(dirname(ledgerFile(dir)), "waiting.json");
+  const orders = (path: string): string[] =>
+    existsSync(path) ? JSON.parse(readFileSync(path, "utf8")).unfiled.map((o: { order: string }) => o.order) : [];
+  const searched = (dir: string, unfiled: object[]): void =>
+    writeFileSync(listOf(dir), JSON.stringify({ at: new Date().toISOString(), unfiled }));
+  const mailed = {
+    order: "mail.shop.example #AB1001",
+    from: "o@mail.shop.example",
+    fromName: "",
+    subject: "Thank you",
+    date: "2026-11-10T10:00:00Z",
+    account: "mail",
+  };
+
+  test("an order named by hand is listed beside the ledger, and by status at once", async () => {
+    const t = setup(both);
+    searched(t.dir, [mailed]);
+    const r = await t.run("ledger.ts", ["wait", "Brandname.example #5150"]);
+    expect([r.code, r.err, r.out]).toEqual([0, "", "status waits on brandname.example #5150 until it is filed or dismissed\n"]);
+    expect(orders(listOf(t.dir))).toEqual([mailed.order, "brandname.example #5150"]);
+    const status = await t.run("status.ts", [], t.rates);
+    expect([status.code, status.err]).toEqual([0, ""]);
+    expect(status.out).toContain(
+      'brandname.example #5150: not shipped yet — "added by hand": file it when it ships, or `ledger.ts dismiss "brandname.example #5150" --reason …`',
+    );
+    expect(status.out).toContain("shop.example #AB1001: not shipped yet (mail of 10 Nov)");
+
+    // The search's own time stays, and the page status wrote is written anew.
+    const page = (): string => readFileSync(join(t.dir, ".cache", "amanati", "dashboard", "dashboard.json"), "utf8");
+    const { at } = JSON.parse(readFileSync(listOf(t.dir), "utf8"));
+    expect(page()).not.toContain("#AB1002");
+    expect((await t.run("ledger.ts", ["wait", "shop.example #AB1002"], t.rates)).code).toBe(0);
+    expect(page()).toContain("#AB1002");
+    expect(at).toEqual(expect.any(String));
+    expect(JSON.parse(readFileSync(listOf(t.dir), "utf8")).at).toBe(at);
+  });
+
+  test("with no mail searched yet, status shows it and still says that mail never was", async () => {
+    const t = setup(both);
+    expect((await t.run("ledger.ts", ["wait", "shop.example #AB1001"])).code).toBe(0);
+    const status = await t.run("status.ts", [], t.rates);
+    expect(status.out).toContain("shop.example #AB1001: not shipped yet — ");
+    expect(status.out).toContain("mail never searched");
+  });
+
+  // A review, 25-12-2026: ten at once each said it was listed, and seven to ten were.
+  test("several at once are all listed, and no lock is left", async () => {
+    const t = setup(both);
+    const targets = Array.from({ length: 8 }, (_, n) => `shop.example #AB100${n}`);
+    const ran = await Promise.all(targets.map((target) => t.run("ledger.ts", ["wait", target])));
+    expect(ran.map((r) => r.code)).toEqual(targets.map(() => 0));
+    expect(orders(listOf(t.dir)).toSorted()).toEqual(targets);
+    expect(existsSync(`${listOf(t.dir)}.lock`)).toBe(false);
+  });
+
+  test("a lock that a run cut off left behind is named, and nothing is written", async () => {
+    const t = setup(both);
+    writeFileSync(`${listOf(t.dir)}.lock`, "");
+    const r = await t.run("ledger.ts", ["wait", "shop.example #AB1001"]);
+    expect([r.code, r.out]).toEqual([1, ""]);
+    expect(r.err).toBe(`ledger: waiting.json is being written by another run; if none is running, delete ${listOf(t.dir)}.lock\n`);
+    expect(existsSync(listOf(t.dir))).toBe(false);
+  }, 15_000);
+
+  test("one waited on already is said so and not listed twice, whichever host of the shop is named", async () => {
+    const t = setup(both);
+    searched(t.dir, [mailed]);
+    const r = await t.run("ledger.ts", ["wait", "shop.example #AB1001"]);
+    expect([r.code, r.out]).toEqual([0, "status waits on shop.example #AB1001 already\n"]);
+    expect(orders(listOf(t.dir))).toEqual([mailed.order]);
+  });
+
+  test("a list that cannot be read stops it, and is left as it was", async () => {
+    const t = setup(both);
+    writeFileSync(listOf(t.dir), "{");
+    const r = await t.run("ledger.ts", ["wait", "shop.example #AB1001"]);
+    expect([r.code, r.out]).toEqual([1, ""]);
+    expect(r.err).toContain("cannot be read as the orders status waits on: mend it, or delete it to start the list again");
+    expect(readFileSync(listOf(t.dir), "utf8")).toBe("{");
+  });
+
+  test("an order filed or dismissed, one under a mail relay, and what is no order are refused, and nothing is listed", async () => {
+    const t = setup(both);
+    t.write([camexEntry(2000000, "TRACK1", 100), { at: "x", event: "not-filed", order: "shop.example #AB1001", reason: "a gift" }]);
+    const refusals: [string, string][] = [
+      ["books.example #2000000", "books.example #2000000 is filed or dismissed already"],
+      ["shop.example #AB1001", "shop.example #AB1001 is filed or dismissed already"],
+      ["squarespace.info #5150", "squarespace.info sends mail for many shops"],
+      ["myshopify.com #5150", "myshopify.com is shared by many shops"],
+      ["shop.example #abc", "wait takes an order"],
+      ["shop.example #AB 1001", "wait takes an order"],
+      ["shop #AB1001", "wait takes an order"],
+      ["shop.example AB1001", "wait takes an order"],
+      ["shop.example #AB1002 #AB1003", "wait takes an order"],
+    ];
+    for (const [target, why] of refusals) {
+      const r = await t.run("ledger.ts", ["wait", target]);
+      expect([target, r.code, r.out]).toEqual([target, 1, ""]);
+      expect(r.err).toContain(why);
+    }
+
+    expect(existsSync(listOf(t.dir))).toBe(false);
+  });
+
+  test("a profile with no mailbox is told why nothing would show it", async () => {
+    const t = setup(camexOnly);
+    const r = await t.run("ledger.ts", ["wait", "shop.example #AB1001"]);
+    expect([r.code, r.err]).toEqual([
+      1,
+      "ledger: status lists waiting orders only with a mailbox set up: `setup.ts add mailbox <address>` adds one\n",
+    ]);
+    expect(existsSync(listOf(t.dir))).toBe(false);
+  });
 });

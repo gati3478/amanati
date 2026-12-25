@@ -27,6 +27,7 @@ import { loadProfile, type Profile } from "./core/profile.ts";
 import { headlessBrowser, tokenDaysLeft, tokenVerdict } from "./setup/checks.ts";
 import { readState, saveState, type State } from "./core/state.ts";
 import { lookUpHandoffs } from "./browser/carrier-track.ts";
+import { readWaiting } from "./mail/waiting-store.ts";
 import type { LedgerEntry, Dismissal } from "./ledger/ledger-format.ts";
 import type { ParcelView } from "./core/parcel.ts";
 import {
@@ -138,7 +139,8 @@ async function main(): Promise<void> {
 
   const { state, stale } = readState(process.env, Object.fromEntries(on.map((a) => [a.status.source, a.status.shape])));
   const dismissed = readDismissals(profile.ledgerPath);
-  const stored = storedItems(state, now, stillUnfiled(ledger, dismissed), parts);
+  const mail = parts.includes(MAIL) ? readWaiting(profile.ledgerPath) : undefined;
+  const stored = storedItems({ ...state, mail }, now, stillUnfiled(ledger, dismissed), parts);
   const handoffs = await handoffsFor(profile, views, ledger, dismissed, state.handoffs, now);
 
   const items = rank(

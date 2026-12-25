@@ -1,7 +1,7 @@
 // status-items.ts — what needs the user, as items `status` prints most urgent first: from the
 // forwarders' parcel views, the ledger and its dismissals, and what the commands last found. Pure.
 
-import { DAY_MS, daysSince, isIsoDay, ISO_DAY_LENGTH, shortDay, tbilisiTime } from "./calendar.ts";
+import { DAY_MS, daysSince, shortDay, tbilisiDay, tbilisiTime } from "./calendar.ts";
 import { nearLimitWarning, neighbourWarnings, type Line300 } from "./customs.ts";
 import { ledgerId, type Dismissal, type LedgerEntry } from "../ledger/ledger-format.ts";
 import { isMailRelay, shopBrand, shopHost, siteOf } from "./shop.ts";
@@ -9,8 +9,9 @@ import { flightGroups, isWaiting, neighboursOf, type ParcelView } from "./parcel
 import { normalizeStored, sameTrack, trackSuffix } from "./track.ts";
 import { carrierOf, type Handoff } from "./carriers.ts";
 import { plain, prose } from "./plain.ts";
-import { monthBack, saysShipped } from "../mail/mail-search.ts";
 import type { UnfiledOrder } from "../mail/mail-orders.ts";
+import { shownOrders, type StoredMail } from "../mail/mail-waiting.ts";
+import { saysShipped } from "../mail/mail-words.ts";
 
 export type { Handoff } from "./carriers.ts";
 
@@ -21,12 +22,13 @@ export type Stored = { at: string; [more: string]: unknown };
 export type Looked = { code: string; carrier: string; next: string; nextCarrier: string; at: string };
 
 // What the commands last found, as state.ts keeps it: the parts here, and one per add-on source
-// under its name, whose shape is its add-on's to know (addon.ts).
+// under its name, whose shape is its add-on's to know (addon.ts). `mail` is kept beside the ledger
+// (waiting-store.ts), and in this file only as 5.13 and before wrote it.
 export type State = {
-  mail?: { at: string; unfiled: UnfiledOrder[] };
+  mail?: StoredMail | undefined;
   dashboard?: { at: string };
   handoffs?: { at: string; looked: Looked[] };
-  [addon: string]: Stored | undefined;
+  [addon: string]: Stored | StoredMail | undefined;
 };
 
 // Most urgent first: what costs money or blocks a pick-up, then what the user must decide or file,
@@ -309,24 +311,30 @@ export const rank = (items: Item[]): Item[] => [...items].sort((a, b) => rankOf(
 // A relay mails for many shops, so its order is named by the shop's display name, and dismissed
 // under the shop's own site.
 const SHOWN_SUBJECT_MAX = 80;
+export const mailDay = (day: string): string => `mail of ${shortDay(day)}`;
 
 // An order is named once: by the shop's own site, or through a relay (which mails for many shops)
 // by the sender's display name. The subject is outside text and may name the user: it goes in the
 // hint, which stays in status. An order whose newest mail says it shipped is one to file; any
-// other waits on its shop (seen 26-11-2026: nine orders raised, none shipped).
+// other waits on its shop (seen 26-11-2026: nine orders raised, none shipped). The text says the
+// day of that mail, in Tbilisi; one added by hand has none until a mail names it, nor has a mail
+// whose header gives no day from 1970 to 9999.
 const VIA = / via .*$/i;
+const LAST_DAY = Date.parse("9999-12-31");
 
 export function unfiledItem(u: UnfiledOrder): Item {
   const [host, id] = u.order.split(" #");
   const subject = plain(u.subject, SHOWN_SUBJECT_MAX);
   const shipped = saysShipped(u.subject);
   const when = shipped ? "" : " when it ships";
+  const mailed = Date.parse(u.date);
+  const since = mailed >= 0 && mailed < LAST_DAY ? tbilisiDay(u.date) : null;
   const item = (name: string, how: string): Item => ({
     kind: shipped ? "unfiled-mail" : "unshipped",
     name,
-    text: shipped ? "shipped, not filed" : "not shipped yet",
+    text: `${shipped ? "shipped, not filed" : "not shipped yet"}${since ? ` (${mailDay(since)})` : ""}`,
     hint: `"${subject}": ${how}`,
-    since: u.date.slice(0, ISO_DAY_LENGTH),
+    since,
   });
   if (!isMailRelay(host!)) {
     const order = `${siteOf(host!)} #${id}`;
@@ -341,21 +349,9 @@ export function unfiledItem(u: UnfiledOrder): Item {
   );
 }
 
-// The stored orders worth showing: unfiled still (`open`, by the ledger as it is now), mailed in
-// the window before their search (a search reaching further back stores older orders too), and
-// each named once, however many senders of one shop mailed about it.
-export function unfiledItems(mail: State["mail"], open: (u: UnfiledOrder) => boolean = () => true): Item[] {
-  if (!mail) {
-    return [];
-  }
-
-  const from = monthBack(new Date(mail.at));
-  const items = mail.unfiled
-    .filter(open)
-    .map(unfiledItem)
-    .filter((i) => !isIsoDay(i.since!) || i.since! >= from);
-  return items.filter((x, n) => items.findIndex((y) => y.name === x.name) === n);
-}
+// The orders waiting, unfiled still (`open`, by the ledger as it is now), each named once.
+export const unfiledItems = (mail: State["mail"], open: (u: UnfiledOrder) => boolean = () => true): Item[] =>
+  shownOrders((mail?.unfiled ?? []).filter(open)).map(unfiledItem);
 
 // What the commands store for status, each a source of an age and, bar the dashboard, of items:
 // `never` is said when nothing is stored, `refresh` beside an age past a day. An add-on's source

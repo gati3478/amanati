@@ -19,9 +19,10 @@ import {
 } from "../core/customs.ts";
 import { ledgerId, type Dismissal, type LedgerEntry } from "../ledger/ledger-format.ts";
 import { flightGroups, neighboursOf, STAGES, type Landing, type ParcelView } from "../core/parcel.ts";
-import { DAY_MS, isIsoDay, shortDay, tbilisiDay } from "../core/calendar.ts";
+import { DAY_MS, shortDay, tbilisiDay } from "../core/calendar.ts";
 import { inAir, laneKey, lanes, type Lane } from "./flights.ts";
 import { stillUnfiled } from "../mail/mail-orders.ts";
+import type { StoredMail } from "../mail/mail-waiting.ts";
 import { CENTS, CURRENCY_SYMBOL } from "../core/money.ts";
 import { shopBrand, shopHost } from "../core/shop.ts";
 import { trackSuffix } from "../core/track.ts";
@@ -29,6 +30,7 @@ import {
   FRESH_MS,
   ITEM_KINDS,
   ledgerGaps,
+  mailDay,
   NOT_DECLARED,
   oneFixEach,
   parcelItems,
@@ -38,7 +40,6 @@ import {
   unfiledItems,
   type Handoff,
   type Item,
-  type State,
 } from "../core/status-items.ts";
 
 type Cell = string | number | boolean | null;
@@ -120,7 +121,7 @@ export type DashboardInput = {
   ledger: Map<string, LedgerEntry>;
   dismissed: Dismissal[];
   recorded?: ReadonlyMap<string, string>; // the day each parcel was first in the ledger, by its id there; none when left out
-  mail: NonNullable<State["mail"]> | null; // the last whole mail search, as state.ts keeps it; null when none ran
+  mail: StoredMail | null; // the orders waited on, and when mail was last searched whole
   handoffs?: Handoff[]; // the hand-offs status found and keeps (state.ts); none when left out
   landings?: Landing[]; // the landings sources gave apart from their parcels (ParcelSource.landings); none when left out
   extras: Extras;
@@ -376,10 +377,7 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
 
   const now = Date.parse(i.at);
   const name = (v: ParcelView): string => labelOf.get(refOf(v))!;
-  const mailDay = (item: Item): string | null => (isIsoDay(item.since!) ? `mail of ${shortDay(item.since!)}` : null);
-  const unfiled = unfiledItems(i.mail ?? undefined, stillUnfiled(i.ledger, i.dismissed)).map(
-    (item): Item => (mailDay(item) ? { ...item, text: `${item.text} (${mailDay(item)})` } : item),
-  );
+  const unfiled = unfiledItems(i.mail ?? undefined, stillUnfiled(i.ledger, i.dismissed));
   // What a status item leaves to say once its verb is said: nothing, a day, or all of it.
   const detail = (item: Item): string | null => {
     const kind = item.kind as TodoKind;
@@ -391,7 +389,11 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
       return item.since ? `since ${shortDay(item.since)}` : null;
     }
 
-    return kind === "unfiled-mail" || kind === "unshipped" ? mailDay(item) : item.text;
+    if (kind === "unfiled-mail" || kind === "unshipped") {
+      return item.since ? mailDay(item.since) : null;
+    }
+
+    return item.text;
   };
   for (const item of rank([
     ...oneFixEach([
@@ -411,7 +413,7 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
 
   rows.push(...i.extras.todo(labelOf).map((r) => ({ ...r, detail: r.text, mark: markOf(r.kind), ref: null })));
 
-  const age = i.mail ? now - Date.parse(i.mail.at) : null;
+  const age = i.mail?.at ? now - Date.parse(i.mail.at) : null;
   if (age === null) {
     row("stale", null, "Order mail has never been searched");
   } else if (age > FRESH_MS) {

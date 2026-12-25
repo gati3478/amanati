@@ -2,7 +2,7 @@
 // fixture profiles and fake password-manager CLIs. The real IMAP servers are never reached.
 
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fakeBin, passItem, runScript, tempDir } from "./harness.ts";
 import { PRINTED, startFakeChromium } from "./fake-chromium.ts";
@@ -14,6 +14,7 @@ const PERMISSIONS = 0o777;
 const OWNER_ONLY = 0o600;
 const PAGE_SIZE = 500;
 const MAX_PAGES = 20;
+const QUERY_MAX = 1024;
 
 const envelope = (
   id: string,
@@ -41,8 +42,8 @@ const READ_LOG = '"$CALLS-reads"';
 const raw = (from: string, body: string): string => `From: ${from}\r\nSubject: Update\r\nContent-Type: text/plain\r\n\r\n${body}\r\n`;
 
 // Answers `envelope search` for the folder after -m, a page of PAGE_SIZE at a time by the number
-// after -p (a query naming a body gets the folder's `bodyHits` instead), and `message read --raw
-// <id>` from `reads`: a
+// after -p (a query naming a body gets the folder's `bodyHits` instead; one past QUERY_MAX
+// characters is refused, as himalaya 3 refuses it), and `message read --raw <id>` from `reads`: a
 // listed id's message, a non-zero exit for a `failing` one, the password command's lock mark for a
 // `locked` one, an empty message for any other. A read
 // logs "start <id>" and "end <id>" to $CALLS-reads; every call is logged to $CALLS.
@@ -80,6 +81,7 @@ ${messages}
     esac
     exit 0;;
 esac
+if [ "\${#last}" -gt ${QUERY_MAX} ]; then echo "Query refused, limit-exceeded" >&2; exit 1; fi
 case "$m|$kind|$p" in
 ${cases}
   *) echo '{"envelopes":[]}';;
@@ -114,9 +116,12 @@ async function run(profile: string, args: string[], bins: Record<string, string>
 
 // A search that reaches back over status's whole mail window, as status --all runs it.
 const FULL_SINCE = new Date(Date.now() - 31 * 86_400_000).toISOString().slice(0, 10);
-const stored = (dir: string): unknown => {
-  const file = join(dir, ".cache", "amanati", "state.json");
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).mail : undefined;
+// A day within that window, whose mail status takes up.
+const RECENT = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+// What the search stored: beside the ledger, which the profile's [ledger] path may move.
+const stored = (dir: string, ledgerFolder = join(".local", "share", "amanati")): unknown => {
+  const file = [ledgerFolder, "."].map((folder) => join(dir, folder, "waiting.json")).find(existsSync);
+  return file && JSON.parse(readFileSync(file, "utf8"));
 };
 
 // A month of mail with no order in it: one message whose subject holds no stem, so nothing prints.
@@ -413,7 +418,10 @@ describe("find reads the body of a message whose subject names no order", () => 
     const r = await run(
       "profile-proton.toml",
       ["find", "--since", FULL_SINCE],
-      bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } }),
+      bins(
+        { INBOX: [envelope("1", IDLESS, `${RECENT} 09:00+00:00`)] },
+        { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } },
+      ),
     );
     expect(r.err).toBe("");
     expect(lines(r.out).map((m) => [m.id, m.orders])).toEqual([["1", ["M0000000001"]]]);
@@ -506,7 +514,7 @@ describe("find reads the body of a message whose subject names no order", () => 
     expect(readCalls(again.calls.slice(r.calls.length))).toHaveLength(3);
   });
 
-  test("(g) nothing a body says beyond its ids reaches stdout, stderr, state.json or the cache", async () => {
+  test("(g) nothing a body says beyond its ids reaches stdout, stderr, the stored orders or the cache", async () => {
     const marker = "SECRET-MARKER-ZEBRA";
     const r = await run(
       "profile-proton.toml",
@@ -520,7 +528,7 @@ describe("find reads the body of a message whose subject names no order", () => 
       readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? under(join(dir, e.name)) : [join(dir, e.name)]));
     const files = under(r.dir).filter((f) => !["himalaya", "pass-cli"].includes(f.slice(r.dir.length + 1)));
     expect(files.some((f) => f.endsWith("mail-ids.json"))).toBe(true);
-    expect(files.some((f) => f.endsWith("state.json"))).toBe(true);
+    expect(files.some((f) => f.endsWith("waiting.json"))).toBe(true);
     for (const f of files) {
       expect(readFileSync(f, "utf8")).not.toContain(marker);
     }
@@ -554,7 +562,10 @@ describe("find reads the body of a message whose subject names no order", () => 
     const r = await run(
       "profile-proton.toml",
       ["find", "--since", FULL_SINCE],
-      bins({ INBOX: [envelope("1", IDLESS, DAY)] }, { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } }),
+      bins(
+        { INBOX: [envelope("1", IDLESS, `${RECENT} 09:00+00:00`)] },
+        { raws: { "1": raw("orders@shop.test", "Order number: M0000000001") } },
+      ),
       home,
     );
     expect(r.code).toBe(0);
@@ -634,9 +645,7 @@ esac`;
 
 test("find keeps its time and the unfiled orders for status", async () => {
   const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(QUIET) });
-  const state = JSON.parse(readFileSync(join(r.dir, ".cache", "amanati", "state.json"), "utf8"));
-  expect(state.mail.at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-  expect(state.mail.unfiled).toEqual([]);
+  expect(stored(r.dir)).toEqual({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/), unfiled: [] });
 });
 
 // 27-11-2026: himalaya 3 read the search's `after D` as words to find; every folder listed nothing,
@@ -668,8 +677,8 @@ test("find folds settled messages (filed, or from a dismissed sender), unless --
   writeFileSync(join(home, "ledger.jsonl"), `${JSON.stringify(filed)}\n${JSON.stringify(sender)}\n`);
   const folders = {
     INBOX: [
-      envelope("1", "Order #ZZ9AB1 shipped", "2026-11-12 09:00+00:00"),
-      envelope("2", "Order #NEW123 confirmed", "2026-11-13 09:00+00:00"),
+      envelope("1", "Order #ZZ9AB1 shipped", `${RECENT} 09:00+00:00`),
+      envelope("2", "Order #NEW123 confirmed", `${RECENT} 10:00+00:00`),
     ],
   };
   const r = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE], {
@@ -681,7 +690,7 @@ test("find folds settled messages (filed, or from a dismissed sender), unless --
     `mail: 1 message is settled (filed, dismissed, or from a dismissed sender) and folded: \`mail.ts find --since ${FULL_SINCE} --all\` lists it`,
   );
 
-  const receipt = { INBOX: [...folders.INBOX, envelope("3", "Your receipt", "2026-11-14 09:00+00:00", "no-reply@receipts.digital.test")] };
+  const receipt = { INBOX: [...folders.INBOX, envelope("3", "Your receipt", `${RECENT} 11:00+00:00`, "no-reply@receipts.digital.test")] };
   const both = await run(
     join(home, "profile.toml"),
     ["find", "--since", FULL_SINCE],
@@ -700,8 +709,8 @@ test("find folds settled messages (filed, or from a dismissed sender), unless --
     tempDir(),
   );
   expect(one.err).toContain(`folded: \`mail.ts find --since ${FULL_SINCE} --account mail --from receipts.digital.test --all\` lists it`);
-  const state = JSON.parse(readFileSync(join(r.dir, ".cache", "amanati", "state.json"), "utf8"));
-  expect(state.mail.unfiled.map((u: { order: string }) => u.order)).toEqual(["shop.test #NEW123"]);
+  const { unfiled } = JSON.parse(readFileSync(join(home, "waiting.json"), "utf8"));
+  expect(unfiled.map((u: { order: string }) => u.order)).toEqual(["shop.test #NEW123"]);
   const all = await run(join(home, "profile.toml"), ["find", "--since", FULL_SINCE, "--all"], {
     "pass-cli": UNLOCKED_PASS,
     himalaya: himalaya(folders),
@@ -785,6 +794,180 @@ test("--since a month ago is whole by the machine's own day, however long last m
     expect(stored(short.dir)).toBeUndefined();
     expect(short.err).toContain("mail: not stored for status: --since is less than a month back");
   }
+});
+
+// Found 25-12-2026: status lost every order whose newest mail was over a month old, or deleted.
+describe("the orders status waits on outlive their mail", () => {
+  const FIRST = "2026-11-20T10:00:00Z";
+  const LATER = "2027-01-25T10:00:00Z";
+  const order = envelope("1", "Order #NEW123 confirmed", "2026-11-13 09:00+00:00");
+  const news = envelope("9", "Weekly news", "2027-01-20 09:00+00:00", "news@other.test");
+  const NAMED = { order: "shop.test #NEW123", from: "orders@shop.test", subject: "Order #NEW123 confirmed" };
+
+  // A home of its own, whose ledger sits in a folder of its own: the list is kept beside it.
+  function world() {
+    const home = tempDir();
+    const records = join(home, "records");
+    mkdirSync(records);
+    writeFileSync(
+      join(home, "profile.toml"),
+      `${readFileSync(join(FIXTURES, "profile-proton.toml"), "utf8")}\n[ledger]\npath = "records/ledger.jsonl"\n`,
+    );
+    const waiting = join(records, "waiting.json");
+    const find = (
+      now: string,
+      folders: Record<string, unknown[]>,
+      reads: Reads = {},
+      args: string[] = [],
+      bins: Record<string, string> = {},
+    ) =>
+      run(
+        join(home, "profile.toml"),
+        ["find", "--since", now === FIRST ? "2026-10-20" : "2026-12-25", ...args],
+        { "pass-cli": UNLOCKED_PASS, himalaya: himalaya(folders, reads), ...bins },
+        home,
+        clockAt(now, "UTC"),
+      );
+    return {
+      home,
+      waiting,
+      find,
+      ledger: (line: object) => appendFileSync(join(records, "ledger.jsonl"), `${JSON.stringify(line)}\n`),
+      listed: (): { order: string; subject: string }[] => JSON.parse(readFileSync(waiting, "utf8")).unfiled,
+    };
+  }
+
+  test("an order once found stays for status when its mail is old and deleted, in a file beside the ledger only its owner reads", async () => {
+    const w = world();
+    expect((await w.find(FIRST, { INBOX: [order] })).err).toBe("");
+    expect(w.listed()).toEqual([expect.objectContaining(NAMED)]);
+    expect(statSync(w.waiting).mode & 0o777).toBe(0o600);
+
+    // The cache cleaned away and the mail gone: the list alone holds the order.
+    rmSync(join(w.home, ".cache"), { recursive: true });
+    const r = await w.find(LATER, { INBOX: [news] });
+    expect([r.code, r.err]).toEqual([0, ""]);
+    expect(w.listed()).toEqual([expect.objectContaining(NAMED)]);
+    expect(JSON.parse(readFileSync(w.waiting, "utf8")).at).toBe(new Date(LATER).toISOString());
+  });
+
+  test("a later mail that names a waiting order is found by its number, whatever its subject says", async () => {
+    const w = world();
+    await w.find(FIRST, { INBOX: [order] });
+    const update = envelope("2", "New Fulfillment Date", "2027-01-19 09:00+00:00");
+    const r = await w.find(
+      LATER,
+      { INBOX: [news] },
+      { bodyHits: { INBOX: [update] }, raws: { "2": raw("orders@shop.test", "Order number: NEW123") } },
+    );
+    expect(r.calls.filter((c) => c.includes('body:"NEW123"')).length).toBeGreaterThan(0);
+    expect(w.listed()).toEqual([expect.objectContaining({ order: NAMED.order, subject: "New Fulfillment Date" })]);
+  });
+
+  test("an order filed or dismissed since leaves the list, and its number the search", async () => {
+    const w = world();
+    await w.find(FIRST, { INBOX: [order, envelope("3", "Order #OTHER77 confirmed", "2026-11-14 09:00+00:00")] });
+    const line = { key: "shop.test #NEW123 /1", title: "x", qty: 1, paid: 100, declared: 100 };
+    const at = "2026-01-10T10:00:00Z"; // too old for the ledger's own ids to be searched
+    w.ledger({ at, forwarder: "boxette", parcel: 7, event: "create", trackCode: null, currency: "USD", declared: 100, lines: [line] });
+    w.ledger({ at, event: "not-filed", order: "shop.test #OTHER77", reason: "a gift" });
+    const r = await w.find(LATER, { INBOX: [news] });
+    expect(w.listed()).toEqual([]);
+    expect(r.calls.filter((c) => c.includes('body:"'))).toEqual([]);
+  });
+
+  test("a search that is not whole leaves the list as it was", async () => {
+    const w = world();
+    await w.find(FIRST, { INBOX: [order] });
+    const before = readFileSync(w.waiting, "utf8");
+    const more = envelope("4", "Order #MORE55 confirmed", "2027-01-20 09:00+00:00");
+    await w.find(LATER, { INBOX: [more] }, {}, ["--account", "mail"]);
+    expect(readFileSync(w.waiting, "utf8")).toBe(before);
+  });
+
+  test("an order added by hand while the search runs is kept", async () => {
+    const w = world();
+    await w.find(FIRST, { INBOX: [order] });
+    const added = { order: "late.test #HAND42", from: "@late.test", fromName: "", subject: "added by hand", date: "", account: "" };
+    writeFileSync(join(w.home, "added.json"), JSON.stringify({ at: null, unfiled: [...w.listed(), added] }));
+    const himalayaAdding = `/bin/cp "$HOME/added.json" "${w.waiting}"\n${himalaya({ INBOX: [news] })}`;
+    await w.find(LATER, {}, {}, [], { himalaya: himalayaAdding });
+    expect(w.listed().map((o) => o.order)).toEqual([NAMED.order, added.order]);
+  });
+
+  test("a list that cannot be read is said and never written over, and mail is still found", async () => {
+    const entry = { from: "x@shop.test", fromName: "", subject: "s", date: "", account: "" };
+    const noNumber = JSON.stringify({ at: FIRST, unfiled: [{ ...entry, order: "shop.test NEW123" }] });
+    const noSender = JSON.stringify({ at: FIRST, unfiled: [{ order: "shop.test #NEW123" }] });
+    for (const broken of ["{", noSender, '{"at":null,"unfiled":[{"order":1}]}', '{"at":1,"unfiled":[]}', "[]", noNumber]) {
+      const w = world();
+      writeFileSync(w.waiting, broken);
+      const r = await w.find(FIRST, { INBOX: [order] });
+      expect([r.code, lines(r.out).map((m) => m.orders)]).toEqual([0, [["NEW123"]]]);
+      expect(r.err).toContain(`mail: ${w.waiting} cannot be read as the orders status waits on`);
+      expect(r.err).toContain("mail: not stored for status: the orders waited on could not be read");
+      expect(readFileSync(w.waiting, "utf8")).toBe(broken);
+    }
+
+    const w = world();
+    await w.find(FIRST, { INBOX: [order] });
+    chmodSync(w.waiting, 0o000);
+    expect((await w.find(LATER, { INBOX: [news] })).err).toContain("cannot be read as the orders status waits on");
+  });
+
+  // Seen 25-12-2026: 49 ledgered orders took 958 of a query's 1,024 characters, and with those
+  // waited on every folder refused it.
+  test("more orders than one query holds are asked for in several, and every folder is searched", async () => {
+    const w = world();
+    const ids = Array.from({ length: 90 }, (_, n) => `M${String(n).padStart(10, "0")}`);
+    const unfiled = ids.map((id) => ({ ...NAMED, order: `shop.test #${id}`, fromName: "", date: "2026-11-13", account: "mail" }));
+    writeFileSync(w.waiting, JSON.stringify({ at: FIRST, unfiled }));
+    // The inbox's calls in a log of their own: folders are searched side by side, and long lines of one log mix.
+    const inbox = 'case "$*" in *" -m INBOX "*) echo "$*" >> "$CALLS-inbox";; esac';
+    const r = await w.find(LATER, {}, {}, [], { himalaya: `${inbox}\n${himalaya({ INBOX: [news] })}` });
+    expect([r.code, r.err]).toEqual([0, ""]);
+    const asked = [...readFileSync(join(w.home, "calls-inbox"), "utf8").matchAll(/body:"([^"]+)"/g)].map((m) => m[1]!);
+    expect(asked).toEqual(ids);
+  });
+
+  // A review, 25-12-2026: stored as it came, it made a list that no later run could read.
+  test("a mail with no date is stored so that the next search reads the list", async () => {
+    const w = world();
+    const undated = { ...envelope("2", "Order #NEW456 shipped", ""), date: null };
+    await w.find(FIRST, { INBOX: [order, undated] });
+    expect((await w.find(LATER, { INBOX: [news] })).err).toBe("");
+    expect(w.listed().map((o) => o.order)).toEqual([NAMED.order, "shop.test #NEW456"]);
+  });
+
+  // 5.13 and before kept the orders in the cache, and showed those of the month before the search.
+  test("what the version before stored is taken over by the first search, less the orders it did not show", async () => {
+    const w = world();
+    const was = (id: string, date: string) => ({ ...NAMED, order: `shop.test #${id}`, fromName: "", date, account: "mail" });
+    const state = { mail: { at: FIRST, unfiled: [was("OLD123", "2026-08-13 09:00+00:00"), was("NEW123", "2026-11-13 09:00+00:00")] } };
+    mkdirSync(join(w.home, ".cache", "amanati"), { recursive: true });
+    writeFileSync(join(w.home, ".cache", "amanati", "state.json"), JSON.stringify(state));
+    await w.find(LATER, { INBOX: [news] });
+    expect(w.listed().map((o) => o.order)).toEqual([NAMED.order]);
+  });
+
+  // It kept an Amazon order under the host that mailed first, with the sender that mailed last.
+  test("an Amazon order it stored from two hosts is taken over under the one that mailed last", async () => {
+    const w = world();
+    const id = "111-0000001-0000001";
+    const from = "ship@amazon.test";
+    const amazon = {
+      order: `gc.email.amazon.test #${id}`,
+      from,
+      fromName: "",
+      subject: `Shipped: #${id}`,
+      date: "2026-11-13",
+      account: "mail",
+    };
+    mkdirSync(join(w.home, ".cache", "amanati"), { recursive: true });
+    writeFileSync(join(w.home, ".cache", "amanati", "state.json"), JSON.stringify({ mail: { at: FIRST, unfiled: [amazon] } }));
+    await w.find(LATER, { INBOX: [news] });
+    expect(w.listed()).toEqual([{ ...amazon, order: `amazon.test #${id}` }]);
+  });
 });
 
 test("--from lists one sender's mail in every folder searched, whatever its subject, and is never stored", async () => {

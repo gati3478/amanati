@@ -24,24 +24,26 @@ import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { emailToHtml, pdfAttachments } from "./mail/eml.ts";
 import { OWNER_FILE, writeOwnerOnly } from "./core/files.ts";
 import { run } from "./core/proc.ts";
-import { markFound } from "./mail/mail-orders.ts";
+import { markFound, stillUnfiled, type UnfiledOrder } from "./mail/mail-orders.ts";
 import {
-  bodyQuery,
+  bodyQueries,
   checkSince,
   daysBefore,
   type Envelope,
   listAll,
   monthBack,
+  monthStart,
   MAX_PAGES,
   merge,
   ORDER_MAIL_WINDOW_DAYS,
   PAGE_SIZE,
   senderMatches,
-  subjectMatches,
   windowQuery,
 } from "./mail/mail-search.ts";
 import { parseBody, readBodies } from "./mail/mail-bodies.ts";
-import { saveState } from "./core/state.ts";
+import { numbersToAsk, waitingOrders } from "./mail/mail-waiting.ts";
+import { subjectMatches } from "./mail/mail-words.ts";
+import { readWaiting, updateWaiting } from "./mail/waiting-store.ts";
 import { ParcelError } from "./core/errors.ts";
 import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger/ledger-format.ts";
 import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
@@ -90,6 +92,21 @@ function safeLedgerRead(profile: Profile): { ledger: Map<string, LedgerEntry>; d
   }
 }
 
+// The orders status waits on; null, with a warning, for a list that cannot be read: mail is still
+// found, and nothing is stored.
+function safeWaitingRead(profile: Profile): UnfiledOrder[] | null {
+  try {
+    return readWaiting(profile.ledgerPath).unfiled;
+  } catch (e) {
+    if (!(e instanceof ParcelError)) {
+      throw e;
+    }
+
+    console.error(`mail: ${e.message}`);
+    return null;
+  }
+}
+
 const NO_MAILBOXES = "no mailbox is set up to search: `setup.ts add mailbox <address>` adds one, and an invoice PDF handed over needs none";
 
 async function find(profile: Profile, since: string, only: string | null, all: boolean, sender: string | null): Promise<void> {
@@ -100,9 +117,12 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   }
 
   const { ledger, dismissed } = safeLedgerRead(profile);
+  const open = stillUnfiled(ledger, dismissed);
+  const waited = safeWaitingRead(profile);
   const window = windowQuery(since);
   // One sender's mail is its listing alone: the body search would add other senders'.
-  const bodies = sender === null ? bodyQuery(since, recentOrderIds(ledger, since, ORDER_MAIL_WINDOW_DAYS)) : null;
+  const known = new Set([...recentOrderIds(ledger, since, ORDER_MAIL_WINDOW_DAYS), ...numbersToAsk((waited ?? []).filter(open))]);
+  const bodies = sender === null ? bodyQueries(since, [...known]) : [];
   const mailboxes = only ? profile.mailboxes.filter((m) => m.name === only) : profile.mailboxes;
   if (!mailboxes.length) {
     die(only ? `no mailbox "${only}" in the profile` : NO_MAILBOXES);
@@ -146,9 +166,12 @@ async function find(profile: Profile, since: string, only: string | null, all: b
     searches.map(async ({ account, mailbox }) => {
       await held.get(account);
       const listed = await listAll((page) => search(account, mailbox, window, page));
-      const named = bodies ? await listAll((page) => search(account, mailbox, bodies, page)) : { envelopes: [], cut: false };
+      const named: Awaited<ReturnType<typeof listAll>>[] = [];
+      for (const query of bodies) {
+        named.push(await listAll((page) => search(account, mailbox, query, page)));
+      }
 
-      if (listed.cut || named.cut) {
+      if ([listed, ...named].some((l) => l.cut)) {
         console.error(
           `mail: ${account}/${mailbox} holds more than ${PAGE_SIZE * MAX_PAGES} messages since ${since}, so the oldest are missing: search again with a later --since`,
         );
@@ -161,7 +184,7 @@ async function find(profile: Profile, since: string, only: string | null, all: b
         listed: listed.envelopes.length,
         envelopes: [
           ...listed.envelopes.filter((e) => (sender === null ? subjectMatches(e.subject) : senderMatches(e, sender))),
-          ...named.envelopes,
+          ...named.flatMap((l) => l.envelopes),
         ],
       };
     }),
@@ -238,11 +261,16 @@ async function find(profile: Profile, since: string, only: string | null, all: b
     cut && "a listing was cut",
     failed.length && "a search failed",
     read.unreadable.size && "a body could not be read",
+    waited === null && "the orders waited on could not be read",
   ].filter(Boolean);
   if (partial.length) {
     console.error(`mail: not stored for status: ${partial.join(", ")}`);
   } else {
-    saveState("mail", { at: new Date().toISOString(), unfiled });
+    const at = new Date();
+    updateWaiting(profile.ledgerPath, (held) => ({
+      at: at.toISOString(),
+      unfiled: waitingOrders(held.unfiled.filter(open), unfiled, monthStart(at)),
+    }));
   }
 
   for (const { search, reason } of failed) {

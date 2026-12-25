@@ -2,15 +2,14 @@ import { expect, test } from "bun:test";
 import { recentOrderIds, type LedgerEntry } from "../plugin/skills/amanati/scripts/ledger/ledger-format.ts";
 import type { Found } from "../plugin/skills/amanati/scripts/mail/mail-orders.ts";
 import {
-  bodyQuery,
+  bodyQueries,
   listAll,
   merge as mergeSeen,
   monthBack,
-  SUBJECT_TERMS,
-  subjectMatches,
   windowQuery,
   type Envelope,
 } from "../plugin/skills/amanati/scripts/mail/mail-search.ts";
+import { SUBJECT_TERMS, subjectMatches } from "../plugin/skills/amanati/scripts/mail/mail-words.ts";
 
 type Batch = Parameters<typeof mergeSeen>[0];
 const merge = (batches: Batch): Found[] => mergeSeen(batches).map((s) => s.message);
@@ -35,7 +34,7 @@ test("--since includes its own day, in himalaya 3's query language", () => {
 // the window alone, and the subjects are matched here.
 test("the server is never asked to match a subject", () => {
   expect(windowQuery("2026-11-01")).not.toContain("subject");
-  expect(bodyQuery("2026-11-01", ["M0000000001"])).not.toContain("subject");
+  expect(bodyQueries("2026-11-01", ["M0000000001"]).join()).not.toContain("subject");
 });
 
 test("a subject matches when it holds a term anywhere, in any case", () => {
@@ -75,21 +74,41 @@ test("a phrase is a term", () => {
 });
 
 test("known order ids are matched in the body, within the window", () => {
-  expect(bodyQuery("2026-11-01", ["M0000000001", "ZZ9AB1"])).toBe('date:2026-11-01.. (body:"M0000000001" or body:"ZZ9AB1")');
+  expect(bodyQueries("2026-11-01", ["M0000000001", "ZZ9AB1"])).toEqual(['date:2026-11-01.. (body:"M0000000001" or body:"ZZ9AB1")']);
 });
 
 // A body search is a substring search: "1042" would match prices, ZIP codes and tracking numbers.
 test("an id shorter than 6 characters is left out", () => {
-  expect(bodyQuery("2026-11-01", ["1042", "A1"])).toBeNull();
-  expect(bodyQuery("2026-11-01", ["400001"])).toContain('body:"400001"');
+  expect(bodyQueries("2026-11-01", ["1042", "A1"])).toEqual([]);
+  expect(bodyQueries("2026-11-01", ["400001"])[0]).toContain('body:"400001"');
 });
 
 test("an id with a quote or backslash is left out", () => {
-  expect(bodyQuery("2026-11-01", ['a"b', "a\\b"])).toBeNull();
+  expect(bodyQueries("2026-11-01", ['order"1', "order\\1"])).toEqual([]);
 });
 
 test("no id, no body search", () => {
-  expect(bodyQuery("2026-11-01", [])).toBeNull();
+  expect(bodyQueries("2026-11-01", [])).toEqual([]);
+});
+
+// himalaya 3 refuses a query past 1,024 characters whole (its SEARCH spec, §8.3).
+test("ids fill a query to the limit himalaya sets, and the rest go in the next", () => {
+  const id = (n: number, length: number): string => `N${String(n).padStart(length - 1, "0")}`;
+  for (const length of [6, 11, 19, 40]) {
+    const ids = Array.from({ length: 100 }, (_, n) => id(n, length));
+    const queries = bodyQueries("2026-11-01", ids);
+    const room = ` or body:"${ids[0]}"`.length;
+    expect(queries.every((q) => q.length <= 1024)).toBe(true);
+    expect(queries.slice(0, -1).every((q) => q.length + room > 1024)).toBe(true);
+    expect(queries.flatMap((q) => [...q.matchAll(/body:"([^"]+)"/g)].map((m) => m[1]!))).toEqual(ids);
+  }
+
+  // Fifty-six ids of seven characters make a query of 1,024 exactly; one character more is one too many.
+  const seven = Array.from({ length: 56 }, (_, n) => id(n, 7));
+  expect(bodyQueries("2026-11-01", seven).map((q) => q.length)).toEqual([1024]);
+  expect(bodyQueries("2026-11-01", [...seven.slice(1), id(0, 8)])).toHaveLength(2);
+
+  expect(bodyQueries("2026-11-01", ["N".repeat(41)])).toEqual([]);
 });
 
 const page = (from: number, count: number): Envelope[] =>
@@ -186,7 +205,7 @@ test("an impossible date is refused, not rolled over", () => {
 
 test("a date in another shape is refused", () => {
   expect(() => windowQuery("01-11-2026")).toThrow("YYYY-MM-DD");
-  expect(() => bodyQuery("2026-11-01 or subject x", ["M0000000001"])).toThrow("YYYY-MM-DD");
+  expect(() => bodyQueries("2026-11-01 or subject x", ["M0000000001"])).toThrow("YYYY-MM-DD");
 });
 
 test("one message in two mailboxes of an account is listed once, from the first mailbox", () => {

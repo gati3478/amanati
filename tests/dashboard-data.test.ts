@@ -584,12 +584,13 @@ describe("what needs the user: status's whole list", () => {
     expect(JSON.stringify(d)).not.toContain("Jane");
   });
 
-  test("two mails naming one order are one row, and an order mailed before the search's 30 days is none", () => {
-    const again = { ...order("1001"), order: "mail.brandname.com #1001", from: "orders@mail.brandname.com" };
-    const old = { ...order("1004"), date: "2026-10-01 09:00+00:00" };
-    const d = buildDashboard(input({ mail: { at: "2026-11-17T17:00:00Z", unfiled: [order("1001"), again, old] } }));
-    expect(d.todo.rows.filter((r) => r.kind === "unfiled-mail")).toEqual([
-      { kind: "unfiled-mail", label: "brandname.com #1001", text: "shipped, not filed (mail of 12 Nov)" },
+  test("an order is a to-do however old its mail, and one added by hand says no day", () => {
+    const old = { ...order("1004"), date: "2026-08-01 09:00+00:00" };
+    const added = { ...order("1005"), from: "@brandname.com", fromName: "", subject: "added by hand", date: "", account: "" };
+    const d = buildDashboard(input({ mail: { at: "2026-11-17T17:00:00Z", unfiled: [old, added] } }));
+    expect(d.todo.rows).toEqual([
+      { kind: "unfiled-mail", label: "brandname.com #1004", text: "shipped, not filed (mail of 1 Aug)" },
+      { kind: "unshipped", label: "brandname.com #1005", text: "not shipped yet" },
     ]);
   });
 

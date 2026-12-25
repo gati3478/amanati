@@ -5,6 +5,7 @@ import type { Dismissal, LedgerEntry } from "../ledger/ledger-format.ts";
 import { parseKey } from "../core/order.ts";
 import { AMAZON_BRAND, HOSTNAME, hasWordRun, isMailRelay, isUnder, MIN_BRAND, relayNames, shopBrand } from "../core/shop.ts";
 import { plain } from "../core/plain.ts";
+import { saysShipped, subjectMatches } from "./mail-words.ts";
 
 // An order whose mail names it, not in the ledger and not dismissed.
 // `from`, `fromName` and `subject` as `mail.ts find` read them, so a later status reads the mail
@@ -30,7 +31,7 @@ export type Marked = Found & { orders: string[]; filed: number[]; settled: boole
 // Amazon's "111-1234567-1234567", or an id after "#" with a digit in it and four characters or more:
 // "#M0000000001", "#MPR-0000001"; not "#12" ("issue #12").
 const AMAZON_ORDER = /\b\d{3}-\d{7}-\d{7}\b/g;
-const AMAZON_ID = /^\d{3}-\d{7}-\d{7}$/;
+export const AMAZON_ID = /^\d{3}-\d{7}-\d{7}$/;
 const HASH_ORDER = /#([A-Z0-9][A-Z0-9-]{3,})\b/gi;
 const HAS_DIGIT = /\d/;
 
@@ -151,8 +152,20 @@ function namesShop(f: Found, host: string, id: string): boolean {
   return relayed || hasWordRun(`${f.from} ${f.fromName} ${f.subject}`, brand);
 }
 
+// What two mails of one order say together: the newer, unless it holds no word of an order or its
+// shipping (a survey, found by the order's number) and the older said it shipped. Of a mail with no
+// day and another, `b` is the newer: a search lists such a mail last. An order added by hand (no
+// account) has no mail, so it is the older of any two.
+export function lastWord(a: UnfiledOrder, b: UnfiledOrder): UnfiledOrder {
+  const [older, newer] = b.account === "" || Date.parse(b.date) < Date.parse(a.date) ? [b, a] : [a, b];
+  return saysShipped(older.subject) && !subjectMatches(newer.subject) ? older : newer;
+}
+
+// An order mail names a few orders; one naming thousands is junk, and each would wait until dismissed.
+const UNFILED_PER_MAIL = 20;
+
 // Each message with its orders and the parcels filed for them; and the orders no parcel holds and
-// no dismissal (of the order or its sender) silences, once each per shop (an Amazon order once, whichever Amazon address sent it).
+// no dismissal (of the order or its sender) silences, once for each host that mailed about it.
 export function markFound(
   found: Found[],
   ledger: Map<string, LedgerEntry>,
@@ -177,7 +190,8 @@ export function markFound(
   const fromSilenced = (host: string): boolean => silencedHosts.some((s) => isUnder(host, s));
   const parcelsFor = (f: Found, id: string): number[] =>
     (filedAs.get(id) ?? []).filter((x) => namesShop(f, x.host, id)).map((x) => x.parcel);
-  const isSilenced = (f: Found, id: string): boolean => silences.some((s) => s.id === id && namesShop(f, s.host, id));
+  const isSilenced = (f: Found, id: string): boolean =>
+    silences.some((s) => s.id === id && (s.host === senderHost(f.from) || namesShop(f, s.host, id)));
 
   const hosts = found.map((f) => senderHost(f.from));
   const messages = found.map((f, i): Marked => {
@@ -194,19 +208,11 @@ export function markFound(
       continue;
     }
 
-    for (const o of m.orders.filter((x) => !parcelsFor(m, x).length && !isSilenced(m, x))) {
+    for (const o of m.orders.filter((x) => !parcelsFor(m, x).length && !isSilenced(m, x)).slice(0, UNFILED_PER_MAIL)) {
       const order = `${host} #${o}`;
-      // The messages come oldest first: an order keeps the name its first mail gave it (an Amazon
-      // order's host), and is otherwise its newest mail, whose day is the order's.
-      const once = AMAZON_ID.test(o) ? o : order;
-      unfiled.set(once, {
-        order: unfiled.get(once)?.order ?? order,
-        from: m.from,
-        fromName: m.fromName,
-        subject: plainSubject(m.subject),
-        date: m.date,
-        account: m.account,
-      });
+      const before = unfiled.get(order);
+      const said = { order, from: m.from, fromName: m.fromName, subject: plainSubject(m.subject), date: m.date, account: m.account };
+      unfiled.set(order, before ? lastWord(before, said) : said);
     }
   }
 

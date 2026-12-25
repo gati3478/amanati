@@ -100,9 +100,9 @@ describe("an add-on's source of status items", () => {
     };
     const { items } = storedItems(state, now, undefined, [MAIL, NOTES, DASHBOARD]);
     expect(rank(items).map((i) => [i.kind, i.text])).toEqual([
-      ["unfiled-mail", "shipped, not filed"],
+      ["unfiled-mail", "shipped, not filed (mail of 16 Nov)"],
       ["notes", "which month?"],
-      ["unshipped", "not shipped yet"],
+      ["unshipped", "not shipped yet (mail of 16 Nov)"],
     ]);
   });
 

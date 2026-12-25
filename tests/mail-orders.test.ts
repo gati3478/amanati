@@ -255,7 +255,15 @@ test("a brand under three letters names the shop only as the sender's own", () =
   expect(messages.map((m) => m.settled)).toEqual([true, false]);
 });
 
-test("one Amazon order is one unfiled order, whichever Amazon address mails it", () => {
+// A security review, 25-12-2026: 20,000 orders of one junk mail made every later status 100 seconds slower.
+test("one mail raises at most its first twenty unfiled orders, those filed not counted", () => {
+  const ids = Array.from({ length: 500 }, (_, n) => `AB${1000 + n}`);
+  const named = { ...mail("1", "orders@shop.example", "", "Your orders"), bodyOrders: ["1001", ...ids] };
+  const { unfiled } = markFound([named], filedAt("shop.example #1001 /1"), []);
+  expect(unfiled.map((u) => u.order)).toEqual(ids.slice(0, 20).map((id) => `shop.example #${id}`));
+});
+
+test("an Amazon order is an unfiled order of each address that mails it, as any order is", () => {
   const id = "111-0000000-0000001";
   const { unfiled } = markFound(
     [
@@ -265,7 +273,7 @@ test("one Amazon order is one unfiled order, whichever Amazon address mails it",
     new Map(),
     [],
   );
-  expect(unfiled.map((u) => u.order)).toEqual([`amazon.com #${id}`]);
+  expect(unfiled.map((u) => u.order)).toEqual([`amazon.com #${id}`, `marketplace.amazon.com #${id}`]);
 });
 
 test("a stored order is read again as find read it: settled once filed, by its display name or a brand late in the subject", () => {

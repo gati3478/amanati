@@ -20,7 +20,7 @@ import {
   storedItems,
   type Item,
 } from "../plugin/skills/amanati/scripts/core/status-items.ts";
-import { saysShipped } from "../plugin/skills/amanati/scripts/mail/mail-search.ts";
+import { saysShipped } from "../plugin/skills/amanati/scripts/mail/mail-words.ts";
 
 const view = (id: number, over: Partial<ParcelView> = {}): ParcelView => ({
   forwarder: "boxette",
@@ -358,10 +358,26 @@ describe("the whole list", () => {
   const now = Date.parse("2026-11-17T12:00:00Z");
   const fresh = "2026-11-17T09:00:00Z";
 
-  test("a stored order is shown only from the month before its search, and once however many senders named it", () => {
-    const mailed = (order: string, date: string, from = "o@a.com") => ({
+  test("an order that two of a shop's hosts mailed about is named once", () => {
+    const mailed = { fromName: "", subject: "Your order", date: "2026-11-12 09:00+00:00", account: "mail" };
+    const hosts = ["amazon.com", "marketplace.amazon.com"];
+    const unfiled = hosts.map((h) => ({ ...mailed, order: `${h} #111-0000001-0000001`, from: `x@${h}` }));
+    expect(storedItems({ mail: { at: fresh, unfiled } }, now).items.map((i) => i.name)).toEqual(["amazon.com #111-0000001-0000001"]);
+  });
+
+  // A sender writes that header, and an order is kept until it is filed: one such mail would stop
+  // every later status (a security review, 25-12-2026).
+  test("a mail dated before or past any mail says no day and stops nothing", () => {
+    for (const date of ["+275760-09-12T23:00:00Z", "10000-01-01 09:00+00:00", "-271821-04-20T00:00:00Z", "1969-12-31 09:00+00:00"]) {
+      const u = { order: "a.com #AB1001", from: "x@a.com", fromName: "", subject: "Your order", date, account: "mail" };
+      expect(storedItems({ mail: { at: fresh, unfiled: [u] } }, now).items[0]).toMatchObject({ text: "not shipped yet", since: null });
+    }
+  });
+
+  test("a stored order is shown however old its mail, whose day is Tbilisi's; one with no day says none", () => {
+    const mailed = (order: string, date: string) => ({
       order,
-      from,
+      from: "o@a.com",
       fromName: "",
       subject: "Order shipped",
       date,
@@ -371,18 +387,16 @@ describe("the whole list", () => {
       mail: {
         at: fresh,
         unfiled: [
-          mailed("a.com #OLD", "2026-10-16 09:00+00:00"),
-          mailed("a.com #EDGE", "2026-10-17 09:00+00:00"),
-          mailed("a.com #9", "2026-11-12 09:00+00:00"),
-          mailed("mail.a.com #9", "2026-11-13 09:00+00:00", "o@mail.a.com"),
+          mailed("a.com #OLD", "2026-08-16 09:00+00:00"),
+          mailed("a.com #NIGHT", "2026-11-12 21:30+00:00"),
           mailed("a.com #NODATE", ""),
         ],
       },
     };
-    expect(storedItems(state, now).items.map((i) => [i.name, i.since])).toEqual([
-      ["a.com #EDGE", "2026-10-17"],
-      ["a.com #9", "2026-11-12"],
-      ["a.com #NODATE", ""],
+    expect(storedItems(state, now).items.map((i) => [i.name, i.text, i.since])).toEqual([
+      ["a.com #OLD", "shipped, not filed (mail of 16 Aug)", "2026-08-16"],
+      ["a.com #NIGHT", "shipped, not filed (mail of 13 Nov)", "2026-11-13"],
+      ["a.com #NODATE", "shipped, not filed", null],
     ]);
   });
 
@@ -492,7 +506,7 @@ describe("what reaches status is current and plain", () => {
     };
     const { items } = storedItems(state, now, (u) => u.order !== "a.com #9");
     expect(items.map(itemLine)).toEqual([
-      'b.com #8: shipped, not filed — "Order shipped": file it, or `ledger.ts dismiss "b.com #8" --reason …`',
+      'b.com #8: shipped, not filed (mail of 17 Nov) — "Order shipped": file it, or `ledger.ts dismiss "b.com #8" --reason …`',
     ]);
   });
 
@@ -513,7 +527,7 @@ describe("what reaches status is current and plain", () => {
       },
     };
     expect(itemLine(storedItems(state, now).items[0]!)).toBe(
-      'Brand Name #1234 (via squarespace.info): shipped, not filed — "Order shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #1234" --reason …`',
+      'Brand Name #1234 (via squarespace.info): shipped, not filed (mail of 17 Nov) — "Order shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #1234" --reason …`',
     );
   });
 
@@ -570,7 +584,7 @@ describe("what reaches status is current and plain", () => {
       },
     };
     expect(itemLine(storedItems(state, now).items[0]!)).toBe(
-      'Brand Name #PD1 (via getpurpledot.com): shipped, not filed — "Your pre-order has shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #PD1" --reason …`',
+      'Brand Name #PD1 (via getpurpledot.com): shipped, not filed (mail of 17 Nov) — "Your pre-order has shipped": file it under the shop\'s own site, which its invoice names, or `ledger.ts dismiss "<that site> #PD1" --reason …`',
     );
   });
 

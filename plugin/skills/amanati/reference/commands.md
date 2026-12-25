@@ -31,6 +31,7 @@ $S/usa2georgia.ts comment               # each parcel on its way with the commen
 $S/boxette.ts login                     # signs in and caches the token; prints where, never the token
 $S/boxette.ts categories [--refresh]    # Boxette's category list; --refresh reads it again into the cache
 $S/ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; a parcel as status prints it, camex:2000000 (a bare id only with one forwarder)
+$S/ledger.ts wait "shop #order"         # status waits on an order the user names, whose mail is gone or was never found
 $S/mail.ts eml <account> <mailbox> <id> <out.eml>          # one raw message
 $S/mail.ts pdf <in.eml> <out.pdf>                           # a saved message, printed
 $S/mail.ts inbox <account> <query>                          # the inbox's matches, for archive (an opted-in mailbox only)
@@ -64,4 +65,4 @@ A parcel added without tracking, or one Boxette added itself on arrival (`NOT DE
 
 ## Where the files are
 
-- `~/.config/amanati/profile.toml` — every per-user value, written and added to by `setup.ts` (`reference/setup.md`). `~/.local/share/amanati/ledger.jsonl` — parcels ↔ order lines, and dismissals (`reference/ledger.md`). `~/.cache/amanati/` — what can be rebuilt: Boxette's token, Camex's session, himalaya's config, a Proton Pass token's session, refreshed categories, the order ids each mail's body named, and `state.json`, the last results `status` reads. They follow `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` when set. The data the scripts write (plans, exports, mail, invoices, the ledger, the cache) is created readable by the user alone.
+- `~/.config/amanati/profile.toml` — every per-user value, written and added to by `setup.ts` (`reference/setup.md`). `~/.local/share/amanati/ledger.jsonl` — parcels ↔ order lines, and dismissals, with `waiting.json` beside it, the orders `status` waits on (`reference/ledger.md`). `~/.cache/amanati/` — what can be rebuilt: Boxette's token, Camex's session, himalaya's config, a Proton Pass token's session, refreshed categories, the order ids each mail's body named, and `state.json`, the last results `status` reads. They follow `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` when set. The data the scripts write (plans, exports, mail, invoices, the ledger, the cache) is created readable by the user alone.
