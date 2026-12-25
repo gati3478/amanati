@@ -216,10 +216,11 @@ describe("agy's hook", () => {
 // its start, as the real one had, each ran `echo camex.ts --yes` unasked).
 describe("a gate whose bun fails", () => {
   const SYSTEM = "/usr/bin:/bin";
-  // Dies as bun did (SIGTRAP), part of an answer out, its input read or not.
+  // Killed by a signal, as bun was, part of an answer out, its input read or not. Not by bun's own
+  // SIGTRAP: Linux dumps core on it, slowly enough to run a test out of time.
   const crashing = (first: string): string => {
     const dir = tempDir();
-    fakeBin(dir, "bun", `${first}printf '{"hook'; kill -TRAP $$`);
+    fakeBin(dir, "bun", `${first}printf '{"hook'; kill -KILL $$`);
     return `${dir}:${SYSTEM}`;
   };
   const BUNS: [string, () => string][] = [
