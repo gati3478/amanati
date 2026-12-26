@@ -83,7 +83,10 @@ export async function writeDashboard(
   const of = (kind: Secret["kind"], values: (string | null)[]): Secret[] =>
     values.filter((v): v is string => v !== null).map((value) => ({ kind, value }));
   const secrets = [
-    ...of("track code", [...input.parcels.map((p) => p.track), ...[...input.ledger.values()].map((e) => e.trackCode)]),
+    ...of("track code", [
+      ...input.parcels.flatMap((p) => [p.track, p.alias ?? null]),
+      ...[...input.ledger.values()].map((e) => e.trackCode),
+    ]),
     ...of("room code", [...rooms.flat(), ...profile.forwarders.flatMap((f) => f.roomCodes)]),
     ...of(
       "mailbox login",

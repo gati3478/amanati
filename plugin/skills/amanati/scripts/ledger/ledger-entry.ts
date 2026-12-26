@@ -91,7 +91,7 @@ export function ledgerAddRefusal(
 
   const sum = input.lines.reduce((t, l) => t + (l.declared ?? 0), 0);
   if (input.fromFiling && !listsAs(declared, sum, keeps)) {
-    return `the lines declare ${formatMoney(sum, currency)} in all, but ${name} has parcel ${input.parcel} at ${formatMoney(declared, currency)}: check the entry against \`show ${input.parcel}\``;
+    return `the lines declare ${formatMoney(sum, currency)} in all, but ${name} has parcel ${input.parcel} at ${formatMoney(declared, currency)}: check the entry against the parcel there`;
   }
 
   return null;
@@ -105,7 +105,7 @@ export function ledgerMismatches(e: LedgerEntry, v: ParcelView | undefined, name
   }
 
   const out: string[] = [];
-  if (v.track !== e.trackCode && !sameTrack(v.track, e.trackCode)) {
+  if (v.track !== e.trackCode && ![v.track, v.alias ?? null].some((code) => sameTrack(code, e.trackCode))) {
     out.push(`parcel ${e.parcel}'s track code is ${v.track ?? "none"} on ${name}`);
   }
 

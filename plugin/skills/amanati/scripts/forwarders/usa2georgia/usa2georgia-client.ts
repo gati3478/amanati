@@ -7,7 +7,8 @@
 // Auth: POST auth/login {email, password} -> data.tokens.accessToken, sent as "Authorization:
 // Bearer" (the web app sends the same token as a cookie). The login is read from the profile's
 // password manager (secrets.ts). The token lives in this object only, for one run: it lasts half an
-// hour, nothing is cached, and signing in here does not sign the browser out.
+// hour, nothing is cached, and a second sign-in does not end the first (seen 26-12-2026, between two
+// of this file's; the web app's own session was not watched).
 
 import type { Secrets } from "../../managers/credentials.ts";
 import { AmbiguousWrite, ParcelError, Refusal } from "../../core/errors.ts";
@@ -21,12 +22,15 @@ import {
   PAGE,
   parseCodes,
   parseComment,
+  parseCustoms,
   parseFlights,
   parsePage,
   parseReading,
   parseShops,
   parseStored,
   U2G_NAME,
+  type CustomsGroup,
+  type CustomsRequest,
   type Flight,
   type Read,
   type Shop,
@@ -43,6 +47,8 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_SERVER_ERROR = 500;
 const MS_PER_S = 1_000;
 const HTTP_UNAUTHORIZED = 401;
+// The most customs requests one answer gives, whatever it is asked for.
+const CUSTOMS_PAGE = 50;
 // A list of parcels on their way longer than this is not one: the paging went wrong.
 const MAX_PAGES = 20;
 const JSON_HEADERS = { "Content-Type": "application/json", Accept: "application/json" };
@@ -189,6 +195,36 @@ export class Usa2Georgia {
     return parseFlights(await this.get("shipments/hawb/list"));
   }
 
+  // What customs asks and has not settled. The page for it is one of the account's features, asked first
+  // as the web app does. An answer counts every group: the second is read unless the first counts none.
+  // Customs seldom asks anything, so a read that fails is `unread`, beside what was read before it, and
+  // never the end of a list of parcels.
+  async customsRequests(): Promise<{ requests: CustomsRequest[]; unread: string | null }> {
+    const requests: CustomsRequest[] = [];
+    const read = async (group: CustomsGroup): Promise<unknown> => {
+      const data = await this.get(`customs/requests?group=${group}&offset=0&limit=${CUSTOMS_PAGE}`);
+      requests.push(...parseCustoms(data, group));
+      return data;
+    };
+    try {
+      const features = ((await this.get("features")) as { features?: { customsRequests?: unknown } } | null)?.features;
+      if (features?.customsRequests !== false) {
+        const { counts } = (await read("waiting")) as { counts?: { checking?: unknown } };
+        if (counts?.checking !== 0) {
+          await read("checking");
+        }
+      }
+    } catch (e) {
+      if (!(e instanceof ParcelError)) {
+        throw e;
+      }
+
+      return { requests, unread: e.message };
+    }
+
+    return { requests, unread: null };
+  }
+
   // Whether the account owes anything: `payable` of its balance, "0.00" when nothing is.
   async owes(): Promise<boolean> {
     const payable = ((await this.get("startup?include=balance")) as { balance?: { payable?: unknown } } | null)?.balance?.payable;
@@ -214,7 +250,7 @@ export class Usa2Georgia {
     return parseCodes(await this.get("descriptions", { "Accept-Language": "en" }));
   }
 
-  // The site's shops whose name holds `filter`.
+  // The site's shops whose name starts with `filter`.
   async shops(filter: string): Promise<Shop[]> {
     return parseShops(await this.get(`shippers?filter=${encodeURIComponent(filter)}`));
   }

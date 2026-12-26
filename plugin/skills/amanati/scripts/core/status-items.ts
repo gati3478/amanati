@@ -1,11 +1,11 @@
 // status-items.ts — what needs the user, as items `status` prints most urgent first: from the
 // forwarders' parcel views, the ledger and its dismissals, and what the commands last found. Pure.
 
-import { DAY_MS, daysSince, shortDay, tbilisiDay, tbilisiTime } from "./calendar.ts";
+import { DAY_MS, daysSince, shortDay, sinceDay, tbilisiDay, tbilisiTime } from "./calendar.ts";
 import { nearLimitWarning, neighbourWarnings, type Line300 } from "./customs.ts";
 import { ledgerId, type Dismissal, type LedgerEntry } from "../ledger/ledger-format.ts";
 import { isMailRelay, shopBrand, shopHost, siteOf } from "./shop.ts";
-import { flightGroups, isWaiting, neighboursOf, type ParcelView } from "./parcel.ts";
+import { flightGroups, isWaiting, neighboursOf, type ParcelView, UNSAID_ASK } from "./parcel.ts";
 import { normalizeStored, sameTrack, trackSuffix } from "./track.ts";
 import { carrierOf, type Handoff } from "./carriers.ts";
 import { plain, prose } from "./plain.ts";
@@ -152,7 +152,7 @@ function handedOnOf(v: ParcelView, ledger: Map<string, LedgerEntry>, handoffs: H
     const shop = orders[0]!.replace(ORDER_ID, "");
     const command = v.handoffCommand!.replace("{id}", String(v.id)).replace("{advance}", String(e.parcel));
     return {
-      text: `arrived as ${ledgerId(e.forwarder, e.parcel)} (${orders.join(", ")}), which ${h.carrier} handed to ${h.nextCarrier ? plain(h.nextCarrier, SHOP_MAX) : "another carrier"} under this code`,
+      text: `arrived as ${ledgerId(e.forwarder, e.parcel)} (${orders.join(", ")}), which ${h.carrier} handed to ${spoken(h.nextCarrier ?? "", SHOP_MAX) || "another carrier"} under this code`,
       hint: `build its spec from ${shop}'s order mail (\`mail.ts find --from ${shop}\`), then \`${command}\` (a preview until --yes)`,
       was: { forwarder: e.forwarder, parcel: e.parcel },
     };
@@ -224,9 +224,26 @@ function advanceOf(v: ParcelView, ledger: Map<string, LedgerEntry>): number | nu
   return e?.parcel ?? null;
 }
 
-// Outside text in an item: an add-on's note, a forwarder's shop name.
+// Outside text in an item: an add-on's note, a forwarder's shop name, what customs asks.
 const NOTE_MAX = 300;
 const SHOP_MAX = 60;
+const ASKS_MAX = 120;
+
+// Outside text in an item's name or text: each dash is a comma, since one would start the line's part
+// for the agent alone (itemLine).
+const spoken = (text: string, max: number): string =>
+  plain(
+    plain(text, Infinity)
+      .split(/\s*\u2014\s*/)
+      .filter(Boolean)
+      .join(", "),
+    max,
+  );
+
+// Of a parcel customs holds, alone or followed by what it asks.
+export const HELD_AT_CUSTOMS = "held at customs";
+const heldText = (asks: ParcelView["customsAsks"]): string =>
+  asks ? `${HELD_AT_CUSTOMS}: ${spoken(asks.what.join(" \u2014 "), ASKS_MAX) || UNSAID_ASK} (answer it at ${asks.where})` : HELD_AT_CUSTOMS;
 
 // How long a parcel may sit in a stage before status asks about it (design call, 17-11-2026).
 export const STAGE_AGE_DAYS: Readonly<Record<string, number>> = { expected: 21, warehouse: 7 };
@@ -240,14 +257,17 @@ export const FRESH_MS = DAY_MS;
 export const OLD = " old — ";
 
 // A parcel the ledger lacks has no order to name it by: its number, and the shop as the forwarder has it.
-const numbered = (v: ParcelView): string => `parcel ${v.id}${v.shop ? ` (${plain(v.shop, SHOP_MAX)})` : ""}`;
+const numbered = (v: ParcelView): string => {
+  const shop = spoken(v.shop ?? "", SHOP_MAX);
+  return `parcel ${v.id}${shop ? ` (${shop})` : ""}`;
+};
 
 // "a.com …2075": the shop and the track code's last four digits. `named` gives a shop's host a
 // better name where one is known (the dashboard's: an add-on's label); never a guessed one.
 export const parcelLabel = (v: ParcelView, named: (host: string) => string | undefined = () => undefined): string => {
   const host = shopHost(v.shop);
   const suffix = v.track ? trackSuffix(v.track) : null;
-  const shop = named(host) ?? (host || `parcel ${v.id}`);
+  const shop = named(host) ?? (spoken(host, SHOP_MAX) || `parcel ${v.id}`);
   return suffix ? `${shop} …${suffix}` : shop;
 };
 const label: Namer = (v) => parcelLabel(v);
@@ -272,7 +292,9 @@ export function parcelItems(
       items.push({ kind, name, text, hint, since: v.since, of });
     };
     if (v.heldAtCustoms) {
-      push("customs", "held at customs");
+      push("customs", heldText(v.customsAsks));
+    } else if (v.customsUnread) {
+      push("customs", `what customs asks could not be read: look at ${v.customsUnread.where}`, prose(v.customsUnread.why, NOTE_MAX));
     }
 
     if (v.notDeclared) {
@@ -285,7 +307,7 @@ export function parcelItems(
     if (v.stage === "arrived" && v.freightPaid !== true) {
       push("pay-freight", "in Tbilisi with freight unpaid");
     } else if (v.readyForPickup) {
-      push("pick-up", `ready for pick-up${v.since ? ` since ${shortDay(v.since)}` : ""}`);
+      push("pick-up", `ready for pick-up${v.since ? ` ${sinceDay(v.since, now)}` : ""}`);
     }
 
     const limit = ages[v.stage];
@@ -342,7 +364,7 @@ export function unfiledItem(u: UnfiledOrder): Item {
   }
 
   // A sender whose display name is its address names no shop.
-  const shop = (u.fromName.includes("@") ? "" : plain(u.fromName.replace(VIA, ""), SHOP_MAX)) || "the shop";
+  const shop = (u.fromName.includes("@") ? "" : spoken(u.fromName.replace(VIA, ""), SHOP_MAX)) || "the shop";
   return item(
     `${shop} #${id} (via ${host})`,
     `file it under the shop's own site${shipped ? ", which its invoice names" : when}, or \`ledger.ts dismiss "<that site> #${id}" --reason …\``,

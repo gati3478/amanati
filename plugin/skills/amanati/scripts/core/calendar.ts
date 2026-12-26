@@ -53,6 +53,9 @@ export function shortDay(day: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${day}T00:00:00Z`));
 }
 
+// "since 15 Nov" for the day "2026-11-15", or "from 15 Nov" while that day is still to come.
+export const sinceDay = (day: string, now: number): string => `${daysSince(day, now) < 0 ? "from" : "since"} ${shortDay(day)}`;
+
 // "15 Nov 2026" for the day "2026-11-15".
 export function fullDay(day: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(

@@ -63,12 +63,15 @@ const parcel = (over: Partial<U2gParcel> = {}): U2gParcel => ({
   id: 20000001,
   stage: "expected",
   track: TRACK,
+  alias: null,
   shop: "books.example",
+  comment: null,
   priced: true,
   declared: 3900,
   currency: "USD",
   origin: "DELAWARE",
   flight: null,
+  shipment: null,
   ...over,
 });
 const STORED: Stored = { shop: "books.example", items: [{ code: "4901", unitPrice: 3900, unitCount: 1 }] };
@@ -312,12 +315,55 @@ describe("a filing's plan", () => {
   test("refused: no track code, one already in the account (either form of a USPS code), a create without an invoice", () => {
     refused(raw([{ price: 39 }], { trackCode: undefined }), "USA2Georgia takes no new parcel without a track code");
     refused(raw(), `track code ${TRACK} is already on parcel 20000005: \`update 20000005\` instead`, {
-      parcels: [parcel({ id: 20000005, stage: "delivered" })],
+      parcels: [parcel({ id: 20000005 })],
     });
     refused(raw([{ price: 39 }], { trackCode: "9400100000000000000017" }), /already on parcel 20000001/, {
       parcels: [parcel({ track: "420197209400100000000000000017" })],
     });
     refused(raw([{ price: 39 }], { invoice: null }), "create needs an invoice file");
+  });
+
+  test("a parcel already holding the track code is sent to `update` only where `update` would take it", () => {
+    // Of those it would take, only one at the warehouse the order's money names: a parcel's warehouse is fixed.
+    const twin = (over: Partial<U2gParcel>) => {
+      try {
+        plan(raw(), { parcels: [parcel({ id: 20000005, ...over })] });
+      } catch (e) {
+        return (e as Error).message.replace(`track code ${TRACK} is already on parcel 20000005`, "");
+      }
+
+      return "filed";
+    };
+    expect([
+      twin({}),
+      twin({ stage: "warehouse", priced: false, declared: null }),
+      twin({ stage: "warehouse" }),
+      twin({ stage: "delivered" }),
+      twin({ origin: "GREECE", currency: "EUR" }),
+      twin({ origin: "TURKEY", currency: null, priced: false, declared: null }),
+    ]).toEqual([
+      ": `update 20000005` instead",
+      ": `update 20000005` instead",
+      ", warehouse and declared",
+      ", delivered and declared",
+      ", at its GREECE warehouse",
+      ", at its TURKEY warehouse",
+    ]);
+  });
+
+  test("a parcel's second track code is its own too: no order is added again under it, and an update's spec may give either", () => {
+    const second = "9400100000000000000017";
+    const two = parcel({ alias: second });
+    refused(raw([{ price: 39 }], { trackCode: second }), `track code ${second} is already on parcel 20000001`, { parcels: [two] });
+    refused(raw([{ price: 39 }], { trackCode: `42019720${second}` }), "already on parcel 20000001", { parcels: [two] });
+    expect(plan(raw([{ price: 39 }], { trackCode: second }), updating(two)).trackCode).toBe(TRACK);
+    refused(
+      raw([{ price: 39 }], { trackCode: "TBA000000000008" }),
+      `parcel 20000001's track code is ${TRACK}: no call changes it`,
+      updating(two),
+    );
+    // One the site lists with no main code is known by the second.
+    expect(plan(raw([{ price: 39 }], { trackCode: undefined }), updating(parcel({ track: null, alias: second }))).trackCode).toBe(second);
   });
 
   test("update: a parcel still expected is declared again; its track code is its own, and what differs is listed", () => {
@@ -437,10 +483,13 @@ describe("a parcel's comment", () => {
     );
   });
 
-  test("written only where the parcel has none: the same text is already set, any other is the user's and kept", () => {
-    expect([commentAction(null, "x"), commentAction("x", "x"), commentAction("mine", "x")]).toEqual([
+  test("written where the parcel has none or one an earlier filing gave it; the same text is already set, any other is the user's and kept", () => {
+    const written = new Set(["x", "old x"]);
+    expect([null, "x", "old x", "old x, for mum", "mine"].map((current) => commentAction(current, "x", written))).toEqual([
       "write",
       "already set",
+      "replace (ours)",
+      "kept (yours)",
       "kept (yours)",
     ]);
   });
@@ -506,7 +555,7 @@ describe("the command", () => {
       spec,
       entries,
       writes,
-      run: (args: string[]) => runScript("usa2georgia.ts", args, env),
+      run: (args: string[], script = "usa2georgia.ts") => runScript(script, args, env),
       start: (args: string[]) =>
         Bun.spawn([process.execPath, ...BUN_FLAGS, join(SCRIPTS, "usa2georgia.ts"), ...args], { env, stdout: "ignore", stderr: "ignore" }),
     };
@@ -827,7 +876,7 @@ describe("the command", () => {
     );
   });
 
-  test("a parcel never declared is declared by update at any stage, and nothing of it is read first: what the site answers for one is not known", async () => {
+  test("a parcel never declared is declared by update at any stage, and nothing of it is read first: it holds nothing", async () => {
     const s = setup(
       site({
         inTransit: [{ hawb: "H0000001", packages: [{ packageId: 20000003, tracking: TRACK, shipperName: "", price: null }] }],
@@ -931,6 +980,103 @@ describe("the command", () => {
     expect(s.state.comments?.[20000001]).toBe("for mum");
   });
 
+  const TEA = (qty: number) => raw([{ price: 39, qty, title: "Tea" }], { invoice: null });
+  test("a corrected filing replaces the comment an earlier one wrote, and says what it replaced; one the user has changed since is kept", async () => {
+    const start = () =>
+      setup(
+        site({
+          awaiting: [WAITING],
+          declarations: { 20000001: { shipper: "books.example", products: [{ code: 4901, unitPrice: 39, unitCount: 1 }] } },
+        }),
+      );
+    const s = start();
+    await s.run(["update", "20000001", s.spec(TEA(1)), "--yes"]);
+    expect(s.state.comments?.[20000001]).toBe("Tea · books.example #B-1");
+    const r = await s.run(["update", "20000001", s.spec(TEA(3)), "--yes"]);
+    expect([r.code, r.err, s.state.comments?.[20000001]]).toEqual([0, "", "Tea ×3 · books.example #B-1"]);
+    expect(r.out).toContain('comment on file: "Tea ×3 · books.example #B-1", in place of "Tea · books.example #B-1"\n');
+    // The first filing's comment, left on file by a second whose own did not go through, is still ours.
+    s.state.comments![20000001] = "Tea · books.example #B-1";
+    await s.run(["update", "20000001", s.spec(TEA(2)), "--yes"]);
+    expect(s.state.comments![20000001]).toBe("Tea ×2 · books.example #B-1");
+    s.state.comments![20000001] = "Tea ×3 · books.example #B-1, for mum";
+    expect((await s.run(["update", "20000001", s.spec(TEA(3)), "--yes"])).out).toContain("comment kept: the parcel has its own");
+    expect(s.state.comments![20000001]).toBe("Tea ×3 · books.example #B-1, for mum");
+  });
+
+  test("a new parcel the site lists under another code, the one sent its second, is found and declared", async () => {
+    const s = setup(site({ renames: "TBA000000000099" }));
+    const r = await s.run(["create", s.spec(), "--yes"]);
+    expect([r.code, s.entries()]).toMatchObject([0, [{ parcel: NEW_ID, event: "create", trackCode: TRACK }]]);
+    // The entry holds the code that was sent, now the parcel's second: that is no mismatch.
+    const checked = await s.run(["check"], "ledger.ts");
+    expect([checked.code, checked.out]).toEqual([0, "1 entry matches USA2Georgia\n"]);
+  });
+
+  describe("what customs asks, in status", () => {
+    const PARCEL = { packageId: 20000001, tracking: "TBA000000000001", aliasTracking: "9400100000000000000017" };
+    const status = async (over: Partial<FakeU2g>) => {
+      const s = setup(site({ arrived: [{ hawb: "H0000001", packages: [PARCEL] }], ...over }));
+      const r = await s.run([], "status.ts");
+      const file = join(s.dir, ".cache/amanati/dashboard/dashboard.json");
+      return {
+        ...r,
+        lines: r.out.split("\n").filter((l) => l.includes("books.example")),
+        page: existsSync(file) ? readFileSync(file, "utf8") : null,
+      };
+    };
+
+    // Customs seldom asks anything: a read of it that breaks must cost the user no other item, nor pass unsaid.
+    test("a list that fails, or is not one, is said of each parcel on a flight, which is not called ready; the rest is said as ever", async () => {
+      const unread = "books.example …0001: what customs asks could not be read: look at usa2georgia.com/customs-requests — ";
+      for (const [over, why] of [
+        [{ customsBroken: { waiting: "fails" } }, "Server error"],
+        [{ customsBroken: { waiting: "odd" } }, "did not read as expected"],
+        [{ fail: "features" }, "HTTP 500"],
+      ] as const) {
+        const r = await status(over);
+        expect([r.code, r.err, r.lines.length]).toEqual([0, "", 2]);
+        expect(r.lines[0]).toStartWith(`  ${unread}`);
+        expect(r.lines[0]).toContain(why);
+        expect(r.lines[1]).toContain("no order on record");
+        expect(r.page).toContain("what customs asks could not be read: look at usa2georgia.com/customs-requests");
+        expect(r.page).not.toContain("ready for pick-up");
+      }
+    });
+
+    test("what was read before a group failed still holds its parcels", async () => {
+      const r = await status({
+        customs: [{ demands: [{ tracking: PARCEL.tracking }] }],
+        noCounts: true,
+        customsBroken: { checking: "fails" },
+      });
+      expect(r.lines[0]).toContain("held at customs: Revenue Service fee (answer it at");
+    });
+
+    test("a request without its asks still holds its parcels", async () => {
+      expect((await status({ customs: [{}] })).lines[0]).toContain(
+        "books.example …0001: held at customs: a question (answer it at usa2georgia.com/customs-requests)",
+      );
+    });
+
+    // The site's words are not the user's to fix, and one ask must not stop the page.
+    test("words that hold an address or either track code are said by status and left out of the page", async () => {
+      // The last is an address once its invisible character is gone, as it is before it is shown.
+      for (const word of ["customs@rs.example", PARCEL.tracking, PARCEL.aliasTracking, "customs\u00ad@rs.example"]) {
+        const demands = [
+          { title: "A fee", tracking: PARCEL.tracking },
+          { title: `Invoice, ${word}`, tracking: PARCEL.tracking },
+        ];
+        const r = await status({ customs: [{ demands }] });
+        const shown = word.replace("\u00ad", "");
+        expect([r.code, r.err]).toEqual([0, ""]);
+        expect(r.lines[0]).toContain(`held at customs: A fee, Invoice, ${shown} (answer it at`);
+        expect(r.page).toContain("held at customs: A fee, a question (answer it at usa2georgia.com/customs-requests)");
+        expect(r.page).not.toContain(shown);
+      }
+    });
+  });
+
   test("a comment that fails to write or to read is a warning naming `comment --yes`: the filing stands and is recorded", async () => {
     for (const over of [
       { break: { path: `packages/${NEW_ID}/comment`, applied: false } },
@@ -990,6 +1136,30 @@ describe("the command", () => {
       "nothing sent: on the user's yes, run it again with --yes",
     ]);
     expect(s.writes()).toEqual([]);
+    // The lists carry every comment: no parcel is opened for its own.
+    expect(s.fake.requests.filter((q) => /^packages\/\d+$/.test(q.path))).toEqual([]);
+  });
+
+  test("comment --yes replaces one an earlier entry gave; one typed since the lists were read is left and said", async () => {
+    const earlier = [filed(20000001, [["a.example #1 /1", "Pot", 1]]), filed(20000001, [["a.example #1 /1", "Tea", 1]]), ...LEDGER];
+    const state = (over: Partial<FakeU2g> = {}) =>
+      site({ ...structuredClone(BACKFILL), comments: { 20000001: "Tea · a.example #1", 20000002: "Kettle · b.example #2" }, ...over });
+    const only = { awaiting: BACKFILL.awaiting.slice(0, 2) };
+    const s = setup(state(only), earlier);
+    expect((await s.run(["comment"])).out.split("\n")[1]).toBe(
+      '20000001  …1111  "Tea · a.example #1"  "Tea ×2, Cup · a.example #1"  replace (ours)',
+    );
+    expect((await s.run(["comment", "--yes"])).code).toBe(0);
+    expect(s.state.comments).toEqual({ 20000001: "Tea ×2, Cup · a.example #1", 20000002: "Kettle · b.example #2" });
+    const late = setup(state({ ...only, typed: { 20000001: "for mum" } }), earlier);
+    const r = await late.run(["comment", "--yes"]);
+    expect([r.code, late.writes()]).toEqual([0, []]);
+    expect(r.err).toBe(
+      'usa2georgia: warning: parcel 20000001: its comment is "for mum" since the lists were read: nothing written over it\n',
+    );
+    // Typed as ours meanwhile: there is nothing left to write, and it is confirmed.
+    const same = setup(state({ ...only, typed: { 20000001: "Tea ×2, Cup · a.example #1" } }), earlier);
+    expect([(await same.run(["comment", "--yes"])).code, same.writes()]).toEqual([0, []]);
   });
 
   test("comment --yes writes only where none is, reads each back, and says so; one not confirmed stops the run naming `comment`", async () => {

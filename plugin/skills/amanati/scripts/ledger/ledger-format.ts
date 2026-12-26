@@ -160,24 +160,33 @@ function rows(text: string, path: string): Row[] {
   });
 }
 
-// The latest entry per parcel of the ledger's text, keyed "forwarder:parcel"; a parcel whose
-// latest entry is a delete is gone.
-export function latestEntries(text: string, path: string): Map<string, LedgerEntry> {
-  const out = new Map<string, LedgerEntry>();
+// Every entry a parcel was given, oldest first, by parcel, keyed "forwarder:parcel"; a delete ends a
+// parcel and what came before it. The latest is what the parcel holds; an earlier one still says what
+// a filing sent then.
+export function entryHistory(text: string, path: string): Map<string, LedgerEntry[]> {
+  const out = new Map<string, LedgerEntry[]>();
   for (const row of rows(text, path)) {
     if (!("entry" in row)) {
       continue;
     }
 
+    const key = id(row.entry);
+    const before = out.get(key);
     if (row.entry.event === "delete") {
-      out.delete(id(row.entry));
+      out.delete(key);
+    } else if (before) {
+      before.push(row.entry);
     } else {
-      out.set(id(row.entry), row.entry);
+      out.set(key, [row.entry]);
     }
   }
 
   return out;
 }
+
+// The latest entry per parcel, keyed as entryHistory; a parcel whose latest entry is a delete is gone.
+export const latestEntries = (text: string, path: string): Map<string, LedgerEntry> =>
+  new Map([...entryHistory(text, path)].map(([key, entries]) => [key, entries.at(-1)!]));
 
 // The day in Tbilisi each parcel was first recorded, keyed as latestEntries. An update since does not
 // move it, nor does a new id: `arrivalEntries` copies the old one's `at` to the millisecond, so an

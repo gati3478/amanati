@@ -5,6 +5,9 @@ import type { Line300, Neighbour } from "./customs.ts";
 import type { Currency } from "./money.ts";
 import type { AccountAnswer } from "../forwarders/forwarder-table.ts";
 
+// What customs asks, where its words are missing or cannot be shown.
+export const UNSAID_ASK = "a question";
+
 // The stages a forwarder's statuses map to. A status a forwarder adds later keeps its own name
 // (lowercased), so the parcel still shows.
 export const STAGES = ["expected", "warehouse", "transit", "arrived", "delivered"] as const;
@@ -13,12 +16,15 @@ export type ParcelView = {
   forwarder: string; // the profile's [forwarders.<id>]
   id: number; // the forwarder's parcel id
   track: string | null;
+  alias?: string; // a second track code the forwarder holds for it, another carrier's
   shop: string | null; // as the forwarder stores it (a hostname, or a name typed in its web app)
   stage: string; // one of STAGES, or an unknown status's own name
   declared: number | null; // minor units of `currency`; null while not declared
   currency: Currency;
   freightPaid: boolean | null; // null until the forwarder has billed it
   heldAtCustoms: boolean;
+  customsAsks?: { what: string[]; where: string }; // of a held parcel: what customs waits for, in the forwarder's words, and the address of the page that takes the answer
+  customsUnread?: { where: string; why: string }; // whether customs asks anything of it could not be read: the page to look at, and what the read failed on
   notDeclared: boolean; // the forwarder registered it on arrival, with no declaration
   declareHint?: string; // how such a parcel is declared at this forwarder, as status says it
   // At a forwarder that lists a parcel declared in advance under a new id on arrival: the command
@@ -29,7 +35,9 @@ export type ParcelView = {
   handoffCommand?: string;
   splitFlights: boolean; // kept off a flight with same-store parcels
   readyForPickup: boolean;
-  since: string | null; // YYYY-MM-DD the parcel entered its stage, when the forwarder says
+  // YYYY-MM-DD the parcel entered its stage, when the forwarder says. An arrived one's may be the day it is
+  // handed out from, which can be still to come (USA2Georgia's).
+  since: string | null;
   eta?: string; // YYYY-MM-DD the forwarder expects it in Tbilisi, where it gives one (Boxette once flown, USA2Georgia in the air, Camex where its flight's heading says)
   landed?: string; // YYYY-MM-DD it reached Tbilisi, where the forwarder keeps that day
   origin?: string; // where it flies from, for a forwarder with several warehouses: parcels of two origins never share a flight

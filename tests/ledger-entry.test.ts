@@ -120,6 +120,9 @@ describe("ledgerMismatches", () => {
   test("a parcel gone, a track code changed, a declared total changed", () => {
     expect(ledgerMismatches(entry(), undefined, "Boxette")).toEqual(["parcel 7 is no longer in the account (deleted in the web app?)"]);
     expect(ledgerMismatches(entry(), view({ track: "1Z8" }), "Boxette")).toEqual(["parcel 7's track code is 1Z8 on Boxette"]);
+    // Either of a parcel's two codes is its own; an entry without one does not match a parcel without a second.
+    expect(ledgerMismatches(entry(), view({ track: "1Z8", alias: "1Z9" }), "Boxette")).toEqual([]);
+    expect(ledgerMismatches(entry({ trackCode: null }), view({ track: "1Z8" }), "Boxette")).toHaveLength(1);
     expect(ledgerMismatches(entry(), view({ declared: 2100 }), "Boxette")).toEqual(["parcel 7 is declared at $21.00 on Boxette"]);
     expect(ledgerMismatches(entry(), view(), "Boxette")).toEqual([]);
   });

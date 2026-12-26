@@ -13,7 +13,7 @@ import {
   type Dismissal,
   type LedgerEntry,
 } from "../plugin/skills/amanati/scripts/ledger/ledger-format.ts";
-import { appendEntry, readDismissals, readLedger } from "../plugin/skills/amanati/scripts/ledger/ledger-store.ts";
+import { appendEntry, readDismissals, readHistory, readLedger } from "../plugin/skills/amanati/scripts/ledger/ledger-store.ts";
 import { tempDir } from "./harness.ts";
 
 const entry = (over: Partial<LedgerEntry>): LedgerEntry => ({
@@ -134,6 +134,34 @@ describe("ledger", () => {
     expect(() => readLedger(path)).toThrow(
       `ledger ${path}: line 2, its last, is cut short: a write that did not finish — remove that line by hand, then record its filing again`,
     );
+  });
+
+  test("a parcel's history is every entry it was given, oldest first; a delete ends it, and a dismissal is no part of it", () => {
+    const path = join(tempDir(), "ledger.jsonl");
+    expect(readHistory(path).size).toBe(0);
+    appendEntry(path, entry({ parcel: 1 }));
+    appendEntry(path, entry({ parcel: 2 }));
+    appendEntry(path, entry({ parcel: 1, event: "update", declared: 90 }));
+    appendEntry(path, entry({ parcel: 2, event: "delete" }));
+    appendFileSync(
+      path,
+      `${JSON.stringify({ at: "2026-11-17T10:00:00Z", event: "not-filed", forwarder: "boxette", parcel: 1, reason: "x" })}\n`,
+    );
+    expect([...readHistory(path)].map(([k, es]) => [k, es.map((e) => [e.event, e.declared])])).toEqual([
+      [
+        "boxette:1",
+        [
+          ["create", 100],
+          ["update", 90],
+        ],
+      ],
+    ]);
+    appendEntry(path, entry({ parcel: 2, declared: 70 }));
+    expect(
+      readHistory(path)
+        .get("boxette:2")!
+        .map((e) => e.declared),
+    ).toEqual([70]);
   });
 
   test("a whole last line with no line end is read", () => {

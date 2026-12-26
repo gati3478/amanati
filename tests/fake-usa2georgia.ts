@@ -7,18 +7,30 @@
 // uploaded files.
 // Not seen live: a row in the awaiting, warehouse or arrived list. Those are shaped after the
 // in-transit rows, whose fields the site's own script reads in every list.
-// NOT SEEN, any of it: an answer to a write. The three a filing sends (a track code added, a
-// declaration, an invoice upload) answer here as the web app's script reads them: {success, data},
-// the upload's data carrying `order.aiData`. A refusal's status and wording are invented, as is
-// what an undeclared parcel's stored declaration looks like.
-// A parcel's comment, its write (`packages/<id>/comment`) and its field in the parcel's detail
-// (`packages/<id>`), is shaped after the web app's script as read on 26-11-2026: the write was never
-// sent, and the detail was never read live for its comment.
+// Read live on 26-12-2026, over every parcel the account ever received: a row's comment and its
+// second track code (`aliasTracking`), a string each, "" for none; the shop search, which gives the
+// shops whose name starts with the filter, at most 30; a parcel's detail; and the declaration of a
+// parcel never declared, its shipper null and its products empty; the account's features; and what
+// customs asked of its parcels, each request answered. NOT SEEN: a request not settled yet. Its shape here is an answered one's, with the group and the states the web app's script names.
+// NOT SEEN, any of it: an answer to a write, as this file shapes it. The three a filing sends (a
+// track code added, a declaration, an invoice upload) answer here as the web app's script reads them:
+// {success, data}, the upload's data carrying `order.aiData`. A refusal's status and wording are
+// invented. A comment's write (`packages/<id>/comment`) was never sent; its shape is that script's.
 
 import { secret } from "./harness.ts";
 
-export type FakeRow = { packageId: number; tracking?: string; shipperName?: string; price?: string | number | null; country?: string };
-export type FakeShipment = { hawb: string; packages: FakeRow[] };
+export type FakeRow = {
+  packageId: number;
+  tracking?: string;
+  aliasTracking?: string;
+  shipperName?: string;
+  price?: string | number | null;
+  country?: string;
+};
+// `shipment` is its shipment's id, 1 when left out; `group` is read off its asks' states unless given; without `demands` the request has none.
+export type FakeCustoms = { shipment?: number; group?: string; demands?: { title?: string; tracking: string | null; state?: string }[] };
+// `id` is its shipmentId, by default its place in its list from 1 on.
+export type FakeShipment = { id?: number; hawb: string; packages: FakeRow[] };
 
 export type FakeU2g = {
   email: string;
@@ -48,7 +60,13 @@ export type FakeU2g = {
   refuse?: string; // a write's path answered 400 with the API's refusal
   soft?: string; // a write's path answered 200 saying {success: false}, nothing applied
   noStoredAfter?: boolean; // the stored declaration fails to read once a write was sent
-  comments?: Record<number, string | null>; // each parcel's comment; absent is none
+  comments?: Record<number, string>; // each parcel's comment; absent is none
+  typed?: Record<number, string>; // a comment typed after the lists were read: only the parcel's detail has it
+  customs?: FakeCustoms[]; // what customs asked and has not settled: "checking" when every ask is, else "waiting"
+  features?: Record<string, unknown>; // the account's, {customsRequests: true} by default; false there, and the list answers 404
+  customsBroken?: Record<string, "fails" | "odd">; // a group of the customs list answered 500, or by a body that is no list
+  noCounts?: boolean; // the customs list answers without its groups' counts
+  renames?: string; // the code a new parcel is listed under, the one sent becoming its alias
 };
 
 export const CODES = [
@@ -67,23 +85,27 @@ export const NEW_ID = 20000900;
 export const TOKEN = secret("token-0000");
 const CAP = 100;
 
-const row = (r: FakeRow): object => ({
+const CUSTOMS_CAP = 50;
+// The most shops one search gives.
+const SHOPS_SHOWN = 30;
+
+const row = (r: FakeRow, comment = ""): object => ({
   packageId: r.packageId,
   tracking: r.tracking ?? "TBA000000000001",
-  aliasTracking: "",
-  comment: "",
+  aliasTracking: r.aliasTracking ?? "",
+  comment,
   country: r.country ?? "DELAWARE",
   transportMethod: "PLANE",
   shipperName: r.shipperName ?? "books.example",
   price: r.price === undefined ? "39.00" : r.price,
 });
-const shipment = (s: FakeShipment, n: number): object => ({
-  shipmentId: n + 1,
+const shipment = (s: FakeShipment, n: number, comments: FakeU2g["comments"] = {}): object => ({
+  shipmentId: s.id ?? n + 1,
   hawb: s.hawb,
   branchCode: "OFFICE_0",
   lockerId: null,
   proxyCountry: "",
-  packages: s.packages.map(row),
+  packages: s.packages.map((r) => row(r, comments[r.packageId])),
 });
 const count = (shipments: FakeShipment[]): number => shipments.reduce((n, s) => n + s.packages.length, 0);
 
@@ -178,7 +200,8 @@ export function startFakeU2g(state: FakeU2g): {
 
           (state.awaiting ??= []).push({
             packageId: NEW_ID,
-            tracking: String(body?.tracking),
+            tracking: state.renames ?? String(body?.tracking),
+            ...(state.renames ? { aliasTracking: String(body?.tracking) } : {}),
             country: String(body?.country),
             shipperName: "",
             price: null,
@@ -220,7 +243,7 @@ export function startFakeU2g(state: FakeU2g): {
 
       if (path === "shippers") {
         const filter = (url.searchParams.get("filter") ?? "").toLowerCase();
-        return ok({ shippers: (state.shops ?? SHOPS).filter((s) => s.name.toLowerCase().includes(filter)) });
+        return ok({ shippers: (state.shops ?? SHOPS).filter((s) => s.name.toLowerCase().startsWith(filter)).slice(0, SHOPS_SHOWN) });
       }
 
       if (target && parcelPath?.[2] === "declaration") {
@@ -230,7 +253,7 @@ export function startFakeU2g(state: FakeU2g): {
 
         const d = state.declarations?.[target.packageId];
         return ok({
-          declaration: { online: 1, shipper: d?.shipper ?? "", currencyCode: "USD", currencySymbol: "$", products: d?.products ?? [] },
+          declaration: { online: 1, shipper: d?.shipper ?? null, currencyCode: "USD", currencySymbol: "$", products: d?.products ?? [] },
         });
       }
 
@@ -245,13 +268,12 @@ export function startFakeU2g(state: FakeU2g): {
       const detail = /^packages\/(\d+)$/.exec(path);
       const one = detail ? every().find((r) => r.packageId === Number(detail[1])) : undefined;
       if (one) {
-        const comment = state.comments?.[one.packageId];
         return ok({
           package: {
-            packageId: one.packageId,
+            id: one.packageId,
             tracking: one.tracking ?? "TBA000000000001",
-            status: "AWAITING",
-            ...(comment === undefined ? {} : { comment }),
+            aliasTracking: one.aliasTracking ?? "",
+            comment: state.typed?.[one.packageId] ?? state.comments?.[one.packageId] ?? "",
           },
         });
       }
@@ -265,13 +287,16 @@ export function startFakeU2g(state: FakeU2g): {
       ];
       if (path in { "packages/awaiting": 1, "packages/warehouse": 1 }) {
         const rows = flat ?? [];
-        return ok({ packages: rows.slice(offset, offset + limit).map(row), packageCount: rows.length + extra });
+        return ok({
+          packages: rows.slice(offset, offset + limit).map((r) => row(r, state.comments?.[r.packageId])),
+          packageCount: rows.length + extra,
+        });
       }
 
       if (path in { "packages/in-transit": 1, "packages/arrived": 1, "packages/received": 1 }) {
         const all = grouped ?? [];
         return ok({
-          shipments: all.slice(offset, offset + limit).map((s, n) => shipment(s, offset + n)),
+          shipments: all.slice(offset, offset + limit).map((s, n) => shipment(s, offset + n, state.comments)),
           shipmentCount: all.length,
           packageCount: count(all) + extra,
         });
@@ -279,6 +304,40 @@ export function startFakeU2g(state: FakeU2g): {
 
       if (path === "shipments/hawb/list") {
         return ok({ shipments: (state.flights ?? []).map((f) => ({ comments: "", country: "DELAWARE", proxyCountry: "", ...f })) });
+      }
+
+      if (path === "features") {
+        return ok({ features: state.features ?? { addressBookV2: true, customsRequests: true } });
+      }
+
+      if (path === "customs/requests" && state.features?.customsRequests !== false) {
+        const groupOf = (c: FakeCustoms) => c.group ?? (c.demands?.every((d) => d.state === "checking") ? "checking" : "waiting");
+        const of = (group: string | null) => (state.customs ?? []).filter((c) => groupOf(c) === group);
+        const group = url.searchParams.get("group");
+        const broken = state.customsBroken?.[group ?? ""];
+        if (broken) {
+          return broken === "odd" ? ok({}) : Response.json({ success: false, error: "Server error" }, { status: 500 });
+        }
+
+        const items = of(group);
+        return ok({
+          ...(state.noCounts ? {} : { counts: { waiting: of("waiting").length, checking: of("checking").length, done: 0 } }),
+          items: items.map((c) => ({
+            shipmentId: c.shipment ?? 1,
+            hawb: "H0000001",
+            group,
+            closedReason: null,
+            answeredAt: null,
+            demands: c.demands?.map((d) => ({
+              title: { ka: "", en: d.title ?? "Revenue Service fee" },
+              tracking: d.tracking,
+              state: d.state ?? "waiting",
+            })),
+          })),
+          offset: 0,
+          limit: CUSTOMS_CAP,
+          hasMore: false,
+        });
       }
 
       if (path === "startup") {

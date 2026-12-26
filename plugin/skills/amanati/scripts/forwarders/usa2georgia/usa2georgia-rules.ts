@@ -7,7 +7,9 @@
 
 import { ParcelError } from "../../core/errors.ts";
 import { CENTS, type Currency } from "../../core/money.ts";
-import type { Landing, ParcelView, STAGES } from "../../core/parcel.ts";
+import { type Landing, type ParcelView, type STAGES, UNSAID_ASK } from "../../core/parcel.ts";
+import { normalizeStored, sameTrack } from "../../core/track.ts";
+import { U2G_TABLE } from "./usa2georgia-profile.ts";
 
 export const U2G_ID = "usa2georgia";
 export const U2G_NAME = "USA2Georgia";
@@ -39,13 +41,23 @@ export type U2gParcel = {
   id: number;
   stage: Stage;
   track: string | null;
+  alias: string | null; // a second track code the site holds for some parcels, another carrier's (who gives it is not known)
   shop: string | null;
+  comment: string | null; // the note its card shows
   priced: boolean; // a declared total is stored, whatever its money
   declared: number | null; // minor units of `currency`
   currency: Currency | null;
   origin: string; // the warehouse, as the API names it: "DELAWARE"
   flight: string | null; // its flight's number (hawb), once it is on one
+  shipment: number | null; // its shipment there: the parcels cleared and picked up together, of which a flight may hold two
 };
+
+// Whether a parcel is on a flight, in the air or landed: from there on it is cleared by customs.
+export const onFlight = (p: U2gParcel): boolean => p.stage === "transit" || p.stage === "arrived";
+
+// Whether `code` is a parcel's: its track code, or its second one.
+export const holdsTrack = (p: U2gParcel, code: string | null): boolean =>
+  [p.track, p.alias].some((held) => sameTrack(code, normalizeStored(held)));
 
 const fail = (list: string, what: string): never => {
   throw new ParcelError(
@@ -69,12 +81,24 @@ function minor(price: unknown, list: string): number | null {
   return Math.round(Number(price) * CENTS) || null;
 }
 
-function parcel(row: unknown, list: string, stage: Stage, flight: string | null): U2gParcel {
+type Shipment = Pick<U2gParcel, "flight" | "shipment">;
+const shipmentIdOf = (row: Record<string, unknown>): number | null =>
+  Number.isInteger(row.shipmentId) ? (row.shipmentId as number) : null;
+
+function parcel(row: unknown, list: string, stage: Stage, on: Shipment): U2gParcel {
   if (!isObject(row) || !Number.isInteger(row.packageId) || typeof row.country !== "string") {
     fail(list, "a parcel without its id or its warehouse");
   }
 
-  const r = row as { packageId: number; country: string; tracking?: unknown; shipperName?: unknown; price?: unknown };
+  const r = row as {
+    packageId: number;
+    country: string;
+    tracking?: unknown;
+    aliasTracking?: unknown;
+    shipperName?: unknown;
+    comment?: unknown;
+    price?: unknown;
+  };
   const amount = minor(r.price, list);
   const currency = currencyOf(r.country);
 
@@ -82,12 +106,14 @@ function parcel(row: unknown, list: string, stage: Stage, flight: string | null)
     id: r.packageId,
     stage,
     track: text(r.tracking),
+    alias: text(r.aliasTracking),
     shop: text(r.shipperName),
+    comment: text(r.comment),
     priced: amount !== null,
     declared: currency ? amount : null,
     currency,
     origin: r.country,
-    flight,
+    ...on,
   };
 }
 
@@ -104,7 +130,7 @@ export function parsePage(data: unknown, path: string): Page {
   const d = data as { packages?: unknown; shipments?: unknown; packageCount: number; shipmentCount?: unknown };
   if (Array.isArray(d.packages)) {
     return {
-      parcels: d.packages.map((row) => parcel(row, path, stage, null)),
+      parcels: d.packages.map((row) => parcel(row, path, stage, { flight: null, shipment: null })),
       units: d.packages.length,
       unitCount: d.packageCount,
       parcelCount: d.packageCount,
@@ -120,7 +146,9 @@ export function parsePage(data: unknown, path: string): Page {
       fail(path, "a shipment without its parcels");
     }
 
-    return (s as { packages: unknown[] }).packages.map((row) => parcel(row, path, stage, text((s as { hawb?: unknown }).hawb)));
+    const row = s as { packages: unknown[]; hawb?: unknown; shipmentId?: unknown };
+    const on = { flight: text(row.hawb), shipment: shipmentIdOf(row) };
+    return row.packages.map((p) => parcel(p, path, stage, on));
   });
 
   return { parcels, units: (d.shipments as unknown[]).length, unitCount: d.shipmentCount as number, parcelCount: d.packageCount };
@@ -180,16 +208,79 @@ export function parseFlights(data: unknown): Map<string, Flight> {
   return days;
 }
 
-// What its lists cannot say stays false or null: held at customs, split flights
-// (forwarders/usa2georgia.md). `flights` dates a parcel on a flight by the day the flight left, and
-// one in the air by the day it is expected;
+// What customs asks before it clears a parcel, in the site's words; `open` while the user has an answer
+// to give, false while customs checks the one given.
+export type Ask = { what: string; open: boolean };
+// The asks about one shipment, each with the track code of the parcel it is about, null when it is about
+// none in particular. `shipment` is null where the request does not say which.
+export type CustomsRequest = { shipment: number | null; asks: (Ask & { track: string | null })[] };
+
+// The page that shows what customs asks and takes the answers.
+export const CUSTOMS_REQUESTS = `${U2G_TABLE.site}/customs-requests`;
+const CHECKING = "checking";
+export type CustomsGroup = "waiting" | typeof CHECKING;
+const SETTLED = ["accepted", "closed"];
+// "rejected" is to answer again, "ready" answered and not sent.
+const UNSETTLED = ["waiting", "rejected", "ready", CHECKING];
+
+// `customs/requests?group=waiting` or `checking`: {items: [{shipmentId, demands: [{title: {en}, tracking, state}]}]}.
+// Only settled requests have been seen (26-12-2026), so one of another shape is still a request of its group.
+export function parseCustoms(data: unknown, group: CustomsGroup): CustomsRequest[] {
+  const items = isObject(data) && Array.isArray(data.items) ? data.items : changed("list of customs requests");
+  return items.map((item: unknown) => {
+    const r = isObject(item) ? item : {};
+    const demands: unknown[] = Array.isArray(r.demands) && r.demands.length ? r.demands : [{}];
+    return {
+      shipment: shipmentIdOf(r),
+      asks: demands
+        .map((d) => (isObject(d) ? d : {}))
+        .filter((d) => !SETTLED.includes(String(d.state)))
+        .map((d) => ({
+          what: (isObject(d.title) ? text(d.title.en) : null) ?? UNSAID_ASK,
+          track: text(d.tracking),
+          open: (UNSETTLED.includes(String(d.state)) ? d.state : group) !== CHECKING,
+        })),
+    };
+  });
+}
+
+// What customs asks of each parcel on its way, by id. An ask that names no such parcel is of every one of
+// its shipment, which is cleared as one. A request or a parcel that does not say its shipment may be of any.
+export function customsAsks(parcels: readonly U2gParcel[], requests: readonly CustomsRequest[]): Map<number, Ask[]> {
+  const out = new Map<number, Ask[]>();
+  const live = parcels.filter((p) => p.stage !== "delivered");
+  for (const { shipment, asks } of requests) {
+    const together = live.filter((p) => onFlight(p) && (shipment === null || p.shipment === null || p.shipment === shipment));
+    for (const { track, ...ask } of asks) {
+      const named = live.filter((p) => holdsTrack(p, normalizeStored(track)));
+      for (const p of named.length ? named : together) {
+        out.set(p.id, [...(out.get(p.id) ?? []), ask]);
+      }
+    }
+  }
+
+  return out;
+}
+
+// What its lists cannot say stays false or null: split flights (forwarders/usa2georgia.md). `flights`
+// dates a parcel in the air by the day its flight left and the day it is expected, and an arrived one
+// by the day the flight's parcels are handed out from. `asks` is what customs asks of it (customsAsks): it
+// is held while one is the user's to answer, and not handed over before each is settled. `unread` is why
+// that could not be read, or not whole: a parcel on a flight is then not said to be ready.
 // `settled` says the account owes nothing, which is all that is known of an arrived parcel's freight.
-export function u2gView(p: U2gParcel, flights: ReadonlyMap<string, Flight> = new Map(), settled = false): ParcelView {
+export function u2gView(
+  p: U2gParcel,
+  flights: ReadonlyMap<string, Flight> = new Map(),
+  settled = false,
+  { asks = [], unread = null }: { asks?: readonly Ask[] | undefined; unread?: string | null } = {},
+): ParcelView {
+  const open = [...new Set(asks.filter((a) => a.open).map((a) => a.what))];
   const flight = p.flight ? flights.get(p.flight) : undefined;
   return {
     forwarder: U2G_ID,
     id: p.id,
     track: p.track,
+    ...(p.alias ? { alias: p.alias } : {}),
     shop: p.shop,
     stage: p.stage,
     declared: p.declared,
@@ -198,12 +289,16 @@ export function u2gView(p: U2gParcel, flights: ReadonlyMap<string, Flight> = new
     // It hands a parcel over only once its freight is paid. Its lists carry no bill: an arrived
     // parcel's freight is paid when the account owes nothing, and unknown when it owes anything.
     freightPaid: p.stage === "delivered" || (p.stage === "arrived" && settled) ? true : null,
-    heldAtCustoms: false,
+    heldAtCustoms: open.length > 0,
+    ...(open.length ? { customsAsks: { what: open, where: CUSTOMS_REQUESTS } } : {}),
+    ...(unread !== null && onFlight(p) ? { customsUnread: { where: CUSTOMS_REQUESTS, why: unread } } : {}),
     notDeclared: !p.priced,
-    declareHint: `declare it with \`usa2georgia.ts update ${p.id} <spec.json>\``,
+    declareHint: p.currency
+      ? `declare it with \`usa2georgia.ts update ${p.id} <spec.json>\``
+      : `declare it at ${U2G_TABLE.site}: this skill holds no rate for its warehouse's money`,
     splitFlights: false,
-    readyForPickup: p.stage === "arrived",
-    since: (p.stage === "transit" || p.stage === "arrived") && flight ? flight.left : null,
+    readyForPickup: p.stage === "arrived" && !asks.length && unread === null,
+    since: (p.stage === "transit" ? flight?.left : p.stage === "arrived" ? flight?.landing?.day : null) ?? null,
     origin: p.origin,
     ...(p.stage === "transit" && flight?.eta ? { eta: flight.eta } : {}),
   };
@@ -242,7 +337,7 @@ export function parseCodes(data: unknown): Map<string, string> {
 
 export type Shop = { id: number; name: string };
 
-// `shippers?filter=`: the shops whose name holds the filter, {shippers: [{id, name}]}.
+// `shippers?filter=`: the shops whose name starts with the filter, at most 30, {shippers: [{id, name}]}.
 export function parseShops(data: unknown): Shop[] {
   const rows = isObject(data) && Array.isArray(data.shippers) ? data.shippers : changed("list of shops");
   return rows.map((row: unknown) =>
@@ -257,7 +352,8 @@ export type Item = { code: string; unitPrice: number; unitCount: number };
 export type Stored = { shop: string | null; items: Item[] };
 
 // `packages/<id>/declaration`: {declaration: {shipper, products: [{code, unitPrice, unitCount}]}}.
-// A parcel with no declaration has none, or one without products (not seen: both read as empty).
+// A parcel never declared has one with no shipper and no products (one read live 26-12-2026); none
+// at all, not seen, reads the same.
 export function parseStored(data: unknown): Stored {
   const d = isObject(data) ? data.declaration : changed("stored declaration");
   if (d === null || d === undefined) {
@@ -283,8 +379,8 @@ export function parseStored(data: unknown): Stored {
   return { shop: text((d as { shipper?: unknown }).shipper), items };
 }
 
-// `packages/<id>`: {package: {comment}}, the comment a string, or null or absent when there is none
-// (the field known from the web app's script, 26-11-2026). Null for none or only spaces.
+// `packages/<id>`: {package: {comment}}, the comment a string, "" when there is none (read live
+// 26-12-2026). Null for none or only spaces.
 export function parseComment(data: unknown): string | null {
   const parcel = isObject(data) ? data.package : undefined;
   if (!isObject(parcel) || (parcel.comment !== undefined && parcel.comment !== null && typeof parcel.comment !== "string")) {

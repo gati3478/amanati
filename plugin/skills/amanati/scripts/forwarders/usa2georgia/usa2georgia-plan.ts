@@ -8,12 +8,23 @@ import { gel, nearLimitWarning, neighbourWarnings, rateOf, reachesLimit, type Li
 import { NotFiled, Refusal } from "../../core/errors.ts";
 import { forwarderOf, shipToRefusal, type ForwarderProfile } from "../forwarder.ts";
 import { declare, type Declaration, type DeclarePolicy } from "../../core/invoice.ts";
-import type { LedgerDraft, LedgerLine } from "../../ledger/ledger-format.ts";
+import type { LedgerDraft, LedgerEntry, LedgerLine } from "../../ledger/ledger-format.ts";
 import { formatMinor } from "../../core/money.ts";
 import { parseKey, type Spec } from "../../core/order.ts";
 import { neighboursOf } from "../../core/parcel.ts";
-import { normalizeStored, sameTrack } from "../../core/track.ts";
-import { codeOf, currencyOf, originOf, U2G_ID, u2gView, type Item, type Shop, type Stored, type U2gParcel } from "./usa2georgia-rules.ts";
+import { normalizeStored } from "../../core/track.ts";
+import {
+  codeOf,
+  currencyOf,
+  holdsTrack,
+  originOf,
+  U2G_ID,
+  u2gView,
+  type Item,
+  type Shop,
+  type Stored,
+  type U2gParcel,
+} from "./usa2georgia-rules.ts";
 
 export type U2gFacts = {
   cmd: "create" | "update";
@@ -23,7 +34,7 @@ export type U2gFacts = {
   others: ForwarderProfile[]; // the profile's other forwarders, for the gate's "ships to X instead"
   parcels: U2gParcel[];
   codes: ReadonlyMap<string, string>; // the product codes, read on this run
-  shops: Shop[]; // the site's shops whose name holds the spec's shop
+  shops: Shop[]; // the site's shops whose name starts with the spec's shop
   stored: Stored | null; // update: the declaration as the site holds it
   line: Line300;
   policy: DeclarePolicy; // the profile's [declare]
@@ -82,11 +93,25 @@ export function parcelComment(lines: readonly Pick<LedgerLine, "key" | "title" |
   return [...orders].map(([order, titles]) => (titles.length ? `${titles.join(", ")} · ${order}` : order)).join("; ");
 }
 
-export type CommentAction = "write" | "already set" | "kept (yours)";
+// Every comment the parcel's ledger entries give it, a corrected filing's earlier ones included.
+export const commentsOf = (entries: readonly LedgerEntry[]): ReadonlySet<string> => new Set(entries.map((e) => parcelComment(e.lines)));
 
-// The user's own text is never replaced: ours is written only where the parcel has none.
-export const commentAction = (current: string | null, ours: string): CommentAction =>
-  !current ? "write" : current === ours ? "already set" : "kept (yours)";
+export type CommentAction = "write" | "replace (ours)" | "already set" | "kept (yours)";
+
+// The user's own text is never replaced: ours is written where the parcel has none, or has one of
+// `written`, word for word what a ledger entry of it gives.
+export const commentAction = (current: string | null, ours: string, written: ReadonlySet<string>): CommentAction => {
+  if (!current) {
+    return "write";
+  }
+
+  return current === ours ? "already set" : written.has(current) ? "replace (ours)" : "kept (yours)";
+};
+export const writes = (action: string): boolean => action === "write" || action === "replace (ours)";
+
+// Whether the site still takes this parcel's declaration: a refund or a price change is corrected only
+// while the parcel is expected; one added without a declaration is declared at any stage.
+const declarable = (p: U2gParcel): boolean => p.stage === "expected" || !p.priced;
 
 export function planU2gFiling(f: U2gFacts): U2gPlan {
   const { cmd, id, spec } = f;
@@ -113,9 +138,7 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
   }
 
   const parcel = cmd === "update" ? (f.parcels.find((p) => p.id === id) ?? refuse(`no parcel ${id} in this account's lists`)) : null;
-  // A refund or a price change is corrected only while the parcel is still expected; one added
-  // without a declaration is declared at any stage.
-  if (parcel && parcel.stage !== "expected" && parcel.priced) {
+  if (parcel && !declarable(parcel)) {
     refuse(`parcel ${id} is ${parcel.stage} and already declared: ${f.own.name} takes no change to a declaration once it has the parcel`);
   }
 
@@ -159,16 +182,21 @@ export function planU2gFiling(f: U2gFacts): U2gPlan {
       `${f.own.name} lists no shop named ${d.shop}${f.shops.length ? ` (it has ${f.shops.map((s) => s.name).join(", ")})` : ""}: declare this parcel at its site, then \`ledger-add\``,
     );
 
-  const parcelTrack = normalizeStored(parcel?.track);
-  if (parcelTrack && d.trackCode && !sameTrack(d.trackCode, parcelTrack)) {
-    refuse(`parcel ${id}'s track code is ${parcel!.track}: no call changes it`);
+  const parcelTrack = normalizeStored(parcel?.track) ?? normalizeStored(parcel?.alias);
+  if (parcel && parcelTrack && d.trackCode && !holdsTrack(parcel, d.trackCode)) {
+    refuse(`parcel ${id}'s track code is ${parcelTrack}: no call changes it`);
   }
 
   const trackCode =
     parcelTrack ?? d.trackCode ?? refuse(`${f.own.name} takes no ${cmd === "create" ? "new parcel" : "declaration"} without a track code`);
-  const twin = f.parcels.find((p) => p.id !== id && sameTrack(trackCode, normalizeStored(p.track)));
+  const twin = f.parcels.find((p) => p.id !== id && holdsTrack(p, trackCode));
   if (twin) {
-    refuse(`track code ${trackCode} is already on parcel ${twin.id}: \`update ${twin.id}\` instead`);
+    const why = !declarable(twin)
+      ? `, ${twin.stage} and declared`
+      : twin.currency === currency
+        ? `: \`update ${twin.id}\` instead`
+        : `, at its ${twin.origin} warehouse`;
+    refuse(`track code ${trackCode} is already on parcel ${twin.id}${why}`);
   }
 
   if (cmd === "create" && spec.invoice === null) {

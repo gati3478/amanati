@@ -18,16 +18,18 @@ import {
   type Line300,
 } from "../core/customs.ts";
 import { ledgerId, type Dismissal, type LedgerEntry } from "../ledger/ledger-format.ts";
-import { flightGroups, neighboursOf, STAGES, type Landing, type ParcelView } from "../core/parcel.ts";
-import { DAY_MS, shortDay, tbilisiDay } from "../core/calendar.ts";
+import { flightGroups, neighboursOf, STAGES, UNSAID_ASK, type Landing, type ParcelView } from "../core/parcel.ts";
+import { DAY_MS, sinceDay, tbilisiDay } from "../core/calendar.ts";
 import { inAir, laneKey, lanes, type Lane } from "./flights.ts";
 import { stillUnfiled } from "../mail/mail-orders.ts";
 import type { StoredMail } from "../mail/mail-waiting.ts";
 import { CENTS, CURRENCY_SYMBOL } from "../core/money.ts";
+import { plain } from "../core/plain.ts";
 import { shopBrand, shopHost } from "../core/shop.ts";
 import { trackSuffix } from "../core/track.ts";
 import {
   FRESH_MS,
+  HELD_AT_CUSTOMS,
   ITEM_KINDS,
   ledgerGaps,
   mailDay,
@@ -221,7 +223,8 @@ export function buildDashboard(i: DashboardInput): Datasets {
         a.id - b.id,
     );
   const entryOf = (p: ParcelView): LedgerEntry | undefined => i.ledger.get(refOf(p));
-  const flying = lanes(i.parcels, tbilisiDay(i.at), i.landings);
+  const today = tbilisiDay(i.at);
+  const flying = lanes(i.parcels, today, i.landings);
   const laneOf = new Map(flying.map((l) => [l.key, l]));
   // "MoMA …2075": the shop as an add-on names it, else its host.
   const label = (p: ParcelView): string => parcelLabel(p, (host) => i.extras.shops.get(host));
@@ -265,7 +268,7 @@ export function buildDashboard(i: DashboardInput): Datasets {
       label: labelOf.get(refOf(p))!,
       stage: p.stage,
       place: placeOf(p),
-      since: p.since,
+      since: p.stage === "arrived" && p.since && p.since > today ? null : p.since,
       currency: CURRENCY_SYMBOL[p.currency],
       declaredGel,
       lineState: state,
@@ -386,15 +389,23 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
     ...item,
     name: nameless(item.name!),
   }));
+  // What customs asks is its forwarder's words: one that holds a secret, as it would be shown, is left out for the same reason.
+  const sayable = (ask: string): string => (secretsIn(plain(ask, Infinity), i.secrets ?? []).length ? UNSAID_ASK : ask);
+  const unsaid = (v: ParcelView): ParcelView =>
+    v.customsAsks ? { ...v, customsAsks: { ...v.customsAsks, what: v.customsAsks.what.map(sayable) } } : v;
   // What a status item leaves to say once its verb is said: nothing, a day, or all of it.
   const detail = (item: Item): string | null => {
     const kind = item.kind as TodoKind;
-    if (kind === "customs" || kind === "pay-freight" || (kind === "declare" && item.text === NOT_DECLARED)) {
+    if (kind === "customs" && item.text.startsWith(HELD_AT_CUSTOMS)) {
+      return item.text.slice(`${HELD_AT_CUSTOMS}: `.length) || null;
+    }
+
+    if (kind === "pay-freight" || (kind === "declare" && item.text === NOT_DECLARED)) {
       return null;
     }
 
     if (kind === "pick-up") {
-      return item.since ? `since ${shortDay(item.since)}` : null;
+      return item.since ? sinceDay(item.since, now) : null;
     }
 
     if (kind === "unfiled-mail" || kind === "unshipped") {
@@ -405,7 +416,7 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
   };
   for (const item of rank([
     ...oneFixEach([
-      ...parcelItems(live, i.recorded ?? new Map(), now, STAGE_AGE_DAYS, name),
+      ...parcelItems(live.map(unsaid), i.recorded ?? new Map(), now, STAGE_AGE_DAYS, name),
       ...ledgerGaps(live, i.ledger, i.dismissed, name, i.handoffs ?? []),
     ]),
     ...unfiled,

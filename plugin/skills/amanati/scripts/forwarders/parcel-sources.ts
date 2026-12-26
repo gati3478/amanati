@@ -17,7 +17,7 @@ import type { Table } from "../core/toml-check.ts";
 import type { ForwarderTable } from "./forwarder-table.ts";
 import { Usa2Georgia } from "./usa2georgia/usa2georgia-client.ts";
 import { U2G_TABLE } from "./usa2georgia/usa2georgia-profile.ts";
-import { U2G_ID, u2gView } from "./usa2georgia/usa2georgia-rules.ts";
+import { U2G_ID, customsAsks, onFlight, u2gView } from "./usa2georgia/usa2georgia-rules.ts";
 
 export function boxetteSource(bx: Boxette): ParcelSource {
   return {
@@ -57,11 +57,15 @@ export function u2gSource(ug: Usa2Georgia, rates: () => Promise<Line300["rates"]
     keepsDelivered: false,
     parcels: async () => {
       const parcels = await ug.parcels();
-      // The flights' days date only a parcel on a flight: without one, the request is not made.
-      const flights = parcels.some((p) => p.flight && p.stage !== "delivered") ? await flightList() : new Map();
+      // The flights' days date only a parcel on a flight, and customs asks only of one: without one,
+      // neither is read.
+      const flying = parcels.some(onFlight);
+      const flights = flying ? await flightList() : new Map();
+      const { requests, unread } = flying ? await ug.customsRequests() : { requests: [], unread: null };
+      const asks = customsAsks(parcels, requests);
       // Freight is known only for the account as a whole, and matters only for a parcel in Tbilisi.
       const settled = parcels.some((p) => p.stage === "arrived") && !(await ug.owes());
-      return parcels.map((p) => u2gView(p, flights, settled));
+      return parcels.map((p) => u2gView(p, flights, settled, { asks: asks.get(p.id), unread }));
     },
     line: async () => ({ limitGel: CUSTOMS_LINE_GEL, rates: await rates() }),
     secrets: async () => [await ug.roomCode()],

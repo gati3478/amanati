@@ -499,6 +499,18 @@ describe("what needs the user: status's whole list", () => {
     ]);
   });
 
+  test("a pick-up day still to come is from that day, and its parcel is not in Tbilisi since then", () => {
+    const of = (date: string) => {
+      const d = whole(input({ parcels: [parcel({ shipmentId: 1, commonStatusCode: READY, isPaid: true, commonStatusDate: { date } })] }));
+      return [d.todo.rows.find((r) => r.kind === "pick-up")!.detail, d.parcels.rows[0]!.since];
+    };
+    expect([of("2026-11-16 10:00:00"), of("2026-11-17 10:00:00"), of("2026-11-20 10:00:00")]).toEqual([
+      ["since 16 Nov", "2026-11-16"],
+      ["since 17 Nov", "2026-11-17"],
+      ["from 20 Nov", null],
+    ]);
+  });
+
   test("a parcel its forwarder does not date is stuck by the day it was recorded, in status's words", () => {
     const d = buildDashboard(
       input({
@@ -918,6 +930,28 @@ describe("what a newer page reads", () => {
     const held = parcel({ commonStatusCode: "COMMON_STATUS_DELIVERY_REQUEST", isPaid: true, isDetainedAtCustoms: true });
     const row = all({ parcels: [held] }).todo.rows.find((r) => r.kind === "customs");
     expect(row && [row.mark, row.ref, row.detail]).toEqual(["blocked", "boxette:1", null]);
+  });
+
+  test("a parcel customs asks something of says what, and where to answer it", () => {
+    const held = {
+      ...parcel({ shipmentId: 1, commonStatusCode: READY, isPaid: true }),
+      heldAtCustoms: true,
+      customsAsks: { what: ["Revenue Service fee"], where: "shop.example/customs" },
+    };
+    const row = all({ parcels: [held] }).todo.rows.find((r) => r.kind === "customs");
+    expect(row && [row.mark, row.text, row.detail]).toEqual([
+      "blocked",
+      "held at customs: Revenue Service fee (answer it at shop.example/customs)",
+      "Revenue Service fee (answer it at shop.example/customs)",
+    ]);
+  });
+
+  test("a parcel whose customs page could not be read says so, without the reason", () => {
+    const customsUnread = { where: "shop.example/customs", why: "HTTP 500" };
+    const unread = { ...parcel({ commonStatusCode: READY, isPaid: true }), customsUnread };
+    const row = all({ parcels: [unread] }).todo.rows.find((r) => r.kind === "customs");
+    const said = "what customs asks could not be read: look at shop.example/customs";
+    expect([row?.text, row?.detail]).toEqual([said, said]);
   });
 
   test("an add-on's row is drawn with its kind's mark and says what the add-on wrote", () => {

@@ -11,7 +11,7 @@ import { die } from "../core/cli.ts";
 import { NotFiled } from "../core/errors.ts";
 import { declare, type DeclarePolicy, type Line } from "../core/invoice.ts";
 import { rewriteDashboard } from "../dashboard/dashboard-write.ts";
-import { appendDismissal, appendEntry, readDismissals, readLedger } from "../ledger/ledger-store.ts";
+import { appendDismissal, appendEntry, readDismissals, readHistory, readLedger } from "../ledger/ledger-store.ts";
 import { arrivalEntries, ledgerAddRefusal, type Keeps, type LedgerInput } from "../ledger/ledger-entry.ts";
 import { BEFORE_SETUP, ledgerId, type LedgerDraft, type LedgerEntry } from "../ledger/ledger-format.ts";
 import { CENTS, formatMinor, type Currency } from "../core/money.ts";
@@ -205,14 +205,18 @@ export function recordNotFiled(profile: Profile, spec: Spec, refused: NotFiled, 
   }
 }
 
-// The ledger, or the run stops: the checks against filing twice read it.
-export function ledgerForChecks(profile: Profile): ReturnType<typeof readLedger> {
+function readOrStop<T>(read: (path: string) => T, profile: Profile): T {
   try {
-    return readLedger(profile.ledgerPath);
+    return read(profile.ledgerPath);
   } catch (e) {
     die(`the ledger could not be read, so lines filed before cannot be checked: ${(e as Error).message}`);
   }
 }
+
+// The ledger, or the run stops: the checks against filing twice read it.
+export const ledgerForChecks = (profile: Profile): ReturnType<typeof readLedger> => readOrStop(readLedger, profile);
+// The same, with every entry a parcel was given.
+export const historyForChecks = (profile: Profile): ReturnType<typeof readHistory> => readOrStop(readHistory, profile);
 
 const LEDGER_ADD_STEPS = "save the next line as entry.json, check it with `ledger-add entry.json`, then add --yes";
 

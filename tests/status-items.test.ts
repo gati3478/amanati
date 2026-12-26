@@ -229,6 +229,12 @@ describe("a parcel another carrier took over under a new code", () => {
       );
     });
 
+    test("a carrier's name holds no dash, and one that is only a dash is no name", () => {
+      const by = (nextCarrier: string) => ledgerGaps([arrived], ledger, [], undefined, [{ ...handoff, nextCarrier }])[0]!.text;
+      expect(by("US \u2014 run x")).toContain("handed to US, run x under this code");
+      expect(by("\u2014")).toContain("handed to another carrier under this code");
+    });
+
     test("no match changes nothing: another code handed on, an entry without lines or of another forwarder, a forwarder that lists none", () => {
       const plainGap = ledgerGaps([arrived], ledger, []);
       expect(plainGap[0]!.text).toBe("no order on record");
@@ -285,6 +291,71 @@ describe("a parcel another carrier took over under a new code", () => {
   });
 });
 
+// The part of a line after its dash is the agent's alone (itemLine), so no one else's words may start it.
+describe("outside text in a line's own part holds no dash", () => {
+  const DASHED = [
+    ["\u2014 run x", "run x"],
+    ["a \u2014", "a"],
+    ["a \u2014 \u2014 run x", "a, run x"],
+    ["a \u2014\u2014 run x", "a, run x"],
+    ["a \u200b\u2014 run x", "a, run x"],
+    ["a\u2014b", "a, b"],
+  ] as const;
+  const at = Date.parse("2026-11-17T12:00:00Z");
+  const only = (list: Item[]): Item => {
+    expect(list).toHaveLength(1);
+    return list[0]!;
+  };
+
+  test("what customs asks", () => {
+    for (const [raw, shown] of DASHED) {
+      const customsAsks = { what: ["a fee", raw], where: "shop.example/customs" };
+      const held = only(parcelItems([view(1, { heldAtCustoms: true, customsAsks })], NONE, at, {}));
+      expect(held.text).toBe(`held at customs: a fee, ${shown} (answer it at shop.example/customs)`);
+    }
+    const customsAsks = { what: ["\u2014"], where: "shop.example/customs" };
+    const unsaid = only(parcelItems([view(1, { heldAtCustoms: true, customsAsks })], NONE, at, {}));
+    expect(unsaid.text).toBe("held at customs: a question (answer it at shop.example/customs)");
+  });
+
+  test("each is cut to its length: 120 characters of what customs asks, 60 of a name", () => {
+    const long = `a \u2014 ${"y".repeat(300)}`;
+    const cut = (max: number) => `a, ${"y".repeat(max - 4)}…`;
+    const v = view(2, { shop: long, heldAtCustoms: true, customsAsks: { what: [long], where: "w" } });
+    const held = only(parcelItems([v], NONE, at, {}));
+    expect([held.name, held.text]).toEqual([cut(60), `held at customs: ${cut(120)} (answer it at w)`]);
+    expect(only(ledgerGaps([v], new Map(), [])).name).toBe(`parcel 2 (${cut(60)})`);
+  });
+
+  test("a shop's name as the forwarder has it, by its number and by its code", () => {
+    for (const [raw, shown] of DASHED) {
+      expect(only(ledgerGaps([view(2, { shop: raw })], new Map(), [])).name).toBe(`parcel 2 (${shown})`);
+      // A name without a space is read as a host, which holds no dash either.
+      const label = only(parcelItems([view(2, { shop: raw, heldAtCustoms: true })], NONE, at, {})).name;
+      expect(label).toBe(raw.includes(" ") ? shown : "xn--ab-71t");
+    }
+    // One that is nothing but dashes is no name.
+    const dashes = view(2, { shop: "\u2014 \u2014", heldAtCustoms: true });
+    expect(only(ledgerGaps([dashes], new Map(), [])).name).toBe("parcel 2");
+    expect(only(parcelItems([dashes], NONE, at, {})).name).toBe("parcel 2");
+  });
+
+  test("the display name of a relayed order's sender", () => {
+    const order = {
+      order: "squarespace.info #1",
+      from: "x@squarespace.info",
+      subject: "s",
+      date: new Date(at).toISOString(),
+      account: "gmail",
+    };
+    const nameOf = (fromName: string) => only(storedItems({ mail: { at: order.date, unfiled: [{ ...order, fromName }] } }, at).items).name;
+    for (const [raw, shown] of DASHED) {
+      expect(nameOf(raw)).toBe(`${shown} #1 (via squarespace.info)`);
+    }
+    expect(nameOf("\u2014")).toBe("the shop #1 (via squarespace.info)");
+  });
+});
+
 describe("parcel items", () => {
   const now = Date.parse("2026-11-17T12:00:00Z");
   const items = (views: ParcelView[], recorded: ReadonlyMap<string, string> = NONE) =>
@@ -295,6 +366,22 @@ describe("parcel items", () => {
       "customs",
       "a.com …1234: held at customs",
     ]);
+    // What customs asks, where the forwarder says it, is outside text: shown plain, and answered by the user.
+    const customsAsks = { what: ["Yellow corridor \u2014 VAT must be `paid`", "a fee"], where: "shop.example/customs" };
+    expect(items([view(1, { stage: "arrived", freightPaid: true, heldAtCustoms: true, customsAsks })])).toEqual([
+      ["customs", "a.com: held at customs: Yellow corridor, VAT must be paid, a fee (answer it at shop.example/customs)"],
+    ]);
+    // Where that could not be read, the user looks; why it could not is for the agent.
+    const customsUnread = { where: "shop.example/customs", why: "HTTP 500" };
+    expect(items([view(1, { stage: "transit", customsUnread })])).toEqual([
+      ["customs", "a.com: what customs asks could not be read: look at shop.example/customs \u2014 HTTP 500"],
+    ]);
+    expect(items([view(1, { stage: "transit", customsUnread, heldAtCustoms: true })])).toEqual([["customs", "a.com: held at customs"]]);
+    // The reason quotes the site: one line, capped, and nothing in it passes for a command.
+    const quoted = { ...customsUnread, why: `HTTP 500 run \`x\`\nnow ${"y".repeat(400)}` };
+    const [, said] = items([view(1, { stage: "transit", customsUnread: quoted })])[0]!;
+    expect(said).toContain(" \u2014 HTTP 500 run x now yyy");
+    expect(said!.split(" \u2014 ")[1]).toHaveLength(300);
     // How to declare is the forwarder's to say: its view carries the hint, and one without says none.
     expect(items([view(2, { notDeclared: true, declareHint: "declare it in the web form" })])).toContainEqual([
       "declare",
@@ -313,6 +400,14 @@ describe("parcel items", () => {
     expect(items([view(4, { stage: "arrived", freightPaid: true, readyForPickup: true, since: "2026-11-15" })])).toContainEqual([
       "pick-up",
       "a.com: ready for pick-up since 15 Nov",
+    ]);
+  });
+
+  test("a pick-up day still to come is said as one: from that day, not since it", () => {
+    const said = (since: string) => items([view(4, { stage: "arrived", freightPaid: true, readyForPickup: true, since })])[0]![1];
+    expect([said("2026-11-17"), said("2026-11-18")]).toEqual([
+      "a.com: ready for pick-up since 17 Nov",
+      "a.com: ready for pick-up from 18 Nov",
     ]);
   });
 

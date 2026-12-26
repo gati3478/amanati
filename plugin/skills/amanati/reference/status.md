@@ -1,7 +1,7 @@
 # What needs the user
 
 Every job starts with `status.ts`, and its items go to the user before anything else, most urgent first:
-- parcels held at customs, not declared, or with freight unpaid in Tbilisi;
+- parcels held at customs (at USA2Georgia with what customs asks and the page to answer it on, or that the page could not be read), not declared, or with freight unpaid in Tbilisi;
 - parcels ready for pick-up;
 - parcels stuck past their stage's age: 21 days expected, 7 at the warehouse. A stage the forwarder does not date (none dates an expected parcel, nor Camex and USA2Georgia one at the warehouse) is counted from the day the ledger first recorded the parcel: 21 days expected, 28 at the warehouse. One that will never come is silenced by dismissing it (below), and one that arrived as another parcel is not asked about;
 - parcels within 5 % under the 300 GEL limit, alone or with same-shop parcels that may share a flight;

@@ -27,7 +27,7 @@ $S/usa2georgia.ts list [--all]          # USA2Georgia's parcels on their way; --
 $S/usa2georgia.ts categories            # USA2Georgia's product codes, a spec's categoryId there, with what was filed under each
 $S/usa2georgia.ts update <id> spec.json # a preview; --yes sends (a parcel still expected, or not declared yet)
 $S/usa2georgia.ts ledger-add entry.json # the order lines of a parcel declared there by hand; a preview until --yes
-$S/usa2georgia.ts comment               # each parcel on its way with the comment its ledger lines give; --yes writes it where none is
+$S/usa2georgia.ts comment               # each parcel on its way with the comment its ledger lines give; --yes writes it where none is, or an earlier entry's is
 $S/boxette.ts login                     # signs in and caches the token; prints where, never the token
 $S/boxette.ts categories [--refresh]    # Boxette's category list; --refresh reads it again into the cache
 $S/ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; a parcel as status prints it, camex:2000000 (a bare id only with one forwarder)
