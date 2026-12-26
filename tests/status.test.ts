@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join } from "node:path";
 import { startFakeBoxette, writes, type FakeState } from "./fake-boxette.ts";
 import { type ExportAnswer, HTML_TYPE, startFakeChromium } from "./fake-chromium.ts";
-import { fakeBin, ledgerFile, passItem, PLUGIN_ROOT, runScript, secret, tempDir } from "./harness.ts";
+import { fakeBin, himalayaBin, ledgerFile, passItem, PLUGIN_ROOT, runScript, secret, tempDir } from "./harness.ts";
 import { ADDON_ID } from "./addon-words.ts";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "profile-proton.toml");
@@ -176,7 +176,7 @@ test("--all searches mail from a month back by the machine's own day", async () 
   const calls = join(t.dir, "calls");
   const item = passItem({ email: "someone@example.test", username: "someone@proton.test", password: PASSWORD });
   fakeBin(t.dir, "pass-cli", `case "$*" in "item view"*) echo '${item}';; esac`);
-  fakeBin(t.dir, "himalaya", `echo "$*" >> "${calls}"; echo '{"envelopes":[]}'`);
+  fakeBin(t.dir, "himalaya", himalayaBin(`echo "$*" >> "${calls}"; echo '{"envelopes":[]}'`));
   // 1:30 AM on 18 Dec in Tbilisi, still 17 Dec in UTC.
   await runScript("status.ts", ["--all"], {
     PATH: t.dir,
@@ -200,7 +200,7 @@ test("--all from a folder holding a .env: the mail search it starts runs", async
   const calls = join(t.dir, "calls");
   const item = passItem({ email: "someone@example.test", username: "someone@proton.test", password: PASSWORD });
   fakeBin(t.dir, "pass-cli", `case "$*" in "item view"*) echo '${item}';; esac`);
-  fakeBin(t.dir, "himalaya", `echo "$*" >> "${calls}"; echo '{"envelopes":[]}'`);
+  fakeBin(t.dir, "himalaya", himalayaBin(`echo "$*" >> "${calls}"; echo '{"envelopes":[]}'`));
   const project = tempDir();
   writeFileSync(join(project, ".env"), "SOMETHING=1\n");
   const r = await runScript("status.ts", ["--all"], { PATH: t.dir, HOME: t.dir, AMANATI_PROFILE: join(t.dir, "profile.toml") }, project);

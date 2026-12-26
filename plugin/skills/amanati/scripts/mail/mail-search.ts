@@ -49,6 +49,9 @@ export type Envelope = {
   from: { name: string | null; email: string }[];
 };
 
+// `unread`: the messages of the page that could not be listed. They count for its length.
+export type Page = { envelopes: Envelope[]; unread: number };
+
 export function checkSince(since: string): void {
   if (!isIsoDay(since)) {
     throw new ParcelError(`--since wants YYYY-MM-DD, got "${since}"`);
@@ -107,22 +110,24 @@ export function bodyQueries(since: string, orderIds: string[]): string[] {
 // arrives meanwhile moves a row onto the next page, where merge() drops the repeat. `cut`: still
 // full at page `maxPages`.
 export async function listAll(
-  page: (n: number) => Promise<Envelope[]>,
+  page: (n: number) => Promise<Page>,
   pageSize = PAGE_SIZE,
   maxPages = MAX_PAGES,
-): Promise<{ envelopes: Envelope[]; cut: boolean }> {
+): Promise<Page & { cut: boolean }> {
   const envelopes: Envelope[] = [];
+  let unread = 0;
 
   for (let n = 1; n <= maxPages; n++) {
     const got = await page(n);
-    envelopes.push(...got);
+    envelopes.push(...got.envelopes);
+    unread += got.unread;
 
-    if (got.length < pageSize) {
-      return { envelopes, cut: false };
+    if (got.envelopes.length + got.unread < pageSize) {
+      return { envelopes, unread, cut: false };
     }
   }
 
-  return { envelopes, cut: true };
+  return { envelopes, unread, cut: true };
 }
 
 type SearchBatch = { account: string; mailbox: string; envelopes: Envelope[]; told?: boolean };

@@ -720,8 +720,12 @@ test("a subject says the parcel has left the shop, or does not: what tells an or
     "It's here! Your order from BrandName has been delivered.",
     "YOUR ORDER HAS BEEN DESPATCHED",
     "Your Crystals Are In The Mail!",
+    "Your order will be with you shortly",
   ];
   const waiting = [
+    "Your order has been packed and is ready to ship",
+    "Your order is confirmed and will be with you shortly",
+    "Your order confirmation will be with you shortly",
     'Ordered: "Wireless Wrist Rest..."',
     "Brand Name is preparing your pre-order #PD10000001",
     "Shipping soon: Art Cards",

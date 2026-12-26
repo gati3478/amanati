@@ -1,18 +1,18 @@
-// mail-bodies.ts: which ids a body names, through a cache, with a bounded number of reads at once
+// mail-bodies.ts: which ids a body names, through a cache, each mailbox read one message at a time
 // and a failed read or parse costing only its own message. The read and the parser are injected.
 
 import { describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { ParcelError } from "../plugin/skills/amanati/scripts/core/errors.ts";
-import { BODY_READS_AT_ONCE, readBodies, TOLD_READS_A_RUN, type BodyIo } from "../plugin/skills/amanati/scripts/mail/mail-bodies.ts";
+import { readBodies, TOLD_READS_A_RUN, type BodyIo } from "../plugin/skills/amanati/scripts/mail/mail-bodies.ts";
 import type { Seen } from "../plugin/skills/amanati/scripts/mail/mail-search.ts";
 import { PassLocked } from "../plugin/skills/amanati/scripts/mail/mail-driver.ts";
 import type { Found } from "../plugin/skills/amanati/scripts/mail/mail-orders.ts";
 import { tempDir } from "./harness.ts";
 
 describe("readBodies", () => {
-  // Seen 26-12-2026: some 270 reads in three minutes, each a password read, and Proton Pass refused every login for a while.
+  // Seen 26-12-2026: some hundreds of reads in a few minutes, each a password read then, and Proton Pass refused every login for a while.
   test("of the messages only a mail's number found, a run reads the newest few and the next run more; any other is read", async () => {
     const env = fresh();
     const read: string[] = [];
@@ -48,6 +48,12 @@ describe("readBodies", () => {
     return body ? [body] : [];
   };
   const io = (read: BodyIo["read"]): BodyIo => ({ read, parse });
+  // Three messages of one mailbox, then three of another.
+  const twoMailboxes = (mid: string): Seen[] =>
+    Array.from({ length: 6 }, (_, i) => {
+      const s = seen(String(i), `<${mid}-${i}@x>`);
+      return i < 3 ? s : { ...s, message: { ...s.message, account: "acc2" } };
+    });
   // Each test its own cache folder: no test sees another's cache.
   const fresh = (): { HOME: string } => ({ HOME: tempDir() });
 
@@ -106,10 +112,9 @@ describe("readBodies", () => {
       await new Promise((r) => setTimeout(r, 20));
       return text("");
     };
-    const many = Array.from({ length: BODY_READS_AT_ONCE + 4 }, (_, i) => seen(String(i), `<stop-${i}@x>`));
-    await expect(readBodies(own, many, SINCE, io(read), fresh())).rejects.toThrow("bug");
+    await expect(readBodies(own, twoMailboxes("stop"), SINCE, io(read), fresh())).rejects.toThrow("bug");
     await new Promise((r) => setTimeout(r, 100));
-    expect(started).toHaveLength(BODY_READS_AT_ONCE);
+    expect(started).toEqual(["0", "3"]);
   });
 
   test("a message in two accounts is read once per account, by design: the cache key holds the account", async () => {
@@ -152,11 +157,16 @@ describe("readBodies", () => {
       await new Promise((r) => setTimeout(r, 20));
       return text("");
     };
-    const many = Array.from({ length: BODY_READS_AT_ONCE + 4 }, (_, i) => seen(String(i), `<lock-${i}@x>`));
-    const r = await readBodies(own, many, SINCE, io(read), fresh());
-    expect(started).toHaveLength(BODY_READS_AT_ONCE);
+    const r = await readBodies(own, twoMailboxes("lock"), SINCE, io(read), fresh());
+    expect(started).toEqual(["0", "3"]);
     expect(r.locked).toBe(true);
-    expect([...r.unreadable]).toEqual([["acc/INBOX", 5]]);
+    // The read under way in the other mailbox ends, and counts.
+    expect(new Map(r.unreadable)).toEqual(
+      new Map([
+        ["acc/INBOX", 3],
+        ["acc2/INBOX", 2],
+      ]),
+    );
   });
 
   test("another failed read leaves locked unset", async () => {

@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { fakeBin, passItem, runScript, tempDir } from "./harness.ts";
+import { fakeBin, himalayaBin, passItem, runScript, tempDir } from "./harness.ts";
 import { PRINTED, startFakeChromium } from "./fake-chromium.ts";
 import { LOCKED_MARK } from "../plugin/skills/amanati/scripts/managers/credentials.ts";
 import { READER_VERSION } from "../plugin/skills/amanati/scripts/mail/mail-orders.ts";
@@ -24,7 +24,8 @@ const envelope = (
   messageId: string | null = `<${id}@shop.test>`,
 ) => ({ id, messageId, subject, date, from: [{ name: null, email: from }] });
 
-// `bodyHits`: per folder, what the body search answers; `unpaged`: every page asked for is the first.
+// `bodyHits`: per folder, what the body search answers; `unpaged`: every page asked for is the first;
+// `damaged`: ids whose listing the client cannot read (null: nor say whose it is).
 type Reads = {
   raws?: Record<string, string>;
   failing?: string[];
@@ -32,24 +33,33 @@ type Reads = {
   slow?: boolean;
   bodyHits?: Record<string, unknown[]>;
   unpaged?: boolean;
+  damaged?: (string | null)[];
 };
 
 // How long a `slow` fake `message read` takes, so that reads running together overlap.
 const READ_SECONDS = 0.4;
 const READ_LOG = '"$CALLS-reads"';
 
-// A raw message of `from` saying `body`, as printf '%b' prints it.
+// A raw message of `from` saying `body`.
 const raw = (from: string, body: string): string => `From: ${from}\r\nSubject: Update\r\nContent-Type: text/plain\r\n\r\n${body}\r\n`;
+
+const UNREADABLE = "Cannot decode ENVELOPE of the FETCH response";
 
 // Answers `envelope search` for the folder after -m, a page of PAGE_SIZE at a time by the number
 // after -p (a query naming a body gets the folder's `bodyHits` instead; one past QUERY_MAX
 // characters is refused, as himalaya 3 refuses it), and `message read --raw <id>` from `reads`: a
-// listed id's message, a non-zero exit for a `failing` one, the password command's lock mark for a
+// listed id's message, a refusal for a `failing` one, the password command's lock mark for a
 // `locked` one, an empty message for any other. A read
-// logs "start <id>" and "end <id>" to $CALLS-reads; every call is logged to $CALLS.
+// logs "start <account> <id>" and "end <account> <id>" to $CALLS-reads; every command is logged to $CALLS.
 function himalaya(folders: Record<string, unknown[]>, reads: Reads = {}): string {
+  const damaged = (reads.damaged ?? []).map((id) => ({ id, code: "message-unreadable", error: UNREADABLE, sources: [] }));
+  // As himalaya 3.0.0 lists a damaged one: a row of nulls, or none when even its id was not read.
+  const listed = (envs: unknown[]): unknown[] =>
+    (envs as { id: string }[]).map((e) =>
+      damaged.some((d) => d.id === e.id) ? { ...e, messageId: null, subject: null, date: null, from: [] } : e,
+    );
   const answer = (key: string, envs: unknown[]): string =>
-    `  ${JSON.stringify(key)}) echo ${JSON.stringify(JSON.stringify({ envelopes: envs }))};;`;
+    `  ${JSON.stringify(key)}) echo ${JSON.stringify(JSON.stringify({ envelopes: listed(envs), errors: key.includes("|list|") ? damaged : [] }))};;`;
   const pages = (folder: string, kind: string, envs: unknown[]): string[] =>
     Array.from({ length: Math.ceil(envs.length / PAGE_SIZE) }, (_, i) =>
       answer(`${folder}|${kind}|${i + 1}`, envs.slice(i * PAGE_SIZE, (i + 1) * PAGE_SIZE)),
@@ -59,34 +69,37 @@ function himalaya(folders: Record<string, unknown[]>, reads: Reads = {}): string
     ...Object.entries(reads.bodyHits ?? {}).flatMap(([folder, envs]) => pages(folder, "body", envs)),
   ].join("\n");
   const messages = Object.entries(reads.raws ?? {})
-    .map(([id, text]) => `    ${JSON.stringify(id)}) printf '%b' '${text}';;`)
+    .map(([id, text]) => `      ${JSON.stringify(id)}) echo '${rawAnswer(text)}'; return;;`)
     .join("\n");
-  const failing = (reads.failing ?? []).map((id) => JSON.stringify(id)).join("|") || '""';
-  const locked = (reads.locked ?? []).map((id) => JSON.stringify(id)).join("|") || '""';
+  const failing = (reads.failing ?? []).map((id) => JSON.stringify(id)).join("|") || '"-"';
+  const locked = (reads.locked ?? []).map((id) => JSON.stringify(id)).join("|") || '"-"';
 
-  return `echo "$*" >> "$CALLS"
+  return himalayaBin(`echo "$*" >> "$CALLS"
 m=""; p=""; prev=""; last=""
 for a in "$@"; do if [ "$prev" = "-m" ]; then m="$a"; fi; if [ "$prev" = "-p" ]; then p="$a"; fi; prev="$a"; last="$a"; done
 ${reads.unpaged ? 'p="1"' : ":"}
 kind="list"; case "$last" in *'body:"'*) kind="body";; esac
 case "$*" in
   *" message read "*)
-    echo "start $last" >> ${READ_LOG}
+    echo "start $account $last" >> ${READ_LOG}
     ${reads.slow ? `/bin/sleep ${READ_SECONDS}` : ":"}
-    echo "end $last" >> ${READ_LOG}
+    echo "end $account $last" >> ${READ_LOG}
     case "$last" in
-      ${failing}) echo "read refused" >&2; exit 1;;
-      ${locked}) echo "Error: ${LOCKED_MARK} HIMALAYA-OWN-TEXT" >&2; exit 1;;
+      ${failing}) refuse "read refused" message-refused; return;;
+      ${locked}) refuse "Secret command error: ${LOCKED_MARK} HIMALAYA-OWN-TEXT"; return;;
 ${messages}
     esac
-    exit 0;;
+    echo '{"data":""}'; return;;
 esac
-if [ "\${#last}" -gt ${QUERY_MAX} ]; then echo "Query refused, limit-exceeded" >&2; exit 1; fi
+if [ "\${#last}" -gt ${QUERY_MAX} ]; then refuse "Query refused" limit-exceeded; return; fi
 case "$m|$kind|$p" in
 ${cases}
-  *) echo '{"envelopes":[]}';;
-esac`;
+  *) echo '{"envelopes":[],"errors":[]}';;
+esac`);
 }
+
+// A message as a session answers `message read --raw`.
+const rawAnswer = (text: string): string => JSON.stringify({ data: Buffer.from(text).toString("base64") });
 
 // 1Password's app answering, and the mailbox's item with its login.
 const OP = `echo '{"fields":[{"id":"username","value":"someone@example.test"}]}'`;
@@ -284,7 +297,7 @@ describe("find", () => {
     expect(statSync(config).mode & PERMISSIONS).toBe(OWNER_ONLY);
     expect(statSync(join(r.dir, ".cache", "amanati")).mode & PERMISSIONS).toBe(0o700);
     expect(readFileSync(config, "utf8")).toContain('imap.server = "imap://127.0.0.1:1143"');
-    expect(r.calls.find((c) => c.includes("envelope search"))).toStartWith(`-c ${config} `);
+    expect(r.calls.filter((c) => c.endsWith(" repl"))).toContain(`-c ${config} -a mail --json repl`);
   });
 
   test("find searches the body for an order id the ledger holds", async () => {
@@ -479,19 +492,30 @@ describe("find reads the body of a message whose subject names no order", () => 
     expect(lines(r.out).map((m) => m.orders)).toEqual([[], []]);
   });
 
-  test("(e) no more than six reads are in flight at once, across the run", async () => {
-    const mails = Array.from({ length: 8 }, (_, i) => envelope(String(i + 1), IDLESS, DAY));
-    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins({ INBOX: mails }, { slow: true }));
-    expect(readCalls(r.calls)).toHaveLength(8);
+  test("(e) each mailbox is read one message at a time, the mailboxes side by side", async () => {
+    const mails = (from: number) => Array.from({ length: 3 }, (_, i) => envelope(String(from + i), IDLESS, DAY));
+    const folders = { INBOX: mails(1), "All Mail": mails(4) };
+    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins(folders, { slow: true }));
+    expect(readCalls(r.calls)).toHaveLength(6);
 
-    let running = 0;
-    let peak = 0;
-    for (const line of r.reads) {
-      running += line.startsWith("start ") ? 1 : -1;
-      peak = Math.max(peak, running);
-    }
+    const peakOf = (log: string[]): number => {
+      let running = 0;
+      return Math.max(...log.map((line) => (running += line.startsWith("start ") ? 1 : -1)));
+    };
+    expect(["mail", "bridge"].map((account) => peakOf(r.reads.filter((l) => l.includes(` ${account} `))))).toEqual([1, 1]);
+    expect(peakOf(r.reads)).toBe(2);
+  });
 
-    expect(peak).toBe(6);
+  // Seen 26-12-2026: a sign-in for each question, some hundreds in a few minutes, and Proton Pass refused every login for ten.
+  test("a mailbox is signed in to once a run, whatever is asked of it", async () => {
+    const mails = Array.from({ length: 5 }, (_, i) => envelope(String(i + 1), IDLESS, DAY));
+    const r = await run(
+      "profile-proton.toml",
+      ["find", "--since", FULL_SINCE],
+      bins({ INBOX: mails, Trash: mails, "All Mail": mails }, {}),
+    );
+    expect(readCalls(r.calls)).toHaveLength(10);
+    expect(r.calls.filter((c) => c.startsWith("sign-in")).toSorted()).toEqual(["sign-in bridge", "sign-in mail"]);
   });
 
   test("(f) a failed read is named once per mailbox, the others print, the run is not stored, and the next run tries again", async () => {
@@ -506,12 +530,49 @@ describe("find reads the body of a message whose subject names no order", () => 
     expect(r.err).toContain("mail: 2 messages of mail/INBOX could not be read: their orders are unknown");
     expect(r.err).toContain("mail: 1 message of bridge/All Mail could not be read: its orders are unknown");
     expect(r.err.match(/could not be read: /g)).toHaveLength(2);
-    expect(r.err).toContain("mail: not stored for status: a body could not be read");
+    expect(r.err).toContain("mail: not stored for status: a message could not be read");
     expect(stored(r.dir)).toBeUndefined();
     expect(lines(r.out).find((m) => m.id === "3").orders).toEqual(["M0000000003"]);
 
     const again = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins(folders, reads), home);
     expect(readCalls(again.calls.slice(r.calls.length))).toHaveLength(3);
+  });
+
+  // Until 26-12-2026 one such mail had its whole folder "not searched", every run, for as long as it was in the window.
+  test("a mail whose listing the client cannot read is read itself; one that cannot be costs only itself, and is told", async () => {
+    const named = envelope("1", IDLESS, DAY);
+    const broken = envelope("2", IDLESS, DAY);
+    const message = `From: Shop <orders@shop.test>\r\nSubject: ${IDLESS}\r\nDate: ${new Date(`${FULL_SINCE}T10:00:00Z`).toUTCString()}\r\nMessage-ID: <broken-2@shop.test>\r\n\r\nOrder number: M0000000002`;
+    const raws = { "1": raw("orders@shop.test", "Order number: M0000000001"), "2": message };
+    const folders = { INBOX: [named, broken] };
+
+    const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins(folders, { raws, damaged: ["2"] }));
+    expect(r.err).toBe("");
+    expect(lines(r.out).flatMap((m) => m.orders)).toEqual(["M0000000001", "M0000000002"]);
+    expect(stored(r.dir)).toBeDefined();
+
+    const lost = await run(
+      "profile-proton.toml",
+      ["find", "--since", FULL_SINCE],
+      bins(folders, { raws, damaged: ["2", null], failing: ["2"] }),
+    );
+    expect(lost.code).toBe(0);
+    expect(lines(lost.out).flatMap((m) => m.orders)).toEqual(["M0000000001"]);
+    expect(lost.err).toContain("mail: 2 messages of mail/INBOX could not be read: their orders are unknown");
+    expect(lost.err).toContain("mail: not stored for status: a message could not be read");
+    expect(stored(lost.dir)).toBeUndefined();
+
+    // One not listed and one listed whose body does not come are two.
+    const both = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins(folders, { damaged: ["2"], failing: ["1", "2"] }));
+    expect(both.err).toContain("mail: 2 messages of mail/INBOX could not be read: their orders are unknown");
+
+    // All there is, unread: the client read the query, so nothing sends the user to doctor.
+    const alone = await run(
+      "profile-proton.toml",
+      ["find", "--since", FULL_SINCE],
+      bins({ INBOX: [broken] }, { damaged: ["2"], failing: ["2"] }),
+    );
+    expect(alone.err).toContain("mail: not stored for status: a message could not be read\n");
   });
 
   test("(g) nothing a body says beyond its ids reaches stdout, stderr, the stored orders or the cache", async () => {
@@ -541,7 +602,7 @@ describe("find reads the body of a message whose subject names no order", () => 
     expect(r.code).toBe(0);
     expect(r.err.match(/mail: the password manager locked during the body reads: unlock it and run again\n/g)).toHaveLength(1);
     expect(r.err).toContain("mail: 3 messages of mail/INBOX could not be read: their orders are unknown");
-    expect(r.err).toContain("mail: not stored for status: a body could not be read");
+    expect(r.err).toContain("mail: not stored for status: a message could not be read");
     expect(r.err).not.toContain("HIMALAYA-OWN-TEXT");
     expect(stored(r.dir)).toBeUndefined();
   });
@@ -623,17 +684,16 @@ describe("pdf", () => {
 test("himalaya printing something other than JSON is named in one line", async () => {
   const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: "echo oops" });
   expect(r.code).toBe(1);
-  expect(r.err).toContain("himalaya printed no JSON for");
-  expect(r.err).toContain("oops");
+  expect(r.err).toContain("himalaya did not answer as asked for bridge: no JSON");
+  expect(r.err).not.toContain("oops");
   expect(r.err).not.toContain("    at ");
 });
 
 test("a mailbox that fails costs only itself: the others print, the failure is named, exit 1", async () => {
-  const failing = `echo "$*" >> "$CALLS"
-case "$*" in
-  *"-a bridge"*) echo "Bridge is not running" >&2; exit 1;;
+  const failing = himalayaBin(`case "$*" in
+  *"-a bridge"*) refuse "Bridge is not running";;
   *) echo '{"envelopes":[{"id":"1","messageId":null,"date":"2026-11-10 10:00+00:00","from":[{"name":null,"email":"orders@shop.example"}],"subject":"Your order"}]}';;
-esac`;
+esac`);
   const r = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], { "pass-cli": UNLOCKED_PASS, himalaya: failing });
   expect(r.code).toBe(1);
   expect(stored(r.dir)).toBeUndefined();
@@ -719,11 +779,11 @@ test("find folds settled messages (filed, or from a dismissed sender), unless --
 });
 
 test("invoice saves the message's PDF attachment and its text beside it, in one step", async () => {
-  const attached = `From: a@shop.test\\r\\nSubject: Invoice\\r\\nMIME-Version: 1.0\\r\\nContent-Type: multipart/mixed; boundary=m\\r\\n\\r\\n--m\\r\\nContent-Type: application/pdf\\r\\nContent-Disposition: attachment; filename=i.pdf\\r\\nContent-Transfer-Encoding: base64\\r\\n\\r\\n${Buffer.from("%PDF-1.4 invoice").toString("base64")}\\r\\n--m--\\r\\n`;
+  const attached = `From: a@shop.test\r\nSubject: Invoice\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=i.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from("%PDF-1.4 invoice").toString("base64")}\r\n--m--\r\n`;
   const out = tempDir();
   const r = await run("profile-proton.toml", ["invoice", "mail", "INBOX", "42", out], {
     "pass-cli": UNLOCKED_PASS,
-    himalaya: `echo "$*" >> "$CALLS"; printf '${attached}'`,
+    himalaya: himalaya({}, { raws: { "42": attached } }),
     pdftotext: `printf 'INVOICE TEXT' > "$3"`,
   });
   expect(r.err).toBe("");
@@ -739,9 +799,10 @@ test("eml saves the raw message readable by its owner only", async () => {
   const out = join(tempDir(), "m.eml");
   const r = await run("profile-proton.toml", ["eml", "mail", "INBOX", "42", out], {
     "pass-cli": UNLOCKED_PASS,
-    himalaya: `printf 'From: a@shop.test\\r\\n\\r\\nbody'`,
+    himalaya: himalaya({}, { raws: { "42": "From: a@shop.test\r\n\r\nbody" } }),
   });
   expect(r.code).toBe(0);
+  expect(readFileSync(out, "utf8")).toBe("From: a@shop.test\r\n\r\nbody");
   expect(statSync(out).mode & PERMISSIONS).toBe(OWNER_ONLY);
 });
 
@@ -991,9 +1052,10 @@ describe("the orders status waits on outlive their mail", () => {
     const ids = Array.from({ length: 90 }, (_, n) => `M${String(n).padStart(10, "0")}`);
     const unfiled = ids.map((id) => ({ ...NAMED, order: `shop.test #${id}`, fromName: "", date: "2026-11-13", account: "mail" }));
     writeFileSync(w.waiting, JSON.stringify({ at: FIRST, unfiled }));
-    // The inbox's calls in a log of their own: folders are searched side by side, and long lines of one log mix.
+    // The inbox's commands in a log of their own: mailboxes are searched side by side, and long lines of one log mix.
     const inbox = 'case "$*" in *" -m INBOX "*) echo "$*" >> "$CALLS-inbox";; esac';
-    const r = await w.find(LATER, {}, {}, [], { himalaya: `${inbox}\n${himalaya({ INBOX: [news] })}` });
+    const client = himalaya({ INBOX: [news] }).replace("answer() {\n", (start) => `${start}${inbox}\n`);
+    const r = await w.find(LATER, {}, {}, [], { himalaya: client });
     expect([r.code, r.err]).toEqual([0, ""]);
     const asked = [...readFileSync(join(w.home, "calls-inbox"), "utf8").matchAll(/body:"([^"]+)"/g)].map((m) => m[1]!);
     expect(asked).toEqual(ids);
@@ -1115,6 +1177,8 @@ test("--from a shop's host finds its mail sent through a store platform's relay,
   expect(await ids("zebtec")).toEqual([]);
 });
 
+const RECEIPT = "From: a@shop.test\r\nSubject: Your receipt\r\nContent-Type: text/html\r\n\r\n<p>Total $20</p>";
+
 test("invoice prints a message with no PDF attached, and reads the print's text", async () => {
   const chromium = startFakeChromium();
   try {
@@ -1132,7 +1196,7 @@ test("invoice prints a message with no PDF attached, and reads the print's text"
     const out = tempDir();
     const r = await run(join(home, "profile.toml"), ["invoice", "mail", "INBOX", "43", out], {
       "pass-cli": UNLOCKED_PASS,
-      himalaya: `printf 'From: a@shop.test\\r\\nSubject: Your receipt\\r\\nContent-Type: text/html\\r\\n\\r\\n<p>Total $20</p>'`,
+      himalaya: himalaya({}, { raws: { "43": RECEIPT } }),
       pdftotext: `printf 'PRINTED TEXT' > "$3"`,
     });
     expect(r.err).toBe("");
@@ -1167,7 +1231,7 @@ test("invoice prints with the first browser found where the profile's is not the
       ["invoice", "mail", "INBOX", "43", out],
       {
         "pass-cli": UNLOCKED_PASS,
-        himalaya: `printf 'From: a@shop.test\\r\\nSubject: Your receipt\\r\\nContent-Type: text/html\\r\\n\\r\\n<p>Total $20</p>'`,
+        himalaya: himalaya({}, { raws: { "43": RECEIPT } }),
         pdftotext: `printf 'PRINTED TEXT' > "$3"`,
       },
       home,
@@ -1190,6 +1254,28 @@ describe("inbox and archive", () => {
     expect(r.err).toBe("");
     expect(lines(r.out)).toEqual([{ id: "7", date: "2026-11-12 09:00+00:00", from: "orders@shop.test", subject: "Your order" }]);
     expect(r.calls.find((c) => c.includes("envelope search"))).toContain("-m INBOX");
+  });
+
+  test("inbox tells how many it could not list", async () => {
+    const r = await run("profile-proton.toml", ["inbox", "bridge", "from shop.test"], {
+      "pass-cli": UNLOCKED_PASS,
+      himalaya: himalaya(
+        { INBOX: [envelope("7", "Your order", "2026-11-12 09:00+00:00"), envelope("8", "Your order", "2026-11-12 09:00+00:00")] },
+        { damaged: ["8"], failing: ["8"] },
+      ),
+    });
+    expect(lines(r.out).map((m) => m.id)).toEqual(["7"]);
+    expect(r.err.trim()).toBe("mail: 1 more could not be read, so it is not listed");
+  });
+
+  // A connection lost after the move leaves the ids naming no message: the same move sent again would fail, or move others.
+  test("a move whose answer was lost is never sent again", async () => {
+    const lost = himalayaBin(`echo "$*" >> "$CALLS"; refuse "IMAP server closed the connection"`);
+    const r = await run("profile-proton.toml", ["archive", "bridge", "7,9"], { "pass-cli": UNLOCKED_PASS, himalaya: lost });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("IMAP server closed the connection");
+    expect(r.calls.filter((c) => c.includes("message move"))).toHaveLength(1);
+    expect(r.calls.filter((c) => c.endsWith(" repl"))).toEqual([]);
   });
 
   test("archive moves the ids from the inbox to the mailbox's archive folder", async () => {

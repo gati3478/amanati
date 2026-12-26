@@ -53,20 +53,20 @@ export function orderIdsIn(subject: string): string[] {
 export const ORDER_ID_MAX = 40;
 // Bump when the reader's output can change for the same mail: mail-ids.ts discards ids cached by
 // another version.
-export const READER_VERSION = 5;
+export const READER_VERSION = 6;
 const BODY_RUN = "[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?";
 // Spaces and tabs; a line ends a phrase (eml.ts's emailText ends one at each block of markup).
 const GAP = "[ \\t]*";
-// "Order #35001", "Order: #35001", "Order #: 35001", "Order Number: M0000000001", "ORDER ID
-// MQ5T0000AA": a label or a # before the id. One line break may part them, as cells of a table do:
-// after the label ("Order Number" | "M0000000001") or the # ("Order #" | "4000000001"); before the
-// # only under a line that is the label alone ("Order" | "#35001"), never a sentence ending in
-// "order" ("…your next order" | "#WINTER2026").
-const LABELLED_ORDER = new RegExp(
-  `(?:\\border(?:[ \\t]+(?:number|no|id)\\b\\.?${GAP}(?::${GAP})?(?:#${GAP})?|${GAP}(?::${GAP})?#${GAP}(?::${GAP})?)(?:\\n${GAP})?` +
-    `|(?<![^\\n])${GAP}order${GAP}(?::${GAP})?\\n${GAP}#${GAP}(?::${GAP})?)(${BODY_RUN})`,
-  "gi",
-);
+// A label or a # before the id: "Order Number: M0000000001", "ORDER ID MQ5T0000AA", "Order #35001",
+// "Order: #35001", "Order #: 35001", "your order (#35001) was shipped", "Ihre Bestellung #35001".
+// One line break may part them, as cells of a table do: after the label ("Order Number" |
+// "M0000000001") or the # ("Order #" | "4000000001"); before the # only under a line that is the
+// label alone ("Order" | "#35001"), never a sentence ending in "order" ("…your next order" |
+// "#WINTER2026").
+const LABEL = `order[ \\t]+(?:number|no|id)\\b\\.?${GAP}(?::${GAP})?(?:#${GAP})?(?:\\n${GAP})?`;
+const HASH = `(?:order|bestellung)${GAP}(?:[:(]${GAP})?#${GAP}(?::${GAP})?(?:\\n${GAP})?`;
+const HASH_BELOW = `(?<![^\\n])${GAP}order${GAP}(?::${GAP})?\\n${GAP}#${GAP}(?::${GAP})?`;
+const LABELLED_ORDER = new RegExp(`(?:\\b(?:${LABEL}|${HASH})|${HASH_BELOW})(${BODY_RUN})`, "gi");
 // "(order 05001)", "Order: 35001": no label, so the id is on the same line and stricter. "order"
 // is no anchor as a word's tail ("pre-order", "reorder", "mail-order") or a verb ("Call to order").
 const BARE_ORDER = new RegExp(`(?<!\\bto\\s+)(?<![\\w-])order(?:${GAP}:|[ \\t])${GAP}(${BODY_RUN})`, "gi");
@@ -79,7 +79,8 @@ const DATE_OR_PHONE = /^(?:\d{1,4}-){2,}\d{1,4}$/;
 // are digits or one letter and digits; a longer letter prefix is what coupons and SKUs look like
 // ("BF20261", "SKU12345"). A labelled id may have more. Nor is it a UPS or USPS tracking number
 // ("1Z…", 20 digits or more), or a date, phone number or ZIP+4: the run takes in their hyphens.
-const BARE_ID = /^[A-Z]?\d{5,15}$/;
+// Uniqlo's is 19 digits, a hyphen and 7 more, bare in all its mail but the first.
+const BARE_ID = /^(?:[A-Z]?\d{5,15}|\d{19}-\d{7})$/;
 // An id followed by ".00", ",999" or "/11" is a price, a grouped number or a date.
 const NUMBER_TAIL = /^[.,/]\d/;
 const TAIL_LENGTH = 2;

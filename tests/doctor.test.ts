@@ -11,17 +11,17 @@ import type { ParcelSource } from "../plugin/skills/amanati/scripts/core/parcel.
 import type { Profile } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import { startFakeBoxette, type FakeState } from "./fake-boxette.ts";
 import { startFakeChromium, type FakeChromium } from "./fake-chromium.ts";
-import { fakeBin, keptSignIn, passItem, runScript, secret, tempDir } from "./harness.ts";
+import { fakeBin, himalayaBin, keptSignIn, passItem, runScript, secret, tempDir } from "./harness.ts";
 
 const PASSWORD = secret("invented-password");
 const PASS_CLI = `echo "pass-cli $*" >> "$CALLS"
 case "$*" in --version) echo "Proton Pass CLI 9.8.7 (stand-in)";; *"--item-title Boxette "*) echo '${passItem({ email: "test@example.test", password: PASSWORD, urls: ["https://boxette.ge"] })}';; *"--item-title Mail "*) echo '${passItem({ email: "someone@example.test", password: PASSWORD })}';; *"--item-title Second "*) echo '${passItem({ username: "other@example.test", password: PASSWORD })}';; "vault list"*) echo '{"vaults":[]}';; *) exit 1;; esac`;
 // Every folder answers one envelope, bar the folder named in $BROKEN.
 const HIMALAYA = `case "$*" in --version) echo "himalaya v9.8.7 +imap"; exit 0;; esac
-echo "$*" >> "$CALLS"
+${himalayaBin(`echo "$*" >> "$CALLS"
 m=""; prev=""; for a in "$@"; do if [ "$prev" = "-m" ]; then m="$a"; fi; prev="$a"; done
-if [ -n "$BROKEN" ] && [ "$m" = "$BROKEN" ]; then echo "Error: cannot select mailbox $m" >&2; exit 1; fi
-echo '{"envelopes":[{"id":"1"}]}'`;
+if [ -n "$BROKEN" ] && [ "$m" = "$BROKEN" ]; then refuse "cannot select mailbox $m" mailbox-not-found; return; fi
+echo '{"envelopes":[{"id":"1"}]}'`)}`;
 // As the real one: -v prints the version on standard error, and any other word is a file to open.
 const PDFTOTEXT = `case "$1" in -v) echo "pdftotext version 9.8.7" >&2;; *) echo "I/O Error: Couldn't open file '$1'" >&2;; esac`;
 
@@ -209,9 +209,15 @@ describe("doctor.ts", () => {
     expect(t.calls.filter((c) => c.startsWith("-a second"))).toEqual([]);
   });
 
+  test("a mailbox is signed in to once, however many folders it searches", async () => {
+    const t = await setup({});
+    expect(line(t.lines, "mail")).toBe("  ok   mail: 2 folders answer");
+    expect(t.calls.filter((c) => c.startsWith("sign-in")).sort()).toEqual(["sign-in mail", "sign-in second"]);
+  });
+
   test("a folder that does not answer is that mailbox's fix, naming the folder; the other mailbox is still asked", async () => {
     const t = await setup({ env: { BROKEN: "Trash" } });
-    expect(line(t.lines, "mail")).toBe('  FIX  mail: folder "Trash": Error: cannot select mailbox Trash');
+    expect(line(t.lines, "mail")).toBe('  FIX  mail: folder "Trash": cannot select mailbox Trash');
     expect(line(t.lines, "second")).toBe("  ok   second: 1 folder answers");
     expect(t.code).toBe(1);
   });

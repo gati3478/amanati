@@ -12,7 +12,7 @@ import { PROVIDERS } from "../plugin/skills/amanati/scripts/managers/managers.ts
 import { type FakeState, startFakeBoxette } from "./fake-boxette.ts";
 import { type FakeChromium, startFakeChromium } from "./fake-chromium.ts";
 import { startFakeDns } from "./fake-dns.ts";
-import { fakeBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
+import { fakeBin, himalayaBin, passItem, runScript, SCRIPTS, secret, tempDir } from "./harness.ts";
 
 export const PASSWORD = secret("invented-password");
 export const TOKEN = secret("pst_invented::first");
@@ -152,12 +152,11 @@ export const BW = `echo "bw $* [\${BW_SESSION:+session}]" >> "$CALLS"
 [ "$1" = status ] || exit 1
 if [ "$BW_SESSION" = "${TOKEN}" ]; then echo '{"serverUrl":"https://vault.test","status":"unlocked"}'; else echo '{"serverUrl":"https://vault.test","status":"locked"}'; fi`;
 // himalaya: an account's folders from $STATE/folders-<account>.json, one envelope from any folder.
-export const HIMALAYA = `echo "himalaya $*" >> "$CALLS"
-a=""; prev=""; for x in "$@"; do if [ "$prev" = "-a" ]; then a="$x"; fi; prev="$x"; done
+export const HIMALAYA = himalayaBin(`echo "himalaya $*" >> "$CALLS"
 case "$*" in
-  *"imap list --all"*) [ -f "$STATE/folders-$a.json" ] || { echo "Error: authentication failed" >&2; exit 1; }; /bin/cat "$STATE/folders-$a.json";;
+  *"imap list --all"*) if [ -f "$STATE/folders-$account.json" ]; then /bin/cat "$STATE/folders-$account.json"; else refuse "authentication failed"; fi;;
   *"envelope list"*) echo '{"envelopes":[{"id":"1"}]}';;
-esac`;
+esac`);
 // pdftotext: setup only looks for it; doctor asks its version, which it prints on standard error.
 export const PDFTOTEXT = `case "$1" in -v) echo "pdftotext version 9.8.7" >&2;; esac`;
 export const OPENSSL = `case "$1" in s_client) [ -f "$STATE/no-bridge" ] && exit 1; echo "CONNECTED"; echo "-----BEGIN CERTIFICATE-----"; echo "aW52ZW50ZWQ="; echo "-----END CERTIFICATE-----";; x509) /bin/cat | while read -r l; do case "$l" in -----*|aW52*) echo "$l";; esac; done;; esac`;

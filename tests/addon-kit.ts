@@ -12,6 +12,7 @@ export {
   FAKE_CLOCK,
   fakeBin,
   FIXTURES as CORE_FIXTURES,
+  himalayaBin,
   keptSignIn,
   ledgerFile,
   passItem,

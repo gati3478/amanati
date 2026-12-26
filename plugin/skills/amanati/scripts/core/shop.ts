@@ -17,7 +17,7 @@ export function shopHost(raw: string | null | undefined): string {
 
 // Hosts that send mail for many shops: an order under one names no shop, so a key or a dismissal
 // under it would stand for all of them.
-const MAIL_RELAYS = ["shopifyemail.com", "squarespace.info", "getpurpledot.com", "sendcloud.com"];
+const MAIL_RELAYS = ["shopifyemail.com", "squarespace.info", "getpurpledot.com", "sendcloud.com", "shipstation.com"];
 
 // A plain lowercase hostname with at least one dot: what a sender or a dismissed shop is held as.
 export const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;

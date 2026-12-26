@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { parseBody } from "../plugin/skills/amanati/scripts/mail/mail-bodies.ts";
 import { READER_VERSION } from "../plugin/skills/amanati/scripts/mail/mail-orders.ts";
 
-const PINNED: Record<number, string> = { 5: "1c5c1af003549e2e" };
+const PINNED: Record<number, string> = { 5: "f1f7f010568a70cc", 6: "d9a5d8c4c4a83f5f" };
 
 const SHOP = "orders@shop.example";
 const bytes = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
@@ -51,6 +51,12 @@ const CORPUS: [from: string, raw: Uint8Array][] = [
   ],
   [SHOP, mail("text/html; charset=utf-8", btoa("<div>Order Number</div><div>M0000000006</div>"), "Content-Transfer-Encoding: base64\n")],
   [SHOP, mail("text/plain; charset=iso-8859-1", "Caf\xe9 order 05014\nOrder #35012")],
+  [
+    SHOP,
+    plain(
+      "your order (#35018) was shipped\nYour order 0000000000000000001-0000001 has been delivered.\nIhre Bestellung #35019\nVorbestellung #35022",
+    ),
+  ],
   [
     SHOP,
     mail(

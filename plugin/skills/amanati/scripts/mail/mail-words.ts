@@ -52,6 +52,7 @@ export const SHIPPED_TERMS = [
   "on the way",
   "on their way",
   "in the mail",
+  "order will be with you shortly",
   "versandt",
   "versendet",
   "zugestellt",

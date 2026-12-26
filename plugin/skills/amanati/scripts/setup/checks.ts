@@ -16,7 +16,7 @@ import { DAY_MS, fullDay, ISO_DAY_LENGTH } from "../core/calendar.ts";
 import { MANAGERS, type Secrets } from "../managers/credentials.ts";
 import { SKILL_DIR } from "../core/dirs.ts";
 import { ParcelError } from "../core/errors.ts";
-import { CONFIG_FILE, himalaya } from "../mail/mail-driver.ts";
+import { CONFIG_FILE, MailboxSession } from "../mail/mail-driver.ts";
 import type { ParcelSource } from "../core/parcel.ts";
 import { run } from "../core/proc.ts";
 import type { Mailbox, Profile } from "../core/profile.ts";
@@ -269,19 +269,16 @@ export const forwarder = (name: string, source: ParcelSource): Promise<Verdict> 
 export const mailConfig = (profile: Profile): string => writePrivate(CONFIG_FILE, himalayaConfig(profile));
 
 // The mailbox's item held against its login, then one listing of one envelope from each folder
-// the mail search reads.
+// the mail search reads, in one session.
 export function mailbox(config: string, m: Mailbox, secrets: Secrets): Promise<Verdict> {
   return attempt(m.name, async () => {
     await ensureMailboxes(secrets, [m]);
+    await using session = new MailboxSession(config, m.name);
     for (const folder of m.search) {
       try {
-        await himalaya(config, ["-a", m.name, "--json", "envelope", "list", "-m", folder, "-s", "1"]);
+        await session.check(folder);
       } catch (e) {
-        if (e instanceof ParcelError) {
-          throw new ParcelError(`folder ${JSON.stringify(folder)}: ${e.message.replace(/^himalaya .* failed: /, "")}`);
-        }
-
-        throw e;
+        throw e instanceof ParcelError ? new ParcelError(`folder ${JSON.stringify(folder)}: ${e.message}`) : e;
       }
     }
 

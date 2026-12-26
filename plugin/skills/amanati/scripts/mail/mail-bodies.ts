@@ -1,5 +1,5 @@
 // mail-bodies.ts — the order ids a mail's body names, for the mail a subject leaves unexplained:
-// read through himalaya at most BODY_READS_AT_ONCE at a time, remembered per message (mail-ids.ts).
+// read through himalaya, one at a time from each mailbox, remembered per message (mail-ids.ts).
 
 import { ParcelError } from "../core/errors.ts";
 import { emailText } from "./eml.ts";
@@ -10,11 +10,7 @@ import type { Seen } from "./mail-search.ts";
 
 type Env = Record<string, string | undefined>;
 
-// Each read is an IMAP fetch, so a few at once, across all mailboxes.
-export const BODY_READS_AT_ONCE = 6;
-
-// And a password read each: Proton Pass has refused every login for a while after some hundreds in a
-// few minutes, which a number that much mail holds could cost.
+// Half a second each or more: a number that much mail holds could cost minutes.
 export const TOLD_READS_A_RUN = 40;
 
 // How a body is fetched and turned into ids: a seam for tests.
@@ -62,7 +58,6 @@ export async function readBodies(
   const later = new Set(unread.filter((s) => s.told).slice(0, -TOLD_READS_A_RUN));
   const toRead = unread.filter((s) => !later.has(s));
 
-  let next = 0;
   let read = 0;
   let stopped = false;
   let locked = false;
@@ -70,9 +65,13 @@ export async function readBodies(
     const where = `${message.account}/${message.mailbox}`;
     unreadable.set(where, (unreadable.get(where) ?? 0) + 1);
   };
-  const worker = async (): Promise<void> => {
-    while (!stopped && next < toRead.length) {
-      const { message, messageId } = toRead[next++]!;
+  // One mailbox's reads, in turn: its session answers one at a time.
+  const readAll = async (mailbox: Seen[]): Promise<void> => {
+    for (const { message, messageId } of mailbox) {
+      if (stopped) {
+        skip(message);
+        continue;
+      }
 
       let raw: Uint8Array;
       try {
@@ -110,8 +109,11 @@ export async function readBodies(
     }
   };
 
-  await Promise.all(Array.from({ length: Math.min(BODY_READS_AT_ONCE, toRead.length) }, worker));
-  toRead.slice(next).forEach((s) => skip(s.message));
+  await Promise.all(
+    Map.groupBy(toRead, (s) => s.message.account)
+      .values()
+      .map(readAll),
+  );
 
   let cacheUnwritten = false;
   if (read) {

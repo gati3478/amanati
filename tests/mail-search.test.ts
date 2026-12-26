@@ -8,6 +8,7 @@ import {
   monthBack,
   windowQuery,
   type Envelope,
+  type Page,
 } from "../plugin/skills/amanati/scripts/mail/mail-search.ts";
 import { SUBJECT_TERMS, subjectMatches } from "../plugin/skills/amanati/scripts/mail/mail-words.ts";
 
@@ -114,13 +115,15 @@ test("ids fill a query to the limit himalaya sets, and the rest go in the next",
 const page = (from: number, count: number): Envelope[] =>
   Array.from({ length: count }, (_, i) => envelope(String(from + i), `<m${from + i}>`, "2026-11-02T10:00:00Z"));
 
+const whole = (envelopes: Envelope[]): Page => ({ envelopes, unread: 0 });
+
 test("a listing is read page after page until a page comes back short", async () => {
   const asked: number[] = [];
   const pages = [page(0, 3), page(3, 3), page(6, 1)];
   const all = await listAll(
     async (n) => {
       asked.push(n);
-      return pages[n - 1] ?? [];
+      return whole(pages[n - 1] ?? []);
     },
     3,
     10,
@@ -133,7 +136,7 @@ test("a listing is read page after page until a page comes back short", async ()
 
 test("a listing that ends exactly on a page is whole: the empty page after it says so", async () => {
   const pages = [page(0, 3), page(3, 3)];
-  const all = await listAll(async (n) => pages[n - 1] ?? [], 3, 10);
+  const all = await listAll(async (n) => whole(pages[n - 1] ?? []), 3, 10);
 
   expect(all.envelopes).toHaveLength(6);
   expect(all.cut).toBe(false);
@@ -145,7 +148,7 @@ test("a listing still full at its last allowed page is cut, and says so", async 
   const all = await listAll(
     async (n) => {
       asked.push(n);
-      return page(0, 3);
+      return whole(page(0, 3));
     },
     3,
     4,
@@ -153,6 +156,12 @@ test("a listing still full at its last allowed page is cut, and says so", async 
 
   expect(asked).toEqual([1, 2, 3, 4]);
   expect(all.cut).toBe(true);
+});
+
+test("a message that could not be listed counts for its page's length, and in all", async () => {
+  const pages: Page[] = [{ envelopes: page(0, 2), unread: 1 }, { envelopes: page(3, 2), unread: 1 }, whole(page(6, 1))];
+  const all = await listAll(async (n) => pages[n - 1]!, 3, 10);
+  expect([all.envelopes.map((e) => e.id), all.unread, all.cut]).toEqual([["0", "1", "3", "4", "6"], 2, false]);
 });
 
 const ledgerOf = (entries: [string, string[]][]): Map<string, LedgerEntry> =>

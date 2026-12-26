@@ -131,6 +131,43 @@ function decodedCid(id: string): string {
   }
 }
 
+// A header's text: raw 8-bit bytes, which the RFC does not allow there, read as UTF-8 where they are.
+function headerText(value: string): string {
+  try {
+    return decodeWords(new TextDecoder(DEFAULT_CHARSET, { fatal: true }).decode(fromBinary(value)));
+  } catch {
+    return decodeWords(value);
+  }
+}
+
+// What a listing says of a message, from its own headers.
+export function headOf(raw: Uint8Array): {
+  messageId: string | null;
+  subject: string;
+  date: string | null;
+  from: { name: string | null; email: string }[];
+} {
+  const { headers } = parsePart(toBinary(raw).replace(/\r\n/g, "\n"));
+  const from = headers.get("from") ?? "";
+  // Split before it is decoded, so that an encoded name cannot hold an address of its own.
+  const [, name = "", email = from] = /^(.*)<([^<>]*)>[^<>]*$/.exec(from) ?? [];
+  const sent = Date.parse(headers.get("date") ?? "");
+  return {
+    messageId: /<([^<>\s]+)>/.exec(headers.get("message-id") ?? "")?.[1] ?? null,
+    subject: headerText(headers.get("subject") ?? ""),
+    date: Number.isNaN(sent) ? null : new Date(sent).toISOString().replace(".000", ""),
+    from: [
+      {
+        name:
+          headerText(name)
+            .trim()
+            .replace(/^"(.*)"$/, "$1") || null,
+        email: email.trim(),
+      },
+    ],
+  };
+}
+
 // The message's PDF parts, attached or inline, in the order it lists them: a shop's invoice file.
 // A PDF as declared, or a generic binary whose bytes say PDF (many shops' mailers send that).
 export function pdfAttachments(raw: Uint8Array): Uint8Array[] {

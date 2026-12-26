@@ -473,8 +473,11 @@ const READER_TABLE: [string, string, string, string[]][] = [
   ["'to order' ends the bare form, even for a real id", "An update to order 05001", "shop.test", []],
   ["'to order #' is labelled and still read", "An update to order #05001", "shop.test", ["05001"]],
   ["a label outside the set: 'Nr.'", "Order Nr. 05001", "shop.test", []],
+  ["a label outside the set: 'reference'", "Order reference: 05001", "shop.test", []],
+  ["an id of letters alone", "Order Number: QWERTYUIO", "shop.test", []],
   ["a label outside the set: '№'", "Order № 35001", "shop.test", []],
-  ["a # inside parentheses", "Your order (#35001) shipped", "shop.test", []],
+  ["a colour in parentheses, as without them", "Color order (#1A1A1A)", "shop.test", ["1A1A1A"]],
+  ["a coupon in parentheses, as on one line without them", "15% off your next order (#SAVE2026)", "shop.test", ["SAVE2026"]],
   ["a two-group phone number after a label", "Order ID\n555-0199", "shop.test", ["555-0199"]],
   ["a five-digit number shaped like an id", "order 90210", "shop.test", ["90210"]],
   // A # on the next line is the id's only under a label line ("Order", "Order:"), never under a
@@ -490,6 +493,25 @@ const READER_TABLE: [string, string, string, string[]][] = [
   ["a label line with spaces and any case", textPart("  ORDER :  \n#35001"), "shop.test", ["35001"]],
   // One line break, not more: a label, a line of other text, then the id.
   ["a label, another cell, then the id", html("<td>Order Number</td><td>Shipped</td><td>M0000000001</td>"), "shop.test", []],
+  // Real shipping mail that named an order no form above read (review of 26-12-2026): ShipStation's,
+  // Uniqlo's and Sendcloud's.
+  ["a # inside parentheses", "We let you know that your order (#35001) was shipped", "shop.test", ["35001"]],
+  ["... with spaces inside them", "Your order ( # 35001 ) shipped", "shop.test", ["35001"]],
+  ["a number in parentheses with no #", "Your order (35001) shipped", "shop.test", []],
+  ["a label before the parenthesis", "Your order number (#35001)", "shop.test", []],
+  ["a # in square brackets", "Your order [#35001] shipped", "shop.test", []],
+  ["a ranking in parentheses", "Your order (#1 bestseller)", "shop.test", []],
+  ["Uniqlo's number, no label", "Your order 0000000000000000001-0000001 has been delivered.", "uniqlo.eu", ["0000000000000000001-0000001"]],
+  ["one digit fewer than Uniqlo's", "Your order 000000000000000001-0000001 has been delivered", "shop.test", []],
+  ["... and fewer after the hyphen", "Your order 0000000000000000001-000001 has been delivered", "shop.test", []],
+  ["one digit more than Uniqlo's", "Your order 0000000000000000001-00000012 has been delivered", "shop.test", []],
+  ["Uniqlo's number, a percent glued on", "order 0000000000000000001-0000001%", "shop.test", []],
+  ["German: 'Bestellung #'", "Ihre Bestellung #35001 wurde von UPS abgeholt", "shop.test", ["35001"]],
+  ["German: 'Bestellnummer', which also numbers a catalogue's articles", "Bestellnummer: 1234567", "shop.test", []],
+  ["German: 'Vorbestellung' is no 'Bestellung', as 'pre-order' is no 'order'", "Vorbestellung #35001", "shop.test", []],
+  ["German: '#id' under a line that says 'Bestellung'", html("<p>Bestellung</p><p>#35001</p>"), "shop.test", []],
+  ["German: a coupon", "Rabatt auf Ihre Bestellung #WINTER2026", "shop.test", ["WINTER2026"]],
+  ["German: a bare number after 'Bestellung'", "Ihre Bestellung 35001", "shop.test", []],
   // M1
   ["a colon before the number sign", "Order: #35001", "shop.test", ["35001"]],
   ["a colon, no number sign: the bare id rule", "Order: 35001", "shop.test", ["35001"]],
@@ -686,4 +708,12 @@ test("a display name with an accent names the shop spelt without it, and Sendclo
   expect(settled("no-reply@sendcloud.com", "Banzaï", "Ihre Bestellung #M0000000007 wurde versandt")).toBe(true);
   expect(settled("hello@mailer.example", "Banzaï Editions", "Order #M0000000007 confirmed")).toBe(true); // no relay: its whole name
   expect(settled("store+9@t.shopifyemail.com", "Bonsaï Editions", "Order #M0000000007 confirmed")).toBe(false);
+});
+
+// A publisher's shipping mail (review of 26-12-2026) comes from ShipStation, which mails for many
+// shops: "Your order has been shipped!", the shop only in the sender's name, the number in the body.
+test("ShipStation is a relay: its mail settles the order filed for the shop its display name names, and no other shop's", () => {
+  const said = mail("1", "no-reply@shipstation.com", "ZEB", "Your order has been shipped!", ["35001"]);
+  expect(markFound([said], filedAt("zebshop.example #35001 /1"), []).messages.map((m) => m.settled)).toEqual([true]);
+  expect(markFound([said], filedAt("other.example #35001 /1"), []).messages.map((m) => m.settled)).toEqual([false]);
 });

@@ -29,7 +29,6 @@ import {
   bodyQueries,
   checkSince,
   daysBefore,
-  type Envelope,
   listAll,
   monthBack,
   monthStart,
@@ -48,14 +47,13 @@ import { ParcelError } from "./core/errors.ts";
 import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger/ledger-format.ts";
 import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
 import { writePrivate } from "./core/cache.ts";
-import { CONFIG_FILE, himalaya } from "./mail/mail-driver.ts";
+import { CONFIG_FILE, himalaya, MailboxSession, sessionsOn } from "./mail/mail-driver.ts";
 import { loadProfile, type Mailbox, type Profile } from "./core/profile.ts";
 import { himalayaConfig } from "./mail/himalaya-config.ts";
 import { headlessBrowser } from "./setup/checks.ts";
 import { install } from "./setup/machine.ts";
 import { ensureMailboxes, ensureSignedIn, mailboxItem } from "./managers/secrets.ts";
 
-const OUTPUT_EXCERPT = 200; // of a tool output quoted in an error
 const MESSAGE_ID = /^\d+$/; // an IMAP UID, as himalaya prints it
 
 const USAGE: Record<string, Shape> = {
@@ -133,46 +131,27 @@ async function find(profile: Profile, since: string, only: string | null, all: b
 
   const searches = mailboxes.flatMap((m) => m.search.map((mailbox) => ({ account: m.name, mailbox })));
 
-  // Every search below starts its own password read: one check that the manager answers, before
-  // them, and each mailbox's item held against its login, which its own searches wait on.
+  // Each mailbox's session reads its password: one check that the manager answers, before them, and
+  // each mailbox's item held against its login, which its own searches wait on.
   await ensureSignedIn(profile.secrets);
   const held = new Map(mailboxes.map((m) => [m.name, mailboxItem(profile.secrets, m)]));
-  const config = writeConfig(profile);
-
-  const search = async (account: string, mailbox: string, query: string, page: number): Promise<Envelope[]> => {
-    const out = await himalaya(config, [
-      "-a",
-      account,
-      "--json",
-      "envelope",
-      "search",
-      "-m",
-      mailbox,
-      "-s",
-      String(PAGE_SIZE),
-      "-p",
-      String(page),
-      query,
-    ]);
-    const text = new TextDecoder().decode(out);
-    try {
-      return JSON.parse(text).envelopes;
-    } catch {
-      die(`himalaya printed no JSON for ${account}/${mailbox}: ${text.trim().slice(0, OUTPUT_EXCERPT)}`);
-    }
-  };
+  await using sessions = sessionsOn(
+    writeConfig(profile),
+    mailboxes.map((m) => m.name),
+  );
 
   // Each search stands alone: a mailbox that fails (Bridge not running, an item that is not its
-  // login) costs only its own messages. One connection per mailbox: its body search follows its listing.
+  // login) costs only its own messages.
   let cut = false;
   const settled = await Promise.allSettled(
     searches.map(async ({ account, mailbox }) => {
       await held.get(account);
-      const listed = await listAll((page) => search(account, mailbox, window, page));
+      const session = sessions.of(account);
+      const listed = await listAll((page) => session.search(mailbox, window, page));
       const hits = async (asked: string[]): Promise<Awaited<ReturnType<typeof listAll>>[]> => {
         const lists: Awaited<ReturnType<typeof listAll>>[] = [];
         for (const query of asked) {
-          lists.push(await listAll((page) => search(account, mailbox, query, page)));
+          lists.push(await listAll((page) => session.search(mailbox, query, page)));
         }
 
         return lists;
@@ -190,7 +169,9 @@ async function find(profile: Profile, since: string, only: string | null, all: b
       return {
         account,
         mailbox,
-        listed: listed.envelopes.length,
+        listed: listed.envelopes.length + listed.unread,
+        // The window's own: a body search finds none it does not hold.
+        unread: listed.unread,
         envelopes: [
           ...listed.envelopes.filter((e) => (sender === null ? subjectMatches(e.subject) : senderMatches(e, sender))),
           ...byKnown.flatMap((l) => l.envelopes),
@@ -207,7 +188,7 @@ async function find(profile: Profile, since: string, only: string | null, all: b
     seen,
     daysBefore(since, ORDER_MAIL_WINDOW_DAYS),
     {
-      read: (m) => himalaya(config, ["-a", m.account, "message", "read", "-m", m.mailbox, "--raw", m.id]),
+      read: (m) => sessions.of(m.account).raw(m.mailbox, m.id),
       parse: parseBody,
     },
     process.env,
@@ -251,7 +232,13 @@ async function find(profile: Profile, since: string, only: string | null, all: b
     console.error("mail: the password manager locked during the body reads: unlock it and run again");
   }
 
-  for (const [where, count] of read.unreadable) {
+  const unreadable = new Map(read.unreadable);
+  for (const { account, mailbox, unread } of batches.filter((b) => b.unread)) {
+    const where = `${account}/${mailbox}`;
+    unreadable.set(where, (unreadable.get(where) ?? 0) + unread);
+  }
+
+  for (const [where, count] of unreadable) {
     console.error(
       `mail: ${count} message${count === 1 ? " of" : "s of"} ${where} could not be read: ${count === 1 ? "its orders are" : "their orders are"} unknown`,
     );
@@ -280,7 +267,7 @@ async function find(profile: Profile, since: string, only: string | null, all: b
     since > monthBack(new Date()) && "--since is less than a month back",
     cut && "a listing was cut",
     failed.length && "a search failed",
-    read.unreadable.size && "a body could not be read",
+    unreadable.size && "a message could not be read",
     waited === null && "the orders waited on could not be read",
   ].filter(Boolean);
   if (partial.length) {
@@ -311,7 +298,8 @@ async function eml(profile: Profile, account: string, mailbox: string, id: strin
     profile.secrets,
     profile.mailboxes.filter((m) => m.name === account),
   );
-  const raw = await himalaya(writeConfig(profile), ["-a", account, "message", "read", "-m", mailbox, "--raw", id]);
+  await using mail = new MailboxSession(writeConfig(profile), account);
+  const raw = await mail.raw(mailbox, id);
   writeOwnerOnly(path, raw);
   console.log(`${path} ${raw.length} bytes`);
 }
@@ -327,7 +315,8 @@ async function invoice(profile: Profile, account: string, mailbox: string, id: s
     profile.secrets,
     profile.mailboxes.filter((m) => m.name === account),
   );
-  const raw = await himalaya(writeConfig(profile), ["-a", account, "message", "read", "-m", mailbox, "--raw", id]);
+  await using mail = new MailboxSession(writeConfig(profile), account);
+  const raw = await mail.raw(mailbox, id);
   const base = join(dir, `${account}-${id}`.replace(/[^\w.-]/g, "_"));
   const attached = pdfAttachments(raw);
   if (attached.length) {
@@ -370,30 +359,14 @@ async function inbox(profile: Profile, account: string, query: string): Promise<
     profile.secrets,
     profile.mailboxes.filter((m) => m.name === account),
   );
-  const out = await himalaya(writeConfig(profile), [
-    "-a",
-    account,
-    "--json",
-    "envelope",
-    "search",
-    "-m",
-    mailbox.inbox,
-    "-s",
-    String(PAGE_SIZE),
-    "-p",
-    "1",
-    query,
-  ]);
-  const text = new TextDecoder().decode(out);
-  let envelopes: Envelope[];
-  try {
-    envelopes = JSON.parse(text).envelopes;
-  } catch {
-    die(`himalaya printed no JSON for ${account}/${mailbox.inbox}: ${text.trim().slice(0, OUTPUT_EXCERPT)}`);
-  }
-
+  await using mail = new MailboxSession(writeConfig(profile), account);
+  const { envelopes, unread } = await mail.search(mailbox.inbox, query, 1);
   for (const e of envelopes) {
     console.log(JSON.stringify({ id: e.id, date: e.date, from: e.from[0]?.email ?? null, subject: e.subject }));
+  }
+
+  if (unread) {
+    console.error(`mail: ${unread} more could not be read, so ${unread === 1 ? "it is" : "they are"} not listed`);
   }
 }
 

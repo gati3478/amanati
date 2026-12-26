@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { decodeWords, emailText, emailToHtml, pdfAttachments } from "../plugin/skills/amanati/scripts/mail/eml.ts";
+import { describe, expect, test } from "bun:test";
+import { decodeWords, emailText, emailToHtml, headOf, pdfAttachments } from "../plugin/skills/amanati/scripts/mail/eml.ts";
 
 const bytes = (s: string) => new TextEncoder().encode(s.replace(/\n/g, "\r\n"));
 const b64 = (s: string) => Buffer.from(s).toString("base64");
@@ -354,4 +354,56 @@ test("the depth limit's boundary: a text part nested DEEPEST_READ levels is read
 
   expect(emailText(nested(DEEPEST_READ))).toContain("LEAF");
   expect(emailText(nested(DEEPEST_READ + 1))).not.toContain("LEAF");
+});
+
+// Read as himalaya 3.0.0 reads them: held to its listing on some hundreds of real mails, 26-12-2026.
+describe("a message's own headers, as a listing gives them", () => {
+  const head = (headers: string) => headOf(bytes(`${headers}\n\nbody`));
+
+  test("encoded words, a folded subject, a quoted name, the date's instant", () => {
+    expect(headOf(shopify)).toEqual({
+      messageId: null,
+      subject: "Order #1001 confirmed",
+      date: "2026-11-12T10:00:00Z",
+      from: [{ name: "Caf\u00e9 Shop", email: "orders@shop.example" }],
+    });
+    expect(
+      head('From: "Shop, Inc." <a@shop.test>\nSubject: Your order\n #35001\nDate: Tue, 1 Dec 2026 02:00:00 +0400\nMessage-ID:  <x@y>'),
+    ).toEqual({
+      messageId: "x@y",
+      subject: "Your order #35001",
+      date: "2026-11-30T22:00:00Z",
+      from: [{ name: "Shop, Inc.", email: "a@shop.test" }],
+    });
+  });
+
+  test("what is missing or no date is null, and an address alone has no name", () => {
+    expect(head("From: a@shop.test\nDate: soon")).toEqual({
+      messageId: null,
+      subject: "",
+      date: null,
+      from: [{ name: null, email: "a@shop.test" }],
+    });
+    expect(head("X-Other: 1").from).toEqual([{ name: null, email: "" }]);
+  });
+
+  test("an address inside an encoded or quoted name is the name's: the sender is the last one", () => {
+    const word = `=?UTF-8?B?${b64("shop <orders@shop.test>")}?=`;
+    expect(head(`From: ${word} <evil@other.test>`).from).toEqual([{ name: "shop <orders@shop.test>", email: "evil@other.test" }]);
+    expect(head('From: "<orders@shop.test>" <evil@other.test>').from).toEqual([{ name: "<orders@shop.test>", email: "evil@other.test" }]);
+    expect(head("From: <orders@shop.test> =?UTF-8?Q?=3Cevil@other.test=3E?=").from).toEqual([{ name: null, email: "orders@shop.test" }]);
+  });
+
+  test("raw UTF-8 bytes read as UTF-8, any others as Latin-1", () => {
+    expect(head("Subject: Caf\u00e9 \u2014 order").subject).toBe("Caf\u00e9 \u2014 order");
+    expect(headOf(Buffer.from("Subject: Caf\u00e9 order\r\n\r\n", "latin1")).subject).toBe("Caf\u00e9 order");
+  });
+
+  test("a sender of a million brackets is read in one pass", () => {
+    const began = performance.now();
+    head(`From: ${"<".repeat(1_000_000)}`);
+    head(`From: ${"<a>".repeat(300_000)}<`);
+    head(`Message-ID: ${"<".repeat(1_000_000)}`);
+    expect(performance.now() - began).toBeLessThan(1000);
+  });
 });

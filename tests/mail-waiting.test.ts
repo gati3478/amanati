@@ -184,6 +184,15 @@ describe("an order added by hand", () => {
     expect(waiting.filter(stillUnfiled(filedAs("brandname.example #5150"), []))).toEqual([]);
   });
 
+  // The way real orders waited on 26-12-2026.
+  test("says it shipped once ShipStation's mail for the shop names its number", () => {
+    const added = byHand("brandname.example", "35001");
+    const notice = mailed("shipstation.com #35001", RECENT, { fromName: "Brand Name", subject: "Your order has been shipped!" });
+    expect(shownOrders(waitingOrders([added], [notice], FROM))).toEqual([
+      { ...added, subject: notice.subject, date: RECENT, account: "mail" },
+    ]);
+  });
+
   test("is open until it is filed or dismissed, as one a mail raised is", () => {
     const added = byHand("shop.example", "AB1001");
     const isOpen = (ledger: Map<string, LedgerEntry>, dismissed: Dismissal[]) => stillUnfiled(ledger, dismissed)(added);
