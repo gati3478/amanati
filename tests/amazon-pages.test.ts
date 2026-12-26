@@ -59,11 +59,11 @@ describe("parseOrder", () => {
     expect(o.orderId).toBe("111-0000000-0000001");
     expect(o.orderDate).toBe("2026-03-03");
     expect(o.shipTo).toEqual(["Alex Example", "100 Test Street", "Suite QX4521", "SPRINGFIELD, OR 97477", "United States"]);
-    expect(o.totals).toEqual({ items: 104748, shipping: 699, shippingDiscount: 699, tax: 285, grandTotal: 105033, other: [] });
+    expect(o.totals).toEqual({ items: 104748, shipping: 699, shippingDiscount: 699, tax: 285, grandTotal: 105033, refund: 0, other: [] });
     expect(o.items).toEqual([
       { title: "Stainless Steel Water Bottle, 24 oz, Blue", soldBy: "Example Goods LLC", priceCents: 102499, qty: 1, shipmentIndex: 0 },
-      { title: "USB-C Cable, 2-Pack, 6 ft", soldBy: "Cable Corner", priceCents: 999, qty: 1, shipmentIndex: 0 },
       { title: "Dotted Paperback Notebook", soldBy: "Example Goods LLC", priceCents: 1250, qty: 1, shipmentIndex: 1 },
+      { title: "USB-C Cable, 2-Pack, 6 ft", soldBy: "Cable Corner", priceCents: 999, qty: 1, shipmentIndex: 0 },
     ]);
     expect(o.shipments).toEqual([
       { status: "Arriving tomorrow", hasTrackLink: true },
@@ -88,7 +88,7 @@ describe("parseOrder", () => {
     expect(o.orderId).toBe("222-0000000-0000002");
     expect(o.orderDate).toBe("2026-11-12");
     expect(o.shipTo).toHaveLength(4);
-    expect(o.totals).toEqual({ items: 1800, shipping: 425, shippingDiscount: 0, tax: 0, grandTotal: 2225, other: [] });
+    expect(o.totals).toEqual({ items: 1800, shipping: 425, shippingDiscount: 0, tax: 0, grandTotal: 2225, refund: 0, other: [] });
     expect(o.shipments).toEqual([{ status: "Not yet shipped", hasTrackLink: false }]);
   });
 
@@ -157,7 +157,7 @@ describe("Amazon's other sites", () => {
       orderId: "222-0000000-0000011",
       orderDate: "2026-04-25",
       shipTo: ["Alex Example", "1 TEST ROAD", "EXAMPLE TC / CX0000", "Dagenham, Essex RM00 0AA", "United Kingdom"],
-      totals: { items: 3749, shipping: 0, shippingDiscount: 0, tax: 750, grandTotal: 4499, other: [] },
+      totals: { items: 3749, shipping: 0, shippingDiscount: 0, tax: 750, grandTotal: 4499, refund: 0, other: [] },
       items: [{ title: "Steelbook Game Bundle - Console Edition", soldBy: "Amazon.co.uk", priceCents: 4499, qty: 1, shipmentIndex: 0 }],
       shipments: [{ status: "Delivered 21 October", hasTrackLink: true }],
     });
@@ -193,6 +193,7 @@ describe("Amazon's other sites", () => {
       shippingDiscount: 0,
       tax: 1229,
       grandTotal: 7299,
+      refund: 0,
       other: [{ label: "Promotion Applied:", cents: -399 }],
     });
     expect(de.shipments).toEqual([{ status: "Delivered 27 August", hasTrackLink: false }]);
@@ -262,10 +263,10 @@ describe("Amazon's other sites", () => {
     expect(es.shipments).toEqual([{ status: "Collected on 28 September", hasTrackLink: false }]);
     expect(es.items.map((i) => [i.priceCents, i.soldBy, i.shipmentIndex])).toEqual([
       [1599, "Example Lab", 0],
-      [890, "Example Resins", 0],
       [1190, "Example Store", 0],
       [1190, "Example Store", 0],
       [1090, "Example Store", 0],
+      [890, "Example Resins", 0],
     ]);
     expect(toOrder("amazon.es", es)).toMatchObject({
       unresolved: ["Promotion Applied: -5.41"],
@@ -280,7 +281,7 @@ describe("Amazon's other sites", () => {
     ).replace("Buy it again\nBoswellia", "Buy it again\nReturn or Withdraw\nArriving tomorrow\nBoswellia");
     const es = parseOrder(three, "amazon.es");
     expect(es.shipments.map((s) => s.status)).toEqual(["Collected on 28 September", "Delivered 30 September", "Arriving tomorrow"]);
-    expect(es.items.map((i) => i.shipmentIndex)).toEqual([0, 0, 1, 1, 2]);
+    expect(es.items.map((i) => i.shipmentIndex)).toEqual([0, 1, 1, 2, 0]);
   });
 
   test("printed prices that hold less than no VAT, or more than the order's, build no order", () => {
@@ -331,6 +332,169 @@ describe("Amazon's other sites", () => {
       () => parseOrder(GB_PROMOTION.replace("Order placed 25 August 2026", "Order placed 25 Augst 2026"), "amazon.de"),
       /unknown month Augst/,
     );
+  });
+});
+
+// Every shape here was seen on 26-12-2026 on order pages of the four sites read signed in; the orders,
+// their amounts and their days are invented.
+describe("what older and rarer pages print", () => {
+  const status = (o: ReturnType<typeof parseOrder>, title: string) =>
+    o.shipments[o.items.find((i) => i.title === title)!.shipmentIndex]!.status;
+
+  // One order's two boxes changed places between two reads, and two items of one box did.
+  test("the items come in one order, however Amazon lists the shipments and the items in them", () => {
+    const [head, first, second, rest] = TWO_SHIPMENTS.split(/(?=Arriving tomorrow\n|Delivered March 5\n|Items from Your List\n)/) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const [arriving, bottle, cable, actions] = first.split(/(?=Stainless Steel|USB-C Cable|Track package\n)/) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const boxes = parseOrder([head, second, first, rest].join(""));
+    const items = parseOrder([head, arriving, cable, bottle, actions, second, rest].join(""));
+
+    for (const o of [boxes, items]) {
+      expect(toOrder("amazon.com", o)).toEqual(toOrder("amazon.com", parseOrder(TWO_SHIPMENTS)));
+      expect(status(o, "Dotted Paperback Notebook")).toBe("Delivered March 5");
+      expect(status(o, "USB-C Cable, 2-Pack, 6 ft")).toBe("Arriving tomorrow");
+    }
+  });
+
+  test("items of one price come by title, letter by letter, a quantity not counted into the price", () => {
+    const priced = (first: string, second: string, qty = "") =>
+      TWO_SHIPMENTS.replaceAll("$1,024.99", "$9.99")
+        .replace("Stainless Steel Water Bottle, 24 oz, Blue", first)
+        .replace("USB-C Cable, 2-Pack, 6 ft", `${qty}${second}`);
+
+    const titles = (text: string) => parseOrder(text).items.map((i) => i.title);
+    expect(titles(priced("b cable", "Z cable"))).toEqual(["Dotted Paperback Notebook", "Z cable", "b cable"]);
+    expect(titles(priced("Z cable", "b cable"))).toEqual(["Dotted Paperback Notebook", "Z cable", "b cable"]);
+    expect(titles(priced("a cable", "b cable", "2\n"))).toEqual(["Dotted Paperback Notebook", "a cable", "b cable"]);
+
+    // One item's quantity split over two boxes: the larger part first, wherever its box is listed.
+    const split = (first: string, second: string) => parseOrder(priced(`${first}paper`, "paper", second)).items.map((i) => i.qty);
+    expect(split("2\n", "")).toEqual([1, 2, 1]);
+    expect(split("", "2\n")).toEqual([1, 2, 1]);
+  });
+
+  test("a refund is read as a refund, never as the shipment's status, and builds no order", () => {
+    const refunded = TWO_SHIPMENTS.replace("$1,050.33\n", "$1,050.33\nRefund Total\n$9.99\n");
+    const page = parseOrder(refunded);
+    expect(page.totals).toEqual({ ...parseOrder(TWO_SHIPMENTS).totals, refund: 999 });
+    expect(page.shipments).toEqual(parseOrder(TWO_SHIPMENTS).shipments);
+    refuses(() => toOrder("amazon.com", page), /refunded 9\.99 of 1050\.33: the page does not say what for/);
+    expect(orderOrWarning("amazon.com", page)).toMatchObject({ order: null, warning: expect.stringMatching(/refunded 9\.99/) });
+
+    refuses(() => parseOrder(refunded.replace("$2.85", "$2.86")), /add up to 1050\.34, but its Grand Total is 1050\.33/);
+
+    const whole = parseOrder(refunded.replace("Refund Total\n$9.99\n", "Refund Total\n$1,050.33\n"));
+    refuses(() => toOrder("amazon.com", whole), /refunded 1050\.33 of 1050\.33/);
+  });
+
+  test.each(["Cancelled", "Canceled", "Return complete", "Refunded", "Refund issued"])(
+    "a shipment that is not coming, or went back, builds no order with no refund printed either: %s",
+    (word) => {
+      ["Arriving tomorrow\n", "Delivered March 5\n"].forEach((status, i) => {
+        const page = parseOrder(TWO_SHIPMENTS.replace(status, `${word}\n`));
+        expect(page.shipments[i]!.status).toBe(word);
+        refuses(() => toOrder("amazon.com", page), new RegExp(`a shipment's status is "${word}"`));
+      });
+    },
+  );
+
+  test("a refund's amount is read in the site's money, and one with no amount stops the run", () => {
+    expect(
+      parseOrder(GB_DELIVERED.replace("£44.99\nDelivered", "£44.99\nRefund Total\n£4.00\nDelivered"), "amazon.co.uk").totals.refund,
+    ).toBe(400);
+    refuses(
+      () => parseOrder(TWO_SHIPMENTS.replace("$1,050.33\n", "$1,050.33\nRefund Total\n")),
+      /Refund Total: "Arriving tomorrow" is not an amount/,
+    );
+  });
+
+  test("the health-account note under the summary and under an item is no row, no charge and no status", () => {
+    const block = "FSA or HSA eligible:\n(inc. tax and shipping)\n$20.00\n";
+    const summary = TWO_SHIPMENTS.replace("$1,050.33\n", `$1,050.33\n${block}`);
+    expect(parseOrder(summary)).toEqual(parseOrder(TWO_SHIPMENTS));
+    expect(parseOrder(summary.replace(block, `${block}Refund Total\n$9.99\n`)).totals.refund).toBe(999);
+    expect(parseOrder(summary.replace(block, `Refund Total\n$9.99\n${block}`)).totals.refund).toBe(999);
+    refuses(
+      () => parseOrder(summary.replace("$20.00\n", "").replace("Arriving tomorrow\n", "Arriving tomorrow\nDelivered March 4\n")),
+      /expected a shipment status above the first item, found "FSA or HSA eligible:"/,
+    );
+    refuses(
+      () => parseOrder(summary.replace(block, "FSA or HSA eligible:\nRefund Total\n$9.99\n")),
+      /expected a shipment status above the first item, found "FSA or HSA eligible:"/,
+    );
+
+    const item = TWO_SHIPMENTS.replace(
+      "$1,024.99\nBuy it again\n",
+      "$1,024.99\nFSA or HSA eligible\nBuy it again\nReturn or replace items\n",
+    );
+    expect(parseOrder(item)).toEqual(parseOrder(TWO_SHIPMENTS));
+  });
+
+  test.each([
+    "Return or replace items: Eligible through March 1, 2026",
+    "Return items: Eligible through March 1, 2026",
+    "Return window closed on March 2, 2026",
+    "Replacement window closed on March 3, 2026",
+    "Product support window closed on 4 March 2026",
+    "Return and product support windows have closed",
+  ])("an item's note is skipped: %s", (note) => {
+    const noted = TWO_SHIPMENTS.replace("Sold by: Example Goods LLC\n", `Sold by: Example Goods LLC\n${note}\n`);
+    expect(noted).not.toBe(TWO_SHIPMENTS);
+    expect(parseOrder(noted)).toEqual(parseOrder(TWO_SHIPMENTS));
+  });
+
+  test("a site whose prices include VAT prints no VAT row for a seller who charges none: the VAT is 0 when the rows still add up", () => {
+    const none = GB_DELIVERED.replace("Total before VAT:\n£37.49\nEstimated VAT:\n£7.50\n", "").replace("£37.49", "£44.99");
+    const { order, unresolved } = toOrder("amazon.co.uk", parseOrder(none, "amazon.co.uk"));
+    expect(unresolved).toEqual([]);
+    expect(order).toMatchObject({ tax: 0, shipping: 0, total: 44.99, lines: [{ line: 1, price: 44.99 }] });
+
+    const short = GB_DELIVERED.replace("Total before VAT:\n£37.49\nEstimated VAT:\n£7.50\n", "");
+    refuses(() => parseOrder(short, "amazon.co.uk"), /add up to 37\.49, but its Grand Total is 44\.99/);
+  });
+
+  test("a summary that speaks of VAT or tax but has no row the reader knows is refused, never read as no VAT", () => {
+    const missing = /the Order Summary has no tax row/;
+    refuses(() => parseOrder(GB_DELIVERED.replace("Estimated VAT:\n£7.50\n", ""), "amazon.co.uk"), missing);
+    refuses(() => parseOrder(GB_DELIVERED.replace("Total before VAT:\n£37.49\nEstimated VAT:", "VAT charged:"), "amazon.co.uk"), missing);
+    refuses(() => parseOrder(GB_DELIVERED.replace("Total before VAT:\n£37.49\nEstimated VAT:", "Sales tax:"), "amazon.co.uk"), missing);
+    refuses(() => parseOrder(GB_DELIVERED.replace("Total before VAT:\n£37.49\nEstimated VAT:", "Tax charged:"), "amazon.co.uk"), missing);
+  });
+
+  test("amazon.com always prints its tax row: a page without one is refused", () => {
+    const none = TWO_SHIPMENTS.replace("Estimated tax to be collected:\n$2.85\n", "").replace("$1,050.33", "$1,047.48");
+    refuses(() => parseOrder(none), /the Order Summary has no tax row/);
+    refuses(() => parseOrder(none.replace(/Total before tax:\n.*\n/, "")), /the Order Summary has no tax row/);
+  });
+
+  test("a cancelled order says so: its page has no address", () => {
+    const cancelled = TWO_SHIPMENTS.replace(/Ship to\n[\s\S]*?(?=Payment method)/, "")
+      .replace(/Order Summary\n[\s\S]*?(?=Arriving tomorrow)/, "")
+      .replace("Arriving tomorrow\n", "Cancelled\nYour order was cancelled. You have not been charged for this order.\n");
+    refuses(() => parseOrder(cancelled), /order 111-0000000-0000001 was cancelled: nothing to file/);
+    refuses(() => parseOrder(cancelled.replace("Cancelled\n", "Canceled\n")), /was cancelled: nothing to file/);
+    refuses(() => parseOrder(cancelled.replace("Cancelled\n", "")), /no "Ship to" or "Dispatch to" line/);
+
+    const part = TWO_SHIPMENTS.replace("Arriving tomorrow\n", "Cancelled\n");
+    refuses(() => parseOrder(part.replace("Ship to\n", "Send to\n")), /no "Ship to" or "Dispatch to" line/);
+    refuses(() => parseOrder(part.replace("Order Summary\n", "Your summary\n")), /no "Order Summary" line/);
+  });
+
+  test("an order charged in another money through Amazon's converter is refused by that money's name", () => {
+    const chargedIn = (money: string) =>
+      TWO_SHIPMENTS.replace(/(?<=Order Summary\n)[\s\S]*?(?=Arriving tomorrow)/, (rows) => rows.replaceAll("$", `${money}\u00a0`));
+    expect(chargedIn("GEL")).toContain("-GEL\u00a06.99");
+    refuses(() => parseOrder(chargedIn("GEL")), /the Order Summary is in GEL, not USD/);
+    refuses(() => parseOrder(chargedIn("USD")), /the Order Summary has no items, shipping, tax, grandTotal row/);
   });
 });
 

@@ -37,7 +37,7 @@ import {
 } from "./amazon/amazon-pages.ts";
 import { clickExpression, focusExpression, PAGE_PROBE, signInStep, type Page } from "./amazon/amazon-signin.ts";
 import { openPage } from "./amazon/amazon-tab.ts";
-import { itemLine, orderOrWarning, type SpecOrder } from "./amazon/amazon-order.ts";
+import { itemLines, orderOrWarning, type SpecOrder } from "./amazon/amazon-order.ts";
 import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { ParcelError } from "./core/errors.ts";
 import { BrowserError, openTab, withTab, type Tab } from "./browser/browser.ts";
@@ -106,7 +106,6 @@ export async function signIn(tab: SignInTab, host: string, secret: Secret): Prom
   }
 }
 
-// Opens a page of the signed-in site and returns its text, signing in on the way if asked.
 // How long a hand-over waits for the user, and how often it looks.
 export type SignInWait = { waitMs: number; pollMs: number; sleep: (ms: number) => Promise<void> };
 const MS_PER_MIN = 60_000;
@@ -148,6 +147,7 @@ async function signInOrWait(tab: Tab, host: string, secret: Secret): Promise<boo
   }
 }
 
+// Opens a page of the signed-in site and returns its text, signing in on the way if asked.
 async function read(tab: Tab, url: string, host: string, secret: Secret): Promise<string> {
   await openPage(tab, url, host);
   if (await signInOrWait(tab, host, secret)) {
@@ -241,7 +241,7 @@ async function order(profile: Profile, host: string, orderId: string, pdfPath: s
 
       const { order: built, unresolved, warning } = orderOrWarning(host, parsed);
       if (warning) {
-        console.error(`amazon: no order built, file it by hand from the invoice: ${warning}`);
+        console.error(`amazon: no order built, its spec is written by hand: ${warning}`);
       }
 
       return {
@@ -275,9 +275,7 @@ function printSummary(o: OrderRecord): void {
     if (s.sharedWith.length) {
       console.log(`  one box with order(s) ${s.sharedWith.join(", ")}: file them as one parcel`);
     }
-    for (const item of o.items.filter((x) => x.shipmentIndex === i)) {
-      console.log(itemLine(item));
-    }
+    itemLines(o.items, i).forEach((line) => console.log(line));
   });
 
   console.log(`invoice: ${o.invoicePath ?? "not saved (--pdf <path>)"}`);

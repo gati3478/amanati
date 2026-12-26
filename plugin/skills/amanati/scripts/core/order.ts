@@ -15,7 +15,7 @@ export { SpecError } from "./errors.ts";
 export const GEORGIAN = /[ა-ჿ]/;
 
 export type OrderLine = {
-  line: number; // the line's position on the shop's order page or confirmation, from 1
+  line: number; // the line's position on the shop's order page or confirmation, or in amazon.ts's items, from 1
   title: string; // the item's name, short (reference/filing.md): the dashboard and the ledger show it
   qty: number;
   price: number; // the line total as printed, after a discount printed on that line

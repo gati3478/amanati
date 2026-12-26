@@ -17,12 +17,25 @@ function fail(msg: string): never {
 const DISCOUNT_ROWS = /^(promotions? applied|your coupon savings):+$/i;
 const CREDIT_ROWS = /^gift card amount:+$/i;
 
+// A shipment that was called off or went back: "Return complete" and "Refund issued" were seen
+// (26-12-2026), each beside a refund; "Cancelled" only for a whole order, whose page is refused.
+const NOT_COMING = /^(Cancell?ed|Return|Refund)/;
+
 // A spec order, decimals as printed, from the page: every line of the order (the caller marks
 // otherParcel on lines in another box), each priced unit × quantity. Rows with no known meaning come back as
 // `unresolved`, for Claude to place before filing.
 export function toOrder(host: string, page: OrderPage): { order: SpecOrder; unresolved: string[] } {
   const { currency, pricesIncludeTax } = siteOf(host);
   const t = page.totals;
+  if (t.refund) {
+    fail(`order page: Amazon refunded ${formatMinor(t.refund)} of ${formatMinor(t.grandTotal)}: the page does not say what for`);
+  }
+
+  const gone = page.shipments.find((s) => NOT_COMING.test(s.status));
+  if (gone) {
+    fail(`order page: a shipment's status is ${JSON.stringify(gone.status)}, so its items may not be in the box`);
+  }
+
   const sum = page.items.reduce((s, i) => s + i.priceCents * i.qty, 0);
   // The tax the printed prices already hold: none where they are before tax, so the items must add
   // up to the subtotal; where they include VAT, anything from none of the order's VAT to all of it.
@@ -82,11 +95,14 @@ function unresolvedRows(t: Totals, promotionsToo: boolean): string[] {
     .map((o) => `${o.label} ${formatMinor(o.cents)}`);
 }
 
-// One item as amazon.ts's summary prints it: the line total, then the unit price when it was bought
-// more than once.
-export function itemLine(item: Item): string {
+// A shipment's items as amazon.ts's summary prints them, each under its number in the whole order.
+export const itemLines = (items: Item[], shipment: number): string[] =>
+  items.flatMap((item, i) => (item.shipmentIndex === shipment ? [itemLine(item, i + 1)] : []));
+
+// The line number, the line total, then the unit price when the item was bought more than once.
+function itemLine(item: Item, line: number): string {
   const each = item.qty > 1 ? ` ×${item.qty} at ${formatMinor(item.priceCents)}` : "";
-  return `  ${formatMinor(item.priceCents * item.qty).padStart(ITEM_TOTAL_WIDTH)}  ${item.title}${each} (sold by ${item.soldBy})`;
+  return `  /${line}  ${formatMinor(item.priceCents * item.qty).padStart(ITEM_TOTAL_WIDTH)}  ${item.title}${each} (sold by ${item.soldBy})`;
 }
 
 const ITEM_TOTAL_WIDTH = 9;

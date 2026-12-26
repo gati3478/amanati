@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { parseOrder as parseOn } from "../plugin/skills/amanati/scripts/amazon/amazon-pages.ts";
-import { itemLine, orderOrWarning, toOrder } from "../plugin/skills/amanati/scripts/amazon/amazon-order.ts";
+import { itemLines, orderOrWarning, toOrder } from "../plugin/skills/amanati/scripts/amazon/amazon-order.ts";
 import { parseSpec } from "../plugin/skills/amanati/scripts/core/order.ts";
 
 // Most pages here are amazon.com's.
@@ -40,8 +40,8 @@ describe("toOrder: the Order model from the page", () => {
     });
     expect(order.lines.map((l) => [l.line, l.title, l.qty, l.price])).toEqual([
       [1, "Stainless Steel Water Bottle, 24 oz, Blue", 1, 1024.99],
-      [2, "USB-C Cable, 2-Pack, 6 ft", 1, 9.99],
-      [3, "Dotted Paperback Notebook", 1, 12.5],
+      [2, "Dotted Paperback Notebook", 1, 12.5],
+      [3, "USB-C Cable, 2-Pack, 6 ft", 1, 9.99],
     ]);
     expect(filed(order).total).toBe(105033);
   });
@@ -79,10 +79,18 @@ describe("toOrder: the Order model from the page", () => {
   });
 
   // Review 17-11-2026, M5: the summary showed $9.00 beside a subtotal holding $18.00.
-  test("an item's summary line shows its line total and quantity", () => {
-    const [cloth, bulb] = parseOrder(QUANTITY).items;
-    expect(itemLine(cloth!)).toBe("      18.00  Polishing Cloth ×2 at 9.00 (sold by Example Store)");
-    expect(itemLine(bulb!)).toBe("       5.00  Desk Lamp Bulb (sold by Example Store)");
+  test("an item's summary line shows its line number, line total and quantity", () => {
+    expect(itemLines(parseOrder(QUANTITY).items, 0)).toEqual([
+      "  /1      18.00  Polishing Cloth ×2 at 9.00 (sold by Example Store)",
+      "  /2       5.00  Desk Lamp Bulb (sold by Example Store)",
+    ]);
+  });
+
+  test("the summary lists a shipment's own items, each under its number in the whole order", () => {
+    const { items } = parseOrder(TWO_SHIPMENTS);
+    const numbers = (shipment: number) => itemLines(items, shipment).map((l) => l.trim().split(" ")[0]);
+    expect(numbers(0)).toEqual(["/1", "/3"]);
+    expect(numbers(1)).toEqual(["/2"]);
   });
 
   test("a numeric title with no badge stays a title", () => {

@@ -89,18 +89,34 @@ const SUMMARY_FIELD: Record<string, SummaryField> = {
 const SUMMARY_SUBTOTALS = ["total before tax:", "total before vat:", "total:"]; // sums of other rows, not amounts of their own
 const SUMMARY_REQUIRED = ["items", "shipping", "tax", "grandTotal"] as const;
 
+const TAX_WORD = /\b(VAT|tax)\b/i;
+
+// What may stand between the Grand Total and the first shipment, neither a row nor a status (seen
+// 26-12-2026): what Amazon paid back, and how much of the order a US health account may pay.
+const REFUND = "Refund Total";
+const HEALTH_NOTE = "FSA or HSA eligible:";
+const HEALTH_NOTE_LINES = 3; // the label, "(inc. tax and shipping)", the amount
+
+// On the page of an order cancelled whole, in place of its address and its summary.
+const CANCELLED = /^Cancell?ed$/;
+
+// "GEL 27.00": an order charged in the card's money by Amazon's currency converter prints its
+// summary in it, and its items in the site's.
+const CONVERTED = /^([A-Z]{3}) \d/;
+
 const MONEY = /^(-)?([$£€])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})$/;
 const SOLD_BY = /^Sold by: (.+)$/;
 // Lines that may stand between "Sold by:" and the price: a supplier, an item's return window (open,
-// as "Return or Replace Items" or, on amazon.es since 20-11-2026, "Return or Withdraw"; or closed),
-// a used item's condition.
+// as "Return or Replace Items", "Return items" or, on amazon.es since 20-11-2026, "Return or
+// Withdraw"; or closed, for a return, a replacement or support), a used item's condition.
 const ITEM_NOTES = [
   /^Supplied by: /,
-  /^Return or (replace items|withdraw): Eligible (through|until) /i,
-  /^Return window closed on /,
+  /^Return (items|or replace items|or withdraw): Eligible (through|until) /i,
+  /^(Return|Replacement|Product support) window closed on /,
+  /^Return and product support windows have closed$/,
   /^Condition: /,
 ];
-const ITEM_TRAILERS = ["Buy it again"];
+const ITEM_TRAILERS = ["FSA or HSA eligible", "Buy it again"];
 // An action under one item, not its shipment: seen 04-12-2026 between two items of one delivered box.
 const ITEM_ACTIONS = ["Return or replace items"];
 // A quantity above 1: a bare number on the line above the title, the item image's badge (seen
@@ -110,7 +126,7 @@ const MIN_BADGE = 2;
 const ZERO_WIDTH = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g; // invisible: trails some titles
 
 // Only the first three of each list were seen live on 16-11-2026, and "Change Payment Method" on
-// 20-11-2026; the rest are Amazon's wording elsewhere. A block that starts with neither stops the run, so a miss is loud.
+// 20-11-2026; "Return complete", "Refund issued" and "Cancelled" on 26-12-2026; the rest are Amazon's wording elsewhere. A block that starts with neither stops the run, so a miss is loud.
 const ACTIONS = [
   TRACK_ACTION,
   "Cancel items",
@@ -146,6 +162,7 @@ export type Totals = {
   shippingDiscount: number; // "Free Shipping: -$6.99" is 699
   tax: number;
   grandTotal: number;
+  refund: number; // paid back since, so no part of the grand total
   other: { label: string; cents: number }[]; // rows this script has no name for, signed as printed
 };
 
@@ -202,7 +219,7 @@ function orderDate(text: string): string {
 }
 
 // The label/value rows under "Order Summary", and the index of the first line after them.
-function readTotals(lines: string[], from: number, currency: Currency): { totals: Totals; end: number } {
+function readTotals(lines: string[], from: number, { currency, pricesIncludeTax }: Site): { totals: Totals; end: number } {
   const seen = new Map<string, string>(); // a row's field, or its own lowercased label → the label as printed
   const byField = new Map<SummaryField, number>();
   const other: Totals["other"] = [];
@@ -227,6 +244,18 @@ function readTotals(lines: string[], from: number, currency: Currency): { totals
     at += 2;
   }
 
+  const converted = CONVERTED.exec(lines[from + 1] ?? "");
+  if (converted && converted[1] !== currency) {
+    fail(
+      `order page: the Order Summary is in ${converted[1]}, not ${currency}: Amazon's currency converter charged it, and nothing of the page is read`,
+    );
+  }
+
+  // Where prices include VAT, the summary of a seller who charges none names no tax at all.
+  if (pricesIncludeTax && ![...seen.values()].some((label) => TAX_WORD.test(label))) {
+    byField.set("tax", 0);
+  }
+
   const missing = SUMMARY_REQUIRED.filter((f) => byField.get(f) === undefined);
   if (missing.length) {
     fail(`order page: the Order Summary has no ${missing.join(", ")} row (found: ${[...seen.values()].join(" ") || "nothing"})`);
@@ -237,12 +266,28 @@ function readTotals(lines: string[], from: number, currency: Currency): { totals
     fail(`order page: "Free Shipping:" is printed as a charge of ${formatMinor(printedDiscount)}, not a discount`);
   }
 
+  const skipHealthNote = (): void => {
+    const [label, aside = "", amount = ""] = lines.slice(at, at + HEALTH_NOTE_LINES);
+    if (label === HEALTH_NOTE && aside.startsWith("(") && MONEY.test(amount)) {
+      at += HEALTH_NOTE_LINES;
+    }
+  };
+
+  let refund = 0;
+  skipHealthNote();
+  if (lines[at] === REFUND) {
+    refund = moneyCents(lines[at + 1] ?? "", REFUND, currency);
+    at += 2;
+    skipHealthNote();
+  }
+
   const totals: Totals = {
     items: byField.get("items")!,
     shipping: byField.get("shipping")!,
     shippingDiscount: Math.abs(printedDiscount),
     tax: byField.get("tax")!,
     grandTotal: byField.get("grandTotal")!,
+    refund,
     other,
   };
 
@@ -342,9 +387,16 @@ function readShipments(body: string[], currency: Currency): { items: Item[]; shi
   return { items, shipments };
 }
 
+// Amazon lists an order's shipments, and the items in one, in an order that changes from one read to
+// the next (seen 26-12-2026), and a line's number is its key in the ledger. So the items come in an
+// order of their own: the dearest unit first, then by title, then the larger quantity (one item's,
+// split over two boxes). Two equal halves of a quantity cannot be told apart.
+const inFixedOrder = (a: Item, b: Item): number =>
+  b.priceCents - a.priceCents || (a.title < b.title ? -1 : Number(a.title > b.title)) || b.qty - a.qty;
+
 // An order from document.body.innerText of its details page on `host`.
 export function parseOrder(text: string, host: string): OrderPage {
-  const { currency } = siteOf(host);
+  const site = siteOf(host);
   const all = text
     .split(/[\n\t]/)
     .map((l) => l.replace(ZERO_WIDTH, "").replace(/\s+/g, " ").trim())
@@ -358,6 +410,10 @@ export function parseOrder(text: string, host: string): OrderPage {
     fail('order page: no "Order # <id>"');
   }
 
+  if (!lines.some((l) => l === SUMMARY || SHIP_TO.includes(l)) && lines.some((l) => CANCELLED.test(l))) {
+    fail(`order ${id[1]} was cancelled: nothing to file`);
+  }
+
   const shipToAt = indexAfter(lines, SHIP_TO, 0);
   const paymentAt = indexAfter(lines, [PAYMENT], shipToAt + 1);
   const shipTo = lines.slice(shipToAt + 1, paymentAt).filter((l) => l !== CHANGE_ADDRESS);
@@ -365,10 +421,10 @@ export function parseOrder(text: string, host: string): OrderPage {
     fail(`order page: no address between "${lines[shipToAt]}" and "${PAYMENT}"`);
   }
 
-  const { totals, end } = readTotals(lines, indexAfter(lines, [SUMMARY], paymentAt + 1) + 1, currency);
-  const { items, shipments } = readShipments(lines.slice(end), currency);
+  const { totals, end } = readTotals(lines, indexAfter(lines, [SUMMARY], paymentAt + 1) + 1, site);
+  const { items, shipments } = readShipments(lines.slice(end), site.currency);
 
-  return { orderId: id[1]!, orderDate: orderDate(flat), shipTo, totals, items, shipments };
+  return { orderId: id[1]!, orderDate: orderDate(flat), shipTo, totals, items: items.sort(inFixedOrder), shipments };
 }
 
 // --- tracking ----------------------------------------------------------------------------------
