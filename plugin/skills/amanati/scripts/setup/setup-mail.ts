@@ -52,7 +52,8 @@ const PORT = /^\d{1,5}$/;
 const tag = (xml: string, name: string): string => new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)?.[1]?.trim() ?? "";
 
 function server(host: string, port: string, starttls: boolean, user: string): Server | null {
-  return HOST.test(host) && PORT.test(port) ? { imap: `${starttls ? "imap" : "imaps"}://${host}:${port}`, starttls, user } : null;
+  const imap = `${starttls ? "imap" : "imaps"}://${host}:${port}`;
+  return HOST.test(host) && PORT.test(port) && URL.canParse(imap) ? { imap, starttls, user } : null;
 }
 
 const imapBlock = (xml: string): string | undefined => /<incomingServer type="imap">([\s\S]*?)<\/incomingServer>/.exec(xml)?.[1];
@@ -96,14 +97,29 @@ const APP_PASSWORD_PAGES: Readonly<Record<string, string>> = {
   "imap.fastmail.com": "https://app.fastmail.com/settings/security",
 };
 
-// A mailbox's password: the page its provider makes an app password at, or null; and the sites a
-// login for it is found at, the page's host first (where an app password's item points), then the
-// IMAP host (the Bridge's loopback), each once.
-export function appPasswordOf(server: Pick<Server, "imap">): { page: string | null; sites: string[] } {
+// Which password a mailbox takes: an app password made at `page`, the one Proton's Bridge shows
+// (`bridge`), or neither known.
+export type MailPassword = { page: string | null; bridge: boolean };
+export const BRIDGE_PASSWORD = "the password Proton Mail Bridge shows for this mailbox, not your Proton one";
+
+// A mailbox's password: which it takes; and the sites a login for it is found at, the page's host
+// first (where an app password's item points), then the IMAP host (the Bridge's loopback), each once.
+export function appPasswordOf(server: Pick<Server, "imap">): { takes: MailPassword; sites: string[] } {
   const host = new URL(server.imap).hostname.toLowerCase();
   const page = APP_PASSWORD_PAGES[host] ?? null;
-  return { page, sites: [...new Set([...(page ? [new URL(page).hostname] : []), host])] };
+  return {
+    takes: { page, bridge: server.imap === BRIDGE.imap },
+    sites: [...new Set([...(page ? [new URL(page).hostname] : []), host])],
+  };
 }
+
+// What is said of a password the server refused.
+export const wrongPassword = ({ page, bridge }: MailPassword): string =>
+  bridge
+    ? `It takes ${BRIDGE_PASSWORD}`
+    : page
+      ? `It takes an app password, made at ${page}, not the one you sign in to its site with`
+      : "Many providers take only an app password here, made in the account's own settings, not the one you sign in to the site with";
 
 // A server the user typed: "host:port", with "starttls" after it for a plain connection upgraded.
 export function serverFrom(typed: string, address: string): Server | null {

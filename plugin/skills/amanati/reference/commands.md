@@ -63,6 +63,7 @@ A parcel added without tracking, or one Boxette added itself on arrival (`NOT DE
 | A filing warns the ledger append failed, or the new id is unknown | Save the line after the warning as `entry.json` (when its `"parcel"` is null, put in the id the `list` the warning names shows), run that forwarder's `ledger-add entry.json`, check it, then add `--yes`. |
 | "Proton Pass … is locked" | The user's own session locked: the user runs `pass-cli session unlock` in a terminal of their own (a command run through the harness has none), then run it again. A profile with an access token never meets this (`reference/credentials.md`). |
 | "… is not the login for …", "… carries no address", "… neither its email nor its user name says so" | The item the profile names is another site's or mailbox's, or does not say whose it is, so nothing of it was read out (`reference/credentials.md` § Whose login an item is). Tell the user which item and what the message says to add; never name another item to get past it. |
+| "no answer in 60 s: …" | The mailbox's server took the connection and said nothing, or the password manager waits for the user: they unlock it, or give the fingerprint it asks for, then run it again. The same from an unlocked manager is the mail provider's own trouble: say so, and go on without that mailbox. |
 | "… took no sign-in with the token" | The token expired or was revoked, or there is no network: `reference/setup.md` § Changing it later says how it is renewed. |
 
 ## Where the files are

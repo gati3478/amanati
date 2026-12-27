@@ -184,9 +184,12 @@ describe("how a program is installed", () => {
     );
   });
 
-  test("an older one is upgraded the same way", () => {
+  test("an older one's upgrade is a command: Homebrew's own, or what installs a first one on Linux", () => {
     expect(upgrade("himalaya", "darwin")).toBe("brew upgrade himalaya");
-    expect(upgrade("himalaya", "linux")).toBe(install("himalaya", "linux"));
+    expect(upgrade("himalaya", "linux")).toBe(
+      'mkdir -p "$HOME/.local/bin" && curl -fsSL "https://github.com/pimalaya/himalaya/releases/latest/download/himalaya.$(uname -m)-linux.tgz" | tar -xz -C "$HOME/.local/bin" himalaya',
+    );
+    expect(upgrade("bw", "linux")).toBe(install("bw", "linux"));
   });
 });
 

@@ -1,34 +1,39 @@
 // mailbox-step.ts — adding a mailbox: its server, its login and its folders.
 
 import { promises as dns } from "node:dns";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { MAIL_PROGRAMS, mailbox, mailConfig } from "./checks.ts";
+import { MAIL_PROGRAMS, mailbox } from "./checks.ts";
 import { ParcelError } from "../core/errors.ts";
 import { writeOwnerOnly } from "../core/files.ts";
-import { himalaya } from "../mail/mail-driver.ts";
+import { ensureCacheDir } from "../core/cache.ts";
+import { himalayaConfig } from "../mail/himalaya-config.ts";
+import { answerLimitMs, himalaya } from "../mail/mail-driver.ts";
 import { run } from "../core/proc.ts";
 import type { Profile } from "../core/profile.ts";
-import { append, table } from "../core/profile-text.ts";
+import { append, table, type Value } from "../core/profile-text.ts";
 import { ensureMailboxes } from "../managers/secrets.ts";
 import type { Io } from "./setup-io.ts";
 import {
   appPasswordOf,
   autoconfigUrl,
   BRIDGE,
+  BRIDGE_PASSWORD,
   foldersFrom,
   imapFromAutoconfig,
   isProton,
   type Listed,
   mailboxName,
+  type MailPassword,
   mxDomains,
   oauthOnly,
   preferredMx,
   type Server,
   serverFrom,
   typedForm,
+  wrongPassword,
 } from "./setup-mail.ts";
-import { type Draft, YES, YES_OR_NO, parse, said, save } from "./draft.ts";
+import { type Draft, YES, YES_OR_NO, parse, said, save, takesTable } from "./draft.ts";
 import { installWithBrowser } from "./install-step.ts";
 import { foundLogin, loginOf } from "./login-step.ts";
 
@@ -40,32 +45,45 @@ const DNS_TIMEOUT_MS = 5_000;
 const AUTOCONFIG_ENV = "AMANATI_AUTOCONFIG_URL";
 const DNS_ENV = "AMANATI_DNS";
 
-type Found = Server & { cert?: string };
+const certPath = (d: Draft): string => join(dirname(d.path), BRIDGE_CERT);
+const CERTIFICATE = /-----BEGIN CERTIFICATE-----([^-]+)-----END CERTIFICATE-----/;
+// A certificate's own bytes, as PEM spells them: a file's line ends and what stands around it are not its.
+const inPem = (pem: string): string | undefined => CERTIFICATE.exec(pem)?.[1]?.replace(/\s/g, "");
 
-// The Bridge's own certificate, read off the Bridge on this machine and kept beside the profile.
-async function bridgeCert(d: Draft): Promise<string> {
-  const path = join(dirname(d.path), BRIDGE_CERT);
-  if (!existsSync(path)) {
-    const at = new URL(BRIDGE.imap).host;
-    const shown = await run(["openssl", "s_client", "-starttls", "imap", "-connect", at]);
-    const pem = await run(["openssl", "x509", "-outform", "PEM"], { stdin: shown.out });
-    if (pem.code !== 0 || !pem.out.includes("BEGIN CERTIFICATE")) {
-      throw new ParcelError(
-        `Proton Mail is read through its Bridge, which needs a paid Proton Mail plan, and no Bridge answered on ${at}: start it, then run this again`,
-      );
-    }
-
-    writeOwnerOnly(path, pem.out);
+// The certificate Proton's Bridge on this machine shows. The one a mailbox was added with is held
+// to: another in its place may be a Bridge installed again, or another program on its port, which
+// would be sent the password. One no mailbox uses is left over, and says nothing. Null: the file a
+// mailbox already uses is the one shown, and stays as it is.
+async function bridgeCert(d: Draft): Promise<string | null> {
+  const at = new URL(BRIDGE.imap).host;
+  const shown = await run(["openssl", "s_client", "-starttls", "imap", "-connect", at], { timeoutMs: answerLimitMs() });
+  const pem = await run(["openssl", "x509", "-outform", "PEM"], { stdin: shown.out });
+  if (pem.code !== 0 || !inPem(pem.out)) {
+    throw new ParcelError(
+      `Proton Mail is read through its Bridge, which needs a paid Proton Mail plan, and no Bridge answered on ${at}: start it, then run this again`,
+    );
   }
 
-  return BRIDGE_CERT;
+  const path = certPath(d);
+  const user = d.profile!.mailboxes.find((m) => m.cert === path);
+  if (!user || !existsSync(path)) {
+    return pem.out;
+  }
+
+  if (inPem(readFileSync(path, "utf8")) !== inPem(pem.out)) {
+    throw new ParcelError(
+      `Proton Mail Bridge shows another certificate than the one mailbox ${user.name} was added with. If you installed the Bridge again, \`setup.ts remove mailbox ${user.name}\`, then add it again`,
+    );
+  }
+
+  return null;
 }
 
-// What a mailbox's login question is about: where the provider makes its app password, if known.
-const mailLogin = (address: string, page: string | null): [string, string, string?] =>
-  page ? [address, "its password", `An app password, made at ${page}.`] : [address, "its password"];
-
-const bridge = async (d: Draft, address: string): Promise<Found> => ({ ...BRIDGE, user: address, cert: await bridgeCert(d) });
+// What a mailbox's login question is about: which password it takes, where that is known.
+function mailLogin(address: string, { page, bridge }: MailPassword): [string, string, string?] {
+  const why = page ? `An app password, made at ${page}.` : bridge ? `It is ${BRIDGE_PASSWORD}.` : null;
+  return why ? [address, "its password", why] : [address, "its password"];
+}
 
 // What the autoconfig publishes for a domain: "" for nothing, or no answer.
 function published(d: Draft, domain: string): Promise<string> {
@@ -113,10 +131,24 @@ async function throughMx(d: Draft, address: string, domain: string): Promise<{ k
   return null;
 }
 
-// A server typed; the Bridge's own address is the Bridge, its certificate read off it.
-async function typedServer(d: Draft, typed: string, address: string): Promise<Found | null> {
-  const server = serverFrom(typed, address);
-  return server?.imap === BRIDGE.imap ? bridge(d, address) : server;
+const SCHEME = /^[a-z]+:\/\//i;
+const [IMAPS_PORT, IMAP_PORT] = [993, 143];
+
+// A server, told however a hand wrote it: in any case, its usual port left out, or its scheme, which
+// himalaya takes too (3.0.0, seen 27-12-2026). What is no address is only itself.
+function serverAt(imap: string): string {
+  const at = URL.parse(SCHEME.test(imap) ? imap : `imaps://${imap}`);
+  return at ? `${at.hostname}:${at.port || (at.protocol === "imaps:" ? IMAPS_PORT : IMAP_PORT)}`.toLowerCase() : imap;
+}
+
+// --imap where the server is known: one naming it again is taken, another refused, never dropped.
+function refuseTyped(typed: string | undefined, domain: string, known: Pick<Server, "imap">): void {
+  const [where = ""] = typed?.trim().split(/\s+/) ?? [];
+  if (typed !== undefined && serverAt(where) !== serverAt(known.imap)) {
+    throw new ParcelError(
+      `${domain}'s mail is read at ${new URL(known.imap).host}, not at --imap ${JSON.stringify(typed)}: leave --imap out`,
+    );
+  }
 }
 
 // The mailbox's server: the Bridge for a Proton address; else the one its domain publishes; else
@@ -124,9 +156,11 @@ async function typedServer(d: Draft, typed: string, address: string): Promise<Fo
 // provider that takes no password. The one published for the host its mail goes to (its MX) is
 // only offered in the question: DNS is not authenticated, so a forged answer could name the server
 // the password goes to.
-async function serverFor(io: Io, d: Draft, address: string, domain: string): Promise<Found | null> {
+async function serverFor(io: Io, d: Draft, address: string, domain: string): Promise<Server | null> {
+  const typed = io.given("imap");
   if (isProton(domain)) {
-    return bridge(d, address);
+    refuseTyped(typed, domain, BRIDGE);
+    return { ...BRIDGE, user: address };
   }
 
   const xml = await published(d, domain);
@@ -136,19 +170,19 @@ async function serverFor(io: Io, d: Draft, address: string, domain: string): Pro
 
   const own = imapFromAutoconfig(xml, address);
   if (own) {
+    refuseTyped(typed, domain, own);
     return own;
   }
 
-  const typed = io.given("imap");
   if (typed !== undefined) {
-    return typedServer(d, typed, address);
+    return serverFrom(typed, address);
   }
 
   const found = await throughMx(d, address, domain);
   const offered = found ? `\n  Its mail goes to ${found.key}, whose server is ${typedForm(found.server)}.` : "";
   // Its login is found at the server's host, so it is not asked for here.
   const ask = `No published settings for ${domain}. Its IMAP server, as host:port (add " starttls" after a plain port)?${offered}`;
-  return typedServer(d, await io.ask("imap", ask), address);
+  return serverFrom(await io.ask("imap", ask), address);
 }
 
 // A yes or a no given for a mailbox's archiving.
@@ -169,29 +203,65 @@ export function archiveOf(folders: ReturnType<typeof foldersFrom>, name: string)
   return folders.archive;
 }
 
-// What a mailbox's server lists, signed in as the profile `p` says.
-export async function foldersOf(p: Profile, name: string): Promise<ReturnType<typeof foldersFrom>> {
-  const listing = JSON.parse(new TextDecoder().decode(await himalaya(mailConfig(p), ["-a", name, "--json", "imap", "list", "--all"]))) as {
+// What the server of the mailbox `name` lists, signed in to through himalaya's `config`.
+export async function foldersOf(config: string, name: string): Promise<ReturnType<typeof foldersFrom>> {
+  const listing = JSON.parse(new TextDecoder().decode(await himalaya(config, ["-a", name, "--json", "imap", "list", "--all"]))) as {
     mailboxes: Listed[];
   };
   return foldersFrom(listing.mailboxes);
 }
 
+// Runs `work` on himalaya's config for a profile that is not written yet, both in a folder of this
+// run's own: himalaya asks secret.ts for the password, which finds the mailbox in a profile on disk,
+// and two mailboxes added at once would share the usual config.
+async function onTrial<T>(text: string, profile: Profile, work: (config: string) => Promise<T>): Promise<T> {
+  const folder = mkdtempSync(join(ensureCacheDir(), "trial-"));
+  try {
+    const [trial, config] = [join(folder, "profile.toml"), join(folder, "himalaya.toml")];
+    writeOwnerOnly(trial, text);
+    writeOwnerOnly(config, himalayaConfig(profile, trial));
+    return await work(config);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+// himalaya's words for a password the server refused (3.0.0, seen 26-12-2026). A server that says it
+// cannot tell for now (RFC 5530's codes, or Gmail's own words) has refused none.
+const SIGN_IN_REFUSED = "IMAP AUTHENTICATE ";
+const CANNOT_TELL = /\[(UNAVAILABLE|INUSE|LIMIT)\]|too many/i;
+const refusedPassword = ({ message }: ParcelError): boolean => message.includes(SIGN_IN_REFUSED) && !CANNOT_TELL.test(message);
+
+// The mailbox of the profile that is the login `server` names, in any case of it.
+const twinOf = (d: Draft, server: Server): string | undefined =>
+  d.profile!.mailboxes.find((m) => serverAt(m.imap) === serverAt(server.imap) && m.user.toLowerCase() === server.user.toLowerCase())?.name;
+
 // One mailbox, from its address: its server, the programs it runs, its password (found at its
 // provider's app-password page or its server, else the item --login names), its folders, an
 // envelope from each as proof, then its table. False when it was left out.
 export async function addMailbox(io: Io, d: Draft, address: string, domain: string): Promise<boolean> {
+  takesTable(d, "mailboxes", "[[mailboxes]]");
   const server = await serverFor(io, d, address, domain);
   if (!server) {
-    throw new ParcelError("that is not host:port");
+    throw new ParcelError(`--imap ${JSON.stringify(io.given("imap"))} is no server as host:port, such as imap.example.com:993`);
   }
 
+  const twin = twinOf(d, server);
+  if (twin) {
+    throw new ParcelError(
+      `${address} is in the profile, as mailbox ${twin}: \`setup.ts set mailboxes.${twin}.archive y\` has its received mail archived, \`setup.ts remove mailbox ${twin}\` takes it out`,
+    );
+  }
+
+  // Before anything is asked: a Bridge that is not running can refuse the mailbox outright.
+  const bridge = server.imap === BRIDGE.imap;
+  const cert = bridge ? await bridgeCert(d) : null;
   await installWithBrowser(io, d, MAIL_PROGRAMS);
   const have = d.profile!.mailboxes.map((m) => m.name);
   const name = mailboxName(domain, have);
-  const { page, sites } = appPasswordOf(server);
-  const found = await foundLogin(io, d, { what: address, sites, purpose: "mail", mailbox: { user: server.user, page } });
-  const password = await loginOf(io, d, found, mailLogin(address, page));
+  const { takes, sites } = appPasswordOf(server);
+  const found = await foundLogin(io, d, { what: address, sites, purpose: "mail", mailbox: { user: server.user, takes } });
+  const password = await loginOf(io, d, found, mailLogin(address, takes));
   if (!password) {
     return false;
   }
@@ -204,21 +274,34 @@ export async function addMailbox(io: Io, d: Draft, address: string, domain: stri
       name,
       imap: server.imap,
       starttls: server.starttls || null,
-      cert: server.cert,
+      cert: bridge ? BRIDGE_CERT : undefined,
       user: server.user,
       password,
       search,
       archive,
     });
-  // Signed in once to list its folders, then the proof: one envelope from each folder searched.
-  const folders = await foldersOf(parse(d, append(d.text, box(["INBOX"], null))), name);
-  const candidate = parse(d, append(d.text, box(folders.search, null)));
-  if (!said(io, await mailbox(mailConfig(candidate), candidate.mailboxes.at(-1)!, candidate.secrets))) {
+  if (cert !== null) {
+    writeOwnerOnly(certPath(d), cert);
+  }
+
+  // Signed in once to list its folders, then the proof: one envelope from each folder searched. On
+  // [secrets] and this mailbox alone, which is all its password is read by: the rest of the profile
+  // may name files beside it (a look), and the trial's folder has none.
+  const { secrets } = Bun.TOML.parse(d.text) as { secrets: Record<string, Value> };
+  const trial = append(table("[secrets]", secrets), box(["INBOX"], null));
+  const folders = await onTrial(trial, parse(d, trial), async (config) => {
+    const listed = await foldersOf(config, name).catch((e) => {
+      throw e instanceof ParcelError && refusedPassword(e) ? new ParcelError(`${e.message}. ${wrongPassword(takes)}`) : e;
+    });
+    const candidate = parse(d, append(d.text, box(listed.search, null)));
+    return said(io, await mailbox(config, candidate.mailboxes.at(-1)!, candidate.secrets)) ? listed : null;
+  });
+  if (!folders) {
     return false;
   }
 
   // Archiving is off unless asked for: `--archive y` here, or `set mailboxes.<name>.archive y` later.
   const archive = wanted(io.given("archive") ?? "n") ? archiveOf(folders, name) : null;
-  save(d, append(d.text, box(folders.search, archive)));
+  save(d, (text) => append(text, box(folders.search, archive)));
   return true;
 }

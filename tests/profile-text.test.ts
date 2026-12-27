@@ -1,7 +1,7 @@
 // The profile as setup writes it: tables as text, appended, and one key set in place.
 
 import { describe, expect, test } from "bun:test";
-import { addToTable, append, setKey, setSecret, table } from "../plugin/skills/amanati/scripts/core/profile-text.ts";
+import { addToTable, append, removeTable, setKey, setSecret, table } from "../plugin/skills/amanati/scripts/core/profile-text.ts";
 
 describe("table", () => {
   test("each value in TOML's form, a key with no value left out", () => {
@@ -63,7 +63,30 @@ describe("setSecret", () => {
   });
 
   test("a profile with no [secrets] is refused", () => {
-    expect(() => setSecret("[dashboard]\n", "manager", "x")).toThrow(/the profile has no \[secrets\] table/);
+    expect(() => setSecret("[dashboard]\n", "manager", "x")).toThrow("[secrets] is written another way in the profile: edit it there");
+  });
+});
+
+describe("setKey, beside what a hand wrote", () => {
+  test("the comment that ends the line stays, and a # inside a string is none", () => {
+    const TABLE = '[declare]\nshipping = false # asked the accountant\nnote = "a # b"  # mine # too\nplain = "c # d"\n';
+    expect(setKey(TABLE, "[declare]", "shipping", true)).toBe(TABLE.replace("false", "true"));
+    expect(setKey(TABLE, "[declare]", "note", "x")).toBe(TABLE.replace('"a # b"', '"x"'));
+    expect(setKey(TABLE, "[declare]", "plain", "x")).toBe(TABLE.replace('"c # d"', '"x"'));
+  });
+
+  test("a new key goes under a list written over several lines, never into it", () => {
+    const LAST = '[[mailboxes]]\nname = "one"\nsearch = [\n  "INBOX",\n  "All", # both\n]\n\n# the next\n[amazon]\nlogin = "x"\n';
+    const edited = setKey(LAST, "[[mailboxes]]", "archive", "Archive", 'name = "one"');
+    expect(edited).toBe(LAST.replace("]\n\n# the next", ']\narchive = "Archive"\n\n# the next'));
+  });
+
+  test("a table is told among lines of Windows' ends and its own", () => {
+    const MIXED = '[declare] # mine\r\nshipping = false\r\n\r\n[amazon]\nlogin = "x"\n';
+    const edited = Bun.TOML.parse(setKey(MIXED, "[declare]", "gift_cards", true)) as Record<string, unknown>;
+    expect(edited.declare).toEqual({ shipping: false, gift_cards: true });
+    expect(setKey(MIXED, "[declare]", "shipping", true)).toBe(MIXED.replace("false", "true"));
+    expect(setKey(MIXED, "[declare]", "shipping", null)).toBe(MIXED.replace("shipping = false\r\n", ""));
   });
 });
 
@@ -101,8 +124,23 @@ describe("setKey, in one of several tables under one header", () => {
     expect(setKey(BOXES, "[[mailboxes]]", "archive", null, 'name = "first"')).toBe(BOXES);
   });
 
+  test("a header and a line of its own are told however a hand wrote them: a comment after, no spaces, other quotes", () => {
+    const own = BOXES.replace(`# the second\n[[mailboxes]]\n${SECOND}`, "# the second\n[[mailboxes]]  # work\nname='second' # mine");
+    expect(setKey(own, "[[mailboxes]]", "archive", "New", SECOND)).toBe(own.replace('"Old"', '"New"'));
+    expect(removeTable(own, "[[mailboxes]]", SECOND)).toBe(removeTable(BOXES, "[[mailboxes]]", SECOND));
+    expect(setKey("[declare] # counted\nshipping = true\n", "[declare]", "shipping", false)).toBe(
+      "[declare] # counted\nshipping = false\n",
+    );
+    // Past a value written over several lines, none of them a line of TOML by itself.
+    const long = own.replace("name='second' # mine\nsearch = [\"INBOX\"]", "search = [\n  \"INBOX\",\n]\nname='second' # mine");
+    expect(long).not.toBe(own);
+    expect(setKey(long, "[[mailboxes]]", "archive", "New", SECOND)).toBe(long.replace('"Old"', '"New"'));
+  });
+
   test("a table none of them is, by its own line, is an error: nothing is added under a header that takes several", () => {
-    expect(() => setKey(BOXES, "[[mailboxes]]", "archive", "x", 'name = "third"')).toThrow('no [[mailboxes]] holding name = "third"');
+    expect(() => setKey(BOXES, "[[mailboxes]]", "archive", "x", 'name = "third"')).toThrow(
+      '[[mailboxes]] with name = "third" is written another way in the profile: edit it there',
+    );
   });
 });
 

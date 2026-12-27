@@ -4,7 +4,7 @@ import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, s
 import { join } from "node:path";
 import { ParcelError } from "../plugin/skills/amanati/scripts/core/errors.ts";
 import { writeOwnerOnly } from "../plugin/skills/amanati/scripts/core/files.ts";
-import { tempDir } from "./harness.ts";
+import { SCRIPTS, tempDir } from "./harness.ts";
 
 const mode = (path: string): number => statSync(path).mode & 0o777;
 
@@ -89,4 +89,16 @@ test("a symlink at the path itself is replaced by the file, its target untouched
   writeOwnerOnly(path, "secret plan");
   expect(lstatSync(path).isSymbolicLink()).toBe(false);
   expect(readFileSync(target, "utf8")).toBe("untouched");
+});
+
+// A file the shell lets grow to one block, as a disk that fills up part way.
+test("a write that ends part way leaves the file as it was, and nothing beside it", async () => {
+  const dir = tempDir();
+  const path = join(dir, "x.json");
+  writeFileSync(path, "old");
+  const write = `import { writeOwnerOnly } from ${JSON.stringify(join(SCRIPTS, "core/files.ts"))}; writeOwnerOnly(${JSON.stringify(path)}, "x".repeat(100_000));`;
+  const ran = Bun.spawn(["/bin/sh", "-c", 'ulimit -f 1; exec "$0" -e "$1"', process.execPath, write], { stdout: "ignore", stderr: "pipe" });
+  expect(await new Response(ran.stderr).text()).toContain(`cannot write ${path}: `);
+  expect(readdirSync(dir)).toEqual(["x.json"]);
+  expect(readFileSync(path, "utf8")).toBe("old");
 });

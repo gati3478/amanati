@@ -106,6 +106,12 @@ async function program(name: string): Promise<Verdict> {
   return { state: "ok", name, fact: version || "installed" };
 }
 
+// The first of `names`, all installed, older than what the scripts are written for, as its verdict.
+export async function outdated(names: readonly string[]): Promise<Verdict | undefined> {
+  const found = await Promise.all(names.filter((name) => name in MIN_MAJOR).map(program));
+  return found.find((v) => v.state === "fix");
+}
+
 // Every program the profile's parts run; with no profile, what its first part needs: a password
 // manager's. A mailbox's programs are asked for once there is a mailbox.
 export async function programs(profile: Profile | null): Promise<Verdict[]> {

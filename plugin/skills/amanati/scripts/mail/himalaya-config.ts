@@ -2,7 +2,7 @@
 // the command that reads its password, never the password itself.
 
 import { join } from "node:path";
-import { SKILL_DIR } from "../core/dirs.ts";
+import { PROFILE_ENV, SKILL_DIR } from "../core/dirs.ts";
 import { BUN_FLAGS } from "../core/launch.ts";
 import type { Profile } from "../core/profile.ts";
 
@@ -11,9 +11,11 @@ const PASSWORD_SCRIPT = join(SKILL_DIR, "scripts", "secret.ts");
 
 // himalaya's own config for the profile's mailboxes. JSON strings are valid TOML basic strings,
 // so every value goes through JSON.stringify; the password is a command, never the secret, and
-// the command names no item: secret.ts finds the mailbox's in the profile.
-export function himalayaConfig(p: Profile): string {
+// the command names no item: secret.ts finds the mailbox's in the profile, or in the one at
+// `onlyAt`, where a mailbox being added is and the user's own profile lacks it.
+export function himalayaConfig(p: Profile, onlyAt?: string): string {
   const q = JSON.stringify;
+  const at = onlyAt === undefined ? [] : ["/usr/bin/env", `${PROFILE_ENV}=${onlyAt}`];
 
   const accounts = p.mailboxes
     .map((m) =>
@@ -23,7 +25,7 @@ export function himalayaConfig(p: Profile): string {
         ...(m.starttls ? ["imap.starttls = true"] : []),
         ...(m.cert ? [`imap.tls.cert = ${q(m.cert)}`] : []),
         `imap.sasl.plain.username = ${q(m.user)}`,
-        `imap.sasl.plain.password.command = [${[process.execPath, ...BUN_FLAGS, PASSWORD_SCRIPT, "password", m.name].map((a) => q(a)).join(", ")}]`,
+        `imap.sasl.plain.password.command = [${[...at, process.execPath, ...BUN_FLAGS, PASSWORD_SCRIPT, "password", m.name].map((a) => q(a)).join(", ")}]`,
       ].join("\n"),
     )
     .join("\n\n");

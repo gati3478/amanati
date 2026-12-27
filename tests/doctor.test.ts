@@ -408,7 +408,7 @@ describe("tokenVerdict", () => {
       state: "fix",
       name: "1Password token",
       fact: "expired on 24 Nov 2026",
-      fix: "make the service account a new token and put it where secrets.token_command reads it",
+      fix: "make the service account a new token and put it where secrets.token_command reads it, then record its day: `setup.ts add secrets --expires <day>`",
     });
   });
 

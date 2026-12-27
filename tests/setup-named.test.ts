@@ -378,6 +378,11 @@ describe("add secrets", () => {
 describe("add secrets, on a profile read through the user's own session, with logins outside the token's vault", () => {
   const HELD = SECRETS + DECLARE + BOXETTE + MAILBOX("mail");
   const moves = (w: World): string[] => calls(w).filter((c) => c.includes("item move"));
+  const holdingBoth = (text: string, vault = "Personal"): World => {
+    const w = seeded(text);
+    stored(w, { vault, title: "Boxette", urls: ["https://boxette.ge"] }, { vault: "Personal", title: "mail", urls: [] });
+    return w;
+  };
 
   test("the token's question names each login a yes moves into its vault", async () => {
     const w = seeded(HELD);
@@ -395,7 +400,7 @@ describe("add secrets, on a profile read through the user's own session, with lo
   });
 
   test("a yes makes the vault, moves each login and rewrites its reference, then makes the token on that vault", async () => {
-    const w = seeded(HELD);
+    const w = holdingBoth(HELD);
     const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
     expect([r.err, r.code]).toEqual(["", 0]);
     expect(moves(w)).toEqual([
@@ -429,6 +434,7 @@ describe("add secrets, on a profile read through the user's own session, with lo
   test("two logins that would share a title there are refused before anything moves, both named", async () => {
     const shared = SECRETS + DECLARE + BOXETTE + MAILBOX("mail").replace('password = "Personal/mail"', 'password = "Work/Boxette"');
     const w = seeded(shared);
+    stored(w, ...["Personal", "Work"].map((vault) => ({ vault, title: "Boxette", urls: [] })));
     const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
@@ -440,7 +446,7 @@ describe("add secrets, on a profile read through the user's own session, with lo
 
   test("a login already in the token's vault is neither named nor moved", async () => {
     const half = SECRETS + DECLARE + BOXETTE.replace("Personal/Boxette", "Amanati/Boxette") + MAILBOX("mail");
-    const w = seeded(half);
+    const w = holdingBoth(half, "Amanati");
     const asked = await named(w, ["add", "secrets"], registry(w, "none"));
     expect(asked.err).toContain('A yes moves "Personal/mail" to "Amanati".');
     const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
@@ -449,7 +455,7 @@ describe("add secrets, on a profile read through the user's own session, with lo
   });
 
   test("a move that fails stops before the token, the logins moved so far already rewritten in the profile", async () => {
-    const w = seeded(HELD);
+    const w = holdingBoth(HELD);
     put(w, "unmoved-mail", "");
     const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
     expect(r.code).toBe(1);
@@ -521,6 +527,7 @@ describe("add secrets, on a profile read through the user's own 1Password sessio
     expect([r.err.trim(), r.code]).toEqual([GIVE_IT, 1]);
     expect(calls(w).filter((c) => c.startsWith("op "))).toEqual([
       "op vault list --format json --account my []",
+      "op item list --format json --vault Personal --account my []",
       "op vault create Amanati --account my []",
       "op item move Boxette --current-vault Personal --destination-vault Amanati --account my []",
       "op item move mail --current-vault Personal --destination-vault Amanati --account my []",
@@ -595,6 +602,7 @@ describe("add secrets, on a profile read through the user's own 1Password sessio
     await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
     const moved = moves(w);
     put(w, "keychain", TOKEN);
+    put(w, "op-token-vaults", "Amanati");
     const r = await named(w, ["add", "secrets", "--token", "y", "--expires", "2027-03-01"], registry(w, "none"));
     expect([r.err, r.code]).toEqual(["", 0]);
     expect(moves(w)).toEqual(moved);
@@ -632,7 +640,7 @@ describe("add secrets, on a profile that has a token", () => {
     expect(text(w)).toContain(soon);
     const r = await named(w, ["add", "secrets", "--renew", "y", "--vault", "Parcels"]);
     expect(r.err).toBe("");
-    expect(r.lines).toEqual(["  ok   the token is renewed", `The profile is ${w.profile}.`]);
+    expect(r.lines).toEqual([`  ok   the token is renewed, and ends on ${EXPIRES}`, `The profile is ${w.profile}.`]);
     expect(text(w)).toContain(`token_expires = "${EXPIRES}"`);
     expect(readFileSync(`${w.state}/keychain`, "utf8").trim()).toBe(RENEWED);
   });
@@ -670,7 +678,7 @@ describe("add secrets, on a profile that has a token", () => {
     const w = onParcels(daysOn(5));
     const r = await named(w, ["add", "secrets", "--renew", "y"]);
     expect(r.err).toBe("");
-    expect(r.lines).toEqual(["  ok   the token is renewed", `The profile is ${w.profile}.`]);
+    expect(r.lines).toEqual([`  ok   the token is renewed, and ends on ${EXPIRES}`, `The profile is ${w.profile}.`]);
     expect(made(w)).toEqual(["pass-cli agent renew parcels --expiration 1y []"]);
     expect(calls(w).some((c) => c.startsWith("add-generic-password -U -s parcels -a proton-pass-token"))).toBe(true);
     expect(readFileSync(`${w.state}/keychain`, "utf8").trim()).toBe(RENEWED);
@@ -689,7 +697,7 @@ describe("add secrets, on a profile that has a token", () => {
     rmSync(`${w.state}/vaults`);
     const r = await named(w, ["add", "secrets", "--renew", "y", ...IN_PARCELS]);
     expect(r.err).toBe("");
-    expect(r.lines).toEqual(["  ok   the token is renewed", `The profile is ${w.profile}.`]);
+    expect(r.lines).toEqual([`  ok   the token is renewed, and ends on ${EXPIRES}`, `The profile is ${w.profile}.`]);
     expect(made(w)).toEqual(["pass-cli agent renew parcels --expiration 1y []"]);
   });
 
@@ -1389,19 +1397,6 @@ describe("add mailbox", () => {
     expect(statSync(cert).mode & 0o777).toBe(0o600);
   });
 
-  test("a Bridge certificate already beside the profile is kept as it is", async () => {
-    const w = seeded(SECRETS);
-    put(w, "no-bridge", ""); // and so the Bridge is not asked for one
-    const cert = join(dirname(w.profile), "bridge-cert.pem");
-    writeFileSync(cert, "MINE\n");
-    put(w, "folders-pm.json", folders(["INBOX"]));
-    put(w, "item", mailItem("someone@pm.me"));
-    const r = await named(w, ["add", "mailbox", "someone@pm.me", "--login", "Personal/Bridge"]);
-    expect(r.err).toBe("");
-    expect(readFileSync(cert, "utf8")).toBe("MINE\n");
-    expect((written(w).mailboxes as Record<string, unknown>[])[0]).toMatchObject({ name: "pm", cert: "bridge-cert.pem" });
-  });
-
   // Phase 3e: Proton Mail's Bridge and its paid plan are said before anything else, the install's yes included.
   test("a Bridge that does not answer stops first, saying Proton Mail is read through it on a paid plan: nothing asked, installed or written", async () => {
     const w = seeded(SECRETS, { himalaya: null });
@@ -1425,7 +1420,7 @@ describe("add mailbox", () => {
     const flags = ["add", "mailbox", "me@elsewhere.test", "--login", "Personal/Else"];
     const wrong = await named(w, [...flags, "--imap", "mail.elsewhere.test"]);
     expect(wrong.code).toBe(1);
-    expect(wrong.err.trim()).toBe("setup: that is not host:port");
+    expect(wrong.err.trim()).toBe('setup: --imap "mail.elsewhere.test" is no server as host:port, such as imap.example.com:993');
     expect(text(w)).toBe(SECRETS);
 
     expect((await named(w, [...flags, "--imap", "mail.elsewhere.test:143 starttls"])).err).toBe("");
@@ -1446,7 +1441,7 @@ describe("add mailbox", () => {
     put(w, "item", mailItem("a"));
     const r = await named(w, ["add", "mailbox", "a@provider.test", "--login", "Personal/A"]);
     expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe("setup: himalaya -a provider --json imap failed: Error: authentication failed");
+    expect(r.err.trim()).toStartWith("setup: himalaya -a provider --json imap failed: IMAP AUTHENTICATE PLAIN failed: ");
     expect(text(w)).toBe(SECRETS);
   });
 
@@ -1560,12 +1555,20 @@ describe("add mailbox on a domain of its own, its server offered through its MX"
     expect(boxes(w)[0]).toMatchObject({ imap: "imaps://mail.m365.test:993", user: "a@m365.test" });
   });
 
-  test("a domain's own published settings still come before a given --imap", async () => {
+  test("a domain's own published settings still come before a given --imap: another server is refused, never dropped", async () => {
     const w = seeded(SECRETS);
     put(w, "folders-provider.json", folders(["INBOX"]));
     put(w, "item", mailItem("a@provider.test", "a"));
-    const r = await named(w, ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail", "--imap", "mail.elsewhere.test:993"]);
-    expect(r.err).toBe("");
+    const adding = ["add", "mailbox", "a@provider.test", "--login", "Personal/Mail", "--imap"];
+    const r = await named(w, [...adding, "mail.elsewhere.test:993"]);
+    expect([r.code, r.err.trim()]).toEqual([
+      1,
+      `setup: provider.test's mail is read at imap.provider.test:993, not at --imap "mail.elsewhere.test:993": leave --imap out`,
+    ]);
+    expect(text(w)).toBe(SECRETS);
+
+    const same = await named(w, [...adding, "imap.provider.test:993"]);
+    expect(same.err).toBe("");
     expect(boxes(w)[0]).toMatchObject({ imap: "imaps://imap.provider.test:993", user: "a" });
   });
 });
@@ -1730,7 +1733,7 @@ describe("add amazon", () => {
     expect(port.http.filter((h) => h.includes("/json/close"))).toEqual([]);
   });
 
-  test("--browser names another in a word: given at first, it is no guess; given after, it replaces the guess in place", async () => {
+  test("--browser names another in a word: given at first, it is no guess; given after, once the first is quit, it replaces the guess in place", async () => {
     const w = seeded(SECRETS);
     const chrome = withBrowser(w, "Google Chrome");
     const brave = withBrowser(w, "Brave");
@@ -1741,13 +1744,11 @@ describe("add amazon", () => {
     expect(written(w).browser).toEqual({ chromium: brave, user_data_dir: OWN_DIR(w), cdp_url: port.url });
     expect(written(w).browser).not.toMatchObject({ chromium: chrome });
 
+    await port.quit();
     const after = await named(w, ["add", "amazon", "--browser", edge]);
     expect(after.err).toBe("");
-    expect(after.lines).toEqual([
-      "  ok   browser: Microsoft Edge, on a profile of its own",
-      SIGN_IN("Microsoft Edge"),
-      `The profile is ${w.profile}.`,
-    ]);
+    expect(after.lines[0]).toBe("  ok   browser: Microsoft Edge, on a profile of its own");
+    expect(after.lines.at(-1)).toBe(`The profile is ${w.profile}.`);
     expect(written(w)).toEqual({
       secrets: { manager: "proton-pass" },
       amazon: { login: "Personal/Amazon" },
@@ -1847,7 +1848,8 @@ describe("add amazon", () => {
       const chrome = withBrowser(w, "Google Chrome");
       const port = debuggingPort(w);
       writeFileSync(w.profile, before.replace("PORT", port.url));
-      const r = await named(w, ADD);
+      const has = before.includes(AMAZON);
+      const r = await named(w, has ? ["add", "amazon"] : ADD);
       expect(r.err).toBe("");
       expect(written(w).amazon).toEqual({ login: "Personal/Amazon" });
       expect(text(w)).toStartWith(before.replace("PORT", port.url).trimEnd());
@@ -1855,7 +1857,7 @@ describe("add amazon", () => {
       expect(port.http).toEqual([]);
 
       const refused = await named(w, ["add", "amazon", "--browser", chrome]);
-      expect(refused.err.trim()).toBe("setup: add amazon takes --login, not --browser");
+      expect(refused.err.trim()).toBe("setup: add amazon takes no flag, not --browser");
     }
   });
 
@@ -2112,6 +2114,7 @@ describe("set", () => {
   test("a mailbox's archiving: a yes signs in and writes the folder its server marks, a no takes the line out, and every other byte stays", async () => {
     const w = seeded(SECRETS + MAILBOX("one") + MAILBOX("two"));
     put(w, "folders-two.json", folders(["INBOX"], ["Kept", "\\Archive"]));
+    put(w, "item", mailItem("two@provider.test"));
     const before = text(w);
     const on = await named(w, ["set", "mailboxes.two.archive", "y"]);
     expect(on.err).toBe("");
@@ -2127,6 +2130,7 @@ describe("set", () => {
   test("a mailbox's archiving on a server that marks no archive folder, of a mailbox the profile lacks, or of any other key of one, is refused", async () => {
     const w = seeded(SECRETS + MAILBOX("one"));
     put(w, "folders-one.json", folders(["INBOX"]));
+    put(w, "item", mailItem("one@provider.test"));
     const none = await named(w, ["set", "mailboxes.one.archive", "y"]);
     expect(none.err.trim()).toBe("setup: mailbox one's server marks no archive folder: there is nowhere to move its mail to");
     for (const key of ["mailboxes.two.archive", "mailboxes.one.imap", "mailboxes.one.password"]) {

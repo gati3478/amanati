@@ -142,8 +142,58 @@ export interface SecretsProvider {
   // D19: the reference the login `ref` takes in `vault`; `ref` itself where it sits there already.
   refIn?(ref: string, vault: string): string;
   // D19: `vault` made where absent, then each login of `refs` moved into it, `moved` told of each as
-  // it lands. A title `vault` holds already, or two of `refs` share, is refused before any move.
+  // it lands. `refuseMoves` stops it before the first where a title could mean two logins.
   moveLogins?(secrets: Secrets, refs: readonly string[], vault: string, moved: (ref: string) => void): Promise<void>;
+}
+
+// The one of `names` that `name` is: itself, else in another case, which 1Password takes for the same
+// (its page on references, 27-12-2026).
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+export const namedIn = (names: readonly string[], name: string): string | undefined =>
+  names.find((n) => n === name) ?? names.find((n) => same(n, name));
+
+// What a manager holds, as `refuseMoves` reads it: `item`, its word for a login; `parts`, a
+// reference's vault and title, and `refOf`, the reference they make; `own`, its vaults; `titles`,
+// what `vault` and each vault of `refs` holds, under the name the reference gives it.
+type Holdings = {
+  name: string;
+  item: string;
+  parts: (ref: string) => [vault: string, title: string];
+  refOf: (vault: string, title: string) => string;
+  own: readonly string[];
+  titles: ReadonlyMap<string, readonly string[]>;
+};
+
+// D19: stops before any of `refs` is moved into `vault` where a title could then mean two logins. One
+// that is not in its own vault while `vault` holds its namesake is either a login that a run cut off
+// there has moved, or someone else's: only the user can tell, so it is never taken for moved.
+export function refuseMoves(refs: readonly string[], vault: string, { name, item, parts, refOf, own, titles }: Holdings): void {
+  for (const ref of refs) {
+    const [from, title] = parts(ref);
+    if (namedIn(own, from) === undefined) {
+      throw new CredentialError(
+        `${name} lists no vault named "${from}", where the profile has "${ref}": write that vault's name in the profile, then run this again`,
+      );
+    }
+
+    const there = namedIn(titles.get(vault)!, title);
+    if (there !== undefined) {
+      throw new CredentialError(
+        namedIn(titles.get(from)!, title) === undefined
+          ? `"${ref}" is not in its vault under that title, and "${vault}" holds ${item} titled "${there}". If that is the login you mean, name it "${refOf(vault, there)}" in the profile, else name the right one there; then run this again`
+          : `the vault "${vault}" already holds ${item} titled "${there}": rename one in ${name}, then run this again`,
+      );
+    }
+  }
+
+  const named = refs.map((ref) => refOf(vault, parts(ref)[1]));
+  const twice = named.findIndex((ref, i) => named.findIndex((other) => same(other, ref)) !== i);
+  if (twice !== -1) {
+    const first = refs[named.findIndex((other) => same(other, named[twice]!))];
+    throw new CredentialError(
+      `"${first}" and "${refs[twice]}" would both be "${named[twice]}": rename one in ${name}, then run this again`,
+    );
+  }
 }
 
 // --- reading what a manager printed --------------------------------------------------------------

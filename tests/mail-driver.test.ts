@@ -6,13 +6,16 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOCKED_MARK } from "../plugin/skills/amanati/scripts/managers/credentials.ts";
-import { MailboxSession, PassLocked, sessionsOn } from "../plugin/skills/amanati/scripts/mail/mail-driver.ts";
+import { answerLimitMs, himalaya, MailboxSession, PassLocked, sessionsOn } from "../plugin/skills/amanati/scripts/mail/mail-driver.ts";
 import { fakeBin, himalayaBin, tempDir } from "./harness.ts";
 
 const CONFIG = "/nowhere/himalaya.toml";
 const row = (id: string, subject: string | null = "Order") => ({ id, messageId: `${id}@shop.test`, subject, date: null, from: [] });
 const listing = (rows: unknown[], errors: unknown[] = []): string => JSON.stringify({ envelopes: rows, errors });
 const rawAnswer = (text: string | Buffer): string => JSON.stringify({ data: Buffer.from(text).toString("base64") });
+
+// What a run waits for one answer, in place of the driver's own limit.
+const LIMIT = "AMANATI_MAIL_LIMIT_MS";
 
 let dir = "";
 const PATH = process.env.PATH;
@@ -22,6 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   process.env.PATH = PATH;
+  delete process.env[LIMIT];
 });
 
 const calls = (): string[] => (existsSync(join(dir, "calls")) ? readFileSync(join(dir, "calls"), "utf8").trim().split("\n") : []);
@@ -216,6 +220,14 @@ describe("a question a session gets no answer to", () => {
     expect(signIns()).toBe(1);
   });
 
+  test("because himalaya says no more and stays open: its last words are waited for no longer than an answer", async () => {
+    process.env[LIMIT] = "300";
+    fakeBin(dir, "himalaya", "exec 1>&-; exec /bin/sleep 20");
+    const from = Date.now();
+    expect(await inSession((m) => said(m.check("INBOX")))).toBe("himalaya stopped");
+    expect(Date.now() - from).toBeLessThan(5000);
+  });
+
   test("because himalaya ended, or printed no JSON: named, and nothing is asked after it", async () => {
     fakeBin(dir, "himalaya", `echo "error: unrecognized subcommand 'repl'" >&2; echo "Usage: himalaya" >&2; exit 2`);
     const both = (m: MailboxSession) => Promise.all([said(m.check("INBOX")), said(m.check("Trash"))]);
@@ -253,6 +265,47 @@ describe("a question a session gets no answer to", () => {
       sources: ["NO", "try later\nFor more, try --help"],
     }).replaceAll("\\", "\\\\");
     expect(await session(`echo '${refusal}'`, (m) => said(m.check("INBOX")))).toBe("SELECT failed: NO: try later");
+  });
+
+  // The real one waits for good on a server that takes the connection and says nothing.
+  test("because no answer came within the limit: said once, nothing is asked after it, and its himalaya is ended", async () => {
+    const began = performance.now();
+    process.env[LIMIT] = "300";
+    const silent = "no answer in 0.3 s: its mail server is silent, or the password manager waits for you";
+    const ends = await session("/bin/sleep 30", (m) =>
+      Promise.all([said(m.check("INBOX")), said(m.raw("INBOX", "1")), said(m.check("Trash"))]),
+    );
+    expect(ends).toEqual([silent, silent, silent]);
+    expect(calls().filter((c) => c.startsWith("[-a]"))).toHaveLength(1);
+    expect(performance.now() - began).toBeLessThan(5000);
+  });
+
+  test("because no answer came: its himalaya is ended there and then, not when the session is", async () => {
+    process.env[LIMIT] = "300";
+    const gone = await session(`echo $$ > "${join(dir, "pid")}"; exec /bin/sleep 30`, async (m) => {
+      await said(m.check("INBOX"));
+      await Bun.sleep(200);
+      try {
+        return process.kill(Number(readFileSync(join(dir, "pid"), "utf8")), 0) && "still running";
+      } catch {
+        return "ended";
+      }
+    });
+    expect(gone).toBe("ended");
+  });
+
+  test("the limit is a minute", () => {
+    expect(answerLimitMs()).toBe(60_000);
+  });
+
+  test("the limit is each answer's own: many that keep under it take as long as they need", async () => {
+    process.env[LIMIT] = "1500";
+    await session(`/bin/sleep 0.4; echo '${listing([])}'`, async (m) => {
+      for (let i = 0; i < 5; i++) {
+        await m.check("INBOX");
+      }
+    });
+    expect(calls().filter((c) => c.startsWith("[-a]"))).toHaveLength(5);
   });
 
   test("with himalaya not installed: the command that installs it", async () => {
@@ -339,4 +392,33 @@ test("each mailbox named has a session of its own, and one that fails leaves the
       .filter((c) => c.startsWith("sign-in"))
       .toSorted(),
   ).toEqual(["sign-in a", "sign-in b"]);
+});
+
+describe("one call of its own", () => {
+  const list = ["-a", "mail", "--json", "imap", "list", "--all"];
+
+  test("refused, says himalaya's reason in words, never the JSON it comes in", async () => {
+    standIn(`refuse "IMAP AUTHENTICATE PLAIN failed: NO Invalid credentials (Failure)"`);
+    expect(await said(himalaya(CONFIG, list))).toBe(
+      "himalaya -a mail --json imap failed: IMAP AUTHENTICATE PLAIN failed: NO Invalid credentials (Failure)",
+    );
+    expect(await said(himalaya(CONFIG, ["-a", "mail", "message", "move"]))).toBe(
+      "himalaya -a mail message move failed: Error: IMAP AUTHENTICATE PLAIN failed: NO Invalid credentials (Failure)",
+    );
+    // What else it says on standard error does not hide it.
+    standIn(`echo "a warning" >&2; refuse "${LOCKED_MARK}"`);
+    await expect(himalaya(CONFIG, list)).rejects.toBeInstanceOf(PassLocked);
+  });
+
+  test("with no answer within the limit is ended and said", async () => {
+    process.env[LIMIT] = "300";
+    const began = performance.now();
+    fakeBin(dir, "himalaya", `echo $$ > "${join(dir, "pid")}"; exec /bin/sleep 30`);
+    expect(await said(himalaya(CONFIG, list))).toBe(
+      "himalaya -a mail --json imap failed: no answer in 0.3 s: its mail server is silent, or the password manager waits for you",
+    );
+    expect(performance.now() - began).toBeLessThan(5000);
+    await Bun.sleep(100);
+    expect(() => process.kill(Number(readFileSync(join(dir, "pid"), "utf8")), 0)).toThrow();
+  });
 });

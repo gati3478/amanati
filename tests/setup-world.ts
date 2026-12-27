@@ -39,18 +39,24 @@ const TOKEN_LISTING = JSON.stringify({
 // names, a line each: the one it was made on. A listing of another's logins is refused in pass-cli's
 // own words (seen 13-12-2026, pass-cli 2.8.1); its listing names no address, so a login is opened
 // by its id, $STATE/view-<id> else AT_SITE's.
-// Without, the user's own: locked while $STATE/locked exists; a vault's listing, addresses and all,
-// is $STATE/list-<vault>, its titles alone $STATE/bare-<vault> (\`stored\`); a login titled T is
-// moved unless $STATE/unmoved-T exists. Every call is logged with its session.
-// An item read whole by its title is the one a test put there, else the login \`stored\` under that
-// vault and title ($STATE/titled-<vault>-<title>), else ITEM.
+// Without, the user's own: locked while $STATE/locked exists; each login it holds is a folder
+// $STATE/pass/<vault>/<n>~<title> (`stored`), listed with its addresses (`full`) or by title alone
+// (`bare`), read whole (`view`), and moved to another vault, unless $STATE/unmoved-<title> exists.
+// Every call is logged with its session.
+// An item read whole by its title is the one a test put there; else the login of that vault and
+// title, and none is an error, as a move of none is; else, in a world that stored no login, ITEM.
 export const PASS_CLI = `echo "pass-cli $* [\${PROTON_PASS_SESSION_DIR:+token}]" >> "$CALLS"
 S="$STATE"
 item() {
   all="$*"; v="\${all#*--vault-name }"; v="\${v%% --item-title*}"; t="\${all#*--item-title }"; t="\${t%% --output*}"
   if [ -f "$S/item" ]; then /bin/cat "$S/item"
-  elif [ -f "$S/titled-$v-$t" ]; then /bin/cat "$S/titled-$v-$t"
-  else echo '${ITEM}'; fi
+  elif [ ! -d "$S/pass" ]; then echo '${ITEM}'
+  else for i in "$S/pass/$v"/*~"$t"; do [ -d "$i" ] || none; /bin/cat "$i/view"; done; fi
+}
+none() { echo "Error: No item found with title" >&2; exit 1; }
+listing() {
+  s=""; for i in "$S/pass/$1"/*/; do [ -d "$i" ] && s="$s\${s:+,}$(/bin/cat "$i$2")"; done
+  echo "{\\"items\\":[$s]}"
 }
 byId() {
   all="$*"; id="\${all##*--item-id }"; id="\${id%% *}"
@@ -84,10 +90,17 @@ fi
 [ -f "$S/locked" ] && { echo "Error: SessionLocked" >&2; exit 1; }
 case "$*" in
   "item view"*) item "$@"; exit 0;;
-  "item list"*"--show-secrets"*) if [ -f "$S/list-$3" ]; then /bin/cat "$S/list-$3"; else echo '{"items":[]}'; fi; exit 0;;
-  "item list"*) if [ -f "$S/bare-$3" ]; then /bin/cat "$S/bare-$3"; else echo '{"items":[]}'; fi; exit 0;;
-  "item move"*) all="$*"; t="\${all##*--item-title }"; t="\${t%% --to-vault-name*}"
-                [ -f "$S/unmoved-$t" ] && { echo "Error: Error moving item" >&2; exit 1; }; exit 0;;
+  "item list"*) known=""; while read -r v; do [ "$v" = "$3" ] && known=y; done < "$S/vaults"
+                [ -n "$known" ] || { echo "Error: Error finding vault" >&2; exit 1; };;
+esac
+case "$*" in
+  "item list"*"--show-secrets"*) listing "$3" full; exit 0;;
+  "item list"*) listing "$3" bare; exit 0;;
+  "item move"*) all="$*"; v="\${all#*--from-vault-name }"; v="\${v%% --item-title*}"; to="\${all##*--to-vault-name }"
+                t="\${all##*--item-title }"; t="\${t%% --to-vault-name*}"
+                [ -f "$S/unmoved-$t" ] && { echo "Error: Error moving item" >&2; exit 1; }
+                /bin/mkdir -p "$S/pass/$to"
+                for i in "$S/pass/$v"/*~"$t"; do [ -d "$i" ] || none; /bin/mv "$i" "$S/pass/$to/"; done; exit 0;;
 esac
 case "$1 $2" in
   "vault list") list=""; [ -f "$S/vaults" ] && while read -r v; do list="$list\${list:+,}{\\"name\\":\\"$v\\"}"; done < "$S/vaults"; echo "{\\"vaults\\":[$list]}";;
@@ -118,11 +131,25 @@ echo '[{"name":"Parcels"}]'`;
 // 14-12-2026). \`item move\` takes the login out of its vault and puts it, with a new id, in the
 // destination, unless $STATE/op-unmoved-<title> exists. Signed out while $STATE/op-signed-out
 // exists, in op's own words; locked while $STATE/op-locked does, in the words of a dismissed
-// authorization prompt (op 2.44.0 under the Mac app, seen 22-12-2026). Under a token it is OP. Every call is logged.
+// authorization prompt (op 2.44.0 under the Mac app, seen 22-12-2026). A vault and a login are told by
+// name, in any case, or by id (1Password's page on its references, 27-12-2026). Under a token it reads the vaults $STATE/op-token-vaults names, a line each (else
+// Parcels), and no other. Every call is logged.
 export const OP_OWN = `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
 if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then
   [ "$OP_SERVICE_ACCOUNT_TOKEN" = "${TOKEN}" ] || { echo "[ERROR] not signed in" >&2; exit 1; }
-  echo '[{"name":"Parcels"}]'; exit 0
+  reads=Parcels; [ -f "$STATE/op-token-vaults" ] && reads="$(/bin/cat "$STATE/op-token-vaults")"
+  if [ "$1 $2" = "vault list" ]; then
+    s=""; while read -r v; do s="$s\${s:+,}{\\"name\\":\\"$v\\"}"; done <<READS
+$reads
+READS
+    echo "[$s]"; exit 0
+  fi
+  prev=""; for x in "$@"; do [ "$prev" = --vault ] && in="$x"; prev="$x"; done
+  case "
+$reads
+" in *"
+$in
+"*) ;; *) echo "[ERROR] 2026/12/27 10:00:00 \\"$in\\" isn't a vault in this account." >&2; exit 1;; esac
 fi
 [ -f "$STATE/op-signed-out" ] && { echo '[ERROR] 2026/12/13 21:34:55 error initializing client: You are not currently signed in. Please run \`op signin --help\` for instructions' >&2; exit 1; }
 [ -f "$STATE/op-locked" ] && { echo '[ERROR] 2026/12/15 12:00:00 authorization prompt dismissed, please try again' >&2; exit 1; }
@@ -130,36 +157,49 @@ O="$STATE/op"
 /bin/mkdir -p "$O"
 flag() { want="$1"; shift; prev=""; for x in "$@"; do [ "$prev" = "$want" ] && { printf '%s' "$x"; return; }; prev="$x"; done; }
 vault() { printf '{"id":"vault-%s","name":"%s"}' "$1" "$1"; }
+low() { printf '%s' "$1" | /usr/bin/tr A-Z a-z; }
+vin() { for d in "$O"/*/; do n="\${d%/}"; n="\${n##*/}"; [ "$(low "$n")" = "$(low "$1")" ] || [ "vault-$n" = "$1" ] || continue; printf '%s' "$n"; return; done
+  echo "[ERROR] 2026/12/27 10:00:00 \\"$1\\" isn't a vault in this account." >&2; return 1; }
+titled() { for d in "$O/$1"/*/; do n="\${d%/}"; n="\${n##*/}"; [ "$(/bin/cat "$d/id" 2>/dev/null)" = "$2" ] || [ "$(low "$n")" = "$(low "$2")" ] || continue; printf '%s' "$n"; return; done; printf '%s' "$2"; }
 entry() { printf '"id":"%s","title":"%s","vault":%s,"category":"LOGIN","urls":%s' "$(/bin/cat "$O/$1/$2/id")" "$2" "$(vault "$1")" "$(/bin/cat "$O/$1/$2/urls")"; }
 case "$1 $2" in
   "vault list") s=""; for d in "$O"/*/; do [ -d "$d" ] || continue; v="\${d%/}"; s="$s\${s:+,}$(vault "\${v##*/}")"; done; echo "[$s]";;
   "vault create") /bin/mkdir "$O/$3" || exit 1; vault "$3";;
-  "item list") V="$(flag --vault "$@")"; s=""
+  "item list") V="$(flag --vault "$@")"; s=""; [ -z "$V" ] || V="$(vin "$V")" || exit 1
     for d in "$O"/*/*/; do [ -d "$d" ] || continue; t="\${d%/}"; v="\${t%/*}"; v="\${v##*/}"; t="\${t##*/}"
       [ -z "$V" ] || [ "$V" = "$v" ] || continue
       s="$s\${s:+,}{$(entry "$v" "$t")}"; done; echo "[$s]";;
-  "item get") V="$(flag --vault "$@")"
-    [ -d "$O/$V/$3" ] || { echo "[ERROR] 2026/12/14 10:00:00 \\"$3\\" isn't an item in the \\"$V\\" vault." >&2; exit 1; }
-    echo "{$(entry "$V" "$3"),\\"fields\\":$(/bin/cat "$O/$V/$3/fields")}";;
-  "item move") from="$(flag --current-vault "$@")"; to="$(flag --destination-vault "$@")"
+  "item get") V="$(vin "$(flag --vault "$@")")" || exit 1; t="$(titled "$V" "$3")"
+    [ -d "$O/$V/$t" ] || { echo "[ERROR] 2026/12/14 10:00:00 \\"$3\\" isn't an item in the \\"$V\\" vault." >&2; exit 1; }
+    echo "{$(entry "$V" "$t"),\\"fields\\":$(/bin/cat "$O/$V/$t/fields")}";;
+  "item move") from="$(vin "$(flag --current-vault "$@")")" && to="$(vin "$(flag --destination-vault "$@")")" || exit 1
     [ -f "$STATE/op-unmoved-$3" ] && { echo "[ERROR] 2026/12/14 10:00:00 invented: the item was not moved" >&2; echo "invented second line" >&2; exit 1; }
-    [ -d "$O/$from/$3" ] && [ -d "$O/$to" ] || { echo "[ERROR] 2026/12/14 10:00:00 \\"$3\\" isn't an item in the \\"$from\\" vault." >&2; exit 1; }
-    /bin/mv "$O/$from/$3" "$O/$to/$3"; echo "moved-$(/bin/cat "$O/$to/$3/id")" > "$O/$to/$3/id";;
+    t="$(titled "$from" "$3")"
+    [ -d "$O/$from/$t" ] && [ -d "$O/$to" ] || { echo "[ERROR] 2026/12/14 10:00:00 \\"$3\\" isn't an item in the \\"$from\\" vault." >&2; exit 1; }
+    /bin/mv "$O/$from/$t" "$O/$to/$t"; id="$(/bin/cat "$O/$to/$t/id")"; echo "moved-$id" > "$O/$to/$t/id";;
   *) exit 1;;
 esac`;
 // bw under a session of the scripts' own: unlocked only with it in its environment.
 export const BW = `echo "bw $* [\${BW_SESSION:+session}]" >> "$CALLS"
 [ "$1" = status ] || exit 1
 if [ "$BW_SESSION" = "${TOKEN}" ]; then echo '{"serverUrl":"https://vault.test","status":"unlocked"}'; else echo '{"serverUrl":"https://vault.test","status":"locked"}'; fi`;
+// himalaya 3.0.0's words for a password the server refused, at a loopback server that did (26-12-2026).
+export const PASSWORD_REFUSED = "IMAP AUTHENTICATE PLAIN failed: NO Invalid credentials (Failure)";
 // himalaya: an account's folders from $STATE/folders-<account>.json, one envelope from any folder.
-export const HIMALAYA = himalayaBin(`echo "himalaya $*" >> "$CALLS"
+// Its version is no call: nothing of a mailbox is asked.
+export const HIMALAYA = himalayaBin(
+  `case "$*" in --version) echo "himalaya v3.0.0 +imap"; return;; esac
+echo "himalaya $*" >> "$CALLS"
 case "$*" in
-  *"imap list --all"*) if [ -f "$STATE/folders-$account.json" ]; then /bin/cat "$STATE/folders-$account.json"; else refuse "authentication failed"; fi;;
+  *"imap list --all"*) if [ -f "$STATE/folders-$account.json" ]; then /bin/cat "$STATE/folders-$account.json"; else refuse "${PASSWORD_REFUSED}"; fi;;
   *"envelope list"*) echo '{"envelopes":[{"id":"1"}]}';;
-esac`);
+esac`,
+  true,
+);
 // pdftotext: setup only looks for it; doctor asks its version, which it prints on standard error.
 export const PDFTOTEXT = `case "$1" in -v) echo "pdftotext version 9.8.7" >&2;; esac`;
-export const OPENSSL = `case "$1" in s_client) [ -f "$STATE/no-bridge" ] && exit 1; echo "CONNECTED"; echo "-----BEGIN CERTIFICATE-----"; echo "aW52ZW50ZWQ="; echo "-----END CERTIFICATE-----";; x509) /bin/cat | while read -r l; do case "$l" in -----*|aW52*) echo "$l";; esac; done;; esac`;
+// openssl at the Bridge, which shows its certificate only to a client that asks for STARTTLS first.
+export const OPENSSL = `case "$1" in s_client) [ -f "$STATE/no-bridge" ] && exit 1; case "$*" in *"-starttls imap"*) ;; *) exit 1;; esac; echo "CONNECTED"; echo "-----BEGIN CERTIFICATE-----"; echo "aW52ZW50ZWQ="; echo "-----END CERTIFICATE-----";; x509) /bin/cat | while read -r l; do case "$l" in -----*|aW52*) echo "$l";; esac; done;; esac`;
 
 export const AUTOCONFIG = `<clientConfig version="1.1"><emailProvider id="provider.test">
 <incomingServer type="imap"><hostname>imap.provider.test</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILLOCALPART%</username></incomingServer>
@@ -380,7 +420,8 @@ export function withoutBrowser(w: World): void {
 // A stand-in for a browser's debugging port, the one a new browser is written with; stopped with the world.
 // Behind it, a process on the folder of its own a new browser is written with, as `ps` shows a
 // browser started there: a port answering with none on that folder is another profile's, refused.
-export function debuggingPort(w: World): FakeChromium {
+// `quit` ends that process; the port goes on answering.
+export function debuggingPort(w: World): FakeChromium & { quit: () => Promise<void> } {
   const chromium = startFakeChromium();
   stops.push(chromium.stop);
   w.env.AMANATI_CDP_URL = chromium.url;
@@ -391,8 +432,12 @@ export function debuggingPort(w: World): FakeChromium {
     "--",
     `--user-data-dir=${join(dataDir(w.env), "browser")}`,
   ]);
+  const quit = async (): Promise<void> => {
+    onItsFolder.kill();
+    await onItsFolder.exited;
+  };
   stops.push(() => onItsFolder.kill());
-  return chromium;
+  return { ...chromium, quit };
 }
 
 export const put = (w: World, name: string, text: string): void => writeFileSync(join(w.state, name), text);
@@ -404,17 +449,16 @@ export const put = (w: World, name: string, text: string): void => writeFileSync
 export type Stored = { vault: string; title: string; urls: string[]; email?: string; username?: string };
 const login = (l: Stored) => ({ email: l.email ?? "test@example.test", username: l.username ?? "", password: PASSWORD, urls: l.urls });
 export function stored(w: World, ...logins: Stored[]): void {
-  const vaults = [...new Set(logins.map((l) => l.vault))];
-  put(w, "vaults", `${vaults.join("\n")}\n`);
-  for (const vault of vaults) {
-    const own = logins.filter((l) => l.vault === vault);
-    const items = own.map((l, i) => ({ id: `${vault}-${i}`, share_id: vault, content: { title: l.title, content: { Login: login(l) } } }));
-    put(w, `list-${vault}`, JSON.stringify({ items }));
-    put(w, `bare-${vault}`, JSON.stringify({ items: items.map(({ id, share_id, content }) => ({ id, share_id, title: content.title })) }));
-    for (const l of own) {
-      put(w, `titled-${vault}-${l.title}`, passItem(login(l)));
-    }
-  }
+  put(w, "vaults", `${[...new Set(logins.map((l) => l.vault))].join("\n")}\n`);
+  rmSync(join(w.state, "pass"), { recursive: true, force: true });
+  logins.forEach((l, i) => {
+    const at = join(w.state, "pass", l.vault, `${i}~${l.title}`);
+    const item = { id: `${l.vault}-${i}`, share_id: l.vault };
+    mkdirSync(at, { recursive: true });
+    writeFileSync(join(at, "full"), JSON.stringify({ ...item, content: { title: l.title, content: { Login: login(l) } } }));
+    writeFileSync(join(at, "bare"), JSON.stringify({ ...item, title: l.title }));
+    writeFileSync(join(at, "view"), passItem(login(l)));
+  });
 }
 // Logins in the user's own 1Password, each in its vault (OP_OWN): its user name, else its email,
 // else test@example.test, as its USERNAME field.
@@ -445,12 +489,13 @@ export const registry = (w: World, roomCode?: "asked" | "read" | "none"): string
 // there and never reaches camex.ge.
 export const DEAD_CAMEX = '{ camex: { ...CAMEX_TABLE, defaults: { api: "http://127.0.0.1:9/camex" } } }';
 
-// A named command as the command line makes it (`argv` after "setup.ts"), with no terminal.
+// A named command as the command line makes it (`argv` after "setup.ts"), with no terminal. It ends as
+// setup.ts does, by itself: one that left something running would not, and its test times out.
 export async function named(w: World, argv: string[], forwarders = "{}") {
   const script = `import { named } from ${JSON.stringify(join(SCRIPTS, "setup/named.ts"))};
 import { BOXETTE_TABLE } from ${JSON.stringify(join(SCRIPTS, "forwarders/boxette/boxette-profile.ts"))};
 import { CAMEX_TABLE } from ${JSON.stringify(join(SCRIPTS, "forwarders/camex/camex-profile.ts"))};
-process.exit(await named(${JSON.stringify(argv)}, process.env, ${forwarders}));`;
+process.exitCode = await named(${JSON.stringify(argv)}, process.env, ${forwarders});`;
   const r = await runScript("-e", [script], w.env);
   return { ...r, lines: r.out.trimEnd().split("\n") };
 }

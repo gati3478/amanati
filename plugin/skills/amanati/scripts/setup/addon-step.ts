@@ -13,8 +13,9 @@ export async function addonStep(io: Io, d: Draft, a: Addon): Promise<boolean> {
     return a.setup.done(d.profile!);
   }
 
-  const text = addToTable(d.text, added.header, added.values);
-  const checked = await tried(io, async () => ({ verdict: await a.setup.check(parse(d, text)) }));
+  const edit = (text: string): string => addToTable(text, added.header, added.values);
+  const proposed = edit(d.text);
+  const checked = await tried(io, async () => ({ verdict: await a.setup.check(parse(d, proposed)) }));
   if (checked?.verdict) {
     said(io, checked.verdict);
   }
@@ -23,6 +24,6 @@ export async function addonStep(io: Io, d: Draft, a: Addon): Promise<boolean> {
     return false;
   }
 
-  save(d, text);
+  save(d, edit);
   return true;
 }

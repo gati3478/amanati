@@ -11,7 +11,7 @@ import type { ForwarderTable, Question } from "../forwarders/forwarder-table.ts"
 import { type Io, oneText } from "./setup-io.ts";
 import { DECLARE_QUESTIONS } from "../forwarders/rulings.ts";
 import { ledgerGaps, NOT_IN_LEDGER } from "../core/status-items.ts";
-import { type Registry, type Draft, parse, said, yn, yes, save, tried } from "./draft.ts";
+import { type Registry, type Draft, managerShut, parse, said, takesTable, yn, yes, save, tried } from "./draft.ts";
 import { foundLogin, loginPick, loginOf } from "./login-step.ts";
 import { flagOf, put, fixed, asked, answers } from "./rulings-step.ts";
 
@@ -38,6 +38,7 @@ export async function forwardersStep(io: Io, d: Draft, registry: Registry): Prom
   const unruled = (questions: readonly Question[]): Record<string, Value> =>
     Object.fromEntries(questions.map((q) => [q.key, "choices" in q ? [] : "yes" in q ? false : 0]));
   for (const [id, t] of Object.entries(registry)) {
+    takesTable(d, "forwarders", `[forwarders.${id}]`);
     const about: [string, string] = [`${t.name} (${t.site})`, "your login"];
     while (!d.profile!.forwarders.some((f) => f.id === id)) {
       const declare = d.profile!.declare ? [] : DECLARE_QUESTIONS;
@@ -53,18 +54,19 @@ export async function forwardersStep(io: Io, d: Draft, registry: Registry): Prom
       }
 
       const typed = t.roomCode === "asked" ? await io.ask(...roomAsk(t)) : "";
-      const text = (codes: string[], own: Record<string, Value>, counted: Record<string, Value> | null): string =>
+      const part = (text: string, codes: string[], own: Record<string, Value>, counted: Record<string, Value> | null): string =>
         append(
-          counted ? append(d.text, table("[declare]", counted)) : d.text,
+          counted ? append(text, table("[declare]", counted)) : text,
           table(`[forwarders.${id}]`, { name: t.name, login, room_codes: codes.length ? codes : null, ...t.defaults, ...own }),
         );
-      await tried(io, async () => {
+      const proven = await tried(io, async () => {
         const source = sourcesFor(
-          parse(d, text(typed ? [typed] : [], unruled(t.questions), declare.length ? unruled(declare) : null)),
+          parse(d, part(d.text, typed ? [typed] : [], unruled(t.questions), declare.length ? unruled(declare) : null)),
         ).find((s) => s.forwarder === id)!;
-        let views: ParcelView[] = [];
-        if (!said(io, await forwarder(t.name, { ...source, parcels: async () => (views = await source.parcels()) }))) {
-          return;
+        const listed = source.parcels();
+        const views: ParcelView[] = await listed.catch((e) => (managerShut(e) ? Promise.reject(e) : []));
+        if (!said(io, await forwarder(t.name, { ...source, parcels: () => listed }))) {
+          return null;
         }
 
         const line = t.questions.some((q) => "choices" in q) ? await source.line() : null;
@@ -81,11 +83,16 @@ export async function forwardersStep(io: Io, d: Draft, registry: Registry): Prom
         const counted = declare.length ? await answers(io, declare) : null;
         const own = await answers(io, t.questions, line, held);
         const quiet = earlier.length > 0 && (io.given("earlier") === undefined || (await yes(io, ...earlierAsk(t, earlier.length))));
-        save(d, text(t.roomCode === "read" ? await source.secrets() : [typed].filter(Boolean), own, counted));
-        for (const parcel of quiet ? earlier : []) {
-          appendDismissal(ledger, { at: now(), event: "not-filed", forwarder: id, parcel, reason: BEFORE_SETUP });
-        }
+        const codes = t.roomCode === "read" ? await source.secrets() : [typed].filter(Boolean);
+        return { write: (text: string): string => part(text, codes, own, counted), ledger, quiet: quiet ? earlier : [] };
       });
+      if (proven) {
+        save(d, proven.write);
+        for (const parcel of proven.quiet) {
+          appendDismissal(proven.ledger, { at: now(), event: "not-filed", forwarder: id, parcel, reason: BEFORE_SETUP });
+        }
+      }
+
       // A login nobody was asked for is not tried again: its FIX line is the answer.
       if (found !== null && "login" in found) {
         break;

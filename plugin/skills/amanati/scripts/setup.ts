@@ -17,7 +17,7 @@
 //                                              the first found, or --browser <path>'s
 //   setup.ts set <key> <value>                 one answer in place: declare.shipping, dashboard.url,
 //                                              a forwarder's login or ruling (proven by a sign-in),
-//                                              mailboxes.<name>.archive
+//                                              amazon.login, mailboxes.<name>.archive
 //   setup.ts remove forwarder|mailbox <name>   its table taken out
 //   --vault <name>: the vault a token is made on (default "Amanati"); its agent and keyring item
 //                                              take the name in lower case with hyphens. On a

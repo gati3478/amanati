@@ -9,14 +9,14 @@ import { findLogins, mailboxLogins } from "../managers/secrets.ts";
 import { type Io, oneText } from "./setup-io.ts";
 import type { Draft, Registry } from "./draft.ts";
 import { quoted, noVault, tokenVault } from "./secrets-step.ts";
-
-const LIST_NUMBER_WIDTH = 3;
+import { BRIDGE_PASSWORD, type MailPassword } from "./setup-mail.ts";
 
 // An item reference from what was typed: a bare title is an item of `vault`, the token's, when there is one.
 const reference = (vault: string | null, typed: string): string => (vault !== null && !typed.includes("/") ? `${vault}/${typed}` : typed);
 
 // The question for the item `what` signs in with: `holds` what the item is, `why` a line on it.
-// A token's vault is listed, so the user picks a login instead of recalling its title.
+// A token's vault is listed, so the user picks a login instead of recalling its title. By title
+// alone: a number is always one off the logins found at the site (foundLogin), another list.
 type LoginAsk = { text: string; titles: string[] | null; vault: string | null };
 async function loginAsk(d: Draft, what: string, holds: string, why?: string): Promise<LoginAsk> {
   const { manager, token } = d.profile!.secrets;
@@ -31,24 +31,23 @@ async function loginAsk(d: Draft, what: string, holds: string, why?: string): Pr
   const how = !titles
     ? `  As ${provider.refForm}.`
     : titles.length
-      ? "  Number or title."
+      ? "  Its title."
       : `  That vault holds no login yet: store it there in ${provider.name}, then give its title.`;
   const lines = [
     `${what}: which item in ${titles ? `"${vault}"` : provider.name} holds ${holds}?`,
     ...(why ? [`  ${why}`] : []),
-    ...(titles ?? []).map((t, i) => `  ${String(i + 1).padStart(LIST_NUMBER_WIDTH)}  ${t}`),
+    ...(titles ?? []).map((t) => `    ${t}`),
     how,
   ];
   return { text: lines.join("\n"), titles, vault };
 }
 
-// The reference of the login `what` signs in with: one that exists, by its number or title. Empty:
+// The reference of the login `what` signs in with: one that exists, by its title. Empty:
 // skipped. A login is stored in the manager's own app, never here.
 async function loginFor(io: Io, d: Draft, about: [what: string, holds: string, why?: string]): Promise<string> {
   for (;;) {
     const { text, titles, vault } = await loginAsk(d, ...about);
-    const typed = await io.ask("login", text);
-    const item = titles?.[Number(typed) - 1] ?? typed;
+    const item = await io.ask("login", text);
     if (!item || !titles || item.includes("/") || titles.includes(item)) {
       return item && reference(vault, item);
     }
@@ -60,16 +59,17 @@ async function loginFor(io: Io, d: Draft, about: [what: string, holds: string, w
 const NUMBER = /^\d+$/;
 
 // What a find looks for: `what`'s login at `sites`, for `purpose`. A mailbox's is an item that
-// carries its login (`user`), whose app password is made at `page` where the provider has one.
-type Sought = { what: string; sites: readonly string[]; purpose: Purpose; mailbox?: { user: string; page: string | null } };
+// carries its login (`user`), its password the one `takes` says.
+type Sought = { what: string; sites: readonly string[]; purpose: Purpose; mailbox?: { user: string; takes: MailPassword } };
 
 const siteAddress = (site: string): string => `https://${site}`;
 
 // The stop when a find finds none: the manager, where it looked (`where`), and what to store there.
 function noneFound(manager: string, where: string, s: Sought): string {
   if (s.mailbox) {
-    const make = s.mailbox.page ? `make an app password at ${s.mailbox.page} and ` : "";
-    return `${manager} holds no password for ${s.what}${where}: ${make}store it there with the address ${siteAddress(s.sites[0]!)} and the user name ${s.mailbox.user}, then run this again`;
+    const { page, bridge } = s.mailbox.takes;
+    const store = page ? `make an app password at ${page} and store it` : bridge ? `store ${BRIDGE_PASSWORD},` : "store it";
+    return `${manager} holds no password for ${s.what}${where}: ${store} there with the address ${siteAddress(s.sites[0]!)} and the user name ${s.mailbox.user}, then run this again`;
   }
 
   const address =

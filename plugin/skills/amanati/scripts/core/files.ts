@@ -28,8 +28,8 @@ export function writeOwnerOnly(path: string, data: string | Uint8Array): void {
     ownerFolder(dirname(path));
     // A name no one can guess, created only if nothing (a planted symlink included) is there.
     const next = `${path}.${randomBytes(TEMP_NAME_BYTES).toString("hex")}.tmp`;
-    writeFileSync(next, data, { mode: OWNER_FILE, flag: "wx" });
     try {
+      writeFileSync(next, data, { mode: OWNER_FILE, flag: "wx" });
       chmodSync(next, OWNER_FILE);
       renameSync(next, path);
     } catch (e) {

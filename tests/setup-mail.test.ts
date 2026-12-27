@@ -187,20 +187,23 @@ describe("appPasswordOf", () => {
         appPasswordOf({ imap: `imaps://${host}:993` }),
       ),
     ).toEqual([
-      { page: "https://myaccount.google.com/apppasswords", sites: ["myaccount.google.com", "imap.gmail.com"] },
-      { page: "https://account.apple.com", sites: ["account.apple.com", "imap.mail.me.com"] },
-      { page: "https://login.yahoo.com/account/security", sites: ["login.yahoo.com", "imap.mail.yahoo.com"] },
-      { page: "https://app.fastmail.com/settings/security", sites: ["app.fastmail.com", "imap.fastmail.com"] },
+      { takes: { page: "https://myaccount.google.com/apppasswords", bridge: false }, sites: ["myaccount.google.com", "imap.gmail.com"] },
+      { takes: { page: "https://account.apple.com", bridge: false }, sites: ["account.apple.com", "imap.mail.me.com"] },
+      { takes: { page: "https://login.yahoo.com/account/security", bridge: false }, sites: ["login.yahoo.com", "imap.mail.yahoo.com"] },
+      { takes: { page: "https://app.fastmail.com/settings/security", bridge: false }, sites: ["app.fastmail.com", "imap.fastmail.com"] },
     ]);
   });
 
   test("any other provider: no page, and its IMAP host alone, in lower case", () => {
-    expect(appPasswordOf({ imap: "imaps://IMAP.Provider.Test:993" })).toEqual({ page: null, sites: ["imap.provider.test"] });
-    expect(appPasswordOf({ imap: "imaps://imap.aol.com:993" })).toEqual({ page: null, sites: ["imap.aol.com"] });
+    expect(appPasswordOf({ imap: "imaps://IMAP.Provider.Test:993" })).toEqual({
+      takes: { page: null, bridge: false },
+      sites: ["imap.provider.test"],
+    });
+    expect(appPasswordOf({ imap: "imaps://imap.aol.com:993" })).toEqual({ takes: { page: null, bridge: false }, sites: ["imap.aol.com"] });
   });
 
-  test("the Bridge: its loopback host is its site", () => {
-    expect(appPasswordOf(BRIDGE)).toEqual({ page: null, sites: ["127.0.0.1"] });
+  test("the Bridge: its own password, at its loopback host", () => {
+    expect(appPasswordOf(BRIDGE)).toEqual({ takes: { page: null, bridge: true }, sites: ["127.0.0.1"] });
   });
 });
 

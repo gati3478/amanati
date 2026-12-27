@@ -68,13 +68,14 @@ test("set writes no key that holds a command line, an address or a program, on a
 
 // An add-on's table keyed by forwarder id is written only by a forwarder's id: never another key
 // of the add-on's, which may say where a secret is sent.
-test("set names only keys of [declare], [dashboard] and a forwarder's table, of a mailbox its archiving alone, and of an add-on's table by forwarder id a forwarder's: none of [secrets], [browser], [ledger] or Amazon", async () => {
+test("set names only keys of [declare], [dashboard] and a forwarder's table, of a mailbox its archiving alone, and of an add-on's table by forwarder id a forwarder's: of Amazon its login alone: none of [secrets], [browser] or [ledger]", async () => {
   const may = await settable();
   const byForwarder = (await addons()).flatMap((a) => a.byForwarder);
   const ids = Object.keys(FORWARDER_TABLES);
   const addonKey = (key: string): boolean => byForwarder.some((t) => key.startsWith(`${t}.`) && ids.includes(key.slice(t.length + 1)));
   const core = may.filter((key) => !addonKey(key));
-  expect([...new Set(core.map((key) => key.split(".")[0]))].sort()).toEqual(["dashboard", "declare", "forwarders", "mailboxes"]);
+  expect([...new Set(core.map((key) => key.split(".")[0]))].sort()).toEqual(["amazon", "dashboard", "declare", "forwarders", "mailboxes"]);
+  expect(may.filter((key) => key.startsWith("amazon."))).toEqual(["amazon.login"]);
   // A mailbox's archiving is a yes or a no: its folder is the one the server marks, never a value given.
   expect(may.filter((key) => key.startsWith("mailboxes.") && !key.endsWith(".archive"))).toEqual([]);
 });

@@ -46,6 +46,10 @@ export class Unanswered extends Error {
   }
 }
 
+// An answer refused with what to do instead: no other answer to the step's questions would help, so it
+// stops the command.
+export class Refused extends ParcelError {}
+
 // `argv` as its words and its `--key value` pairs.
 export function flagsOf(argv: string[]): { words: string[]; flags: Map<string, string> } {
   const words: string[] = [];
@@ -55,6 +59,8 @@ export function flagsOf(argv: string[]): { words: string[]; flags: Map<string, s
       words.push(argv[i]!);
     } else if (argv[i + 1] === undefined) {
       throw new ParcelError(`${argv[i]} needs a value`);
+    } else if (flags.has(argv[i]!.slice(2))) {
+      throw new ParcelError(`${argv[i]} is given twice`);
     } else {
       flags.set(argv[i]!.slice(2), argv[++i]!);
     }

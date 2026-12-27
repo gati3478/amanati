@@ -3,7 +3,7 @@
 // token is a viewer; a locked one stops here with how to unlock it, and nothing works around it.
 // A token goes from pass-cli's output to the keyring's standard input and is never printed.
 
-import { type AgentListing, CredentialError, type Keyring, type SecretsProvider, type Token } from "./credentials.ts";
+import { type AgentListing, CredentialError, type Keyring, type SecretsProvider, type Token, refuseMoves } from "./credentials.ts";
 import {
   AGENT_LIST,
   agentIn,
@@ -89,31 +89,24 @@ const parts = (ref: string): [vault: string, title: string] => {
   const at = ref.indexOf("/");
   return [ref.slice(0, at), ref.slice(at + 1)];
 };
+const refOf = (vault: string, title: string): string => `${vault}/${title}`;
+const refIn = (ref: string, vault: string): string => refOf(vault, parts(ref)[1]);
 
 // D19: each login of `refs` moved into `vault`, made where absent; every title checked first, so a
 // clash moves nothing. `item move` keeps the login whole (seen 14-12-2026, pass-cli 2.8.1).
 export async function moveLogins(refs: readonly string[], vault: string, moved: (ref: string) => void): Promise<void> {
-  const there = (await ownVaults()).includes(vault) ? await loginTitles(vault, {}) : [];
-  const titles = refs.map((r) => parts(r)[1]);
-  const held = titles.find((t) => there.includes(t));
-  if (held !== undefined) {
-    throw new CredentialError(
-      `the vault "${vault}" already holds a login titled "${held}": rename one in Proton Pass, then run this again`,
-    );
+  const own = await ownVaults();
+  const titles = new Map<string, string[]>();
+  for (const v of new Set([vault, ...refs.map((r) => parts(r)[0])])) {
+    titles.set(v, own.includes(v) ? await loginTitles(v, {}) : []);
   }
 
-  const twice = titles.findIndex((t, i) => titles.indexOf(t) !== i);
-  if (twice !== -1) {
-    const first = refs[titles.indexOf(titles[twice]!)];
-    throw new CredentialError(
-      `"${first}" and "${refs[twice]}" would both be "${vault}/${titles[twice]}": rename one in Proton Pass, then run this again`,
-    );
-  }
-
+  refuseMoves(refs, vault, { name: "Proton Pass", item: "a login", parts, refOf, own, titles });
   await ensureVault(vault);
   for (const ref of refs) {
     const [from, title] = parts(ref);
-    const ran = await run([PASS_CLI, "item", "move", "--from-vault-name", from, "--item-title", title, "--to-vault-name", vault]);
+    const move = [PASS_CLI, "item", "move", "--from-vault-name", from, "--item-title", title, "--to-vault-name", vault];
+    const ran = await run(move);
     if (ran.code !== 0) {
       throw new CredentialError(
         `Proton Pass did not move "${ref}" into "${vault}": ${firstLine(ran.err) || `${PASS_CLI} exited ${ran.code}`}`,
@@ -161,7 +154,7 @@ export const PROTON_PASS_WRITES: Pick<
   ownVaults,
   tokenVaults: async (token: Token) => vaultNames((await run(VAULT_LIST, { env: tokenEnv(token) })).out),
   listLogins: (vault, token) => loginTitles(vault, tokenEnv(token)),
-  refIn: (ref, vault) => `${vault}/${parts(ref)[1]}`,
+  refIn,
   // Proton Pass's own session is one account's: the profile's secrets name none.
   moveLogins: (_secrets, refs, vault, moved) => moveLogins(refs, vault, moved),
 };

@@ -158,9 +158,9 @@ export function install(program: string, platform: string = process.platform): s
   return typeof how === "string" ? how : how[osOf(platform)];
 }
 
-// Homebrew upgrades by name; elsewhere a newer one is installed as a first one is.
+// Homebrew upgrades by name; elsewhere a newer one is installed as setup installs a first one.
 export const upgrade = (program: string, platform: string = process.platform): string =>
-  osOf(platform) === "darwin" ? `brew upgrade ${program}` : install(program, platform);
+  osOf(platform) === "darwin" ? `brew upgrade ${program}` : (USER_LEVEL[program] ?? install(program, platform));
 
 // --- installing what is missing ------------------------------------------------------------------
 

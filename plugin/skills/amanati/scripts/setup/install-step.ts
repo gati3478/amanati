@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { headlessBrowser, installed, render, type Verdict } from "./checks.ts";
+import { headlessBrowser, installed, outdated, render, type Verdict } from "./checks.ts";
 import { ParcelError } from "../core/errors.ts";
 import { run } from "../core/proc.ts";
 import { HOMEBREW_BINS, HOMEBREW_INSTALLER, installPlan, printBrowser } from "./machine.ts";
@@ -97,9 +97,16 @@ export async function installStep(
 }
 
 // `programs`, and where no browser is found to print a mailbox's mail with, the one setup installs,
-// on the same yes. Any of the four found will do, not that one alone.
+// on the same yes. Any of the four found will do, not that one alone. One that is there and too old
+// (Arch's himalaya was 2.2.1) stops as a missing one does: its upgrade is the user's.
 export async function installWithBrowser(io: Io, d: Draft, programs: readonly string[]): Promise<boolean> {
   const browser = printBrowser(process.platform);
   const found = (): boolean => headlessBrowser(d.profile!, d.env) !== null;
-  return installStep(io, d, found() ? programs : [...programs, browser], (p) => (p === browser ? found() : installed(p)));
+  const ran = await installStep(io, d, found() ? programs : [...programs, browser], (p) => (p === browser ? found() : installed(p)));
+  const old = await outdated(programs);
+  if (old) {
+    throw new ParcelError(`${old.name} is ${old.fact}: in a terminal run \`${old.fix}\`, then run this again`);
+  }
+
+  return ran;
 }

@@ -4,15 +4,15 @@
 import { existsSync } from "node:fs";
 import { isIsoDay } from "../core/calendar.ts";
 import { installed, render, tokenVerdict } from "./checks.ts";
-import { CredentialError, keyring, type Keyring, type Manager, MANAGERS, type SecretsProvider } from "../managers/credentials.ts";
+import { CredentialError, keyring, type Keyring, type Manager, MANAGERS, namedIn, type SecretsProvider } from "../managers/credentials.ts";
 import { ParcelError } from "../core/errors.ts";
 import { PROVIDERS } from "../managers/managers.ts";
 import { run } from "../core/proc.ts";
-import { keyLine, setSecret, table } from "../core/profile-text.ts";
+import { append, endingOf, keyLine, setSecret, table } from "../core/profile-text.ts";
 import { APPLICATIONS, APPLICATIONS_ENV, appAt, install, installFirst } from "./machine.ts";
 import { ensureSignedIn } from "../managers/secrets.ts";
 import type { Io } from "./setup-io.ts";
-import { type Draft, MANAGER, slug, parse, yn, yes, save, tried } from "./draft.ts";
+import { anotherWay, type Draft, follow, MANAGER, slug, parse, readsBack, yn, yes, save, tried } from "./draft.ts";
 import { installStep, stopOffPath } from "./install-step.ts";
 
 const DEFAULT_VAULT = "Amanati";
@@ -117,8 +117,8 @@ const literalValue = (literal: string): unknown => {
   }
 };
 
-// Each login the profile names that `vault` does not hold, once (D19).
-function outside(d: Draft, provider: SecretsProvider, vault: string): string[] {
+// Each login the profile `text` names, once.
+function refsIn(text: string): string[] {
   const refs = new Set<string>();
   const walk = (v: unknown): void => {
     for (const [key, x] of Object.entries(v ?? {})) {
@@ -129,17 +129,21 @@ function outside(d: Draft, provider: SecretsProvider, vault: string): string[] {
       }
     }
   };
-  walk(Bun.TOML.parse(d.text));
-  return provider.refIn ? [...refs].filter((r) => provider.refIn!(r, vault) !== r) : [];
+  walk(Bun.TOML.parse(text));
+  return [...refs];
 }
 
-// The profile with each login or password naming `from` naming `to`, every other line kept.
+// Those of them that `vault` does not hold (D19).
+const outside = (text: string, { refIn }: SecretsProvider, vault: string): string[] =>
+  refIn ? refsIn(text).filter((r) => refIn(r, vault) !== r) : [];
+
+// The profile with each login or password naming `from` naming `to`, all else kept.
 const retarget = (text: string, from: string, to: string): string =>
   text
     .split("\n")
     .map((line) => {
-      const m = /^(\s*)(login|password)\s*=\s*(.+)$/.exec(line);
-      return m && literalValue(m[3]!) === from ? `${m[1]}${keyLine(m[2]!, to)}` : line;
+      const m = /^(\s*)(login|password)\s*=\s*(.+?)\s*$/.exec(line);
+      return m && literalValue(m[3]!) === from ? `${m[1]}${keyLine(m[2]!, to)}${endingOf(line)}` : line;
     })
     .join("\n");
 
@@ -211,7 +215,7 @@ export async function ownSession(io: Io, d: Draft): Promise<void> {
 // A token of the scripts' own and the day it ends: one the keyring already holds, kept; else made,
 // or renewed on a yes. One setup cannot make (a service account's, made in 1Password) is the
 // user's to put in the keyring, at that command's own prompt: no token is ever an answer here.
-// `reads`: the vault such a token must read, where the profile's logins were moved into it (D19).
+// `reads`: the vault such a token must read, where the profile's logins are in it (D19).
 async function tokenFor(
   io: Io,
   d: Draft,
@@ -230,7 +234,15 @@ async function tokenFor(
       );
     }
 
-    await ensureSignedIn(parse(d, table("[secrets]", { manager, token_command: kept.read })).secrets);
+    const { secrets } = parse(d, table("[secrets]", { manager, token_command: kept.read }));
+    await ensureSignedIn(secrets);
+    // Under the token, the vaults its own session lists are the ones it reads.
+    if (reads !== null && !namedIn(await provider.ownVaults!(secrets), reads)) {
+      throw new ParcelError(
+        `${provider.tokenByHand} in ${kept.name} does not read the vault "${reads}", where the profile's logins are: in ${provider.name} make one that does, in a terminal run \`${kept.type.join(" ")}\`, paste it at its prompt, then run this again`,
+      );
+    }
+
     io.say(`  ok   ${provider.tokenByHand} in ${kept.name} signs in`);
     return { token_command: kept.read, token_expires: provider.tokenIsSession ? null : await dayAsked(io) };
   }
@@ -262,43 +274,76 @@ async function tokenFor(
 
 // [secrets], asked for by name: the manager and whether the scripts get a token of their own. With
 // no token the user's own session is proven before a byte is written. On a profile that has a
-// token: its day recorded once, and a token near its end renewed on a yes.
+// token: its day recorded once, or anew for one made by hand, and a token near its end renewed on a yes.
 export async function secretsStep(io: Io, d: Draft): Promise<void> {
   if (!d.profile) {
     const manager = await managerFor(io, d);
     const provider = PROVIDERS[manager];
     if (await yes(io, "token", tokenAsk(provider, newVault(d)))) {
-      save(d, table("[secrets]", { manager, ...(await tokenFor(io, d, provider)) }));
+      const made = table("[secrets]", { manager, ...(await tokenFor(io, d, provider)) });
+      save(d, (text) => append(text, made));
       return;
     }
 
-    const text = table("[secrets]", { manager });
-    await ensureSignedIn(parse(d, text).secrets);
-    save(d, text);
+    const own = table("[secrets]", { manager });
+    await ensureSignedIn(parse(d, own).secrets);
+    save(d, (text) => append(text, own));
     return;
   }
 
   const provider = PROVIDERS[d.profile.secrets.manager];
   if (!d.profile.secrets.token) {
     const vault = newVault(d);
-    const moving = outside(d, provider, vault);
+    const moving = outside(d.text, provider, vault);
     if (!(await yes(io, "token", tokenAsk(provider, vault, moving)))) {
       io.say("  --   no token made: the profile reads through your own session");
       return;
     }
 
-    // Each moved login is written at once, so a move that fails leaves the profile naming each where it is.
+    // Every login the profile names, in the token's vault: one a line of its own does not name (a
+    // table on one line) is found here, and one another command added meanwhile.
+    const allInVault = (text: string): string => {
+      const left = outside(text, provider, vault);
+      if (left.length) {
+        throw anotherWay(d, quoted(left));
+      }
+
+      return text;
+    };
+
+    // Before a login is moved or a token made, that the profile takes the new names and the token's
+    // line, and can be written: a login moved there and still named here by its old vault is found by
+    // neither.
+    const renamed = (text: string, ref: string): string => retarget(text, ref, provider.refIn!(ref, vault));
+    save(d, (text) => {
+      setSecret(allInVault(moving.reduce(renamed, text)), "token_command", []);
+      return text;
+    });
+
+    // Each moved login is written at once, so a move that fails leaves the profile naming each where
+    // it is. One the profile could not be told of is said with its new name, and nothing more moves.
     if (moving.length) {
       await provider.moveLogins!(d.profile.secrets, moving, vault, (ref) => {
-        save(d, retarget(d.text, ref, provider.refIn!(ref, vault)));
+        try {
+          follow(d, (text) => renamed(text, ref));
+        } catch (e) {
+          throw e instanceof ParcelError
+            ? new ParcelError(
+                `${ref} is in "${vault}" now: name it "${provider.refIn!(ref, vault)}" in the profile, then run this again. ${e.message}`,
+              )
+            : e;
+        }
+
         io.say(`  ok   ${ref} moved to "${vault}"`);
       });
     }
 
-    // Where the manager moves logins, its token must read their vault: one made by hand is told so.
-    const made = await tokenFor(io, d, provider, provider.moveLogins ? vault : null);
-    const text = setSecret(d.text, "token_command", made.token_command);
-    save(d, made.token_expires ? setSecret(text, "token_expires", made.token_expires) : text);
+    // Where the manager moves logins, a token made by hand must read the vault they are in now.
+    const made = await tokenFor(io, d, provider, provider.moveLogins && refsIn(d.text).length ? vault : null);
+    save(d, (before) => {
+      const text = setSecret(allInVault(before), "token_command", made.token_command);
+      return made.token_expires ? setSecret(text, "token_expires", made.token_expires) : text;
+    });
     return;
   }
 
@@ -308,10 +353,12 @@ export async function secretsStep(io: Io, d: Draft): Promise<void> {
     ? await tokenVault(d).catch((e) => (e instanceof CredentialError ? newVault(d) : Promise.reject(e)))
     : newVault(d);
   const agent = slug(vault);
-  if (!d.profile.tokenExpires) {
+  const dated = (expires: string) => (text: string) =>
+    readsBack(d, setSecret(text, "token_expires", expires), "secrets.token_expires", expires);
+  if (!provider.tokenIsSession && (!d.profile.tokenExpires || (!mint && io.given("expires") !== undefined))) {
     const expires = await (mint ? expiryOf(io, provider, agent) : dayAsked(io));
     if (expires) {
-      save(d, setSecret(d.text, "token_expires", expires));
+      save(d, dated(expires));
     }
   }
 
@@ -326,8 +373,11 @@ export async function secretsStep(io: Io, d: Draft): Promise<void> {
       throw new ParcelError(`${provider.name} lists no agent "${agent}" to renew: name the vault the token reads with --vault`);
     }
 
-    save(d, setSecret(d.text, "token_expires", await mint(agent, vault, keyringFor(agent, provider), true)));
-    io.say("  ok   the token is renewed");
+    // Before a new token is made, that the profile takes its day.
+    dated(d.profile.tokenExpires!)(d.text);
+    const expires = await mint(agent, vault, keyringFor(agent, provider), true);
+    io.say(`  ok   the token is renewed, and ends on ${expires}`);
+    save(d, dated(expires));
     return;
   }
 

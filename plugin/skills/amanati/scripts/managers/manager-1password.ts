@@ -20,7 +20,9 @@ import {
   foundOnce,
   hostOf,
   type Identity,
+  namedIn,
   type Ran,
+  refuseMoves,
   type Secrets,
   type SecretsProvider,
   text,
@@ -107,7 +109,7 @@ const exec = (secrets: Secrets, argv: string[]): Promise<Ran> =>
 // (1Password's docs), so under a token the vaults are listed first, then each vault's logins.
 const LOGIN_LIST = [OP_CLI, "item", "list", "--categories", "Login", "--format", "json"];
 const VAULT_LIST = [OP_CLI, "vault", "list", "--format", "json"];
-type OpListed = { title?: unknown; vault?: { name?: unknown } | null; urls?: OpItem["urls"] };
+type OpListed = { id?: unknown; title?: unknown; vault?: { name?: unknown } | null; urls?: OpItem["urls"] };
 
 // What a listing printed, or why there is nothing: nothing of stdout is quoted.
 function listed<T extends object>(ran: Ran, what: string): T[] {
@@ -158,6 +160,7 @@ const parts = (ref: string): [vault: string, title: string] => {
   const [vault, title] = ref.slice("op://".length).split("/");
   return [vault!, title!];
 };
+const refIn = (ref: string, vault: string): string => (namedIn([vault], parts(ref)[0]) ? ref : refOf(vault, parts(ref)[1]));
 const namesOf = (vaults: { name?: unknown }[]): string[] => vaults.flatMap((v) => (typeof v.name === "string" ? [v.name] : []));
 
 // The vaults the user's own session lists; one that will not answer is said with what to do.
@@ -177,28 +180,23 @@ async function ownVaults(secrets: Secrets): Promise<string[]> {
 // D19: each login of `refs` moved into `vault`, made where absent; every title checked first, so a
 // clash moves nothing. A reference names an item by its title whatever its kind, so any item of
 // that title in `vault` clashes. `item move` keeps the password and gives the login a new id
-// (seen 14-12-2026, op 2.42.0): its reference, by title, holds.
+// (seen 14-12-2026, op 2.42.0): its reference by title holds, and one by id is refused.
 async function moveLogins(secrets: Secrets, refs: readonly string[], vault: string, moved: (ref: string) => void): Promise<void> {
-  const exists = (await ownVaults(secrets)).includes(vault);
-  const items = [OP_CLI, "item", "list", "--format", "json", "--vault", vault];
-  const there = exists
-    ? listed<OpListed>(await exec(secrets, items), `the items in "${vault}"`).flatMap((i) => (typeof i.title === "string" ? [i.title] : []))
-    : [];
-  const titles = refs.map((r) => parts(r)[1]);
-  const held = titles.find((t) => there.includes(t));
-  if (held !== undefined) {
-    throw new CredentialError(`the vault "${vault}" already holds an item titled "${held}": rename one in ${NAME}, then run this again`);
+  const own = await ownVaults(secrets);
+  const items = new Map<string, OpListed[]>();
+  for (const v of new Set([vault, ...refs.map((r) => parts(r)[0])])) {
+    const all = [OP_CLI, "item", "list", "--format", "json", "--vault", v];
+    items.set(v, namedIn(own, v) ? listed<OpListed>(await exec(secrets, all), `the items in "${v}"`) : []);
   }
 
-  const twice = titles.findIndex((t, i) => titles.indexOf(t) !== i);
-  if (twice !== -1) {
-    const first = refs[titles.indexOf(titles[twice]!)];
-    throw new CredentialError(
-      `"${first}" and "${refs[twice]}" would both be "${refOf(vault, titles[twice]!)}": rename one in ${NAME}, then run this again`,
-    );
+  const byId = refs.find((ref) => items.get(parts(ref)[0])!.some((i) => i.id === parts(ref)[1]));
+  if (byId !== undefined) {
+    throw new CredentialError(`"${byId}" names its login by an id, which a move changes: name it by its title there, then run this again`);
   }
 
-  if (!exists) {
+  const titles = new Map([...items].map(([v, held]) => [v, held.flatMap((i) => (typeof i.title === "string" ? [i.title] : []))]));
+  refuseMoves(refs, vault, { name: NAME, item: "an item", parts, refOf, own, titles });
+  if (!namedIn(own, vault)) {
     const made = await exec(secrets, [OP_CLI, "vault", "create", vault]);
     if (made.code !== 0) {
       throw new CredentialError(`${NAME} made no vault "${vault}": ${firstLine(made.err) || `${OP_CLI} exited ${made.code}`}`);
@@ -207,7 +205,8 @@ async function moveLogins(secrets: Secrets, refs: readonly string[], vault: stri
 
   for (const ref of refs) {
     const [from, title] = parts(ref);
-    const ran = await exec(secrets, [OP_CLI, "item", "move", title, "--current-vault", from, "--destination-vault", vault]);
+    const move = [OP_CLI, "item", "move", title, "--current-vault", from, "--destination-vault", vault];
+    const ran = await exec(secrets, move);
     if (ran.code !== 0) {
       throw new CredentialError(`${NAME} did not move "${ref}" into "${vault}": ${firstLine(ran.err) || `${OP_CLI} exited ${ran.code}`}`);
     }
@@ -277,10 +276,11 @@ export const ONE_PASSWORD: SecretsProvider = {
 
   ownAnswers: "its app answers",
   // A service account's token is made in 1Password, not by setup.
-  renewHelp: "make the service account a new token and put it where secrets.token_command reads it",
+  renewHelp:
+    "make the service account a new token and put it where secrets.token_command reads it, then record its day: `setup.ts add secrets --expires <day>`",
   tokenByHand: "the service account's token",
   ownVaults,
-  refIn: (ref, vault) => refOf(vault, parts(ref)[1]),
+  refIn,
   moveLogins,
   tokenQuestion: () => ({
     ask: "Give the scripts a service account's token of their own?",

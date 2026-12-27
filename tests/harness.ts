@@ -65,28 +65,43 @@ export function fakeBin(dir: string, name: string, script: string): void {
 
 // A stand-in himalaya 3 for fakeBin. `answer` is the sh of one command: its words are "$@", it prints
 // one line of JSON or calls `refuse <text> [<code>]`, then returns. Run as one call, it answers its
-// own arguments. Run as `repl` it is a session over one mailbox, as the real one was measured on
+// own arguments; a refusal then ends it, under --json on standard output in the session's own form
+// (3.0.0 at a loopback server, 26-12-2026), else on standard error. Run as `repl` it is a session over one mailbox, as the real one was measured on
 // 26-12-2026: a command a line, quoted as a shell's; each answer one line; a refusal a line of JSON
 // too, its code null but for one of the command's own; and a sign-in, which reads the password, at
 // the first command and after each that was refused ("sign-in <account>" in $CALLS).
-export const himalayaBin = (answer: string): string => `
+// `asksPassword`: a sign-in runs the config's password command for the account first, as the real
+// one does before it reaches the server (27-12-2026), and ends in what that said when it fails. What
+// the command calls is not in $CALLS: a test counts what the script itself asked.
+export const himalayaBin = (answer: string, asksPassword = false): string => `
+password() {
+  ${asksPassword ? "" : "return 0"}
+  config=""; prev=""; for a in "$@"; do if [ "$prev" = "-c" ]; then config="$a"; fi; prev="$a"; done
+  /usr/bin/grep -q "^\\[accounts\\.$account\\]" "$config" || { refuse "Account \\\`$account\\\` not found, the configuration holds: others" account-missing; return; }
+  command=$(/usr/bin/sed -n '/^\\[accounts\\.'"$account"'\\]/,/^$/s/^imap\\.sasl\\.plain\\.password\\.command = \\[\\(.*\\)\\]$/\\1/p' "$config" | /usr/bin/sed 's/", "/" "/g')
+  why=$(CALLS=/dev/null; export CALLS; eval "$command" 2>&1 >/dev/null) && return 0
+  refuse "Secret command error: $(printf '%s' "$why" | /usr/bin/tr '\\n"\\\\' '   ')"
+}
 refuse() {
-  if [ -z "$session" ]; then echo "Error: $1" >&2; exit 1; fi
+  if [ -z "$session$json" ]; then echo "Error: $1" >&2; exit 1; fi
   code=null; if [ -n "$2" ]; then code="\\"$2\\""; fi
   printf '{"code":%s,"error":"%s","sources":[],"backtrace":null}\\n' "$code" "$1"
+  if [ -z "$session" ]; then exit 1; fi
 }
 answer() {
 ${answer}
 }
 account=""; prev=""; for a in "$@"; do if [ "$prev" = "-a" ]; then account="$a"; fi; prev="$a"; done
-session=""; signed=""
+session=""; signed=""; json=""
 case "$*" in *" repl") session=1;; esac
-if [ -z "$session" ]; then answer "$@"; exit 0; fi
+case "$*" in *--json*) json=1;; esac
+if [ -z "$session" ]; then case "$*" in --version) ;; *) password "$@";; esac; answer "$@"; exit 0; fi
 echo "$*" >> "$CALLS"
+password=$(password "$@")
 while IFS= read -r line; do
   if [ -z "$signed" ]; then echo "sign-in $account" >> "$CALLS"; signed=1; fi
   eval "set -- $line"
-  said=$(answer -a "$account" "$@")
+  if [ -n "$password" ]; then said="$password"; else said=$(answer -a "$account" "$@"); fi
   case "$said" in '{"code"'*|*message-unreadable*) signed="";; esac
   printf '%s\\n' "$said"
 done`;

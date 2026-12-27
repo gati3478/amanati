@@ -6,10 +6,12 @@ import { installed } from "./checks.ts";
 import { orList } from "../core/cli.ts";
 import { SITES as AMAZON_SITES, DEFAULT_HOST as AMAZON_HOST, ordersUrl } from "../amazon/amazon-pages.ts";
 import { NoBrowserError, openTab } from "../browser/browser.ts";
-import { type BrowserSettings, ensureBrowser } from "../browser/browser-launch.ts";
+import { type BrowserSettings, browserState, ensureBrowser } from "../browser/browser-launch.ts";
 import { dataDir } from "../core/dirs.ts";
 import { ParcelError } from "../core/errors.ts";
 import { append, setKey, table } from "../core/profile-text.ts";
+import type { Secrets } from "../managers/credentials.ts";
+import { checkItem, credentialSource } from "../managers/secrets.ts";
 import {
   APPLICATIONS,
   APPLICATIONS_ENV,
@@ -19,9 +21,10 @@ import {
   browserName,
   type FoundBrowser,
   installPlan,
+  quitIt,
 } from "./machine.ts";
 import type { Io } from "./setup-io.ts";
-import { type Draft, parse, said, save, tried } from "./draft.ts";
+import { type Draft, parse, readsBack, said, save, tried } from "./draft.ts";
 import { installStep } from "./install-step.ts";
 import { foundLogin, loginOf } from "./login-step.ts";
 
@@ -29,6 +32,7 @@ import { foundLogin, loginOf } from "./login-step.ts";
 const CDP_URL_ENV = "AMANATI_CDP_URL";
 
 const AMAZON_WHY = "Optional: lets an order be read from Amazon's own page.";
+export const AMAZON_LOGIN = "amazon.login";
 // The flag naming Amazon's browser where setup would find one.
 export const BROWSER = "browser";
 // The folder, in the data directory, of that browser's profile of its own.
@@ -90,6 +94,23 @@ const browserTable = (d: Draft, binary: string): string =>
 const browserSaid = (io: Io, b: FoundBrowser & { guessed: boolean }): void =>
   io.say(`  ok   browser: ${b.name}, on a profile of its own${b.guessed ? " — `--browser <path>` names another" : ""}`);
 
+// That the item `login` names is Amazon's, by its address: Amazon is signed in to by hand, so there
+// is no sign-in here to prove it by.
+export async function amazonLogin(secrets: Secrets, login: string): Promise<void> {
+  await checkItem(credentialSource(secrets, login, { sites: Object.keys(AMAZON_SITES) }), "login", "amazon");
+}
+
+// Two browsers never share the profile of its own: while the old one is open on it, the new one's
+// start only brings the old one's window forward.
+async function refuseOpen(old: BrowserSettings, next: string): Promise<void> {
+  const state = await browserState(old);
+  if (state === "answers" || state === "no-port") {
+    throw new ParcelError(
+      `${browserName(old.chromium)} is open on Amanati's own profile, which ${next} would take over: ${quitIt()}, then run this again`,
+    );
+  }
+}
+
 // The browser started, and Amazon's sign-in opened in it, in front and left open for the user: the
 // orders page, which Amazon sends to its sign-in. A failure is one line; the profile stays written.
 async function openSignIn(io: Io, b: BrowserSettings): Promise<void> {
@@ -126,10 +147,15 @@ export async function amazonStep(io: Io, d: Draft): Promise<void> {
       break;
     }
 
-    const text = append(d.text, table("[amazon]", { login }));
-    if (await tried(io, async () => parse(d, text))) {
+    const add = (text: string): string => append(text, table("[amazon]", { login }));
+    const proven = await tried(io, async () => {
+      const profile = parse(d, add(d.text));
+      await amazonLogin(profile.secrets, login);
+      return profile;
+    });
+    if (proven) {
       const browser = fresh ? await browserFor(io, d) : null;
-      save(d, browser ? append(text, browserTable(d, browser.binary)) : text);
+      save(d, (text) => (browser ? append(add(text), browserTable(d, browser.binary)) : add(text)));
       if (browser) {
         browserSaid(io, browser);
       }
@@ -146,7 +172,11 @@ export async function amazonStep(io: Io, d: Draft): Promise<void> {
 
   if (ours && io.given(BROWSER) !== undefined) {
     const browser = await browserFor(io, d);
-    save(d, setKey(d.text, "[browser]", "chromium", browser.binary));
+    if (browser.binary !== d.profile!.browser.chromium) {
+      await refuseOpen(d.profile!.browser, browser.name);
+    }
+
+    save(d, (text) => readsBack(d, setKey(text, "[browser]", "chromium", browser.binary), "browser.chromium", browser.binary));
     browserSaid(io, browser);
   }
 

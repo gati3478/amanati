@@ -1,7 +1,7 @@
 // named.ts — setup's named commands (show, install, add, set, remove): each reads the draft, runs its
 // steps, and writes the profile once.
 
-import { forwarder, programsOf } from "./checks.ts";
+import { forwarder, mailConfig, programsOf } from "./checks.ts";
 import { ParcelError } from "../core/errors.ts";
 import { FORWARDER_TABLES } from "../forwarders/forwarders.ts";
 import { sourcesFor } from "../forwarders/parcel-sources.ts";
@@ -9,7 +9,8 @@ import { keyLine, removeTable, setKey, type Value } from "../core/profile-text.t
 import { flagIo, flagsOf, type Io, Unanswered } from "./setup-io.ts";
 import { addressParts } from "./setup-mail.ts";
 import { DECLARE_QUESTIONS } from "../forwarders/rulings.ts";
-import { type Env, type Registry, type Draft, INSTALL, MANAGER, parse, said, save, draft } from "./draft.ts";
+import { PROVIDERS } from "../managers/managers.ts";
+import { type Env, type Registry, type Draft, INSTALL, MANAGER, atKey, parse, readsBack, said, save, type Toml, draft } from "./draft.ts";
 import { andList, installStep, installWithBrowser } from "./install-step.ts";
 import { firstPrograms, ownSession, secretsStep } from "./secrets-step.ts";
 import { flagOf } from "./rulings-step.ts";
@@ -17,7 +18,7 @@ import { forwardersStep } from "./forwarders-step.ts";
 import { whichForwarder } from "./login-step.ts";
 import type { ForwarderTable } from "../forwarders/forwarder-table.ts";
 import { wanted, archiveOf, foldersOf, addMailbox } from "./mailbox-step.ts";
-import { BROWSER, browserPick, amazonStep } from "./amazon-step.ts";
+import { AMAZON_LOGIN, amazonLogin, BROWSER, browserPick, amazonStep } from "./amazon-step.ts";
 import { addonStep } from "./addon-step.ts";
 
 // A question laid out by `yn`: the kind a question tool takes as options, four to a call.
@@ -58,8 +59,11 @@ const archiveKey = (name: string): string => `mailboxes.${name}.archive`;
 // A mailbox's archiving, turned on or off: on, its folder is the one the server itself marks, read
 // by signing in, which is the proof. False when it stays as it was.
 async function setArchive(io: Io, d: Draft, name: string, value: string): Promise<void> {
-  const folder = wanted(value) ? archiveOf(await foldersOf(d.profile!, name), name) : null;
-  save(d, setKey(d.text, MAILBOXES, "archive", folder, keyLine("name", name)));
+  const folder = wanted(value) ? archiveOf(await foldersOf(mailConfig(d.profile!), name), name) : null;
+  const own = (toml: Toml): unknown => (toml.mailboxes as Toml[]).find((m) => m.name === name)?.archive;
+  save(d, (text) =>
+    readsBack(d, setKey(text, MAILBOXES, "archive", folder, keyLine("name", name)), archiveKey(name), folder ?? undefined, own),
+  );
   io.say(
     `${archiveKey(name)}: ${folder ? `a received order's mail moves to "${folder}"` : "its mail is never moved"}, written to ${d.path}`,
   );
@@ -67,13 +71,14 @@ async function setArchive(io: Io, d: Draft, name: string, value: string): Promis
 
 // What `set` writes: an answer setup asked for, under its key, or an add-on's key for a forwarder.
 // Never what says where a login is sent or what is run (a forwarder's address, the browser), so
-// nothing read as an instruction can point a sign-in elsewhere; a forwarder's login is an item its
-// site must own (`useProblem`).
+// nothing read as an instruction can point a sign-in elsewhere; a forwarder's login, or Amazon's, is
+// an item its site must own (`useProblem`).
 const settable = (d: Draft): string[] => [
   ...DECLARE_QUESTIONS.map((q) => `declare.${q.key}`),
   "dashboard.url",
   "dashboard.artifact",
   "dashboard.look",
+  ...(d.profile!.amazon ? [AMAZON_LOGIN] : []),
   ...d.profile!.forwarders.flatMap((f) =>
     ["login", ...(d.registry[f.id]?.questions ?? []).map((q) => q.key)].map((key) => `forwarders.${f.id}.${key}`),
   ),
@@ -92,15 +97,6 @@ function tomlValue(value: string): Value {
 }
 
 const FORWARDERS = "forwarders.";
-
-function readsAsToml(text: string): boolean {
-  try {
-    Bun.TOML.parse(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 // One key in place. The reader checks the profile it makes, and a forwarder's key is proven by a
 // sign-in, before a byte is written; an add-on's key by the add-on's reader alone, since a sign-in
@@ -124,36 +120,50 @@ async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boo
   const typed = tomlValue(value);
   // A declined page asked for again (D18): the no taken out, and a [dashboard] it leaves empty with it.
   if (key === "dashboard.artifact" && typed === true) {
-    const out = setKey(d.text, "[dashboard]", "artifact", null);
-    const left = (Bun.TOML.parse(out) as { dashboard?: object }).dashboard;
-    save(d, left && !Object.keys(left).length ? removeTable(out, "[dashboard]") : out);
+    save(d, (text) => {
+      const out = readsBack(d, setKey(text, "[dashboard]", "artifact", null), key, undefined);
+      const left = (Bun.TOML.parse(out) as { dashboard?: object }).dashboard;
+      return left && !Object.keys(left).length ? removeTable(out, "[dashboard]") : out;
+    });
     io.say(`dashboard.artifact taken out of ${d.path}: a page of the user's own is no longer declined`);
     return true;
   }
 
-  const text = setKey(d.text, `[${tableName}]`, name, typed);
-  if (addons && !readsAsToml(text)) {
-    // One name beside a dotted key, or a dotted key beside a table written on one line.
-    throw new ParcelError(`${addons} is written another way in ${d.path}: edit it there`);
-  }
+  const edit = (text: string): string => readsBack(d, setKey(text, `[${tableName}]`, name, typed), addons ?? key, typed, atKey(key));
+  const text = edit(d.text);
 
-  const source = !addons && id && sourcesFor(parse(d, text)).find((s) => s.forwarder === id);
+  // An answer off the forwarder's own list is refused, as when it was first asked: one of the list,
+  // or any of it. The list is read with none picked, since one it no longer offers stops that read.
+  const proposed = parse(d, text);
+  const q = !addons && id ? d.registry[id]?.questions.find((asked) => asked.key === name) : undefined;
+  const picks = q && "choices" in q;
+  const source =
+    !addons && id && sourcesFor(picks ? parse(d, setKey(d.text, `[${tableName}]`, name, [])) : proposed).find((s) => s.forwarder === id);
   if (source && !said(io, await forwarder(d.profile!.forwarders.find((f) => f.id === id)!.name, source))) {
     return false;
   }
 
-  // An answer the account holds is one of the forwarder's own list, as when it was first asked.
-  if (source && id && d.registry[id]?.questions.some((q) => q.key === name && "account" in q)) {
-    const { choices } = (await source.account!())[name]!;
-    if (!choices.some((c) => c.id === typed)) {
-      throw new ParcelError(`${key} takes one of: ${choices.map((c) => `${c.id} ${c.label}`).join(", ")}; not ${value}`);
+  if (source && q && ("account" in q || picks)) {
+    const choices = "account" in q ? (await source.account!())[name]!.choices : q.choices(await source.line());
+    const off = [typed].flat().filter((v) => !choices.some((c) => c.id === v));
+    if (off.length) {
+      const list = choices.map((c) => `${c.id} ${c.label}`).join(", ");
+      throw new ParcelError(`${key} takes ${picks ? "any" : "one"} of: ${list}; not ${off.join(", ")}`);
     }
+  }
+
+  if (key === AMAZON_LOGIN) {
+    await amazonLogin(proposed.secrets, value);
   }
 
   // A page declined is a page deleted too (D18): its url goes with it, else a hand-over aims at it.
   const declined = key === "dashboard.artifact" && typed === false && d.profile!.dashboardUrl !== null;
-  save(d, declined ? setKey(text, "[dashboard]", "url", null) : text);
+  save(d, (now) => (declined ? readsBack(d, setKey(edit(now), "[dashboard]", "url", null), "dashboard.url", undefined) : edit(now)));
   io.say(`${key.slice(0, -name.length)}${keyLine(name, typed)} written to ${d.path}${declined ? ", and dashboard.url taken out" : ""}`);
+  if (key === AMAZON_LOGIN) {
+    io.say("  --   Amazon: a browser signed in to it stays signed in as before — the user signs out there once");
+  }
+
   return true;
 }
 
@@ -169,7 +179,9 @@ function removeOne(io: Io, d: Draft, kind: string, name: string): void {
     throw new ParcelError(`no ${kind} ${name} in the profile: ${have.join(", ") || "none"}`);
   }
 
-  save(d, kind === "forwarder" ? removeTable(d.text, `[forwarders.${name}]`) : removeTable(d.text, MAILBOXES, keyLine("name", name)));
+  save(d, (text) =>
+    kind === "forwarder" ? removeTable(text, `[forwarders.${name}]`) : removeTable(text, MAILBOXES, keyLine("name", name)),
+  );
   io.say(`${kind} ${name} removed from ${d.path}`);
 }
 
@@ -187,13 +199,34 @@ const forwarderFlags = (p: Draft["profile"], t: ForwarderTable): string[] =>
     "earlier",
   ].map((q) => (typeof q === "string" ? q : flagOf(q.key)));
 
+// The flags `add secrets` may ask: on a profile that has a token, its day where that is the user's to
+// give, and its renewal where setup renews it.
+function secretsFlags(p: Draft["profile"]): string[] {
+  if (!p?.secrets.token) {
+    return [...(p ? [] : [MANAGER, INSTALL]), "token", "renew", "expires"];
+  }
+
+  const { mint, tokenIsSession } = PROVIDERS[p.secrets.manager];
+  return [...(mint ? ["renew"] : []), ...(tokenIsSession || (mint && p.tokenExpires) ? [] : ["expires"])];
+}
+
+// Whether --vault names anything `add <kind>` reads: the vault a token is made on, or one the
+// profile's token reads.
+const readsVault = ({ profile: p }: Draft, kind: string): boolean =>
+  p?.secrets.token ? PROVIDERS[p.secrets.manager].tokenVaults !== undefined : kind === "secrets";
+
 // What `add <kind>` asks: the flags it takes, in the order asked, and the step that asks them.
 // False from a step: nothing was added.
-async function adding(d: Draft, kind: string, name: string | undefined): Promise<{ takes: string[]; step: (io: Io) => Promise<boolean> }> {
+async function adding(
+  d: Draft,
+  kind: string,
+  name: string | undefined,
+  flags: ReadonlyMap<string, string>,
+): Promise<{ takes: string[]; step: (io: Io) => Promise<boolean> }> {
   const p = d.profile;
   if (kind === "secrets") {
     return {
-      takes: [MANAGER, INSTALL, "token", "renew", "expires"],
+      takes: secretsFlags(p),
       step: async (io) => {
         await secretsStep(io, d);
         return true;
@@ -262,8 +295,12 @@ async function adding(d: Draft, kind: string, name: string | undefined): Promise
   }
 
   if (kind === "amazon") {
+    if (p.amazon && flags.has("login")) {
+      throw new ParcelError(`Amazon is in the profile: \`setup.ts set ${AMAZON_LOGIN} <login>\` changes its login`);
+    }
+
     const { fresh, ours } = browserPick(d);
-    const takes = ["login", ...(fresh ? [INSTALL] : []), ...(fresh || ours ? [BROWSER] : [])];
+    const takes = [...(p.amazon ? [] : ["login"]), ...(fresh ? [INSTALL] : []), ...(fresh || ours ? [BROWSER] : [])];
     return {
       takes,
       step: async (io) => {
@@ -297,22 +334,50 @@ async function installAll(io: Io, d: Draft): Promise<void> {
 function refuseOff(words: string[], flags: ReadonlyMap<string, string>, takes: string[]): void {
   const off = [...flags.keys()].filter((f) => !takes.includes(f));
   if (off.length) {
-    throw new ParcelError(`${words.join(" ")} takes ${takes.map((t) => `--${t}`).join(", ")}, not ${off.map((f) => `--${f}`).join(", ")}`);
+    const known = takes.map((t) => `--${t}`).join(", ") || "no flag";
+    throw new ParcelError(`${words.join(" ")} takes ${known}, not ${off.map((f) => `--${f}`).join(", ")}`);
   }
 }
 
 const USAGE =
   "usage: setup.ts show | install | add forwarder [<id>]|secrets|mailbox <address>|amazon --<answer> <value> … | set <key> <value> | remove forwarder|mailbox <name>";
 const VAULT_FLAG = "vault";
+const HELP = "--help";
+
+// The parts of `add` that are named; any other is its kind alone.
+const NAMED_PARTS = ["forwarder", "mailbox"];
+
+// A word `add` has no use for is refused: a second part, or a value of several words that a shell
+// split, would else be lost behind a run that says it is done.
+function refuseMore(words: string[]): void {
+  const most = NAMED_PARTS.includes(words[1]!) ? 3 : 2;
+  if (words.length > most) {
+    throw new ParcelError(
+      `${words.slice(0, most).join(" ")} takes nothing after it, not ${JSON.stringify(words[most])}: one part a command, and a value with spaces in quotes`,
+    );
+  }
+}
 
 // A named command: `argv` after "setup.ts". Returns its exit code; what stops it is said in a line.
 export async function named(argv: string[], env: Env, registry: Registry = FORWARDER_TABLES): Promise<number> {
+  if (argv.includes(HELP)) {
+    console.log(USAGE);
+    return 0;
+  }
+
   let words: string[] = [];
   try {
     const { flags } = ({ words } = flagsOf(argv));
     const [verb, kind, name] = words;
+    if (flags.get(VAULT_FLAG)?.trim() === "") {
+      throw new ParcelError(`--${VAULT_FLAG} takes a vault's name`);
+    }
+
     const d = await draft(env, flags.get(VAULT_FLAG) ?? null, registry);
-    flags.delete(VAULT_FLAG);
+    if (verb === "add" && kind && readsVault(d, kind)) {
+      flags.delete(VAULT_FLAG);
+    }
+
     const io = flagIo(flags);
     const takesThree = verb === "set" || verb === "remove";
     const alone = (verb === "show" || verb === INSTALL) && words.length === 1;
@@ -327,7 +392,8 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
     }
 
     if (verb === "add" && kind) {
-      const { takes, step } = await adding(d, kind, name);
+      refuseMore(words);
+      const { takes, step } = await adding(d, kind, name, flags);
       refuseOff(words, flags, takes);
 
       // Each step writes once, whole, so one that stops leaves the profile as it was.
@@ -345,6 +411,7 @@ export async function named(argv: string[], env: Env, registry: Registry = FORWA
       throw noProfile(d);
     }
 
+    refuseOff(words, flags, []);
     if (verb === "show") {
       shown(d).forEach(io.say);
     } else if (verb === "set") {

@@ -3,7 +3,7 @@
 import type { Line300 } from "../core/customs.ts";
 import type { Value } from "../core/profile-text.ts";
 import type { AccountAnswer, Question } from "../forwarders/forwarder-table.ts";
-import { type Io, pickText } from "./setup-io.ts";
+import { type Io, pickText, Refused } from "./setup-io.ts";
 import { yn, yes } from "./draft.ts";
 
 // A question's flag: its key as a command line spells it.
@@ -19,7 +19,8 @@ export const fixed = (questions: readonly Question[]): Question[] => questions.f
 export const asked = (q: Question): boolean => !("byDefault" in q && q.byDefault);
 
 // Each question's answer: yes or no; the picks off the forwarder's list; or what the account
-// itself holds (`held`), said and not asked, one off its list being the answer only where it holds none.
+// itself holds (`held`), said and not asked: another one given is refused, and one off its list is
+// the answer only where it holds none.
 export async function answers(
   io: Io,
   questions: readonly Question[],
@@ -39,6 +40,14 @@ export async function answers(
       out[q.key] = unasked ? unasked.value : await yes(io, ...put(q, line));
     } else {
       const { own, choices } = held[q.key]!;
+      const given = io.given(flagOf(q.key));
+      if (own !== null && given !== undefined && given.trim() !== String(own)) {
+        const label = choices.find((c) => c.id === own)!.label;
+        throw new Refused(
+          `${q.account} is the account's own, ${own} ${label}, not ${given}: leave --${flagOf(q.key)} out; \`setup.ts set forwarders.<id>.${q.key} ${given}\` changes it after`,
+        );
+      }
+
       out[q.key] = own ?? (await io.one(flagOf(q.key), q.ask, choices));
       if (own !== null) {
         io.say(`  ok   ${q.account}: ${choices.find((c) => c.id === own)!.label}, the account's own`);
