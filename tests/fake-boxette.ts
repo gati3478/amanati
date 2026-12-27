@@ -8,6 +8,9 @@
 // the view, and LIMITS' figures. A test that leans on one proves the script's logic, not Boxette's
 // behaviour. check-track's {exists} is as the live API answered on 11-12-2026, for a code it holds
 // and for one it does not; a list row as it served one that day is tests/specs.ts's listedParcel.
+// From forwarders/boxette.md, each seen live: the edit form keeps no insurance flag, and past
+// expected the services are compared in order. Asked for though no refusal was ever seen: a
+// write's method and JSON type, a login's two fields, and the country of a track-code check.
 
 export type Request = { method: string; path: string; body: unknown };
 
@@ -97,6 +100,17 @@ export const NO_INVOICE = {
 };
 
 const CUSTOMS = 208;
+const EXPECTED = "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE";
+const WRITE_METHODS: Record<string, string> = {
+  "shipment/create-shipment": "POST",
+  "shipment/update-shipment": "PUT",
+  "shipment/delete-shipment": "DELETE",
+};
+// What the live API answered on 10-12-2026 to an update at the warehouse with the services in another order.
+const SERVICES_LOCKED = { error: { code: 30, message: "მიმდინარე სტატუსში სერვისების შეცვლა შეუძლებელია" } };
+// An edit form's two values that Boxette keeps its own way, whatever was sent.
+const KEPT_ITS_OWN_WAY = { isInsuranceAddPayment: null, serviceDivideInformation: [] };
+// A declared parcel's form says it is (read live 27-12-2026), and at the warehouse it then takes no other declaration.
 
 export function startFakeBoxette(state: FakeState) {
   const requests: Request[] = [];
@@ -111,7 +125,13 @@ export function startFakeBoxette(state: FakeState) {
       const text = await req.text();
       requests.push({ method: req.method, path, body: text ? JSON.parse(text) : null });
 
+      const isJson = (req.headers.get("content-type") ?? "").startsWith("application/json");
       if (path === "common/log-in") {
+        const { email, password } = (text ? JSON.parse(text) : {}) as { email?: string; password?: string };
+        if (!isJson || !email || !password || email === password) {
+          return php({ error: { code: 30, message: "no login in the request" } }, 400);
+        }
+
         return state.loginAnswer ? new Response(state.loginAnswer.body, { status: state.loginAnswer.status }) : ok({ token: state.token });
       }
 
@@ -126,6 +146,11 @@ export function startFakeBoxette(state: FakeState) {
       const id = url.searchParams.get("shipmentId");
       const parcel = state.parcels.find((p) => String(p.shipmentId) === id);
 
+      const method = WRITE_METHODS[path];
+      if (method && (req.method !== method || !isJson)) {
+        return new Response("", { status: 405 });
+      }
+
       switch (path) {
         case "common/get-basic-user-data":
           return ok("meAnswer" in state ? state.meAnswer : { roomNumberToShow: state.roomCode, userId: 1 });
@@ -136,6 +161,10 @@ export function startFakeBoxette(state: FakeState) {
             ? new Response("upstream down", { status: 500 })
             : ok("listAnswer" in state ? state.listAnswer : state.parcels);
         case "shipment/get-check-exists-track-code":
+          if (!url.searchParams.get("fromCountryId")) {
+            return new Response("", { status: 400 });
+          }
+
           return ok(
             "trackAnswer" in state
               ? state.trackAnswer
@@ -163,16 +192,19 @@ export function startFakeBoxette(state: FakeState) {
           return parcel ? ok({ view: true, shipmentId: parcel.shipmentId }) : new Response("", { status: 404 });
         case "shipment/create-shipment":
         case "shipment/update-shipment": {
-          const body = JSON.parse(text) as { shipmentServiceIds?: number[]; invoiceFile?: unknown };
+          const body = JSON.parse(text) as { shipmentId?: number; shipmentServiceIds?: number[]; invoiceFile?: unknown };
+          const target = state.parcels.find((p) => path === "shipment/update-shipment" && p.shipmentId === body.shipmentId);
+          const held = (target?.editForm as { shipmentServiceIds?: number[] } | undefined)?.shipmentServiceIds;
           if (state.refuseWrites || (body.shipmentServiceIds?.includes(CUSTOMS) && !body.invoiceFile)) {
             return php(NO_INVOICE, 400);
           }
 
-          if (path === "shipment/update-shipment" && state.updateApplies) {
-            const target = state.parcels.find((p) => p.shipmentId === (body as { shipmentId?: number }).shipmentId);
-            if (target) {
-              target.editForm = { ...(body as object) };
-            }
+          if (target && target.commonStatusCode !== EXPECTED && JSON.stringify(held) !== JSON.stringify(body.shipmentServiceIds)) {
+            return php(SERVICES_LOCKED, 400);
+          }
+
+          if (target && state.updateApplies) {
+            target.editForm = { ...body, ...KEPT_ITS_OWN_WAY, isDeclared: true };
           }
 
           if (path === "shipment/create-shipment" && state.createAdds) {

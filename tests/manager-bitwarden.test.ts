@@ -55,14 +55,15 @@ case "$1 $2" in
   "list items") echo '${JSON.stringify(listing)}' ;;
   "get totp") if [ "$3" = "${ID}" ]; then echo ${CODE}; else echo "${NOT_FOUND}" >&2; exit 1; fi ;;
 esac`;
-// bw holding what it last fetched: nothing, until a `bw sync` brings \`fetched\` (or fails, offline).
+// bw holding what it last fetched: `held`, until a `bw sync` brings \`fetched\` (or fails, offline).
 const stale = (
   fetched: Entry[],
   offline = false,
+  held: Entry[] = [],
 ): string => `echo "bw $* [\${${SESSION_ENV}:+session}] [\${BW_NOINTERACTION:-may prompt}]" >> "$CALLS"
 case "$1 $2" in
   "sync ") ${offline ? `echo "Failed to fetch" >&2; exit 1` : `: > "$CALLS.fetched"; echo "Syncing complete."`} ;;
-  "list items") if [ -f "$CALLS.fetched" ]; then echo '${JSON.stringify(fetched)}'; else echo '[]'; fi ;;
+  "list items") if [ -f "$CALLS.fetched" ]; then echo '${JSON.stringify(fetched)}'; else echo '${JSON.stringify(held)}'; fi ;;
 esac`;
 const refusing = (stderr: string, status: string): string => `echo "bw $*" >> "$CALLS"
 case "$1" in status) echo '{"serverUrl":null,"lastSync":null,"status":"${status}"}' ;; *) echo "${stderr}" >&2; exit 1 ;; esac`;
@@ -177,7 +178,24 @@ console.log(said.join("\\n"));`;
     expect(r.err.trim()).toBe(
       `CredentialError: could not read the password from Bitwarden ${TITLE}: 3 logins carry that title: give all but the one meant another title in Bitwarden`,
     );
-    expect(r.calls).toEqual([`${SEARCH} [] ${UNPROMPTED}`]);
+    expect(r.calls.map((c) => c.split(" [")[0])).toEqual([SEARCH, SYNC, SEARCH]);
+  });
+
+  // The stop says to give the others another title, which is done in the app.
+  test("a title given to another login elsewhere since bw last fetched stops nothing: read and found after one `bw sync`", async () => {
+    const before = [login(TITLE), login(TITLE, TWIN_ID, OTHER_PASSWORD)];
+    const after = [login(TITLE), login(`${TITLE} two`, TWIN_ID, OTHER_PASSWORD)];
+    const r = await sealed(read("password"), { bw: stale(after, false, before) });
+    expect([r.err, r.out.trim()]).toEqual(["", PASSWORD]);
+    expect(r.calls.map((c) => c.split(" [")[0])).toEqual([SEARCH, SYNC, SEARCH]);
+
+    const find = `console.log(JSON.stringify(await BITWARDEN.findLogins(${OWN}, ["store.example"], ${PURPOSE})));`;
+    const found = await sealed(find, { bw: stale(after, false, before) });
+    expect(JSON.parse(found.out)).toEqual([
+      { ref: TITLE, shared: false },
+      { ref: `${TITLE} two`, shared: false },
+    ]);
+    expect(found.calls.filter((c) => c.startsWith(SYNC))).toHaveLength(1);
   });
 
   test("any title is a reference, slashes and spaces included: Bitwarden has no vault to name before it", () => {

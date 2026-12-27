@@ -396,6 +396,11 @@ export function startFakeCamex(state: FakeCamex): {
         return new Response(fromPage ? JSON.stringify({ invoice: parcel?.invoice ? 1 : 0 }) : "Error!");
       }
 
+      // Its two writes are asked for the page's own header as its JSON reads are; not seen refused without it.
+      if (req.method === "POST" && !fromPage) {
+        return new Response("Error!");
+      }
+
       if (module === "predeclare" && req.method === "POST") {
         const form = new URLSearchParams(body);
         const d = state.declare ?? {};

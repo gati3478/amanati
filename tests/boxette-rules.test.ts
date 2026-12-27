@@ -246,9 +246,9 @@ describe("request body and update diff (L8, L9)", () => {
       preNationalDeliveryPayTypeId: null,
     };
     expect(diffBodies(current, { serviceDivideInformation: null, isInsuranceAddPayment: false })).toEqual([]);
-    expect(diffBodies(current, { serviceDivideInformation: null, isInsuranceAddPayment: true })).toEqual([
-      "isInsuranceAddPayment: null -> true",
-    ]);
+    // null whatever was sent, so it says nothing of a parcel that has the extra insurance.
+    expect(diffBodies(current, { serviceDivideInformation: null, isInsuranceAddPayment: true })).toEqual([]);
+    expect(diffBodies({ isInsuranceAddPayment: false }, { isInsuranceAddPayment: true })).toEqual(["isInsuranceAddPayment: false -> true"]);
   });
 
   test("a long numeric track code compares as text, so a changed last digit shows", () => {

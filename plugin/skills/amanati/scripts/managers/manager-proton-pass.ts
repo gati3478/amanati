@@ -7,14 +7,14 @@
 
 import {
   type AgentListing,
-  atSite,
   CredentialError,
   type Failure,
   type Field,
   findReason,
   firstLine,
-  foundOnce,
   hostOf,
+  locate,
+  type Located,
   type Purpose,
   type Ran,
   reasonFor,
@@ -24,6 +24,7 @@ import {
   texts,
   type Token,
   tokenFrom,
+  TokenRefused,
 } from "./credentials.ts";
 import { run } from "../core/proc.ts";
 
@@ -116,7 +117,7 @@ async function inTokenSession(token: Token, argv: string[], env: Record<string, 
 
   const problem = await (signedIn ??= signIn(token));
   if (problem) {
-    throw new CredentialError(problem);
+    throw new TokenRefused(problem);
   }
 
   return run(argv, { env });
@@ -129,12 +130,12 @@ const exec = (secrets: Secrets, argv: string[], purpose: Purpose): Promise<Ran> 
 
 export const VAULT_LIST = [PASS_CLI, "vault", "list", "--output", "json"];
 
-// The vault names of `vault list --output json` ({"vaults": [{"name": …}]}, seen 25-11-2026).
+// The vault names of `vault list --output json` ({"vaults": [{"name": …}]}, seen 25-11-2026), each
+// once: a vault is listed and read by its name, so two of one name are one here.
 export function vaultNames(stdout: string): string[] {
   try {
-    return ((JSON.parse(stdout) as { vaults?: { name?: unknown }[] }).vaults ?? []).flatMap((v) =>
-      typeof v.name === "string" ? [v.name] : [],
-    );
+    const { vaults = [] } = JSON.parse(stdout) as { vaults?: { name?: unknown }[] };
+    return [...new Set(vaults.flatMap((v) => (typeof v.name === "string" ? [v.name] : [])))];
   } catch {
     return [];
   }
@@ -160,9 +161,10 @@ export const tokenIn = (stdout: string): string => TOKEN_SHAPE.exec(stdout)?.[0]
 export const AGENT_LIST = [PASS_CLI, "agent", "list"];
 
 // An agent's line in `agent list`: "- [id]: name (expires: YYYY-MM-DD)", as Proton documents it.
-// `listed` is whether any line names the agent; `expires` its day when the line carries one.
+// `listed` is whether any line names the agent; `expires` its day when the line carries one. No
+// line names an agent of no name.
 export function agentIn(listing: string, agent: string): AgentListing {
-  const line = listing.split("\n").find((l) => l.split(/[\s:()]+/).includes(agent));
+  const line = agent ? listing.split("\n").find((l) => l.split(/[\s:()]+/).includes(agent)) : undefined;
   return { listed: line !== undefined, expires: /\(expires: (\d{4}-\d{2}-\d{2})/.exec(line ?? "")?.[1] ?? null };
 }
 
@@ -277,21 +279,21 @@ async function loginsIn(vault: string, inToken: boolean, call: (argv: string[]) 
   });
 }
 
-async function findLogins(secrets: Secrets, sites: readonly string[], purpose: Purpose): Promise<string[]> {
+async function findLogins(secrets: Secrets, sites: readonly string[], purpose: Purpose): Promise<Located[]> {
   const call = finder(secrets, purpose);
   const listed = await call(VAULT_LIST);
   if (listed.code !== 0) {
     throw new CredentialError(`${NAME} did not list its vaults: ${firstLine(listed.err) || `${PASS_CLI} exited ${listed.code}`}`);
   }
 
-  const found = await Promise.all(
+  const held = await Promise.all(
     vaultNames(listed.out).map(async (vault) =>
       (await loginsIn(vault, Boolean(secrets.token), call)).flatMap((l) =>
-        typeof l.title === "string" && atSite(l.hosts, sites) ? [`${vault}/${l.title}`] : [],
+        typeof l.title === "string" ? [{ ref: `${vault}/${l.title}`, hosts: l.hosts }] : [],
       ),
     ),
   );
-  return foundOnce(found.flat());
+  return locate(held, sites);
 }
 
 // --- the provider; setup's writes join it in managers.ts, from vault-setup.ts ------------------

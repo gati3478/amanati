@@ -10,7 +10,7 @@ import { ParcelError } from "../core/errors.ts";
 import { underLock, writeOwnerOnly } from "../core/files.ts";
 import { parseProfile, type Profile } from "../core/profile.ts";
 import { append } from "../core/profile-text.ts";
-import { CredentialError } from "../managers/credentials.ts";
+import { CredentialError, type Located } from "../managers/credentials.ts";
 import type { ForwarderTable } from "../forwarders/forwarder-table.ts";
 import { type Io, Refused } from "./setup-io.ts";
 
@@ -30,7 +30,7 @@ export type Draft = {
   registry: Registry;
   addons: Addon[];
   // The logins found at a site this run, so a site searched to pick the forwarder is not searched again.
-  loginsAt?: Map<string, string[]>;
+  loginsAt?: Map<string, Located[]>;
 };
 
 export const YES = /^y(es)?$/i;

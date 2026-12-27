@@ -40,6 +40,7 @@ import {
   type CheckedDeclaration,
   diffBodies,
   OPEN_STATUS,
+  sameInvoice,
   stage,
   STATUS,
   type Category,
@@ -333,6 +334,18 @@ function filing(bx: Boxette, profile: Profile, showBody: boolean, replaces: numb
           const now = await bx.editForm(id!);
           if (!now || diffBodies(now, plan.body).length) {
             die(`${e.answer}: the parcel may have been updated: \`show ${id}\` before filing again`);
+          }
+
+          if (!sameInvoice(now, plan.body)) {
+            die(
+              `${e.answer}: parcel ${id} does not hold the invoice file sent, though the rest reads as sent: run the same update again, or ask Boxette when it has the parcel and lists it as declared`,
+            );
+          }
+
+          if (!plan.shows) {
+            die(
+              `${e.answer}: parcel ${id} read as sent before this update too, so nothing shows whether Boxette took it: run the same update again`,
+            );
           }
 
           answer = `Boxette answered ${e.answer}, but parcel ${id} now holds this update`;

@@ -24,6 +24,7 @@ import {
   foundOnce,
   hostOf,
   type Identity,
+  type Located,
   type Ran,
   type Secrets,
   type SecretsProvider,
@@ -136,10 +137,12 @@ async function searched(secrets: Secrets, site: string, sites: readonly string[]
   return found.filter(isObject).filter((i: BwItem) => i.type === LOGIN_TYPE && atSite(hostsOf(i.login), sites));
 }
 
-// The titles of the logins at one of `sites`, one search a site.
-async function titlesAt(secrets: Secrets, sites: readonly string[]): Promise<string[]> {
+// The logins at one of `sites`, one search a site, which one at two sites answers twice. A title that
+// a login at another site shares is not seen here: the read refuses it.
+async function locatedAt(secrets: Secrets, sites: readonly string[]): Promise<Located[]> {
   const found = (await Promise.all(sites.map((site) => searched(secrets, site, sites)))).flat();
-  return foundOnce(found.flatMap((i) => (typeof i.name === "string" && i.name ? [i.name] : [])));
+  const titles = [...new Map(found.map((i) => [i.id, i.name])).values()].filter((n): n is string => typeof n === "string" && n !== "");
+  return foundOnce(titles).map((ref) => ({ ref, shared: titles.filter((t) => t === ref).length > 1 }));
 }
 
 // `bw status` always exits 0 and prints one object: {"status": "unauthenticated" | "locked" | "unlocked", …}.
@@ -168,7 +171,7 @@ export const BITWARDEN: SecretsProvider = {
     }
 
     const logins = titled(listed.out, ref);
-    if (logins.length || fresh) {
+    if (logins.length === 1 || fresh) {
       return only(logins);
     }
 
@@ -194,17 +197,17 @@ export const BITWARDEN: SecretsProvider = {
     return text(field === "password" ? login.password : login.username);
   },
 
-  // As for a read: none found before the run's sync is looked for once more after it.
+  // As for a read: none found before the run's sync, or two of one title, is looked for once more after it.
   findLogins: async (secrets, sites) => {
     const fresh = synced;
-    const found = await titlesAt(secrets, sites);
-    if (found.length || fresh) {
+    const found = await locatedAt(secrets, sites);
+    if ((found.length && !found.some((l) => l.shared)) || fresh) {
       return found;
     }
 
     await (sync ??= exec(secrets, SYNC_COMMAND));
     synced = true;
-    return titlesAt(secrets, sites);
+    return locatedAt(secrets, sites);
   },
 
   classify: (err, token) => {

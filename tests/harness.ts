@@ -66,7 +66,7 @@ export function fakeBin(dir: string, name: string, script: string): void {
 // A stand-in himalaya 3 for fakeBin. `answer` is the sh of one command: its words are "$@", it prints
 // one line of JSON or calls `refuse <text> [<code>]`, then returns. Run as one call, it answers its
 // own arguments; a refusal then ends it, under --json on standard output in the session's own form
-// (3.0.0 at a loopback server, 26-12-2026), else on standard error. Run as `repl` it is a session over one mailbox, as the real one was measured on
+// (3.0.0 at a loopback server, 26-12-2026), else as a line of text there. Run as `repl` it is a session over one mailbox, as the real one was measured on
 // 26-12-2026: a command a line, quoted as a shell's; each answer one line; a refusal a line of JSON
 // too, its code null but for one of the command's own; and a sign-in, which reads the password, at
 // the first command and after each that was refused ("sign-in <account>" in $CALLS).
@@ -83,7 +83,7 @@ password() {
   refuse "Secret command error: $(printf '%s' "$why" | /usr/bin/tr '\\n"\\\\' '   ')"
 }
 refuse() {
-  if [ -z "$session$json" ]; then echo "Error: $1" >&2; exit 1; fi
+  if [ -z "$session$json" ]; then echo "Error: $1"; exit 1; fi
   code=null; if [ -n "$2" ]; then code="\\"$2\\""; fi
   printf '{"code":%s,"error":"%s","sources":[],"backtrace":null}\\n' "$code" "$1"
   if [ -z "$session" ]; then exit 1; fi

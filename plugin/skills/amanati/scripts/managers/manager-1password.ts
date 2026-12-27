@@ -13,13 +13,14 @@
 // item, not one a field.
 
 import {
-  atSite,
   CredentialError,
   type Field,
   firstLine,
-  foundOnce,
   hostOf,
   type Identity,
+  isTwice,
+  locate,
+  type Located,
   namedIn,
   type Ran,
   refuseMoves,
@@ -103,13 +104,14 @@ const underToken = async (token: Token, argv: string[]): Promise<Ran> =>
 const exec = (secrets: Secrets, argv: string[]): Promise<Ran> =>
   secrets.token ? underToken(secrets.token, argv) : run([...argv, ...account(secrets)]);
 
-// `op item list --categories Login --format json` (op 2.42.0, 14-12-2026): [{"id", "title",
-// "vault": {"id", "name"}, "category": "LOGIN", "urls": [{"primary", "href"}], …}], no secret in
-// it. A service account names the vault in each such call where it reads more than one
-// (1Password's docs), so under a token the vaults are listed first, then each vault's logins.
-const LOGIN_LIST = [OP_CLI, "item", "list", "--categories", "Login", "--format", "json"];
+// `op item list --format json` (op 2.42.0, 14-12-2026): [{"id", "title", "vault": {"id", "name"},
+// "category": "LOGIN", "urls": [{"primary", "href"}], …}], no secret in it. A service account names
+// the vault in each such call where it reads more than one (1Password's docs), so under a token the
+// vaults are listed first, then each vault's items.
+const ITEM_LIST = [OP_CLI, "item", "list", "--format", "json"];
+const LOGIN = "LOGIN";
 const VAULT_LIST = [OP_CLI, "vault", "list", "--format", "json"];
-type OpListed = { id?: unknown; title?: unknown; vault?: { name?: unknown } | null; urls?: OpItem["urls"] };
+type OpListed = { id?: unknown; title?: unknown; category?: unknown; vault?: { name?: unknown } | null; urls?: OpItem["urls"] };
 
 // What a listing printed, or why there is nothing: nothing of stdout is quoted.
 function listed<T extends object>(ran: Ran, what: string): T[] {
@@ -127,30 +129,31 @@ function listed<T extends object>(ran: Ran, what: string): T[] {
   return found.filter((i): i is T => typeof i === "object" && i !== null);
 }
 
-// The logins the session reads, each with its vault.
-async function loginsOf(secrets: Secrets): Promise<OpListed[]> {
+// Every item of `vault`, whatever its kind: a reference names an item by its title alone.
+const itemsIn = async (secrets: Secrets, vault: string): Promise<OpListed[]> =>
+  listed<OpListed>(await exec(secrets, [...ITEM_LIST, "--vault", vault]), `the items in "${vault}"`);
+
+// Every item the session reads, each with its vault.
+async function allItems(secrets: Secrets): Promise<OpListed[]> {
   if (!secrets.token) {
-    return listed<OpListed>(await exec(secrets, LOGIN_LIST), "the logins");
+    return listed<OpListed>(await exec(secrets, ITEM_LIST), "the items");
   }
 
   // `vault list` prints [{"id", "name", …}].
   const vaults = listed<{ name?: unknown }>(await exec(secrets, VAULT_LIST), "its vaults").flatMap((v) =>
     typeof v.name === "string" ? [v.name] : [],
   );
-  const each = await Promise.all(
-    vaults.map(async (v) => listed<OpListed>(await exec(secrets, [...LOGIN_LIST, "--vault", v]), `the logins in "${v}"`)),
-  );
-  return each.flat();
+  return (await Promise.all(vaults.map((v) => itemsIn(secrets, v)))).flat();
 }
 
-async function findLogins(secrets: Secrets, sites: readonly string[]): Promise<string[]> {
-  return foundOnce(
-    (await loginsOf(secrets)).flatMap((i) =>
-      typeof i.title === "string" && typeof i.vault?.name === "string" && atSite(hostsOf(i.urls), sites)
-        ? [`op://${i.vault.name}/${i.title}`]
-        : [],
-    ),
+// Only a login is at a site.
+async function findLogins(secrets: Secrets, sites: readonly string[]): Promise<Located[]> {
+  const held = (await allItems(secrets)).flatMap((i) =>
+    typeof i.title === "string" && typeof i.vault?.name === "string"
+      ? [{ ref: refOf(i.vault.name, i.title), hosts: i.category === LOGIN ? hostsOf(i.urls) : [] }]
+      : [],
   );
+  return locate([held], sites);
 }
 
 // --- setup's writes, in the user's own session (D19) ----------------------------------------------
@@ -177,6 +180,13 @@ async function ownVaults(secrets: Secrets): Promise<string[]> {
   return namesOf(listed<{ name?: unknown }>(ran, "its vaults"));
 }
 
+const titlesOf = (items: readonly OpListed[]): string[] => items.flatMap((i) => (typeof i.title === "string" ? [i.title] : []));
+
+async function isShared(secrets: Secrets, ref: string): Promise<boolean> {
+  const [vault, title] = parts(ref);
+  return Boolean(namedIn(await ownVaults(secrets), vault)) && isTwice(titlesOf(await itemsIn(secrets, vault)), title);
+}
+
 // D19: each login of `refs` moved into `vault`, made where absent; every title checked first, so a
 // clash moves nothing. A reference names an item by its title whatever its kind, so any item of
 // that title in `vault` clashes. `item move` keeps the password and gives the login a new id
@@ -185,8 +195,7 @@ async function moveLogins(secrets: Secrets, refs: readonly string[], vault: stri
   const own = await ownVaults(secrets);
   const items = new Map<string, OpListed[]>();
   for (const v of new Set([vault, ...refs.map((r) => parts(r)[0])])) {
-    const all = [OP_CLI, "item", "list", "--format", "json", "--vault", v];
-    items.set(v, namedIn(own, v) ? listed<OpListed>(await exec(secrets, all), `the items in "${v}"`) : []);
+    items.set(v, namedIn(own, v) ? await itemsIn(secrets, v) : []);
   }
 
   const byId = refs.find((ref) => items.get(parts(ref)[0])!.some((i) => i.id === parts(ref)[1]));
@@ -194,7 +203,7 @@ async function moveLogins(secrets: Secrets, refs: readonly string[], vault: stri
     throw new CredentialError(`"${byId}" names its login by an id, which a move changes: name it by its title there, then run this again`);
   }
 
-  const titles = new Map([...items].map(([v, held]) => [v, held.flatMap((i) => (typeof i.title === "string" ? [i.title] : []))]));
+  const titles = new Map([...items].map(([v, held]) => [v, titlesOf(held)]));
   refuseMoves(refs, vault, { name: NAME, item: "an item", parts, refOf, own, titles });
   if (!namedIn(own, vault)) {
     const made = await exec(secrets, [OP_CLI, "vault", "create", vault]);
@@ -236,6 +245,7 @@ export const ONE_PASSWORD: SecretsProvider = {
   value: (field, out) => (field === TOTP_FIELD ? out.trim() : (fieldsOf(opItem(out), field)[0] ?? "")),
 
   findLogins,
+  isShared,
 
   classify: (err, token) => {
     if (OP_LIMITED.test(err)) {

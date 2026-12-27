@@ -15,7 +15,7 @@ import { andList, installStep, installWithBrowser } from "./install-step.ts";
 import { firstPrograms, ownSession, secretsStep } from "./secrets-step.ts";
 import { flagOf } from "./rulings-step.ts";
 import { forwardersStep } from "./forwarders-step.ts";
-import { whichForwarder } from "./login-step.ts";
+import { refuseShared, whichForwarder } from "./login-step.ts";
 import type { ForwarderTable } from "../forwarders/forwarder-table.ts";
 import { wanted, archiveOf, foldersOf, addMailbox } from "./mailbox-step.ts";
 import { AMAZON_LOGIN, amazonLogin, BROWSER, browserPick, amazonStep } from "./amazon-step.ts";
@@ -135,6 +135,10 @@ async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boo
   // An answer off the forwarder's own list is refused, as when it was first asked: one of the list,
   // or any of it. The list is read with none picked, since one it no longer offers stops that read.
   const proposed = parse(d, text);
+  if (key.endsWith(".login") && !addons) {
+    await refuseShared(proposed.secrets, value);
+  }
+
   const q = !addons && id ? d.registry[id]?.questions.find((asked) => asked.key === name) : undefined;
   const picks = q && "choices" in q;
   const source =

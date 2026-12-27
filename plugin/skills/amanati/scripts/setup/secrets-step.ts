@@ -4,7 +4,17 @@
 import { existsSync } from "node:fs";
 import { isIsoDay } from "../core/calendar.ts";
 import { installed, render, tokenVerdict } from "./checks.ts";
-import { CredentialError, keyring, type Keyring, type Manager, MANAGERS, namedIn, type SecretsProvider } from "../managers/credentials.ts";
+import {
+  CredentialError,
+  holdsToken,
+  keyring,
+  type Keyring,
+  type Manager,
+  MANAGERS,
+  namedIn,
+  type SecretsProvider,
+  TokenRefused,
+} from "../managers/credentials.ts";
 import { ParcelError } from "../core/errors.ts";
 import { PROVIDERS } from "../managers/managers.ts";
 import { run } from "../core/proc.ts";
@@ -16,9 +26,29 @@ import { anotherWay, type Draft, follow, MANAGER, slug, parse, readsBack, yn, ye
 import { installStep, stopOffPath } from "./install-step.ts";
 
 const DEFAULT_VAULT = "Amanati";
+// A stop that another token mends names the key; one for a rate limit or a missing program does not.
+const OF_THE_TOKEN = /secrets\.token_command/;
+// Any day, to try the profile's line with before the token's own is known.
+const A_DAY = "2026-01-01";
 
-// The vault a token is made on: --vault's, else setup's own name for one.
-const newVault = (d: Draft): string => d.vault ?? DEFAULT_VAULT;
+// What a vault's token goes by: its agent, and its item in the keyring.
+function tokenName(vault: string): string {
+  const name = slug(vault);
+  if (!name) {
+    throw new ParcelError(
+      `the vault name "${vault}" has no Latin letter or digit, and setup names the token after it: rename the vault, or name another with --vault`,
+    );
+  }
+
+  return name;
+}
+
+// The vault a token is made on: --vault's, one a token can be named after, else setup's own name for one.
+function newVault(d: Draft): string {
+  const vault = d.vault ?? DEFAULT_VAULT;
+  tokenName(vault);
+  return vault;
+}
 
 export const quoted = (names: readonly string[]): string => names.map((n) => `"${n}"`).join(", ");
 export const noVault = (provider: SecretsProvider): ParcelError =>
@@ -61,7 +91,7 @@ export const tokenVault = (d: Draft): Promise<string> => (d.tokenVault ??= asked
 
 // The token a keyring already holds, if it signs in and reads the vault.
 async function keptToken(io: Io, d: Draft, provider: SecretsProvider, keyring: Keyring): Promise<boolean> {
-  if ((await run(keyring.read)).code !== 0) {
+  if (!holdsToken(keyring, await run(keyring.read))) {
     return false;
   }
 
@@ -214,7 +244,7 @@ export async function ownSession(io: Io, d: Draft): Promise<void> {
 
 // A token of the scripts' own and the day it ends: one the keyring already holds, kept; else made,
 // or renewed on a yes. One setup cannot make (a service account's, made in 1Password) is the
-// user's to put in the keyring, at that command's own prompt: no token is ever an answer here.
+// user's to put in the keyring, in a terminal of their own: no token is ever an answer here.
 // `reads`: the vault such a token must read, where the profile's logins are in it (D19).
 async function tokenFor(
   io: Io,
@@ -223,23 +253,29 @@ async function tokenFor(
   reads: string | null = null,
 ): Promise<{ token_command: string[]; token_expires: string | null }> {
   const vault = newVault(d);
-  const agent = slug(vault);
+  const agent = tokenName(vault);
   const manager = provider.id;
   const kept = keyringFor(agent, provider);
   if (!provider.mint) {
-    if ((await run(kept.read)).code !== 0) {
+    if (!holdsToken(kept, await run(kept.read))) {
       const give = reads === null ? "" : `in ${provider.name} give ${provider.tokenByHand} the vault "${reads}" to read, then `;
-      throw new ParcelError(
-        `${kept.name} holds no token: ${give}in a terminal run \`${kept.type.join(" ")}\`, paste ${provider.tokenByHand} at its prompt, then run this again`,
-      );
+      throw new ParcelError(`${kept.name} holds no token: ${give}${kept.byHand(provider.tokenByHand!)}, then run this again`);
     }
 
     const { secrets } = parse(d, table("[secrets]", { manager, token_command: kept.read }));
-    await ensureSignedIn(secrets);
+    // What the keyring holds may be no token: the clipboard's, whatever it held.
+    await ensureSignedIn(secrets).catch((e) => {
+      throw e instanceof CredentialError && OF_THE_TOKEN.test(e.message)
+        ? new CredentialError(
+            `${e.message}. To put it in ${kept.name} again, ${kept.byHand(provider.tokenByHand!)}, then run this again`,
+            e.state,
+          )
+        : e;
+    });
     // Under the token, the vaults its own session lists are the ones it reads.
     if (reads !== null && !namedIn(await provider.ownVaults!(secrets), reads)) {
       throw new ParcelError(
-        `${provider.tokenByHand} in ${kept.name} does not read the vault "${reads}", where the profile's logins are: in ${provider.name} make one that does, in a terminal run \`${kept.type.join(" ")}\`, paste it at its prompt, then run this again`,
+        `${provider.tokenByHand} in ${kept.name} does not read the vault "${reads}", where the profile's logins are: in ${provider.name} make one that does, ${kept.byHand("the new token")}, then run this again`,
       );
     }
 
@@ -270,6 +306,63 @@ async function tokenFor(
   await ensureSignedIn(parse(d, table("[secrets]", { manager, token_command: kept.read })).secrets);
   io.say(`  ok   vault "${vault}", agent "${agent}" and its token in ${kept.name}: the token signs in`);
   return { token_command: kept.read, token_expires: expires };
+}
+
+// A token that a new one mends: the manager refused it, or the keyring lacks it where the profile
+// reads it. `why` is the failure met, `fact` the question's word for it. Null for one that signs in;
+// any other failure (the profile's own command, a listing) says nothing of the token, which a renewal
+// would end, and is thrown as it is.
+type DeadToken = { why: CredentialError; fact: string };
+async function deadToken(d: Draft, provider: SecretsProvider, command: readonly string[]): Promise<DeadToken | null> {
+  try {
+    await tokenVault(d);
+    return null;
+  } catch (e) {
+    if (e instanceof TokenRefused) {
+      return { why: e, fact: "The token does not sign in (expired, revoked, or no network)." };
+    }
+
+    if (!(e instanceof CredentialError) || !OF_THE_TOKEN.test(e.message)) {
+      throw e;
+    }
+
+    const kept = keyring(slug(DEFAULT_VAULT), provider);
+    if (command[0] !== kept?.read[0]) {
+      // The vault is named, and no yes: logins outside a token's vault are moved to it on one.
+      throw new CredentialError(
+        `${e.message}. Mend what that command reads, ${kept ? `or take the token_command and token_expires lines out of ${d.path} and run this again with --vault naming the vault your logins are in` : "then run this again"}`,
+      );
+    }
+
+    // An item may be there and empty; one that holds a token now was locked a moment ago.
+    const again = await run([...command]);
+    if (holdsToken(kept!, again) && again.out.trim()) {
+      throw e;
+    }
+
+    return { why: e, fact: `The profile's token is not in ${kept!.name}.` };
+  }
+}
+
+// The vault of a token that cannot say it (`why`): --vault's, else setup's own, if what the profile
+// reads is the item setup keeps for that vault. Another's agent would give another token's day, or
+// have its own token ended.
+function unsaidVault(d: Draft, provider: SecretsProvider, command: readonly string[], why: CredentialError): string {
+  const vault = newVault(d);
+  if (d.vault === null && !Bun.deepEquals(command, keyring(slug(vault), provider)?.read)) {
+    throw new ParcelError(`${why.message}. Which vault it reads is not known: name it with --vault, then run this again`);
+  }
+
+  return vault;
+}
+
+// Stops where --vault gives a dead token's vault as `agent`'s, and the profile reads the item setup
+// keeps for another agent there still is.
+async function refuseOther(provider: SecretsProvider, command: readonly string[], agent: string): Promise<void> {
+  const reads = command.find((word) => Bun.deepEquals(command, keyring(word, provider)?.read));
+  if (reads !== undefined && reads !== agent && (await provider.agentOf!(reads)).listed) {
+    throw new ParcelError(`the profile reads the token of the agent "${reads}", not of "${agent}": name its vault with --vault`);
+  }
 }
 
 // [secrets], asked for by name: the manager and whether the scripts get a token of their own. With
@@ -347,15 +440,15 @@ export async function secretsStep(io: Io, d: Draft): Promise<void> {
     return;
   }
 
-  // A token that no longer signs in cannot say which vault it reads: then --vault's, or setup's own.
   const { mint } = provider;
-  const vault = provider.tokenVaults
-    ? await tokenVault(d).catch((e) => (e instanceof CredentialError ? newVault(d) : Promise.reject(e)))
-    : newVault(d);
+  const { command } = d.profile.secrets.token;
+  const dead = provider.tokenVaults ? await deadToken(d, provider, command) : null;
+  const vault = dead ? unsaidVault(d, provider, command, dead.why) : provider.tokenVaults ? await tokenVault(d) : newVault(d);
   const agent = slug(vault);
   const dated = (expires: string) => (text: string) =>
     readsBack(d, setSecret(text, "token_expires", expires), "secrets.token_expires", expires);
-  if (!provider.tokenIsSession && (!d.profile.tokenExpires || (!mint && io.given("expires") !== undefined))) {
+  // The day its agent lists may be another token's, which ended this one.
+  if (!dead && !provider.tokenIsSession && (!d.profile.tokenExpires || (!mint && io.given("expires") !== undefined))) {
     const expires = await (mint ? expiryOf(io, provider, agent) : dayAsked(io));
     if (expires) {
       save(d, dated(expires));
@@ -364,21 +457,41 @@ export async function secretsStep(io: Io, d: Draft): Promise<void> {
 
   // Renewed here only where the manager's own CLI renews: a service account's token is made in 1Password.
   const days = tokenVerdict(d.profile.secrets, d.profile.tokenExpires, Date.now());
-  if (
-    mint &&
-    days?.state === "fix" &&
-    (await yes(io, "renew", yn(`The token: ${days.fact}. Renew it now?`, undefined, "a new one is made", "it stays as it is")))
-  ) {
-    if (!(await provider.agentOf!(agent)).listed) {
+  const renewAsk = dead
+    ? yn(
+        `${dead.fact} Renew the agent "${agent}", of the vault "${vault}", now?`,
+        undefined,
+        "a new token is made, and one of its kept anywhere else stops working",
+        "nothing is made",
+      )
+    : days?.state === "fix"
+      ? yn(`The token: ${days.fact}. Renew it now?`, undefined, "a new one is made", "it stays as it is")
+      : null;
+  if (mint && renewAsk !== null && (await yes(io, "renew", renewAsk))) {
+    if (!(await provider.agentOf!(tokenName(vault))).listed) {
       throw new ParcelError(`${provider.name} lists no agent "${agent}" to renew: name the vault the token reads with --vault`);
     }
 
-    // Before a new token is made, that the profile takes its day.
-    dated(d.profile.tokenExpires!)(d.text);
-    const expires = await mint(agent, vault, keyringFor(agent, provider), true);
-    io.say(`  ok   the token is renewed, and ends on ${expires}`);
-    save(d, dated(expires));
+    // The new token is kept where setup keeps one, and ends the old: a profile that read that by
+    // another command is told of it.
+    const kept = keyringFor(agent, provider);
+    if (dead) {
+      await refuseOther(provider, command, agent);
+    }
+
+    const told = Bun.deepEquals(command, kept.read);
+    const renewed = (expires: string) => (text: string) =>
+      dated(expires)(told ? text : readsBack(d, setSecret(text, "token_command", kept.read), "secrets.token_command", kept.read));
+    renewed(d.profile.tokenExpires ?? A_DAY)(d.text); // before a new token is made, that the profile takes it
+    holdsToken(kept, await run(kept.read)); // stops at a keyring that could not keep the new one
+    const expires = await mint(agent, vault, kept, true);
+    io.say(`  ok   the token is renewed, and ends on ${expires}${told ? "" : `; the profile now reads it from ${kept.name}`}`);
+    save(d, renewed(expires));
     return;
+  }
+
+  if (dead) {
+    throw dead.why;
   }
 
   // Nothing renewed: what the token has left is said, so the command never ends on a path alone.

@@ -450,10 +450,12 @@ const ADAPTERS: Record<Manager, Adapter> = {
 // --- the one way into the code: a sealed child run, PATH holding only the fakes ------------------
 
 const HEAL = "heal";
+// What follows a reference a find says is shared.
+const SHARED = " (shared)";
 const HEALED_LINE = "-- healed";
 type Step = Field | typeof HEAL;
 type Act = { read: Use; steps: readonly Step[] } | { health: true } | { mailbox: string } | { find: readonly string[] };
-// `found` is what a find returned: references, which hold no secret.
+// `found` is what a find returned: references, which hold no secret, each marked where it is shared.
 type Outcome = { step: string; handed?: Field | typeof UNKNOWN | null; refused?: string; found?: string[] };
 type Run = { outcomes: Outcome[]; calls: string[] };
 
@@ -481,7 +483,8 @@ for (const s of ${JSON.stringify(act.steps)}) {
         ? `await step("health", () => ensureSignedIn(secrets));`
         : "find" in act
           ? `const { findLogins } = await import(${JSON.stringify(join(SCRIPTS, "managers/secrets.ts"))});
-await step("find", () => findLogins(secrets, ${JSON.stringify(act.find)}, ${JSON.stringify(SITE_PURPOSE)}));`
+await step("find", async () =>
+  (await findLogins(secrets, ${JSON.stringify(act.find)}, ${JSON.stringify(SITE_PURPOSE)})).map((l) => l.ref + (l.shared ? "${SHARED}" : "")));`
           : `await step("mailbox", () => ensureMailboxes(secrets, [{ user: ${JSON.stringify(act.mailbox)}, password: ${JSON.stringify(adapter.ref)} }]));`;
 
   const script = `import { appendFileSync, writeFileSync } from "node:fs";
@@ -747,6 +750,49 @@ describe.each(CASES)("%s, %s session", (manager, mode) => {
   });
 });
 
+// Where a reference is a vault and a title, two logins of a vault may carry one title, and the
+// reference then names neither. Bitwarden's search sees one site at a time, so its read refuses them.
+describe.each(CASES.filter(([manager]) => manager !== "bitwarden"))("%s, %s session", (manager, mode) => {
+  const a = ADAPTERS[manager];
+  const it = (title: string, fn: () => Promise<void>) => contract(manager, mode, title)(title, fn);
+  const store = at("Store", [`https://${SITE}`]);
+
+  it("a find says so of a login whose title another login of its vault carries, whatever its site or case, and gives it once", async () => {
+    for (const twin of [store, at("Store", ["https://elsewhere.test"]), at("store", [])]) {
+      const r = await find(manager, mode, world({ stored: [store, twin, at("Another", [`https://${SITE}`])] }));
+      expect(r.outcomes).toEqual([{ step: "find", found: [a.refOf(VAULT, "Another"), `${a.refOf(VAULT, "Store")}${SHARED}`] }]);
+    }
+  });
+
+  it("a find says nothing of two logins of one title at another site", async () => {
+    const elsewhere = at("Elsewhere", ["https://elsewhere.test"]);
+    const r = await find(manager, mode, world({ stored: [store, elsewhere, elsewhere] }));
+    expect(r.outcomes).toEqual([{ step: "find", found: [a.refOf(VAULT, "Store")] }]);
+  });
+});
+
+// Bitwarden's search sees one site, where its find can tell two of one title; its titles are held to their case.
+describe.each(["own", "token"] as const)("bitwarden, %s session", (mode) => {
+  const it = (title: string, fn: () => Promise<void>) => contract("bitwarden", mode, title)(title, fn);
+
+  it("a find says so of a title two logins at the site carry", async () => {
+    const stored = ["Sign in", "Sign in", "sign in"].map((title) => at(title, [`https://${SITE}`]));
+    const r = await find("bitwarden", mode, world({ stored }));
+    expect(r.outcomes).toEqual([{ step: "find", found: ["sign in", `Sign in${SHARED}`] }]);
+  });
+});
+
+// `op` takes a title from an item of any kind, and refuses one that two carry.
+describe.each(["own", "token"] as const)("1password, %s session", (mode) => {
+  const it = (title: string, fn: () => Promise<void>) => contract("1password", mode, title)(title, fn);
+
+  it("a find says so of a login whose title an item of another kind carries, and never gives that item", async () => {
+    const stored = [at("Store", [`https://${SITE}`]), at("store", [`https://${SITE}`], { other: true })];
+    const r = await find("1password", mode, world({ stored }));
+    expect(r.outcomes).toEqual([{ step: "find", found: [`${ADAPTERS["1password"].refOf(VAULT, "Store")}${SHARED}`] }]);
+  });
+});
+
 // A login at the site in the vault a token is given, and one in a vault it is not.
 const TWO_VAULTS: Stored[] = [at("Store", [`https://${SITE}/sign-in`]), at("Old store", [`https://www.${SITE}`], { vault: OTHER_VAULT })];
 const inOrder = (refs: string[]): string[] => [...refs].sort((x, y) => x.localeCompare(y));
@@ -772,6 +818,13 @@ describe.each(CASES.filter(([, mode]) => mode === "own"))("%s, %s session", (man
       });
     }
   }
+
+  it("one title in two vaults is two logins, neither of them shared; with no vaults it is one, shared", async () => {
+    const both = [at("Store", [`https://${SITE}`]), at("Store", [`https://${SITE}`], { vault: OTHER_VAULT })];
+    const r = await find(manager, mode, world({ stored: both }));
+    const refs = a.scoped ? [VAULT, OTHER_VAULT].map((v) => a.refOf(v, "Store")) : [`${a.refOf(VAULT, "Store")}${SHARED}`];
+    expect(r.outcomes).toEqual([{ step: "find", found: inOrder(refs) }]);
+  });
 
   it("a find reads every vault, each in one listing that names the logins' addresses, and opens no login by itself", async () => {
     const r = await find(manager, mode, world({ stored: TWO_VAULTS }));

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join } from "node:path";
 import { LIMITS, writes } from "./fake-boxette.ts";
 import { install } from "../plugin/skills/amanati/scripts/setup/machine.ts";
-import { fakeBin, keptSignIn, passItem, runScript, SKILL_ROOT } from "./harness.ts";
+import { fakeBin, keptSignIn, passItem, runScript, secret, SKILL_ROOT } from "./harness.ts";
 import {
   ALL_MAIL,
   BW,
@@ -244,13 +244,38 @@ describe("add secrets", () => {
   });
 
   test("a Keychain that does not keep the token is said, and no profile is written", async () => {
-    const w = world({ security: `case "$1" in -i) read -r line; exit 1;; *) exit 44;; esac` });
-    const r = await named(w, MINT);
-    expect(r.code).toBe(1);
-    expect(r.err.trim()).toBe(
-      "setup: the keyring did not keep the token (security exited 1): the agent parcels now has a token nothing holds; run this again and it is renewed",
+    const quiet = "";
+    const saying = 'echo "security: invented, near $line" >&2; ';
+    for (const [says, why] of [
+      [quiet, "security exited 1"],
+      [
+        saying,
+        'security: invented, near add-generic-password -U -s parcels -a proton-pass-token -l "parcels: Proton Pass access token" -w "<token>"',
+      ],
+    ] as const) {
+      const w = world({ security: `case "$1" in -i) read -r line; ${says}exit 1;; *) exit 44;; esac` });
+      const r = await named(w, MINT);
+      expect(r.code).toBe(1);
+      expect(r.err.trim()).toBe(
+        `setup: the keyring did not keep the token (${why}): the agent parcels now has a token nothing holds; run this again and it is renewed`,
+      );
+      expect(existsSync(w.profile)).toBe(false);
+    }
+  });
+
+  test("a keyring that does not keep the token is quoted by its own word, whatever a library warned first, and by its refused read", async () => {
+    const lost = "the agent parcels now has a token nothing holds; run this again and it is renewed";
+    const warned = `echo "(process:12): dconf-WARNING **: invented" >&2; echo "secret-tool: Cannot create an item in a locked collection" >&2; exit 1`;
+    const linux = world({ security: null, "secret-tool": `case "$1" in store) /bin/cat >/dev/null; ${warned};; *) exit 1;; esac` });
+    expect((await named(linux, MINT)).err.trim()).toBe(
+      `setup: the keyring did not keep the token (secret-tool: Cannot create an item in a locked collection): ${lost}`,
     );
-    expect(existsSync(w.profile)).toBe(false);
+
+    const refused = `[ -f "$STATE/stored" ] || exit 44; echo "security: SecKeychainSearchCopyNext: User interaction is not allowed." >&2; exit 36`;
+    const mac = world({ security: `case "$1" in -i) read -r line; : > "$STATE/stored";; *) ${refused};; esac` });
+    expect((await named(mac, MINT)).err.trim()).toBe(
+      `setup: the keyring did not keep the token (security: SecKeychainSearchCopyNext: User interaction is not allowed.): ${lost}`,
+    );
   });
 
   test("on Linux the token goes to libsecret's keyring, every byte of it and no newline, and is read back from there", async () => {
@@ -317,7 +342,7 @@ describe("add secrets", () => {
   test("a keyring with no token of the service account's stops setup with the one command that takes it", async () => {
     const mac = world({ op: OP });
     expect((await named(mac, SERVICE_ACCOUNT)).err.trim()).toBe(
-      "setup: the Keychain holds no token: in a terminal run `security add-generic-password -U -s amanati -a 1password-token -w`, paste the service account's token at its prompt, then run this again",
+      'setup: the Keychain holds no token: paste `printf \'add-generic-password -U -s amanati -a 1password-token -w "%s"\\n\' "$(pbpaste)" | security -i` in a terminal without running it, copy the service account\'s token, press Return there, then run this again',
     );
     expect(existsSync(mac.profile)).toBe(false);
     const linux = world({ op: OP, security: null, "secret-tool": SECRET_TOOL });
@@ -327,15 +352,84 @@ describe("add secrets", () => {
     expect(existsSync(linux.profile)).toBe(false);
   });
 
+  // The Keychain's own prompt keeps 128 characters; a service account's token has some 850.
+  test("the command a stop names puts a token of any length in the Keychain whole, and the next run takes it from there", async () => {
+    const long = secret(`ops_${"invented".repeat(110)}`);
+    const w = world({ op: OP.replaceAll(TOKEN, long), pbpaste: `echo '${long}'` });
+    const stop = (await named(w, SERVICE_ACCOUNT)).err;
+    const command = /`(.+)`/.exec(stop)![1]!;
+    const run = Bun.spawnSync(["/bin/sh", "-c", command], { env: w.env, stdin: new TextEncoder().encode(`${long}\n`) });
+    expect(run.exitCode).toBe(0);
+    const r = await named(w, [...SERVICE_ACCOUNT, "--expires", "2027-03-01"]);
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(r.lines).toContain("  ok   the service account's token in the Keychain signs in");
+    expect(calls(w).join("\n")).not.toContain(long);
+  });
+
+  test("a keyring that cannot be read is no keyring without a token: setup stops with its reason, and nothing is made", async () => {
+    const LINUX = { security: null, "secret-tool": SECRET_TOOL };
+    const mac = "the Keychain cannot be read (security: SecKeychainSearchCopyNext: User interaction is not allowed.)";
+    const linux = "the keyring cannot be read (secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY)";
+    for (const [argv, bins, why] of [
+      [MINT, {}, mac],
+      [MINT, LINUX, linux],
+      [SERVICE_ACCOUNT, { op: OP }, mac],
+      [SERVICE_ACCOUNT, { op: OP, ...LINUX }, linux],
+    ] as const) {
+      const w = world(bins);
+      put(w, "vaults", "Parcels\n");
+      put(w, "agents", "- [id1]: parcels (expires: 2026-12-01)\n");
+      put(w, "no-keyring", "");
+      const r = await named(w, [...argv, "--renew", "y"]);
+      expect([r.code, r.err.trim()]).toEqual([1, `setup: ${why}: unlock it, or start it, then run this again`]);
+      expect(calls(w).some((c) => MADE.test(c))).toBe(false);
+      expect(existsSync(w.profile)).toBe(false);
+    }
+  });
+
+  test("a vault whose name has no Latin letter or digit is refused before a question or a vault: its token would have no name", async () => {
+    for (const manager of ["proton-pass", "1password"]) {
+      const w = world({ op: OP });
+      const r = await named(w, ["add", "secrets", "--manager", manager, "--vault", "日本"]);
+      expect([r.code, r.err.trim()]).toEqual([
+        1,
+        'setup: the vault name "日本" has no Latin letter or digit, and setup names the token after it: rename the vault, or name another with --vault',
+      ]);
+      expect(calls(w)).toEqual([]);
+      expect(existsSync(w.profile)).toBe(false);
+    }
+  });
+
   test("a token 1Password refuses is said, and no profile is written", async () => {
     const w = world({ op: OP });
     put(w, "keychain", "ops_another");
     const r = await named(w, [...SERVICE_ACCOUNT, "--expires", "2027-03-01"]);
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
-      "setup: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints",
+      `setup: 1Password took no sign-in with the service account's token (expired, revoked, or no network): replace the token secrets.token_command prints. To put it in the Keychain again, paste \`printf 'add-generic-password -U -s amanati -a 1password-token -w "%s"\\n' "$(pbpaste)" | security -i\` in a terminal without running it, copy the service account's token, press Return there, then run this again`,
     );
     expect(existsSync(w.profile)).toBe(false);
+  });
+
+  test("a service account past its reads is told to wait, and nothing of its token", async () => {
+    const w = world({ op: `echo "[ERROR] 2026/12/27 10:00:00 (429) Too Many Requests" >&2; exit 1` });
+    put(w, "keychain", TOKEN);
+    const r = await named(w, SERVICE_ACCOUNT);
+    expect([r.code, r.err.trim()]).toEqual([
+      1,
+      "setup: 1Password is rate-limited: it allows a service account so many reads an hour; wait, then run this again",
+    ]);
+  });
+
+  // Copied in the other order, the clipboard holds the command itself or nothing, and the Keychain takes either.
+  test("a Keychain given nothing from the clipboard is told how to be given it again", async () => {
+    const w = world({ op: OP });
+    put(w, "keychain", "");
+    const r = await named(w, SERVICE_ACCOUNT);
+    expect([r.code, r.err.trim()]).toEqual([
+      1,
+      `setup: secrets.token_command gave no token: it exited 0. To put it in the Keychain again, paste \`printf 'add-generic-password -U -s amanati -a 1password-token -w "%s"\\n' "$(pbpaste)" | security -i\` in a terminal without running it, copy the service account's token, press Return there, then run this again`,
+    ]);
   });
 
   // Bitwarden makes setup no token either: the session `bw unlock --raw` prints is the user's to
@@ -360,14 +454,14 @@ describe("add secrets", () => {
   test("a keyring with no Bitwarden session, or one that has ended, stops setup with what to do, and no profile is written", async () => {
     const none = world({ bw: BW });
     expect((await named(none, BW_SESSION)).err.trim()).toBe(
-      "setup: the Keychain holds no token: in a terminal run `security add-generic-password -U -s amanati -a bitwarden-token -w`, paste the session from `bw unlock --raw` at its prompt, then run this again",
+      'setup: the Keychain holds no token: paste `printf \'add-generic-password -U -s amanati -a bitwarden-token -w "%s"\\n\' "$(pbpaste)" | security -i` in a terminal without running it, copy the session from `bw unlock --raw`, press Return there, then run this again',
     );
     expect(existsSync(none.profile)).toBe(false);
 
     const ended = world({ bw: BW });
     put(ended, "keychain", "another-session");
     expect((await named(ended, BW_SESSION)).err.trim()).toBe(
-      "setup: Bitwarden does not open to the scripts' session (ended by `bw lock`, `bw logout` or a new `bw unlock`): replace the session secrets.token_command prints (a new `bw unlock --raw`)",
+      'setup: Bitwarden does not open to the scripts\' session (ended by `bw lock`, `bw logout` or a new `bw unlock`): replace the session secrets.token_command prints (a new `bw unlock --raw`). To put it in the Keychain again, paste `printf \'add-generic-password -U -s amanati -a bitwarden-token -w "%s"\\n\' "$(pbpaste)" | security -i` in a terminal without running it, copy the session from `bw unlock --raw`, press Return there, then run this again',
     );
     expect(existsSync(ended.profile)).toBe(false);
   });
@@ -428,6 +522,23 @@ describe("add secrets, on a profile read through the user's own session, with lo
       'setup: the vault "Amanati" already holds a login titled "Boxette": rename one in Proton Pass, then run this again',
     );
     expect(moves(w)).toEqual([]);
+    expect(text(w)).toBe(HELD);
+  });
+
+  test("a title two logins of its own vault share is refused before anything moves: either could be meant", async () => {
+    const w = seeded(HELD);
+    stored(
+      w,
+      { vault: "Personal", title: "Boxette", urls: ["https://boxette.ge"] },
+      { vault: "Personal", title: "mail", urls: [] },
+      { vault: "Personal", title: "mail", urls: [] },
+    );
+    const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
+    expect([r.code, r.err.trim()]).toEqual([
+      1,
+      'setup: "Personal/mail" names more than one item: give all but the one meant another title in Proton Pass, then run this again',
+    ]);
+    expect(calls(w).filter((c) => /item move|vault create|agent create/.test(c))).toEqual([]);
     expect(text(w)).toBe(HELD);
   });
 
@@ -492,7 +603,7 @@ describe("add secrets, on a profile read through the user's own 1Password sessio
     { vault: "Personal", title: "mail", urls: [], username: "mail@provider.test" },
   ];
   const GIVE_IT =
-    "setup: the Keychain holds no token: in 1Password give the service account's token the vault \"Amanati\" to read, then in a terminal run `security add-generic-password -U -s amanati -a 1password-token -w`, paste the service account's token at its prompt, then run this again";
+    'setup: the Keychain holds no token: in 1Password give the service account\'s token the vault "Amanati" to read, then paste `printf \'add-generic-password -U -s amanati -a 1password-token -w "%s"\\n\' "$(pbpaste)" | security -i` in a terminal without running it, copy the service account\'s token, press Return there, then run this again';
   type Held = { forwarders: Record<string, { login: string }>; mailboxes: { password: string }[]; secrets: Record<string, unknown> };
   const refs = (w: World): string[] => {
     const p = written(w) as Held;
@@ -597,6 +708,17 @@ describe("add secrets, on a profile read through the user's own 1Password sessio
     expect(calls(w).filter((c) => c.startsWith("security "))).toEqual([]);
   });
 
+  test("a title two logins of its own vault share, in any case, is refused before anything moves", async () => {
+    const w = inOp(HELD, ...LOGINS, { vault: "Personal", title: "Mail", urls: [] });
+    const r = await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
+    expect([r.code, r.err.trim()]).toEqual([
+      1,
+      'setup: "op://Personal/mail" names more than one item: give all but the one meant another title in 1Password, then run this again',
+    ]);
+    expect(moves(w)).toEqual([]);
+    expect(text(w)).toBe(HELD);
+  });
+
   test("run again once the keyring holds the token: nothing moves, and [secrets] reads the token from there", async () => {
     const w = inOp(HELD, ...LOGINS);
     await named(w, ["add", "secrets", "--token", "y"], registry(w, "none"));
@@ -673,6 +795,8 @@ describe("add secrets, on a profile that has a token", () => {
   };
   const daysOn = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const made = (w: World): string[] => calls(w).filter((c) => /vault create|agent renew|agent create/.test(c));
+  const ENDED =
+    "setup: Proton Pass took no sign-in with the token (expired, revoked, or no network): Error: Error in personal access token login flow; `setup.ts add secrets --renew y` renews it, with your own Proton Pass session unlocked";
 
   test("with no --vault the agent renewed is the one of the vault the token reads, and no vault is made", async () => {
     const w = onParcels(daysOn(5));
@@ -703,11 +827,235 @@ describe("add secrets, on a profile that has a token", () => {
 
   test("a token that no longer signs in, with no --vault and no agent of the default vault: refused, nothing made", async () => {
     const w = onParcels(daysOn(-1), false);
+    writeFileSync(w.profile, text(w).replace('"parcels"', '"amanati"'));
     const r = await named(w, ["add", "secrets", "--renew", "y"]);
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe('setup: Proton Pass lists no agent "amanati" to renew: name the vault the token reads with --vault');
     expect(made(w)).toEqual([]);
     expect(readFileSync(`${w.state}/keychain`, "utf8").trim()).toBe(TOKEN);
+  });
+
+  test("a token that no longer signs in, kept as another vault's than the default: nothing is recorded or renewed off the default's agent", async () => {
+    const w = onParcels(daysOn(-1), false);
+    put(w, "agents", `- [id1]: parcels (expires: ${EXPIRES})\n- [id2]: amanati (expires: 2027-09-09)\n`);
+    for (const before of [text(w), text(w).replace(/token_expires = .*\n/, "")]) {
+      writeFileSync(w.profile, before);
+      const r = await named(w, ["add", "secrets", "--renew", "y"]);
+      expect([r.code, r.err.trim()]).toEqual([1, `${ENDED}. Which vault it reads is not known: name it with --vault, then run this again`]);
+      expect(made(w)).toEqual([]);
+      expect(text(w)).toBe(before);
+    }
+  });
+
+  // A renewal ends the token: it is offered for one the manager refused or the keyring lacks, never
+  // for a failure that says nothing of the token.
+  test("a failure that is not the token's own is said as it is, and no renewal is offered or made on it", async () => {
+    const locked = (w: World): void => {
+      writeFileSync(join(w.dir, "decrypt"), '#!/bin/sh\necho "gpg: decryption failed: No secret key" >&2; exit 2\n', { mode: 0o755 });
+      writeFileSync(w.profile, text(w).replace(/token_command = .*\n/, `token_command = ["${join(w.dir, "decrypt")}"]\n`));
+    };
+    // The keyring's prompt refused once, then answered.
+    const unlockedSince = (w: World): void => {
+      const security = join(w.dir, process.platform === "darwin" ? "security" : "secret-tool");
+      const once = '[ -f "$STATE/asked" ] || { : > "$STATE/asked"; exit 0; }';
+      writeFileSync(security, readFileSync(security, "utf8").replace("\n", `\n${once}\n`));
+    };
+    for (const [broken, said] of [
+      [
+        locked,
+        "secrets.token_command gave no token: gpg: decryption failed: No secret key. Mend what that command reads, or take the token_command and token_expires lines out of PROFILE and run this again with --vault naming the vault your logins are in",
+      ],
+      [
+        (w: World) => {
+          put(w, "down", "");
+          writeFileSync(w.profile, text(w).replace(/token_command = .*\n/, `token_command = ["/bin/cat", "${w.state}/keychain"]\n`));
+        },
+        "could not reach Proton Pass: Error: 503 Service Unavailable",
+      ],
+      [unlockedSince, "secrets.token_command gave no token: it exited 0"],
+      [(w: World) => put(w, "down", ""), "could not reach Proton Pass: Error: 503 Service Unavailable"],
+      [(w: World) => rmSync(join(w.dir, "pass-cli")), "pass-cli is not installed (the profile's manager is Proton Pass)"],
+    ] as const) {
+      for (const [days, flags] of [
+        [200, []],
+        [200, [...IN_PARCELS, "--renew", "y"]],
+        [5, [...IN_PARCELS, "--renew", "y"]],
+      ] as const) {
+        const w = onParcels(daysOn(days));
+        broken(w);
+        const before = text(w);
+        const r = await named(w, ["add", "secrets", ...flags]);
+        expect([r.code, r.out, r.err.trim()]).toEqual([1, "", `setup: ${said.replace("PROFILE", w.profile)}`]);
+        expect(made(w)).toEqual([]);
+        expect(text(w)).toBe(before);
+      }
+    }
+  });
+
+  // Without the vault, or with --token y dictated, the logins went to the default vault unasked.
+  test("a profile whose own token command is broken for good takes a new token as its stop says, its logins left where they are", async () => {
+    const broken = 'token_command = ["/bin/cat", "/nowhere/token"]\n';
+    const w = onParcels(daysOn(200));
+    writeFileSync(w.profile, `${text(w).replace(/token_command = .*\n/, broken)}\n[amazon]\nlogin = "Parcels/Amazon"\n`);
+    put(w, "agents", `- [id1]: parcels (expires: ${EXPIRES})\n- [id2]: amanati (expires: 2027-09-09)\n`);
+    const r = await named(w, ["add", "secrets", "--renew", "y"]);
+    expect(r.err).toContain(
+      `take the token_command and token_expires lines out of ${w.profile} and run this again with --vault naming the vault your logins are in`,
+    );
+    writeFileSync(w.profile, text(w).replace(/token_(command|expires) = .*\n/g, ""));
+    rmSync(`${w.state}/keychain`);
+    const asked = await named(w, ["add", "secrets", "--renew", "y", ...IN_PARCELS]);
+    expect(asked.err).toContain("\n--token\n");
+    expect(made(w)).toEqual([]);
+    const again = await named(w, ["add", "secrets", "--renew", "y", ...IN_PARCELS, "--token", "y"]);
+    expect([again.err, again.code]).toEqual(["", 0]);
+    expect(made(w)).toEqual(["pass-cli agent renew parcels --expiration 1y []"]);
+    expect(calls(w).some((c) => c.includes("item move"))).toBe(false);
+    expect(written(w).amazon).toEqual({ login: "Parcels/Amazon" });
+  });
+
+  test("where no keyring could keep a new token, the stop of a broken token command says only to mend it", async () => {
+    const w = seeded('[secrets]\nmanager = "proton-pass"\ntoken_command = ["/bin/cat", "/nowhere/token"]\n', { security: null });
+    const r = await named(w, ["add", "secrets"]);
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toEndWith("No such file or directory. Mend what that command reads, then run this again");
+  });
+
+  test.each([
+    ["no item", (w: World) => rmSync(`${w.state}/keychain`)],
+    ["an empty one", (w: World) => put(w, "keychain", "\n")],
+  ])("a token the keyring does not hold where the profile reads it (%s) is made anew on a yes, by its vault's agent", async (_, gone) => {
+    const w = onParcels(daysOn(200));
+    gone(w);
+    const asked = await named(w, ["add", "secrets", ...IN_PARCELS]);
+    expect(asked.err).toContain(
+      '\n--renew\n  The profile\'s token is not in the Keychain. Renew the agent "parcels", of the vault "Parcels", now?\n',
+    );
+    const no = await named(w, ["add", "secrets", "--renew", "n", ...IN_PARCELS]);
+    expect([no.code, no.err]).toEqual([1, expect.stringContaining("setup: secrets.token_command gave no token: ")]);
+    expect(made(w)).toEqual([]);
+    const r = await named(w, ["add", "secrets", "--renew", "y", ...IN_PARCELS]);
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(made(w)).toEqual(["pass-cli agent renew parcels --expiration 1y []"]);
+  });
+
+  // The token of the vault named would end for a machine that uses it, and the profile would read a
+  // vault its logins are not in.
+  test("a token that does not sign in, kept as one agent's, is never renewed by another's", async () => {
+    const w = onParcels(daysOn(200), false);
+    put(w, "agents", `- [id1]: parcels (expires: ${EXPIRES})\n- [id2]: amanati (expires: 2027-09-09)\n`);
+    const before = text(w);
+    const r = await named(w, ["add", "secrets", "--vault", "Amanati", "--renew", "y"]);
+    expect([r.code, r.out, r.err.trim()]).toEqual([
+      1,
+      "",
+      'setup: the profile reads the token of the agent "parcels", not of "amanati": name its vault with --vault',
+    ]);
+    expect(made(w)).toEqual([]);
+    expect(text(w)).toBe(before);
+
+    // A vault named as a word of the keyring's own command is told from the item all the same.
+    const word = process.platform === "darwin" ? "Security" : "Service";
+    put(w, "agents", `- [id1]: parcels (expires: ${EXPIRES})\n- [id2]: ${word.toLowerCase()} (expires: 2027-09-09)\n`);
+    const asWord = await named(w, ["add", "secrets", "--vault", word, "--renew", "y"]);
+    expect([asWord.code, asWord.err]).toEqual([1, expect.stringContaining('the profile reads the token of the agent "parcels", not of')]);
+    expect(made(w)).toEqual([]);
+
+    // An item left from an agent that is no more is no one's token.
+    put(w, "agents", "- [id2]: amanati (expires: 2027-09-09)\n");
+    put(w, "vaults", "Amanati\n");
+    const left = await named(w, ["add", "secrets", "--vault", "Amanati", "--renew", "y"]);
+    expect([left.err, left.code]).toEqual(["", 0]);
+    expect(made(w)).toEqual(["pass-cli agent renew amanati --expiration 1y []"]);
+  });
+
+  // What the doctor and every stop say to do about such a token is `add secrets --renew y`.
+  test("a token that does not sign in is renewed on a yes however far its day is, and its day is never read off its agent", async () => {
+    for (const day of [daysOn(200), null]) {
+      const w = onParcels(daysOn(200), false);
+      const before = day === null ? text(w).replace(/token_expires = .*\n/, "") : text(w);
+      writeFileSync(w.profile, before);
+      const asked = await named(w, ["add", "secrets", ...IN_PARCELS]);
+      expect(asked.err).toContain(
+        '\n--renew\n  The token does not sign in (expired, revoked, or no network). Renew the agent "parcels", of the vault "Parcels", now?\n',
+      );
+      const no = await named(w, ["add", "secrets", "--renew", "n", ...IN_PARCELS]);
+      expect([no.code, no.out, no.err.trim()]).toEqual([1, "", ENDED]);
+      expect(made(w)).toEqual([]);
+      expect(text(w)).toBe(before);
+
+      const r = await named(w, ["add", "secrets", "--renew", "y", ...IN_PARCELS]);
+      expect([r.err, r.code]).toEqual(["", 0]);
+      expect(r.lines).toEqual([`  ok   the token is renewed, and ends on ${EXPIRES}`, `The profile is ${w.profile}.`]);
+      expect(made(w)).toEqual(["pass-cli agent renew parcels --expiration 1y []"]);
+      expect((written(w).secrets as Record<string, unknown>).token_expires).toBe(EXPIRES);
+    }
+  });
+
+  test("the token's day is not read off an agent while the keyring cannot be read", async () => {
+    const w = onParcels(daysOn(5));
+    put(w, "agents", `- [id1]: parcels (expires: ${EXPIRES})\n- [id2]: amanati (expires: 2027-09-09)\n`);
+    put(w, "no-keyring", "");
+    const undated = text(w)
+      .replace(/token_expires = .*\n/, "")
+      .replace('"parcels"', '"amanati"');
+    for (const before of [undated, undated.replace('"amanati"', '"parcels"')]) {
+      writeFileSync(w.profile, before);
+      const r = await named(w, ["add", "secrets"]);
+      expect([r.code, r.err.trim()]).toEqual([
+        1,
+        "setup: the Keychain cannot be read (security: SecKeychainSearchCopyNext: User interaction is not allowed.): unlock it, or start it, then run this again",
+      ]);
+      expect(text(w)).toBe(before);
+    }
+  });
+
+  // A new token ends the one the profile's own command goes on printing.
+  test("a renewed token the profile read by a command of its own is read from the keyring that now holds it", async () => {
+    const w = onParcels(daysOn(5));
+    const own = text(w).replace(/token_command = .*\n/, 'token_command = ["/bin/cat", "TOKEN"]\n'.replace("TOKEN", `${w.state}/token`));
+    writeFileSync(w.profile, own);
+    const r = await named(w, ["add", "secrets", "--renew", "y"]);
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(r.lines).toEqual([
+      `  ok   the token is renewed, and ends on ${EXPIRES}; the profile now reads it from the Keychain`,
+      `The profile is ${w.profile}.`,
+    ]);
+    expect(written(w).secrets).toEqual({
+      manager: "proton-pass",
+      token_command: ["security", "find-generic-password", "-s", "parcels", "-a", "proton-pass-token", "-w"],
+      token_expires: EXPIRES,
+    });
+  });
+
+  // A renewal ends the old token at once, so a keyring that could not take the new one is found first.
+  test("a token near its end is not renewed while the keyring cannot be read", async () => {
+    const w = onParcels(daysOn(5));
+    put(w, "no-keyring", "");
+    const before = text(w);
+    const r = await named(w, ["add", "secrets", "--renew", "y", ...IN_PARCELS]);
+    expect([r.code, r.err.trim()]).toEqual([
+      1,
+      "setup: the Keychain cannot be read (security: SecKeychainSearchCopyNext: User interaction is not allowed.): unlock it, or start it, then run this again",
+    ]);
+    expect(made(w)).toEqual([]);
+    expect(text(w)).toBe(before);
+  });
+
+  test("a hand-made token on a vault of no Latin letter: its day is asked, never another agent's, and setup renews none", async () => {
+    const w = onParcels(daysOn(5));
+    put(w, "token-vault", "日本");
+    const dated = text(w);
+    writeFileSync(w.profile, dated.replace(/token_expires = .*\n/, ""));
+    const asked = await named(w, ["add", "secrets"]);
+    expect(asked.err).toContain(stated("expires", "The day that token ends, as YYYY-MM-DD? Empty leaves it unrecorded."));
+    writeFileSync(w.profile, dated);
+    const r = await named(w, ["add", "secrets", "--renew", "y"]);
+    expect([r.code, r.err.trim()]).toEqual([
+      1,
+      'setup: the vault name "日本" has no Latin letter or digit, and setup names the token after it: rename the vault, or name another with --vault',
+    ]);
+    expect(made(w)).toEqual([]);
   });
 
   test("a service account's token near its end is not setup's to renew: nothing is asked, and nothing is made at Proton Pass", async () => {
@@ -1068,6 +1416,25 @@ describe("add forwarder, with a token of the scripts' own", () => {
     );
     expect(text(w)).toBe(TOKEN_SECRETS);
   });
+
+  test("a login of a vault the session does not list is said by its own read, and asked for again", async () => {
+    const under = holding(seeded(TOKEN_SECRETS));
+    const r = await named(under, [...boxette, "--login", "Personal/Boxette", ...LAW, ...RULINGS], registry(under, "none"));
+    expect(r.lines).toContain(
+      '  FIX  Boxette: could not read the login from Proton Pass Personal/Boxette: Error: No item found with title; the token reads the vault "Parcels" alone: the item must sit there',
+    );
+    expect(r.err).toContain("Boxette (boxette.ge): which item in");
+
+    const own = seeded('[secrets]\nmanager = "1password"\naccount = "my"\n', { op: OP_OWN });
+    opStored(own, { vault: "Personal", title: "Boxette", urls: ["https://boxette.ge"] });
+    const o = await named(
+      own,
+      ["add", "forwarder", "boxette", "--login", "op://Nowhere/Boxette", ...LAW, ...RULINGS],
+      registry(own, "none"),
+    );
+    expect(o.out).toContain("  FIX  Boxette: could not read the login from 1Password op://Nowhere/Boxette: ");
+    expect(o.err).toContain("Boxette (boxette.ge): which item in");
+  });
 });
 
 // The vault a login is looked up in, and whose agent a renewal renews, is the one the profile's
@@ -1112,9 +1479,41 @@ describe("the vault of a profile's token, with no --vault", () => {
     expect(other.err.trim()).toBe(
       'setup: the profile\'s token reads the vaults "Parcels", "Spare", not "Amanati": name one of them with --vault',
     );
+    // A title shared in a vault --vault leaves out is no concern of the pick.
+    const twice = ["Boxette", "Boxette"].map((title) => ({ id: "boxette", share_id: "share", title }));
+    put(w, "titles-Parcels", JSON.stringify({ items: twice }));
     const picked = await named(w, [...boxette, "--vault", "Spare"], registry(w, "none"));
     expect([picked.err, picked.code]).toEqual(["", 0]);
     expect(login(w)).toBe("Spare/Boxette");
+  });
+
+  // What the stop at a shared title says to run again.
+  test("a whole reference needs no --vault under a token that reads several; one that does not sign in is asked for again off its own vault", async () => {
+    const w = holding(seeded(TOKEN_SECRETS), "Parcels\nSpare\n");
+    const r = await named(w, [...boxette, "--login", "Spare/Boxette", ...LAW, ...RULINGS], registry(w, "none"));
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(login(w)).toBe("Spare/Boxette");
+
+    const wrong = holding(seeded(TOKEN_SECRETS), "Parcels\nSpare\n");
+    const again = await named(wrong, [...boxette, "--login", "Spare/Missing", ...LAW, ...RULINGS], registry(wrong, "none"));
+    expect(again.err).toContain('Boxette (boxette.ge): which item in "Spare" holds your login?');
+    expect(text(wrong)).toBe(TOKEN_SECRETS);
+
+    // --vault given is still held to what the token reads.
+    const nowhere = await named(
+      wrong,
+      [...boxette, "--vault", "Nowhere", "--login", "Spare/Boxette", ...LAW, ...RULINGS],
+      registry(wrong, "none"),
+    );
+    expect(nowhere.err.trim()).toBe(
+      'setup: the profile\'s token reads the vaults "Parcels", "Spare", not "Nowhere": name one of them with --vault',
+    );
+
+    // A bare title is an item of one vault, which only --vault tells.
+    const bare = await named(wrong, [...boxette, "--login", "Boxette", ...LAW, ...RULINGS], registry(wrong, "none"));
+    expect(bare.err.trim()).toBe(
+      'setup: the profile\'s token reads 2 vaults ("Parcels", "Spare"): name the one your logins are in with --vault',
+    );
   });
 
   test("a token that reads no vault says so, with what to do", async () => {
@@ -1646,6 +2045,24 @@ describe("add mailbox, its password found by its address", () => {
     expect(boxes(w)[0]!.password).toBe("Shared/Gmail (laptop)");
   });
 
+  test("logins of one title that are others' stop no mailbox whose own login has a title to itself; with none such, the stop names them", async () => {
+    const w = seeded(SECRETS);
+    put(w, "folders-gmail.json", ALL_MAIL);
+    const google = [appPassword("Google", "a@gmail.com"), appPassword("Google", "b@gmail.com")];
+    stored(w, ...google, appPassword("Gmail app password", "someone@gmail.com"));
+    const r = await named(w, ["add", "mailbox", "someone@gmail.com"]);
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(boxes(w).map((m) => m.password)).toEqual(["Personal/Gmail app password"]);
+    expect(calls(w).filter((c) => c.includes("--item-title Google"))).toEqual([]);
+
+    const none = seeded(SECRETS);
+    stored(none, ...google);
+    expect((await named(none, ["add", "mailbox", "b@gmail.com"])).err.trim()).toBe(
+      'setup: Proton Pass holds no password for b@gmail.com: make an app password at https://myaccount.google.com/apppasswords and store it there with the address https://myaccount.google.com and the user name b@gmail.com, then run this again. "Personal/Google" was not read, since it names more than one item: if one of them is meant, give the others another title',
+    );
+    expect(text(none)).toBe(SECRETS);
+  });
+
   test("none stored: one stop naming the manager, the page that makes one as a link, the address and the user name to store it under", async () => {
     const w = seeded(SECRETS);
     stored(w, BANK);
@@ -1683,7 +2100,7 @@ describe("add mailbox, its password found by its address", () => {
     expect(text(w)).toBe(SECRETS);
   });
 
-  test("--login naming an item is taken as given: nothing is looked for", async () => {
+  test("--login naming an item is taken as given: nothing is looked for but another of its title", async () => {
     const w = seeded(SECRETS);
     put(w, "folders-gmail.json", ALL_MAIL);
     stored(w, appPassword("Gmail", "someone@gmail.com"));
@@ -1692,7 +2109,9 @@ describe("add mailbox, its password found by its address", () => {
     expect([r.err, r.code]).toEqual(["", 0]);
     expect(r.lines).toEqual(["  ok   gmail: 2 folders answer", `The profile is ${w.profile}.`]);
     expect(boxes(w)[0]!.password).toBe("Personal/Other");
-    expect(calls(w).filter((c) => c.includes("item list"))).toEqual([]);
+    expect(calls(w).filter((c) => c.includes("item list"))).toEqual([
+      "pass-cli item list Personal --filter-type login --filter-state active --output json []",
+    ]);
   });
 });
 

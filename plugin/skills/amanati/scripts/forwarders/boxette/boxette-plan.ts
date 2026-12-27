@@ -11,11 +11,13 @@ import {
   type BoxetteSettings,
   type CheckedDeclaration,
   diffBodies,
+  invoiceIn,
   neighbours,
   OPEN_STATUS,
   keptCents,
   parcelCents,
   resolveServices,
+  sameInvoice,
   SERVICE,
   stage,
   type EditForm,
@@ -57,18 +59,12 @@ export type FilingPlan = {
   warnings: string[];
   changes: string[] | null; // update only: what differs from the edit form
   invoiceNote: string | null; // update with the stored invoice: whether it is sent back
+  shows: boolean; // update: the edit form reads otherwise until Boxette applies it
   ledger: LedgerDraft;
 };
 
 function refuse(msg: string): never {
   throw new Refusal(msg);
-}
-
-function storedInvoice(form: EditForm): InvoiceFile {
-  const f = form.invoiceFile as { fileExtension?: unknown; fileContentInBase64?: unknown } | null | undefined;
-  return typeof f?.fileExtension === "string" && typeof f.fileContentInBase64 === "string" && f.fileContentInBase64
-    ? { ext: f.fileExtension, base64: f.fileContentInBase64 }
-    : null;
 }
 
 export function planFiling(f: FilingFacts): FilingPlan {
@@ -192,7 +188,7 @@ export function planFiling(f: FilingFacts): FilingPlan {
   // Keeping the stored invoice means sending it back: Boxette refuses an update of a parcel with
   // 208 that carries no invoiceFile (HTTP 400, 17-11-2026).
   const keepStored = spec.invoice === null && current !== null;
-  const invoice = keepStored ? storedInvoice(current) : f.invoiceFile;
+  const invoice = keepStored ? invoiceIn(current) : f.invoiceFile;
   if (!invoice && services.includes(SERVICE.customs)) {
     refuse(`parcel ${id} has no invoice stored and 208 needs one: give the spec an invoice file`);
   }
@@ -204,14 +200,16 @@ export function planFiling(f: FilingFacts): FilingPlan {
   };
 
   const here = d.lines.filter((l) => !l.otherParcel);
+  const changes = current ? diffBodies(current, body) : null;
 
   return {
     declaration,
     services,
     body,
     warnings,
-    changes: current ? diffBodies(current, body) : null,
+    changes,
     invoiceNote: keepStored ? (invoice ? "invoiceFile: the stored one, sent back unchanged" : "invoiceFile: none stored, none sent") : null,
+    shows: current !== null && (Boolean(changes?.length) || !sameInvoice(current, body)),
     ledger: {
       forwarder: BOXETTE_ID,
       trackCode,

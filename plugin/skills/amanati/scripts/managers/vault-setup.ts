@@ -3,7 +3,17 @@
 // token is a viewer; a locked one stops here with how to unlock it, and nothing works around it.
 // A token goes from pass-cli's output to the keyring's standard input and is never printed.
 
-import { type AgentListing, CredentialError, type Keyring, type SecretsProvider, type Token, refuseMoves } from "./credentials.ts";
+import {
+  type AgentListing,
+  CredentialError,
+  isTwice,
+  type Keyring,
+  namedIn,
+  refuseMoves,
+  type Secrets,
+  type SecretsProvider,
+  type Token,
+} from "./credentials.ts";
 import {
   AGENT_LIST,
   agentIn,
@@ -92,6 +102,14 @@ const parts = (ref: string): [vault: string, title: string] => {
 const refOf = (vault: string, title: string): string => `${vault}/${title}`;
 const refIn = (ref: string, vault: string): string => refOf(vault, parts(ref)[1]);
 
+const tokenVaults = async (token: Token): Promise<string[]> => vaultNames((await run(VAULT_LIST, { env: tokenEnv(token) })).out);
+
+async function isShared({ token }: Secrets, ref: string): Promise<boolean> {
+  const [named, title] = parts(ref);
+  const vault = namedIn(token ? await tokenVaults(token) : await ownVaults(), named);
+  return vault !== undefined && isTwice(await loginTitles(vault, token ? tokenEnv(token) : {}), title);
+}
+
 // D19: each login of `refs` moved into `vault`, made where absent; every title checked first, so a
 // clash moves nothing. `item move` keeps the login whole (seen 14-12-2026, pass-cli 2.8.1).
 export async function moveLogins(refs: readonly string[], vault: string, moved: (ref: string) => void): Promise<void> {
@@ -136,8 +154,11 @@ export async function makeToken(agent: string, vault: string, keyring: Keyring, 
   const stored = await run(keyring.store, { stdin: keyring.stdin(token) });
   const back = await run(keyring.read);
   if (stored.code !== 0 || back.out.trim() !== token) {
+    // The keyring's own word on the store, else on the read back.
+    const said = [stored, back].map((ran) => (ran.code === 0 ? null : keyring.fault(ran))).find((fault) => fault !== null);
+    const why = said ?? (firstLine(stored.err) || `${keyring.store[0]} exited ${stored.code}`);
     throw new CredentialError(
-      `the keyring did not keep the token (${keyring.store[0]} exited ${stored.code}): the agent ${agent} now has a token nothing holds; run this again and it is renewed`,
+      `the keyring did not keep the token (${why.replaceAll(token, "<token>")}): the agent ${agent} now has a token nothing holds; run this again and it is renewed`,
     );
   }
 
@@ -147,13 +168,14 @@ export async function makeToken(agent: string, vault: string, keyring: Keyring, 
 // Setup's abilities in Proton Pass, for its provider (managers.ts). A token's listing reads no item.
 export const PROTON_PASS_WRITES: Pick<
   SecretsProvider,
-  "mint" | "agentOf" | "ownVaults" | "tokenVaults" | "listLogins" | "refIn" | "moveLogins"
+  "mint" | "agentOf" | "ownVaults" | "tokenVaults" | "listLogins" | "isShared" | "refIn" | "moveLogins"
 > = {
   mint: (agent, vault, keyring, renew) => makeToken(agent, vault, keyring, renew),
   agentOf: agentListed,
   ownVaults,
-  tokenVaults: async (token: Token) => vaultNames((await run(VAULT_LIST, { env: tokenEnv(token) })).out),
+  tokenVaults,
   listLogins: (vault, token) => loginTitles(vault, tokenEnv(token)),
+  isShared,
   refIn,
   // Proton Pass's own session is one account's: the profile's secrets name none.
   moveLogins: (_secrets, refs, vault, moved) => moveLogins(refs, vault, moved),

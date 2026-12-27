@@ -16,13 +16,13 @@ const PAGE_SIZE = 500;
 const MAX_PAGES = 20;
 const QUERY_MAX = 1024;
 
-const envelope = (
-  id: string,
-  subject: string,
-  date: string,
-  from = "orders@shop.test",
-  messageId: string | null = `<${id}@shop.test>`,
-) => ({ id, messageId, subject, date, from: [{ name: null, email: from }] });
+const envelope = (id: string, subject: string, date: string, from = "orders@shop.test", messageId: string | null = `${id}@shop.test`) => ({
+  id,
+  messageId,
+  subject,
+  date,
+  from: [{ name: null, email: from }],
+});
 
 // `bodyHits`: per folder, what the body search answers; `unpaged`: every page asked for is the first;
 // `damaged`: ids whose listing the client cannot read (null: nor say whose it is).
@@ -34,6 +34,7 @@ type Reads = {
   bodyHits?: Record<string, unknown[]>;
   unpaged?: boolean;
   damaged?: (string | null)[];
+  gone?: string[]; // ids a move does not find in the folder
 };
 
 // How long a `slow` fake `message read` takes, so that reads running together overlap.
@@ -73,6 +74,7 @@ function himalaya(folders: Record<string, unknown[]>, reads: Reads = {}): string
     .join("\n");
   const failing = (reads.failing ?? []).map((id) => JSON.stringify(id)).join("|") || '"-"';
   const locked = (reads.locked ?? []).map((id) => JSON.stringify(id)).join("|") || '"-"';
+  const gone = (reads.gone ?? []).map((id) => JSON.stringify(id)).join("|") || '"-"';
 
   return himalayaBin(`echo "$*" >> "$CALLS"
 m=""; p=""; prev=""; last=""
@@ -80,6 +82,16 @@ for a in "$@"; do if [ "$prev" = "-m" ]; then m="$a"; fi; if [ "$prev" = "-p" ];
 ${reads.unpaged ? 'p="1"' : ":"}
 kind="list"; case "$last" in *'body:"'*) kind="body";; esac
 case "$*" in
+  *" message move "*)
+    moved=0; left=""
+    for a in "$@"; do case "$a" in
+      ""|*[!0-9]*) ;;
+      ${gone}) left="$left\${left:+,}{\\"id\\":\\"$a\\",\\"code\\":\\"message-not-found\\",\\"error\\":\\"Message not found in the mailbox\\",\\"sources\\":[]}";;
+      *) moved=$((moved + 1));;
+    esac; done
+    if [ -n "$json" ]; then printf '{"count":%s,"queued":false,"errors":[%s]}\\n' "$moved" "$left"; else echo "$moved message(s) successfully moved"; fi
+    if [ -n "$left" ]; then exit 3; fi
+    exit 0;;
   *" message read "*)
     echo "start $account $last" >> ${READ_LOG}
     ${reads.slow ? `/bin/sleep ${READ_SECONDS}` : ":"}
@@ -644,7 +656,7 @@ describe("find reads the body of a message whose subject names no order", () => 
     mkdirSync(join(home, ".cache", "amanati"), { recursive: true });
     writeFileSync(
       file,
-      JSON.stringify({ version: 1, reader: READER_VERSION, entries: { "mail\n<old@shop.test>": { ids: ["M0000000007"], date: old } } }),
+      JSON.stringify({ version: 1, reader: READER_VERSION, entries: { "mail\nold@shop.test": { ids: ["M0000000007"], date: old } } }),
     );
     const folders = { INBOX: [envelope("old", IDLESS, old), envelope("new", IDLESS, DAY)] };
     const first = await run(
@@ -655,7 +667,7 @@ describe("find reads the body of a message whose subject names no order", () => 
     );
     expect(readCalls(first.calls).map((c) => c.split(" ").at(-1))).toEqual(["new"]);
     expect(lines(first.out).map((m) => m.orders)).toEqual([["M0000000007"], ["M0000000008"]]);
-    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).entries).sort()).toEqual(["mail\n<new@shop.test>", "mail\n<old@shop.test>"]);
+    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).entries).sort()).toEqual(["mail\nnew@shop.test", "mail\nold@shop.test"]);
 
     const second = await run("profile-proton.toml", ["find", "--since", FULL_SINCE], bins(folders, {}), home);
     expect(readCalls(second.calls.slice(first.calls.length))).toEqual([]);
@@ -1179,6 +1191,20 @@ test("--from a shop's host finds its mail sent through a store platform's relay,
 
 const RECEIPT = "From: a@shop.test\r\nSubject: Your receipt\r\nContent-Type: text/html\r\n\r\n<p>Total $20</p>";
 
+// pdftotext reads a scan without a word: exit 0, and a text file of one form feed (26.12.0, seen 27-12-2026).
+test("invoice says when the PDF holds no text", async () => {
+  const scan = `From: a@shop.test\r\nSubject: Invoice\r\nMIME-Version: 1.0\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=i.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from("%PDF-1.4 scan").toString("base64")}\r\n`;
+  const out = tempDir();
+  const r = await run("profile-proton.toml", ["invoice", "mail", "INBOX", "42", out], {
+    "pass-cli": UNLOCKED_PASS,
+    himalaya: himalaya({}, { raws: { "42": scan } }),
+    pdftotext: `printf '\\f' > "$3"`,
+  });
+  expect(r.code).toBe(0);
+  expect(r.err.trim()).toBe("mail: the PDF holds no text, as a scan does: read the PDF itself");
+  expect(r.out.trim().split("\n")).toEqual([join(out, "mail-42.pdf"), join(out, "mail-42.txt")]);
+});
+
 test("invoice prints a message with no PDF attached, and reads the print's text", async () => {
   const chromium = startFakeChromium();
   try {
@@ -1283,8 +1309,63 @@ describe("inbox and archive", () => {
     expect(r.err).toBe("");
     expect(r.out.trim()).toBe("2 moved from bridge/INBOX to Archive");
     expect(r.calls.filter((c) => c.includes("message move"))).toEqual([
-      `-c ${join(r.dir, ".cache", "amanati", "himalaya.toml")} -a bridge message move -f INBOX -t Archive 7 9`,
+      `-c ${join(r.dir, ".cache", "amanati", "himalaya.toml")} -a bridge message move --json -f INBOX -t Archive 7 9`,
     ]);
+  });
+
+  // himalaya 3.0.0 moves the ones still there and exits 3 (seen 27-12-2026).
+  test("a message no longer in the inbox leaves the others to move, and is named", async () => {
+    const bins = { "pass-cli": UNLOCKED_PASS, himalaya: himalaya({}, { gone: ["9", "11"] }) };
+    const some = await run("profile-proton.toml", ["archive", "bridge", "7,9,11"], bins);
+    expect(some.out.trim()).toBe("1 moved from bridge/INBOX to Archive");
+    expect(some.err.trim()).toBe("mail: 9, 11 not moved: no longer in bridge/INBOX");
+    expect(some.code).toBe(1);
+
+    const none = await run("profile-proton.toml", ["archive", "bridge", "9"], bins);
+    expect(none.out).toBe("");
+    expect(none.err.trim()).toBe("mail: 9 not moved: no longer in bridge/INBOX");
+    expect(none.code).toBe(1);
+  });
+
+  test("an id given twice is one message", async () => {
+    const r = await run("profile-proton.toml", ["archive", "bridge", "7,9,7"], { "pass-cli": UNLOCKED_PASS, himalaya: himalaya({}) });
+    expect([r.out.trim(), r.err, r.code]).toEqual(["2 moved from bridge/INBOX to Archive", "", 0]);
+    expect(r.calls.find((c) => c.includes("message move"))).toEndWith(" -t Archive 7 9");
+  });
+
+  test("a message left for another reason is said with it, and an answer that does not account for every message is never read as moved", async () => {
+    const answering = (said: string, code: number) =>
+      run("profile-proton.toml", ["archive", "bridge", "7,9"], {
+        "pass-cli": UNLOCKED_PASS,
+        himalaya: himalayaBin(`echo '${said}'; exit ${code}`),
+      });
+    const left = [
+      { id: "7", code: null, error: "Cannot move message 7", sources: ["NO over quota"] },
+      { id: "9", code: "message-not-found", error: "Message not found", sources: [] },
+    ];
+    const some = await answering(JSON.stringify({ count: 0, queued: false, errors: left }), 3);
+    expect([some.out, some.err.trim(), some.code]).toEqual([
+      "",
+      "mail: 9 not moved: no longer in bridge/INBOX; 7 not moved: Cannot move message 7: NO over quota",
+      1,
+    ]);
+
+    const unclear = [
+      "2 message(s) successfully moved",
+      { errors: [] },
+      { count: 0, errors: [] },
+      { count: 1, errors: [] },
+      { count: 2, queued: true, errors: [] },
+      { count: 1, errors: [{ id: null, code: null, error: "Cannot move a message", sources: [] }] },
+    ].map((a) => (typeof a === "string" ? a : JSON.stringify(a)));
+    for (const said of unclear) {
+      const unread = await answering(said, 0);
+      expect([unread.out, unread.err.trim(), unread.code]).toEqual([
+        "",
+        `mail: himalaya did not say what it moved (${said}): look in bridge/INBOX before moving again`,
+        1,
+      ]);
+    }
   });
 
   test("a mailbox with no archive folder is never touched", async () => {

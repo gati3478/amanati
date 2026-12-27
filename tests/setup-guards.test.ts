@@ -696,6 +696,104 @@ describe("under a token, a login's title that the vault lacks", () => {
       ].join("\n"),
     );
   });
+
+  test("is refused when two of the vault's logins carry it: either could be meant", async () => {
+    const w = seeded(TOKEN_SECRETS);
+    put(w, "keychain", TOKEN);
+    put(w, "token", TOKEN);
+    put(w, "token-vault", "Parcels");
+    put(
+      w,
+      "titles",
+      JSON.stringify({ items: ["Amazon", "Boxette", "Amazon"].map((title, i) => ({ id: `${i}`, share_id: "share", title })) }),
+    );
+    for (const login of ["Amazon", "Parcels/Amazon"]) {
+      const r = await named(w, ["add", "amazon", "--login", login]);
+      expect([r.code, r.err.trim()]).toEqual([
+        1,
+        'setup: "Parcels/Amazon" names more than one item: give all but the one meant another title in Proton Pass, then run this again',
+      ]);
+    }
+
+    expect(text(w)).toBe(TOKEN_SECRETS);
+  });
+});
+
+// A reference names its login by title, so one two items share names neither: the manager would take
+// one unsaid, and at one site the wrong person's.
+describe("a title two items of a vault share", () => {
+  const at = (title: string, vault = "Personal", site = "boxette.ge") => ({ vault, title, urls: [`https://${site}`] });
+  const BOTH = [at("Boxette"), at("Boxette")];
+  const stop = (ref: string, manager = "Proton Pass"): string =>
+    `setup: "${ref}" names more than one item: give all but the one meant another title in ${manager}, then run this again`;
+  const OWN_OP = '[secrets]\nmanager = "1password"\naccount = "my"\n';
+
+  test("stops a forwarder whose one login found carries it, and the pick that takes it, never the pick of another", async () => {
+    const add = ["add", "forwarder", "boxette"];
+    const one = seeded(SECRETS);
+    stored(one, ...BOTH);
+    const r = await named(one, add, registry(one, "none"));
+    expect([r.out, r.err.trim(), r.code]).toEqual(["", stop("Personal/Boxette"), 1]);
+    expect(text(one)).toBe(SECRETS);
+
+    const two = seeded(SECRETS);
+    stored(two, ...BOTH, at("Boxette", "Work"));
+    // The other of the two, given a title of its own, is a line of the list too: its numbers move.
+    expect((await named(two, [...add, "--login", "1"], registry(two, "none"))).err.trim()).toBe(
+      `${stop("Personal/Boxette")} with --login "Personal/Boxette", since a number may name another by then`,
+    );
+    expect(text(two)).toBe(SECRETS);
+    const other = await named(two, [...add, "--login", "2"], registry(two, "none"));
+    expect([other.err, other.code]).toEqual(["", 0]);
+    expect(other.lines[0]).toBe("  ok   Boxette (boxette.ge): login Work/Boxette, as picked");
+    expect(text(two)).toContain('login = "Work/Boxette"');
+  });
+
+  test("is not one login of a vault whose name is listed twice", async () => {
+    const w = seeded(SECRETS);
+    stored(w, at("Boxette"));
+    put(w, "vaults", "Personal\nPersonal\n");
+    const r = await named(w, ["add", "forwarder", "boxette"], registry(w, "none"));
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(r.lines).toContain("  ok   Boxette: login Personal/Boxette, found by its address");
+  });
+
+  test("given to `set` for a forwarder is refused before either is signed in with", async () => {
+    for (const [ref, had, bins, keep, manager, secrets] of [
+      ["Personal/Boxette", "Personal/Had", {}, stored, "Proton Pass", SECRETS],
+      ["op://Personal/Boxette", "op://Personal/Had", { op: OP_OWN }, opStored, "1Password", OWN_OP],
+    ] as const) {
+      const before = `${secrets}${DECLARE}\n[forwarders.boxette]\nname = "Boxette"\nlogin = "${had}"\nfrom_country_id = 2\ndelivery_type_id = 1\npickup_office_id = 1\nalways_on_services = [113]\ninsurance_top_up = true\ncustoms_service = true\n`;
+      const w = seeded(before, bins);
+      keep(w, ...BOTH);
+      const r = await named(w, ["set", "forwarders.boxette.login", ref], registry(w, "none"));
+      expect([r.out, r.err.trim(), r.code]).toEqual(["", stop(ref, manager), 1]);
+      expect(w.boxette.requests).toEqual([]);
+      expect(calls(w).filter((c) => /item (view|get)/.test(c))).toEqual([]);
+      expect(text(w)).toBe(before);
+    }
+  });
+
+  test("stops one typed under --login or given to `set`, in any case, before it is written", async () => {
+    const shop = [at("Shop", "Personal", "www.amazon.com"), at("shop", "Personal", "www.amazon.com")];
+    for (const [ref, bins, keep, manager, secrets] of [
+      ["Personal/Shop", {}, stored, "Proton Pass", SECRETS],
+      ["op://Personal/Shop", { op: OP_OWN }, opStored, "1Password", OWN_OP],
+    ] as const) {
+      const before = `${secrets}\n[browser]\nchromium = "/nowhere/chromium"\n`;
+      const w = seeded(before, bins);
+      keep(w, ...shop);
+      const added = await named(w, ["add", "amazon", "--login", ref]);
+      expect([added.err.trim(), added.code]).toEqual([stop(ref, manager), 1]);
+      expect(text(w)).toBe(before);
+    }
+
+    const w = seeded(SECRETS + AMAZON);
+    stored(w, ...shop);
+    const set = await named(w, ["set", "amazon.login", "Personal/Shop"]);
+    expect([set.err.trim(), set.code]).toEqual([stop("Personal/Shop"), 1]);
+    expect(text(w)).toBe(SECRETS + AMAZON);
+  });
 });
 
 // A login is moved in 1Password first and named in the profile after: one the profile could not then
@@ -792,7 +890,7 @@ describe("logins moved for a token", () => {
       `setup: "${ref}" is not in its vault under that title, and "Amanati" holds ${item} titled "${title}". If that is the login you mean, name it "${there}" in the profile, else name the right one there; then run this again`;
     const op = inOp(HELD.replace("op://Personal/Amazon", "op://Personal/amazon"));
     opStored(op, { vault: "Amanati", title: "Amazon", urls: [] });
-    rmSync(join(op.state, "op", "Personal", "Amazon"), { recursive: true });
+    rmSync(join(op.state, "op", "Personal", "0~Amazon"), { recursive: true });
     const before = text(op);
     const r = await named(op, ADD);
     expect([r.code, r.err.trim()]).toEqual([1, elsewhere("op://Personal/amazon", "an item", "Amazon", "op://Amanati/Amazon")]);
@@ -894,7 +992,7 @@ describe("logins moved for a token", () => {
     const r = await named(w, [...ADD, "--expires", "2027-03-01"]);
     expect([r.code, r.err.trim()]).toEqual([
       1,
-      "setup: the service account's token in the Keychain does not read the vault \"Amanati\", where the profile's logins are: in 1Password make one that does, in a terminal run `security add-generic-password -U -s amanati -a 1password-token -w`, paste it at its prompt, then run this again",
+      'setup: the service account\'s token in the Keychain does not read the vault "Amanati", where the profile\'s logins are: in 1Password make one that does, paste `printf \'add-generic-password -U -s amanati -a 1password-token -w "%s"\\n\' "$(pbpaste)" | security -i` in a terminal without running it, copy the new token, press Return there, then run this again',
     ]);
     expect(written(w).secrets).toEqual({ manager: "1password", account: "my" });
   });
@@ -1043,7 +1141,7 @@ test("a password manager that is locked stops an add in its own words, never as 
     put(w, "locked", "");
     const r = await named(w, argv, registry(w, "none"));
     expect([r.code, r.out]).toEqual([1, ""]);
-    expect(r.err.trim()).toMatch(/^setup: Proton Pass Personal\/(Amazon|Boxette) is locked: run `pass-cli session unlock` in a terminal/);
+    expect(r.err.trim()).toMatch(/^setup: Proton Pass is locked: run `pass-cli session unlock` in a terminal/);
   }
 });
 

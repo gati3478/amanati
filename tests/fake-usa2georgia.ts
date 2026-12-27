@@ -172,6 +172,11 @@ export function startFakeU2g(state: FakeU2g): {
       const parcelPath = /^packages\/(\d+)\/(declare|orders|declaration|comment)$/.exec(path);
       const target = parcelPath ? every().find((r) => r.packageId === Number(parcelPath[1])) : undefined;
       if (req.method === "POST") {
+        // As at the sign-in; not seen refused for a parcel's own writes.
+        if (!(req.headers.get("content-type") ?? "").startsWith("application/json")) {
+          return Response.json({ success: false, error: { code: 400, message: "Bad request" } }, { status: 400 });
+        }
+
         const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
         requests[requests.length - 1]!.body = body;
         wrote = true;
@@ -238,6 +243,11 @@ export function startFakeU2g(state: FakeU2g): {
       }
 
       if (path === "descriptions") {
+        // The names are English only when asked for; what the site calls them otherwise is not modelled.
+        if (req.headers.get("accept-language") !== "en") {
+          return Response.json({ success: false, error: "the names were not asked for in English" }, { status: 400 });
+        }
+
         return ok(state.codes ?? CODES);
       }
 

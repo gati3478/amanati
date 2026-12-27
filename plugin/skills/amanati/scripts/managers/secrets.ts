@@ -3,7 +3,17 @@
 // does not say it is that use's own. Whatever the manager printed stays out of every message; the
 // manager's module decides what it means.
 
-import { CredentialError, type Field, type Purpose, type Ran, type Secrets, type Source, type Use, useProblem } from "./credentials.ts";
+import {
+  CredentialError,
+  type Field,
+  type Located,
+  type Purpose,
+  type Ran,
+  type Secrets,
+  type Source,
+  type Use,
+  useProblem,
+} from "./credentials.ts";
 import { PROVIDERS } from "./managers.ts";
 
 export type { Purpose } from "./credentials.ts";
@@ -160,10 +170,22 @@ export async function mailboxLogins(secrets: Secrets, user: string, refs: readon
 // The logins the session reads whose address is at one of `sites`, as references in the manager's
 // form. A manager that will not answer is said once, before any listing; `purpose` is what the
 // login is looked for, which a token's session logs.
-export async function findLogins(secrets: Secrets, sites: readonly string[], purpose: Purpose): Promise<string[]> {
+export async function findLogins(secrets: Secrets, sites: readonly string[], purpose: Purpose): Promise<Located[]> {
   await ensureSignedIn(secrets);
 
   return PROVIDERS[secrets.manager].findLogins(secrets, sites, purpose);
+}
+
+// Whether `ref` names more than one item of its vault, so neither. One that is no reference is the
+// profile's reader's to refuse.
+export async function isShared(secrets: Secrets, ref: string): Promise<boolean> {
+  const provider = PROVIDERS[secrets.manager];
+  if (!provider.isShared || provider.refProblem(ref, "") !== null) {
+    return false;
+  }
+
+  await ensureSignedIn(secrets);
+  return provider.isShared(secrets, ref);
 }
 
 // Before several readers start at once (himalaya per mailbox): one cheap call finds a manager

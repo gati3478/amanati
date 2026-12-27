@@ -35,6 +35,7 @@ const TAB_ID = "TAB1";
 const REDIRECT = 307;
 const OK = 200;
 const NOT_FOUND = 404;
+const NOT_ALLOWED = 405;
 // The request id of a page's own request, and of its CORS preflight.
 export const HEARD = "H1";
 export const PREFLIGHT_ID = "P1";
@@ -70,6 +71,11 @@ export function startFakeChromium(): FakeChromium {
 
       if (url.pathname === "/json/version") {
         return Response.json({ Browser: "Stand-in/1.0" });
+      }
+
+      // Chromium opens a tab by PUT alone (159, seen 27-12-2026).
+      if (url.pathname === "/json/new" && req.method !== "PUT") {
+        return new Response("Using unsafe HTTP verb", { status: NOT_ALLOWED });
       }
 
       if (url.pathname === "/json/new") {

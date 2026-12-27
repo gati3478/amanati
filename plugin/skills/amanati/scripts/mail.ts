@@ -13,7 +13,7 @@
 //                                                      terms side by side are all required)
 //   mail.ts archive <account> <id,id,…>                moves them to the mailbox's archive folder
 
-import { chmodSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,7 +47,7 @@ import { ParcelError } from "./core/errors.ts";
 import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger/ledger-format.ts";
 import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
 import { writePrivate } from "./core/cache.ts";
-import { CONFIG_FILE, himalaya, MailboxSession, sessionsOn } from "./mail/mail-driver.ts";
+import { CONFIG_FILE, MailboxSession, moveMessages, sessionsOn } from "./mail/mail-driver.ts";
 import { loadProfile, type Mailbox, type Profile } from "./core/profile.ts";
 import { himalayaConfig } from "./mail/himalaya-config.ts";
 import { headlessBrowser } from "./setup/checks.ts";
@@ -332,6 +332,9 @@ async function invoice(profile: Profile, account: string, mailbox: string, id: s
   }
 
   chmodSync(`${base}.txt`, OWNER_FILE);
+  if (!readFileSync(`${base}.txt`, "utf8").trim()) {
+    console.error("mail: the PDF holds no text, as a scan does: read the PDF itself");
+  }
 
   console.log(`${base}.pdf${attached.length > 1 ? ` (the first of ${attached.length} PDFs attached)` : ""}`);
   console.log(`${base}.txt`);
@@ -381,8 +384,17 @@ async function archive(profile: Profile, account: string, ids: string): Promise<
     profile.secrets,
     profile.mailboxes.filter((m) => m.name === account),
   );
-  await himalaya(writeConfig(profile), ["-a", account, "message", "move", "-f", mailbox.inbox, "-t", mailbox.archive, ...list]);
-  console.log(`${list.length} moved from ${account}/${mailbox.inbox} to ${mailbox.archive}`);
+  const { count, left } = await moveMessages(writeConfig(profile), account, mailbox.inbox, mailbox.archive, list);
+  const inbox = `${account}/${mailbox.inbox}`;
+  if (count) {
+    console.log(`${count} moved from ${inbox} to ${mailbox.archive}`);
+  }
+
+  if (left.length) {
+    const gone = left.filter((m) => m.gone).map((m) => m.id);
+    const others = left.filter((m) => !m.gone).map((m) => `${m.id} not moved: ${m.why}`);
+    die([...(gone.length ? [`${gone.join(", ")} not moved: no longer in ${inbox}`] : []), ...others].join("; "));
+  }
 }
 
 async function pdf(profile: Profile, emlPath: string, pdfPath: string, quiet = false): Promise<void> {

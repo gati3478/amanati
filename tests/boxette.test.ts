@@ -1095,6 +1095,146 @@ describe("an unclear update", () => {
     expect(r.out).toContain("Boxette answered HTTP 502, but parcel 4 now holds this update");
     expect(t.ledger().map((e) => e.event)).toEqual(["update"]);
   });
+
+  test("the insurance flag, which Boxette never gives back, does not hide that it was applied", async () => {
+    const t = await setup({ parcels: [parcel({ shipmentId: 4 })], fake: { writeAnswer: { status: 502, body: "" }, updateApplies: true } });
+    const r = await t.run(["update", "4", t.spec({ orders: [order(350)] }), "--yes"]);
+    expect(r.err).not.toContain("may have been updated");
+    expect(r.code).toBe(0);
+    expect(writes(t.fake.requests)[0]!.body).toMatchObject({ isInsuranceAddPayment: true });
+    expect(t.ledger().map((e) => e.event)).toEqual(["update"]);
+  });
+
+  // What the edit form holds once an update of `price` was applied.
+  const heldAfter = async (price: number): Promise<Record<string, unknown>> => {
+    const applied = await setup({ parcels: [parcel({ shipmentId: 4 })], fake: { updateApplies: true } });
+    expect((await applied.run(["update", "4", applied.spec({ orders: [order(price)] }), "--yes"])).code).toBe(0);
+    const sent = writes(applied.fake.requests)[0]!.body as Record<string, unknown>;
+    applied.fake.stop();
+    return { ...sent, isInsuranceAddPayment: null, isDeclared: true };
+  };
+
+  test.each([
+    ["another", { fileExtension: "pdf", fileContentInBase64: Buffer.from("%PDF-1.4 the first one").toString("base64") }],
+    ["none", null],
+  ])("not applied, and only the invoice file differs, %s stored: not taken for updated", async (_, invoiceFile) => {
+    const held = parcel({ shipmentId: 4, editForm: { ...(await heldAfter(20)), invoiceFile } });
+    const t = await setup({ parcels: [held], fake: { writeAnswer: { status: 502, body: "" } } });
+    const r = await t.run(["update", "4", t.spec(), "--yes"]);
+    expect(r.code).toBe(1);
+    expect(r.out).not.toContain("now holds this update");
+    expect(r.err).toContain(
+      "HTTP 502: parcel 4 does not hold the invoice file sent, though the rest reads as sent: run the same update again, or ask Boxette when it has the parcel and lists it as declared",
+    );
+    expect(t.ledger()).toEqual([]);
+  });
+
+  test("an invoice file alone, which the edit form now holds: recorded", async () => {
+    const held = parcel({ shipmentId: 4, editForm: { ...(await heldAfter(20)), invoiceFile: null } });
+    const t = await setup({ parcels: [held], fake: { writeAnswer: { status: 502, body: "" }, updateApplies: true } });
+    const r = await t.run(["update", "4", t.spec(), "--yes"]);
+    expect(r.out).toContain("Boxette answered HTTP 502, but parcel 4 now holds this update");
+    expect(r.code).toBe(0);
+    expect(t.ledger().map((e) => e.event)).toEqual(["update"]);
+  });
+
+  // The extra insurance alone, say: the edit form reads the same before it and after.
+  test("an update that changes nothing the edit form shows is never taken for applied", async () => {
+    const held = parcel({ shipmentId: 4, editForm: await heldAfter(350) });
+    const t = await setup({ parcels: [held], fake: { writeAnswer: { status: 502, body: "" } } });
+    const r = await t.run(["update", "4", t.spec({ orders: [order(350)] }), "--yes"]);
+    expect(writes(t.fake.requests)[0]!.body).toMatchObject({ isInsuranceAddPayment: true });
+    expect(r.code).toBe(1);
+    expect(r.out).not.toContain("now holds this update");
+    expect(r.err).toContain(
+      "HTTP 502: parcel 4 read as sent before this update too, so nothing shows whether Boxette took it: run the same update again",
+    );
+    expect(t.ledger()).toEqual([]);
+  });
+});
+
+// The declaration as customs gets it. The dry run's table is built apart from the request, so it
+// would read right over a request that is wrong.
+describe("the whole request", () => {
+  test("a create: every line, service and setting, and the invoice", async () => {
+    const t = await setup();
+    const invoice = join(t.dir, "INVOICE.PDF");
+    writeFileSync(invoice, "%PDF-1.4 stand-in");
+    const line = (over: object) => ({ ...order(1).lines[0]!, ...over });
+    const lines = [
+      line({ qty: 2, price: 350 }),
+      line({ title: "book", categoryId: 21, price: 20.45, description: "წიგნი" }),
+      line({ title: "in another box", categoryId: 21, price: 8, description: "სხვა", otherParcel: true }),
+    ];
+    const r = await t.run(["create", t.spec({ invoice, orders: [{ ...order(378.45), lines }] }), "--yes"]);
+    expect(r.code).toBe(0);
+    expect(writes(t.fake.requests)).toEqual([
+      {
+        method: "POST",
+        path: "shipment/create-shipment",
+        body: {
+          fromCountryId: 2,
+          deliveryFromFcountryTypeId: 1,
+          trackCode: null,
+          onlineShop: "shop.example",
+          shipmentServiceIds: [113, 39, 203, 209, 208],
+          departIdPreDelivery: 1,
+          addressIdPreDelivery: null,
+          shipmentProducts: [
+            { productOrderNum: 1, productCategoryId: 3, productAmount: 2, productPriceUsd: 350, productDescription: "სათამაშო" },
+            { productOrderNum: 2, productCategoryId: 21, productAmount: 1, productPriceUsd: 20.45, productDescription: "წიგნი" },
+          ],
+          servicePhotoOfContentsComment: "",
+          serviceFunctionalityCheckComment: "",
+          serviceDivideInformation: null,
+          isInsuranceAddPayment: true,
+          invoiceFile: { fileExtension: "pdf", fileContentInBase64: Buffer.from("%PDF-1.4 stand-in").toString("base64") },
+        },
+      },
+    ]);
+  });
+
+  test("an update at the warehouse: the parcel's own services in its own order, office and address", async () => {
+    const own = { shipmentServiceIds: [203, 39, 113, 209], departIdPreDelivery: 4, addressIdPreDelivery: 77 };
+    const held = parcel({
+      shipmentId: 4,
+      commonStatusCode: WAREHOUSE,
+      isDeclared: false,
+      trCode: "1Z999",
+      editForm: { trackCode: "1Z999", isDeclared: false, ...own },
+    });
+    const t = await setup({ parcels: [held] });
+    const lines = [
+      { ...order(1).lines[0]!, qty: 2, price: 40 },
+      { ...order(1).lines[0]!, title: "book", categoryId: 21, price: 19.99, description: "წიგნი" },
+    ];
+    const r = await t.run(["update", "4", t.spec({ orders: [{ ...order(59.99), lines }] }), "--yes"]);
+    expect(r.err).not.toContain("HTTP 400");
+    expect(r.code).toBe(0);
+    expect(writes(t.fake.requests)).toEqual([
+      {
+        method: "PUT",
+        path: "shipment/update-shipment",
+        body: {
+          shipmentId: 4,
+          fromCountryId: 2,
+          deliveryFromFcountryTypeId: 1,
+          trackCode: "1Z999",
+          onlineShop: "shop.example",
+          ...own,
+          shipmentProducts: [
+            { productOrderNum: 1, productCategoryId: 3, productAmount: 2, productPriceUsd: 40, productDescription: "სათამაშო" },
+            { productOrderNum: 2, productCategoryId: 21, productAmount: 1, productPriceUsd: 19.99, productDescription: "წიგნი" },
+          ],
+          servicePhotoOfContentsComment: "",
+          serviceFunctionalityCheckComment: "",
+          serviceDivideInformation: null,
+          isInsuranceAddPayment: false,
+          invoiceFile: { fileExtension: "pdf", fileContentInBase64: expect.any(String) },
+        },
+      },
+    ]);
+  });
 });
 
 test("ledger-add refuses lines of which only some carry a declared value", async () => {

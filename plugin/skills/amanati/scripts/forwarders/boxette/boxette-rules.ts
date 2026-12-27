@@ -353,15 +353,12 @@ const NUMERIC_KEY = /(Usd|Id|Ids|Amount|Num)$/;
 // update replaces the whole parcel, so the diff covers every key on either side: a field the edit
 // form has and the body lacks is a drop. Numbers compare by value ("350.00" = 350) and service ids
 // as a set; products compare only the fields the body sends. Boxette stores two values its own way:
-// serviceDivideInformation null comes back as [] and isInsuranceAddPayment false as null.
+// serviceDivideInformation null comes back as [], and isInsuranceAddPayment as null whatever was
+// sent, which says nothing of the parcel. The invoice file is `sameInvoice`'s.
 export function diffBodies(current: Record<string, unknown>, next: Record<string, unknown>): string[] {
   const norm = (k: string, v: unknown): unknown => {
     if (k === "serviceDivideInformation" && Array.isArray(v) && !v.length) {
       return null;
-    }
-
-    if (k === "isInsuranceAddPayment" && v == null) {
-      return false;
     }
 
     if (NUMERIC_KEY.test(k) && typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) {
@@ -395,7 +392,7 @@ export function diffBodies(current: Record<string, unknown>, next: Record<string
 
   const out: string[] = [];
   for (const k of [...new Set([...Object.keys(current), ...Object.keys(next)])]) {
-    if (k === "invoiceFile" || EDIT_FORM_ONLY.includes(k)) {
+    if (k === "invoiceFile" || EDIT_FORM_ONLY.includes(k) || (k === "isInsuranceAddPayment" && current[k] === null)) {
       continue;
     }
 
@@ -417,6 +414,17 @@ export function diffBodies(current: Record<string, unknown>, next: Record<string
 
   return out;
 }
+
+// The invoice file in an edit form or a body; null when it holds none.
+export function invoiceIn(form: Record<string, unknown>): InvoiceFile {
+  const f = form.invoiceFile as { fileExtension?: unknown; fileContentInBase64?: unknown } | null | undefined;
+  return typeof f?.fileExtension === "string" && typeof f.fileContentInBase64 === "string" && f.fileContentInBase64
+    ? { ext: f.fileExtension, base64: f.fileContentInBase64 }
+    : null;
+}
+
+export const sameInvoice = (current: Record<string, unknown>, next: Record<string, unknown>): boolean =>
+  invoiceIn(current)?.base64 === invoiceIn(next)?.base64;
 
 // What Boxette keeps of a total it is sent, in cents: the floor of the dollars times 100, in
 // floating point, so some totals lose their last cent ($36.91 is listed as $36.90; 4,586 of the

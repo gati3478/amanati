@@ -1,6 +1,6 @@
 # Credentials
 
-Credentials come from the profile's password manager, Proton Pass, 1Password or Bitwarden (`secrets.manager`), read by `scripts/managers/secrets.ts` (the command lines and their parsing are each manager's own module beside it, such as `scripts/managers/manager-proton-pass.ts`). An item is named in the manager's form: Proton Pass `<vault>/<item title>`, 1Password `op://<vault>/<item>`, Bitwarden the login's title alone. No script prints a password, and nothing logs what it types.
+Credentials come from the profile's password manager, Proton Pass, 1Password or Bitwarden (`secrets.manager`), read by `scripts/managers/secrets.ts` (the command lines and their parsing are each manager's own module beside it, such as `scripts/managers/manager-proton-pass.ts`). An item is named in the manager's form: Proton Pass `<vault>/<item title>`, 1Password `op://<vault>/<item>`, Bitwarden the login's title alone. A title two items of a vault share names neither: setup stops, and asks for all but the one meant to be given another title. No script prints a password, and nothing logs what it types.
 
 ## Whose login an item is
 
@@ -25,11 +25,11 @@ token_expires = "2027-11-25"
 
 1. Put the items the profile names in a vault of their own (`pass-cli vault create --name "Amanati"`, then move them in the app or with `pass-cli item move`), and name them `Amanati/<item title>` in the profile. A token granted single items cannot find them by vault and title, which is how the scripts ask (seen 25-11-2026).
 2. `pass-cli agent create amanati --expiration 1y --vault "Amanati"` prints the token once, as `PROTON_PASS_PERSONAL_ACCESS_TOKEN=pst_…`. The role is viewer: creating and trashing an item were both refused.
-3. Keep the token where a command can print it. On macOS: `security add-generic-password -U -s amanati -a proton-pass-token -w` asks for it; the `token_command` above reads it back without a prompt. Anywhere else, any command that prints the token and nothing more.
+3. Keep the token where a command can print it. On macOS, paste `printf 'add-generic-password -U -s amanati -a proton-pass-token -w "%s"\n' "$(pbpaste)" | security -i` in a terminal without running it, copy the token, and press Return there: the token goes in from the clipboard, and `security`'s own prompt would cut one to 128 characters. The `token_command` above reads it back without a prompt. Anywhere else, any command that prints the token and nothing more.
 
 How it then runs: the session lives in the cache folder (`pass-session`), and Proton ends it two hours after its sign-in. A call that fails signs in again with the token and is made once more, so nothing prompts and nothing is typed. The log is read with `pass-cli agent monitor amanati` from the user's own session, or with no name from the token's (`PROTON_PASS_SESSION_DIR=~/.cache/amanati/pass-session pass-cli agent monitor`); a mail search adds a line each time himalaya asks for a mailbox's password, about thirty for a month's search.
 
-Renewing: a token expires (a year at most). Under thirty days from its end `doctor.ts` says so, and `setup.ts` then renews it and records the new day. By hand: `pass-cli agent renew amanati --expiration 1y` prints a new one and ends the old at once; store it as in step 3 and set `token_expires` to the day `pass-cli agent list` shows. `pass-cli agent delete amanati` revokes it. When Proton Pass takes no sign-in with the token, the script says so, with the command that renews it.
+Renewing: a token expires (a year at most). Under thirty days from its end `doctor.ts` says so, and `setup.ts` then renews it, keeps the new one in the keyring and records its day; a profile that read the old one by another command is pointed at the keyring. By hand: `pass-cli agent renew amanati --expiration 1y` prints a new one and ends the old at once; store it as in step 3 and set `token_expires` to the day `pass-cli agent list` shows. `pass-cli agent delete amanati` revokes it. When Proton Pass takes no sign-in with the token, the script says so, with the command that renews it.
 
 **The ceiling.** Whoever can run `token_command` can read that vault at any time; the log is the oversight, not a gate. Reading a one-time code prints the item's seed beside it (pass-cli's own output, in either session), so a token whose vault holds a login with a one-time code holds that login's second factor. To put a gate in front of the token, make `token_command` a command that asks first.
 
@@ -63,11 +63,11 @@ manager = "bitwarden"
 token_command = ["security", "find-generic-password", "-s", "amanati", "-a", "bitwarden-token", "-w"]
 ```
 
-`setup.ts add secrets --token y` makes no session. It prints the one keyring command, which asks for the session at its own prompt, so the session passes through no model; run again, it proves the session with one `bw status` and writes the key. It works before any other step, so a first run needs no export. There is no `token_expires`: a session has no day it ends on, and `doctor.ts` counts none down.
+`setup.ts add secrets --token y` makes no session. It prints the one keyring command, which takes the session off the clipboard on macOS and at its own prompt on Linux, so the session passes through no model; run again, it proves the session with one `bw status` and writes the key. It works before any other step, so a first run needs no export. There is no `token_expires`: a session has no day it ends on, and `doctor.ts` counts none down.
 
 **The ceiling.** Bitwarden scopes nothing for a person's account: a session opens every item of the account, to read and to write, and logs no read. It is ended by `bw lock`, by `bw logout`, and by the next `bw unlock`, which makes another (seen 13-12-2026). One session lives at a time, so a terminal of the user's own takes the kept one (`export BW_SESSION=$(security find-generic-password -s amanati -a bitwarden-token -w)`) instead of unlocking again. `doctor.ts` says when the kept one has ended; a new `bw unlock --raw`, stored by the same keyring command, replaces it. The listing `bw` prints holds each login's one-time seed: the scripts drop it at the read and ask `bw get totp` for a code, but whoever holds the session holds the seed.
 
-**What `bw` knows.** It answers from what it last fetched. A login stored in the app since is not there until `bw sync`, which the scripts run once a run when a title is not found. A password changed elsewhere is read as it was until a `bw sync` by hand.
+**What `bw` knows.** It answers from what it last fetched. A login stored in the app since is not there until `bw sync`, which the scripts run once a run when a title is not found, or two logins carry it. A password changed elsewhere is read as it was until a `bw sync` by hand.
 
 Seen on `bw` 2026.11.2 on Linux against a throwaway Vaultwarden server and a made-up account (13-12-2026, `tests/live/bitwarden.ts`), never against bitwarden.com or on a Mac. Not seen: a one-time code on bitwarden.com's free plan, a login an organisation shares, an item set to ask for the master password again.
 

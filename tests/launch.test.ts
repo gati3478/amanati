@@ -174,7 +174,8 @@ describe("started by bun's defaults", () => {
       const refused = run([process.execPath, "--config=/dev/null", SETUP, "show"], dir, envFor(tempDir())).err.includes("into this run");
       expect({ name, refused }).toEqual({ name, refused: read });
     }
-  });
+    // 52 starts of bun: five seconds, the runner's own limit, on a busy machine.
+  }, 30_000);
 
   test("a folder holding only files bun never reads (.env.example, .envrc), or a start with BUN_FLAGS, runs as usual", () => {
     const quiet = projectFolder({ env: [".env.example", ".envrc", ".env.staging"] });

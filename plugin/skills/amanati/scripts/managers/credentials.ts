@@ -71,6 +71,9 @@ export class CredentialError extends ParcelError {
   }
 }
 
+// The manager took no sign-in with the profile's token: of a token's failures, the one a new token mends.
+export class TokenRefused extends CredentialError {}
+
 // What secret.ts prints, on a line of its own, when the manager is locked: the mail driver finds
 // it in the mail client's failure, whichever manager it was.
 export const LOCKED_MARK = "amanati: the password manager is locked";
@@ -107,8 +110,12 @@ export interface SecretsProvider {
   field(secrets: Secrets, ref: string, field: Field, purpose: Purpose, item: Ran): Promise<Ran>;
   // `field` out of that call's output; "" when it holds none.
   value(field: Field, out: string): string;
-  // The logins the session reads whose address is at one of `sites`: their references, each once, in order.
-  findLogins(secrets: Secrets, sites: readonly string[], purpose: Purpose): Promise<string[]>;
+  // The logins the session reads whose address is at one of `sites`: their references, each once, in
+  // order.
+  findLogins(secrets: Secrets, sites: readonly string[], purpose: Purpose): Promise<Located[]>;
+  // Whether `ref`, not off a find, names more than one item of its vault; false for a vault the session
+  // does not list, which the read refuses. Absent where the read itself refuses such a title.
+  isShared?(secrets: Secrets, ref: string): Promise<boolean>;
   // A failed call's stderr read as the manager's own state, or null when it is something else.
   classify(err: string, token: boolean): Failure | null;
   // Why the manager does not answer, said whole, or null when it does. One probe.
@@ -152,6 +159,14 @@ const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCas
 export const namedIn = (names: readonly string[], name: string): string | undefined =>
   names.find((n) => n === name) ?? names.find((n) => same(n, name));
 
+// Whether more than one of `titles`, a vault's, is `title`.
+export const isTwice = (titles: readonly string[], title: string): boolean => titles.filter((t) => same(t, title)).length > 1;
+
+// A reference names its login by title, so one two items share names neither: whichever the manager
+// took would be used unsaid. The one meant keeps the title: renamed, it would leave the other's to be taken for it.
+export const namesTwo = (ref: string, manager: string, again = "run this again"): CredentialError =>
+  new CredentialError(`"${ref}" names more than one item: give all but the one meant another title in ${manager}, then ${again}`);
+
 // What a manager holds, as `refuseMoves` reads it: `item`, its word for a login; `parts`, a
 // reference's vault and title, and `refOf`, the reference they make; `own`, its vaults; `titles`,
 // what `vault` and each vault of `refs` holds, under the name the reference gives it.
@@ -166,7 +181,8 @@ type Holdings = {
 
 // D19: stops before any of `refs` is moved into `vault` where a title could then mean two logins. One
 // that is not in its own vault while `vault` holds its namesake is either a login that a run cut off
-// there has moved, or someone else's: only the user can tell, so it is never taken for moved.
+// there has moved, or someone else's: only the user can tell, so it is never taken for moved. Nor is
+// one of two logins its own vault holds under its title.
 export function refuseMoves(refs: readonly string[], vault: string, { name, item, parts, refOf, own, titles }: Holdings): void {
   for (const ref of refs) {
     const [from, title] = parts(ref);
@@ -174,6 +190,10 @@ export function refuseMoves(refs: readonly string[], vault: string, { name, item
       throw new CredentialError(
         `${name} lists no vault named "${from}", where the profile has "${ref}": write that vault's name in the profile, then run this again`,
       );
+    }
+
+    if (isTwice(titles.get(from)!, title)) {
+      throw namesTwo(ref, name);
     }
 
     const there = namedIn(titles.get(vault)!, title);
@@ -226,8 +246,21 @@ const under = (host: string, site: string): boolean => host === site || host.end
 // is at `shop.test`, `notshop.test` is not).
 export const atSite = (hosts: readonly string[], sites: readonly string[]): boolean => hosts.some((h) => sites.some((s) => under(h, s)));
 
-// What a find returns: the references found, each once, in order.
+// A login a find located. `shared`: its reference names another item too, whatever that one's site.
+export type Located = { ref: string; shared: boolean };
+
+// The references found, each once, in order.
 export const foundOnce = (refs: readonly string[]): string[] => [...new Set(refs)].sort((a, b) => a.localeCompare(b));
+
+// Of `held`, everything a session lists that a reference can name, a list for each vault: what is at
+// one of `sites`.
+export function locate(held: readonly (readonly { ref: string; hosts: string[] }[])[], sites: readonly string[]): Located[] {
+  const found = held.flatMap((vault) => {
+    const all = vault.map((l) => l.ref);
+    return foundOnce(vault.filter((l) => atSite(l.hosts, sites)).map((l) => l.ref)).map((ref) => ({ ref, shared: isTwice(all, ref) }));
+  });
+  return found.sort((a, b) => a.ref.localeCompare(b.ref));
+}
 
 // Why the item is not its use's own, or null when it is. Nothing the item holds is quoted.
 export function useProblem(source: Source, said: Identity): string | null {
@@ -250,8 +283,30 @@ export function useProblem(source: Source, said: Identity): string | null {
 
 // Where a token is kept, and what the user calls it. `read` prints the token (the profile's
 // token_command); `store` takes `stdin(token)` on its standard input, so the token is on no command
-// line; `type` asks for one at its own prompt with the echo off, for a token the user holds.
-export type Keyring = { name: string; read: string[]; store: string[]; stdin: (token: string) => string; type: string[] };
+// line; `byHand` says how the user puts in one they hold, shown nowhere. `fault` is why a failed
+// `read` could not be made, or null when it was and found no such item.
+export type Keyring = {
+  name: string;
+  read: string[];
+  store: string[];
+  stdin: (token: string) => string;
+  byHand: (what: string) => string;
+  fault: (ran: Ran) => string | null;
+};
+
+// `security`'s exit for an item that is not there (errSecItemNotFound, its last byte).
+const NO_SUCH_ITEM = 44;
+
+// Whether the keyring holds a token, by its `read`. One that cannot be read may hold one, and could
+// not keep a new one, which at Proton Pass ends the old: that stops here.
+export function holdsToken(kept: Keyring, ran: Ran): boolean {
+  const fault = ran.code === 0 ? null : kept.fault(ran);
+  if (fault !== null) {
+    throw new CredentialError(`${kept.name} cannot be read (${fault}): unlock it, or start it, then run this again`);
+  }
+
+  return ran.code === 0;
+}
 
 // The keyring of this machine for `manager`'s token, under `service`: the macOS login Keychain, or
 // libsecret's on Linux (GNOME Keyring, KWallet); null where neither tool is installed.
@@ -270,7 +325,11 @@ export function keyring(
       // `security -i` reads its command from standard input.
       store: ["security", "-i"],
       stdin: (token) => `${add.join(" ")} -l "${label}" -w "${token}"\n`,
-      type: ["security", ...add, "-w"],
+      // Asked for by `security` itself, a token would be cut to 128 characters. The clipboard is read
+      // when the command runs, so the token is copied after the command.
+      byHand: (what) =>
+        `paste \`printf '${add.join(" ")} -w "%s"\\n' "$(pbpaste)" | security -i\` in a terminal without running it, copy ${what}, press Return there`,
+      fault: (ran) => (ran.code === NO_SUCH_ITEM ? null : firstLine(ran.err) || `security exited ${ran.code}`),
     };
   }
 
@@ -282,7 +341,10 @@ export function keyring(
       store: ["secret-tool", "store", "--label", label, ...item],
       // secret-tool keeps every byte of its input: a newline would be part of the token.
       stdin: (token) => token,
-      type: ["secret-tool", "store", "--label", `${service}-${account}`, ...item],
+      byHand: (what) =>
+        `in a terminal run \`${["secret-tool", "store", "--label", `${service}-${account}`, ...item].join(" ")}\`, paste ${what} at its prompt`,
+      // No such item is exit 1 without a word of its own; an error is exit 1 too, with one.
+      fault: (ran) => /^secret-tool: .*/m.exec(ran.err)?.[0] ?? (ran.code === 1 ? null : `secret-tool exited ${ran.code}`),
     };
   }
 

@@ -36,22 +36,24 @@ const TOKEN_LISTING = JSON.stringify({
 
 // Proton Pass. With PROTON_PASS_SESSION_DIR it is the token's session: signed in only by `login`
 // with the token the last `agent create` or `renew` gave, reading only the vaults $STATE/token-vault
-// names, a line each: the one it was made on. A listing of another's logins is refused in pass-cli's
-// own words (seen 13-12-2026, pass-cli 2.8.1); its listing names no address, so a login is opened
+// names, a line each: the one it was made on, each listed as $STATE/titles-<vault>, else titles. A listing of another's logins, and a read there by title, are refused
+// in pass-cli's own words (seen 13-12-2026, pass-cli 2.8.1); its listing names no address, so a login is opened
 // by its id, $STATE/view-<id> else AT_SITE's.
 // Without, the user's own: locked while $STATE/locked exists; each login it holds is a folder
 // $STATE/pass/<vault>/<n>~<title> (`stored`), listed with its addresses (`full`) or by title alone
 // (`bare`), read whole (`view`), and moved to another vault, unless $STATE/unmoved-<title> exists.
 // Every call is logged with its session.
 // An item read whole by its title is the one a test put there; else the login of that vault and
-// title, and none is an error, as a move of none is; else, in a world that stored no login, ITEM.
+// title, and none is an error, as a move of none is; else, in a world that stored no login, ITEM,
+// though a listing of any vault there is empty.
+// Of two logins of one title each acts on one: which one pass-cli takes was never seen.
 export const PASS_CLI = `echo "pass-cli $* [\${PROTON_PASS_SESSION_DIR:+token}]" >> "$CALLS"
 S="$STATE"
 item() {
   all="$*"; v="\${all#*--vault-name }"; v="\${v%% --item-title*}"; t="\${all#*--item-title }"; t="\${t%% --output*}"
   if [ -f "$S/item" ]; then /bin/cat "$S/item"
   elif [ ! -d "$S/pass" ]; then echo '${ITEM}'
-  else for i in "$S/pass/$v"/*~"$t"; do [ -d "$i" ] || none; /bin/cat "$i/view"; done; fi
+  else for i in "$S/pass/$v"/*~"$t"; do [ -d "$i" ] || none; /bin/cat "$i/view"; break; done; fi
 }
 none() { echo "Error: No item found with title" >&2; exit 1; }
 listing() {
@@ -75,14 +77,17 @@ if [ -n "$PROTON_PASS_SESSION_DIR" ]; then
            echo "Error: Error in personal access token login flow" >&2; exit 1;;
   esac
   [ -f "$S/session" ] || { echo "Error: Error listing vaults" >&2; exit 1; }
+  [ -f "$S/down" ] && { echo "Error: 503 Service Unavailable" >&2; exit 1; }
   case "$*" in
     "vault list"*) list=""; while read -r v || [ -n "$v" ]; do list="$list\${list:+,}{\\"name\\":\\"$v\\"}"; done < "$S/token-vault"; echo "{\\"vaults\\":[$list]}";;
     "item list"*) reads=""; while read -r v || [ -n "$v" ]; do [ "$v" = "$3" ] && reads=y; done < "$S/token-vault"
                   [ -n "$reads" ] || { echo "Error: Error finding vault" >&2; exit 1; }
-                  if [ -f "$S/titles" ]; then /bin/cat "$S/titles"; else echo '${TOKEN_LISTING}'; fi;;
+                  if [ -f "$S/titles-$3" ]; then /bin/cat "$S/titles-$3"; elif [ -f "$S/titles" ]; then /bin/cat "$S/titles"; else echo '${TOKEN_LISTING}'; fi;;
     *"--item-title Missing"*) echo "Error: No item found with title" >&2; exit 1;;
     "item view"*"--item-id "*) byId "$@";;
-    "item view"*) item "$@";;
+    "item view"*) all="$*"; at="\${all#*--vault-name }"; at="\${at%% --item-title*}"
+                  reads=""; while read -r v || [ -n "$v" ]; do [ "$v" = "$at" ] && reads=y; done < "$S/token-vault"
+                  [ -n "$reads" ] || none; item "$@";;
     *) exit 1;;
   esac
   exit 0
@@ -90,8 +95,8 @@ fi
 [ -f "$S/locked" ] && { echo "Error: SessionLocked" >&2; exit 1; }
 case "$*" in
   "item view"*) item "$@"; exit 0;;
-  "item list"*) known=""; while read -r v; do [ "$v" = "$3" ] && known=y; done < "$S/vaults"
-                [ -n "$known" ] || { echo "Error: Error finding vault" >&2; exit 1; };;
+  "item list"*) known=""; [ ! -f "$S/vaults" ] || while read -r v; do [ "$v" = "$3" ] && known=y; done < "$S/vaults"
+                [ -n "$known" ] || [ ! -d "$S/pass" ] || { echo "Error: Error finding vault" >&2; exit 1; };;
 esac
 case "$*" in
   "item list"*"--show-secrets"*) listing "$3" full; exit 0;;
@@ -100,7 +105,7 @@ case "$*" in
                 t="\${all##*--item-title }"; t="\${t%% --to-vault-name*}"
                 [ -f "$S/unmoved-$t" ] && { echo "Error: Error moving item" >&2; exit 1; }
                 /bin/mkdir -p "$S/pass/$to"
-                for i in "$S/pass/$v"/*~"$t"; do [ -d "$i" ] || none; /bin/mv "$i" "$S/pass/$to/"; done; exit 0;;
+                for i in "$S/pass/$v"/*~"$t"; do [ -d "$i" ] || none; /bin/mv "$i" "$S/pass/$to/"; break; done; exit 0;;
 esac
 case "$1 $2" in
   "vault list") list=""; [ -f "$S/vaults" ] && while read -r v; do list="$list\${list:+,}{\\"name\\":\\"$v\\"}"; done < "$S/vaults"; echo "{\\"vaults\\":[$list]}";;
@@ -110,29 +115,44 @@ case "$1 $2" in
   "agent renew") echo "${RENEWED}" > "$S/token"; echo "PROTON_PASS_PERSONAL_ACCESS_TOKEN=${RENEWED}";;
   *) exit 1;;
 esac`;
-// The Keychain: \`security -i\` takes its command on standard input and keeps what follows -w.
+// The Keychain: \`security -i\` takes its command on standard input and keeps what follows -w; a -w
+// with nothing after it asks for the password and keeps 128 characters of what is typed (measured
+// 27-12-2026). An item stored is found under its own service and account; $STATE/keychain put there
+// by a test, under any. While $STATE/no-keyring exists it does not open, as over SSH.
 export const SECURITY = `echo "security $*" >> "$CALLS"
+[ -f "$STATE/no-keyring" ] && { echo "security: SecKeychainSearchCopyNext: User interaction is not allowed." >&2; exit 36; }
+none() { echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >&2; exit 44; }
 case "$1" in
-  -i) read -r line; t="\${line##*-w \\"}"; echo "\${t%\\"}" > "$STATE/keychain"; echo "\${line%% -w *}" >> "$CALLS";;
-  find-generic-password) [ -f "$STATE/keychain" ] || { echo "The specified item could not be found in the keychain." >&2; exit 44; }; /bin/cat "$STATE/keychain";;
+  -i) read -r line; t="\${line##*-w \\"}"; echo "\${t%\\"}" > "$STATE/keychain"; echo "\${line%% -w *}" >> "$CALLS"
+      s="\${line#* -s }"; a="\${line#* -a }"; echo "\${s%% *} \${a%% *}" > "$STATE/keychain-item";;
+  add-generic-password) read -r t; printf '%.128s\\n' "$t" > "$STATE/keychain"; echo "$4 $6" > "$STATE/keychain-item";;
+  find-generic-password) [ -f "$STATE/keychain" ] || none
+      [ ! -f "$STATE/keychain-item" ] || [ "$(/bin/cat "$STATE/keychain-item")" = "$3 $5" ] || none
+      /bin/cat "$STATE/keychain";;
 esac`;
-// libsecret's secret-tool, Linux's keyring: \`store\` keeps every byte of its standard input.
+// libsecret's secret-tool, Linux's keyring: \`store\` keeps every byte of its standard input. No
+// such item is exit 1 without a word; what it cannot do is exit 1 too, with a line of its own (its
+// source, read 27-12-2026), as while $STATE/no-keyring exists.
 export const SECRET_TOOL = `echo "secret-tool $*" >> "$CALLS"
+[ -f "$STATE/no-keyring" ] && { echo "secret-tool: Cannot autolaunch D-Bus without X11 \\$DISPLAY" >&2; exit 1; }
 case "$1" in
-  store) /bin/cat > "$STATE/keychain";;
-  lookup) [ -f "$STATE/keychain" ] || exit 1; /bin/cat "$STATE/keychain";;
+  store) /bin/cat > "$STATE/keychain"; echo "$5 $7" > "$STATE/keychain-item";;
+  lookup) [ -f "$STATE/keychain" ] || exit 1
+      [ ! -f "$STATE/keychain-item" ] || [ "$(/bin/cat "$STATE/keychain-item")" = "$3 $5" ] || exit 1
+      /bin/cat "$STATE/keychain";;
 esac`;
 // op under a service account: it answers only with the token in its environment.
 export const OP = `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
 [ "$OP_SERVICE_ACCOUNT_TOKEN" = "${TOKEN}" ] || { echo "[ERROR] not signed in" >&2; exit 1; }
 echo '[{"name":"Parcels"}]'`;
-// op in the user's own session, beside OP: each vault a folder of $STATE/op, each login a folder in
-// it holding its id, addresses and fields (\`opStored\`), printed as op 2.42.0 prints them (seen
+// op in the user's own session, beside OP: each vault a folder of $STATE/op, each login a folder
+// <n>~<title> in it holding its id, addresses and fields (\`opStored\`), printed as op 2.42.0 prints them (seen
 // 14-12-2026). \`item move\` takes the login out of its vault and puts it, with a new id, in the
 // destination, unless $STATE/op-unmoved-<title> exists. Signed out while $STATE/op-signed-out
 // exists, in op's own words; locked while $STATE/op-locked does, in the words of a dismissed
 // authorization prompt (op 2.44.0 under the Mac app, seen 22-12-2026). A vault and a login are told by
-// name, in any case, or by id (1Password's page on its references, 27-12-2026). Under a token it reads the vaults $STATE/op-token-vaults names, a line each (else
+// name, in any case, or by id (1Password's page on its references, 27-12-2026); a title two logins
+// of a vault share is refused, in words from memory. Under a token it reads the vaults $STATE/op-token-vaults names, a line each (else
 // Parcels), and no other. Every call is logged.
 export const OP_OWN = `echo "op $* [\${OP_SERVICE_ACCOUNT_TOKEN:+token}]" >> "$CALLS"
 if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then
@@ -160,8 +180,12 @@ vault() { printf '{"id":"vault-%s","name":"%s"}' "$1" "$1"; }
 low() { printf '%s' "$1" | /usr/bin/tr A-Z a-z; }
 vin() { for d in "$O"/*/; do n="\${d%/}"; n="\${n##*/}"; [ "$(low "$n")" = "$(low "$1")" ] || [ "vault-$n" = "$1" ] || continue; printf '%s' "$n"; return; done
   echo "[ERROR] 2026/12/27 10:00:00 \\"$1\\" isn't a vault in this account." >&2; return 1; }
-titled() { for d in "$O/$1"/*/; do n="\${d%/}"; n="\${n##*/}"; [ "$(/bin/cat "$d/id" 2>/dev/null)" = "$2" ] || [ "$(low "$n")" = "$(low "$2")" ] || continue; printf '%s' "$n"; return; done; printf '%s' "$2"; }
-entry() { printf '"id":"%s","title":"%s","vault":%s,"category":"LOGIN","urls":%s' "$(/bin/cat "$O/$1/$2/id")" "$2" "$(vault "$1")" "$(/bin/cat "$O/$1/$2/urls")"; }
+titled() { hit=""; for d in "$O/$1"/*/; do [ -d "$d" ] || continue; n="\${d%/}"; n="\${n##*/}"
+    [ "$(/bin/cat "$d/id")" = "$2" ] && { printf '%s' "$n"; return; }
+    [ "$(low "\${n#*~}")" = "$(low "$2")" ] || continue
+    [ -z "$hit" ] || { echo "[ERROR] 2026/12/27 10:00:00 More than one item matches \\"$2\\". Try again and specify the item by its ID:" >&2; return 1; }
+    hit="$n"; done; printf '%s' "\${hit:-$2}"; }
+entry() { printf '"id":"%s","title":"%s","vault":%s,"category":"LOGIN","urls":%s' "$(/bin/cat "$O/$1/$2/id")" "\${2#*~}" "$(vault "$1")" "$(/bin/cat "$O/$1/$2/urls")"; }
 case "$1 $2" in
   "vault list") s=""; for d in "$O"/*/; do [ -d "$d" ] || continue; v="\${d%/}"; s="$s\${s:+,}$(vault "\${v##*/}")"; done; echo "[$s]";;
   "vault create") /bin/mkdir "$O/$3" || exit 1; vault "$3";;
@@ -169,12 +193,12 @@ case "$1 $2" in
     for d in "$O"/*/*/; do [ -d "$d" ] || continue; t="\${d%/}"; v="\${t%/*}"; v="\${v##*/}"; t="\${t##*/}"
       [ -z "$V" ] || [ "$V" = "$v" ] || continue
       s="$s\${s:+,}{$(entry "$v" "$t")}"; done; echo "[$s]";;
-  "item get") V="$(vin "$(flag --vault "$@")")" || exit 1; t="$(titled "$V" "$3")"
+  "item get") V="$(vin "$(flag --vault "$@")")" || exit 1; t="$(titled "$V" "$3")" || exit 1
     [ -d "$O/$V/$t" ] || { echo "[ERROR] 2026/12/14 10:00:00 \\"$3\\" isn't an item in the \\"$V\\" vault." >&2; exit 1; }
     echo "{$(entry "$V" "$t"),\\"fields\\":$(/bin/cat "$O/$V/$t/fields")}";;
   "item move") from="$(vin "$(flag --current-vault "$@")")" && to="$(vin "$(flag --destination-vault "$@")")" || exit 1
     [ -f "$STATE/op-unmoved-$3" ] && { echo "[ERROR] 2026/12/14 10:00:00 invented: the item was not moved" >&2; echo "invented second line" >&2; exit 1; }
-    t="$(titled "$from" "$3")"
+    t="$(titled "$from" "$3")" || exit 1
     [ -d "$O/$from/$t" ] && [ -d "$O/$to" ] || { echo "[ERROR] 2026/12/14 10:00:00 \\"$3\\" isn't an item in the \\"$from\\" vault." >&2; exit 1; }
     /bin/mv "$O/$from/$t" "$O/$to/$t"; id="$(/bin/cat "$O/$to/$t/id")"; echo "moved-$id" > "$O/$to/$t/id";;
   *) exit 1;;
@@ -464,7 +488,7 @@ export function stored(w: World, ...logins: Stored[]): void {
 // else test@example.test, as its USERNAME field.
 export function opStored(w: World, ...logins: Stored[]): void {
   logins.forEach((l, i) => {
-    const at = join(w.state, "op", l.vault, l.title);
+    const at = join(w.state, "op", l.vault, `${i}~${l.title}`);
     mkdirSync(at, { recursive: true });
     writeFileSync(join(at, "id"), `${l.vault}-${i}`);
     writeFileSync(join(at, "urls"), JSON.stringify(l.urls.map((href, n) => ({ primary: n === 0, href }))));

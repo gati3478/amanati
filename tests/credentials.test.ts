@@ -333,6 +333,7 @@ describe("what setup reads of Proton Pass", () => {
     expect(agentIn(LISTING, "undated")).toEqual({ listed: true, expires: null });
     expect(agentIn(LISTING, "parcel")).toEqual({ listed: false, expires: null });
     expect(agentIn("", "parcels")).toEqual({ listed: false, expires: null });
+    expect(agentIn(LISTING, "")).toEqual({ listed: false, expires: null });
   });
 
   test("the token out of what agent create and renew print, in either form, and nothing around it", () => {
@@ -367,6 +368,32 @@ describe("where a token is kept", () => {
     });
     // secret-tool keeps every byte of its input: no newline goes in with the token.
     expect(linux.stdin("tok")).toBe("tok");
+    expect(linux.byHand("the token")).toBe(
+      "in a terminal run `secret-tool store --label parcels-1password-token service parcels account 1password-token`, paste the token at its prompt",
+    );
     expect(keyring("parcels", PROVIDERS["proton-pass"], has())).toBeNull();
+  });
+
+  test("a read that finds no item says there is no token; one the keyring could not make is an error, with its reason", async () => {
+    const { holdsToken, keyring } = await import("../plugin/skills/amanati/scripts/managers/credentials.ts");
+    const mac = keyring("parcels", PROVIDERS["proton-pass"], has("security"))!;
+    const linux = keyring("parcels", PROVIDERS["proton-pass"], has("secret-tool"))!;
+    const failed = (code: number, err: string) => ({ code, out: "", err });
+    expect(holdsToken(mac, { code: 0, out: "tok\n", err: "" })).toBe(true);
+    expect(
+      holdsToken(mac, failed(44, "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n")),
+    ).toBe(false);
+    expect(holdsToken(linux, failed(1, ""))).toBe(false);
+    // A library's own warning is no word of secret-tool's.
+    expect(holdsToken(linux, failed(1, "(process:12): dconf-WARNING **: invented\n"))).toBe(false);
+    const refused = (name: string, why: string): string => `${name} cannot be read (${why}): unlock it, or start it, then run this again`;
+    expect(() => holdsToken(mac, failed(36, "security: User interaction is not allowed.\nmore"))).toThrow(
+      refused("the Keychain", "security: User interaction is not allowed."),
+    );
+    expect(() => holdsToken(mac, failed(1, ""))).toThrow(refused("the Keychain", "security exited 1"));
+    expect(() => holdsToken(linux, failed(1, "(process:12): dconf-WARNING **: invented\nsecret-tool: no bus\n"))).toThrow(
+      refused("the keyring", "secret-tool: no bus"),
+    );
+    expect(() => holdsToken(linux, failed(127, ""))).toThrow(refused("the keyring", "secret-tool exited 127"));
   });
 });

@@ -290,7 +290,7 @@ esac`;
     const r = await sealed(`await readSecret(${SOURCE}, "password", { forwarder: "boxette" });`, bins(PASS, `echo "${other}"`));
     expect(r.code).toBe(1);
     expect(r.err).toMatch(
-      /CredentialError: Proton Pass took no sign-in with the token \(expired, revoked, or no network\): Error: Error in personal access token login flow <token>/,
+      /TokenRefused: Proton Pass took no sign-in with the token \(expired, revoked, or no network\): Error: Error in personal access token login flow <token>/,
     );
     expect(r.err).toContain("`setup.ts add secrets --renew y` renews it");
   });
