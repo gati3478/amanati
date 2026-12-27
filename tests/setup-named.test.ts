@@ -856,7 +856,7 @@ describe("add secrets, on a profile that has a token", () => {
     };
     // The keyring's prompt refused once, then answered.
     const unlockedSince = (w: World): void => {
-      const security = join(w.dir, process.platform === "darwin" ? "security" : "secret-tool");
+      const security = join(w.dir, "security");
       const once = '[ -f "$STATE/asked" ] || { : > "$STATE/asked"; exit 0; }';
       writeFileSync(security, readFileSync(security, "utf8").replace("\n", `\n${once}\n`));
     };
@@ -955,7 +955,7 @@ describe("add secrets, on a profile that has a token", () => {
     expect(text(w)).toBe(before);
 
     // A vault named as a word of the keyring's own command is told from the item all the same.
-    const word = process.platform === "darwin" ? "Security" : "Service";
+    const word = "Security";
     put(w, "agents", `- [id1]: parcels (expires: ${EXPIRES})\n- [id2]: ${word.toLowerCase()} (expires: 2027-09-09)\n`);
     const asWord = await named(w, ["add", "secrets", "--vault", word, "--renew", "y"]);
     expect([asWord.code, asWord.err]).toEqual([1, expect.stringContaining('the profile reads the token of the agent "parcels", not of')]);
