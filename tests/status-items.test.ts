@@ -414,7 +414,7 @@ describe("parcel items", () => {
   test("a parcel past its stage's age is stuck; one within it is not", () => {
     expect(items([view(5, { stage: "expected", since: "2026-10-20" })])).toContainEqual([
       "stuck",
-      "a.com: expected for 28 days (since 20 Oct): has the shop shipped it?",
+      "a.com: expected for 28 days (since 20 Oct): ask the shop where it is",
     ]);
     expect(items([view(6, { stage: "expected", since: "2026-11-10" })])).toEqual([]);
     // Exactly the stage's age (21 days) is not yet stuck.
@@ -432,7 +432,7 @@ describe("parcel items", () => {
       items([view(9, { forwarder: "camex", stage, ...over })], new Map([["camex:9", day]]));
     expect([on("expected", EXPECTED_21!), on("warehouse", WAREHOUSE_28!), on("transit", "2026-01-01")]).toEqual([[], [], []]);
     expect(on("expected", EXPECTED_22!)).toEqual([
-      ["stuck", "a.com: on record for 22 days (since 26 Oct) and still expected: has the shop shipped it?"],
+      ["stuck", "a.com: on record for 22 days (since 26 Oct) and still expected: ask the shop where it is"],
     ]);
     expect(on("warehouse", WAREHOUSE_29!)).toEqual([
       ["stuck", "a.com: on record for 29 days (since 19 Oct) and still at the forwarder's warehouse: ask the forwarder"],
@@ -559,6 +559,19 @@ test("parcels of one shop at two of a forwarder's warehouses never share a fligh
   expect(nearLineItems([view(4, { stage: "expected", declared: 7_200, currency: "GBP" })], line).map((i) => i.text)).toEqual([
     "288.00 GEL today is within 5% of 300; customs uses the NBG rate of the arrival day",
   ]);
+});
+
+// Seen 28-12-2026 on made-up parcels: two forwarders that number theirs alike had one group between
+// them, and each was told the sum of whichever came last.
+test("two forwarders' parcels of one shop, numbered alike, are two groups, each summed from its own", () => {
+  const line = { limitGel: 300, rates: { USD: 2.7, EUR: 3 } };
+  const at = (id: number, forwarder: string, declared: number) =>
+    view(id, { forwarder, stage: "warehouse", declared, currency: forwarder === "camex" ? "EUR" : "USD", splitFlights: false });
+  const boxette = [at(2, "boxette", 6_000), at(3, "boxette", 7_000)];
+  const camex = [at(2, "camex", 8_000), at(3, "camex", 9_000)];
+  const said = (views: ParcelView[]) => nearLineItems(views, line).map((i) => [i.of?.forwarder, i.of?.parcel, i.text]);
+  expect(said([...boxette, ...camex])).toEqual([...said(boxette), ...said(camex)]);
+  expect(said([...boxette, ...camex])).toHaveLength(2);
 });
 
 test("a parcel of no origin between a gb and an eu parcel of one shop is no warning when only all three would reach the line", () => {

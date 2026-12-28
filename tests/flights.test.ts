@@ -61,15 +61,27 @@ describe("arrivalRecord", () => {
     });
   });
 
-  test("the window ends on the expected day: a record of late landings moves neither end past it", () => {
+  // Seen 28-12-2026: "2 Jan, likely 2 Jan" over a record of 17 %.
+  test("the window ends on the expected day; a record most of which came after it says no day is likely", () => {
+    const [lane] = lanes(
+      [...landed([-2, -1, 1, 1, 1, 2, 2, 3, 1, 2]), view(99, { stage: "transit", since: "2026-11-19", eta: "2026-11-30" })],
+      "2026-11-20",
+    );
+    expect(lane).toMatchObject({ earliest: "2026-11-29", likely: null, expected: "2026-11-30", state: "due", inside: 20 });
     expect(arrivalRecord(parcelLandings(landed([1, 2, 3, 1, 2, 3, 1, 2, 3, 5])))).toEqual({
       basis: 10,
       early: 0,
-      likely: 0,
+      likely: null,
       inside: 0,
       unstated: 0,
       of: "parcel",
     });
+  });
+
+  // Seen 28-12-2026: "by 2 Jan" over a record of 20 %, where 30 % had landed by the expected day.
+  test("where only one day is given, what came before it was within it too", () => {
+    // Two of ten early, so the window is the expected day alone: the two are not counted against it.
+    expect(arrivalRecord(parcelLandings(landed([-3, 0, 1, 1, 2, 2, 1, 3, 1, 2])))).toMatchObject({ early: 0, inside: 20 });
   });
 
   test("the share inside is rounded to the nearest whole percent", () => {
@@ -126,7 +138,7 @@ describe("arrivalRecord", () => {
       basis: 12,
       early: 0,
       likely: 0,
-      inside: 0,
+      inside: 8,
       unstated: 11,
       of: "flight",
     });
@@ -172,6 +184,7 @@ describe("lanes", () => {
     expect(l).toEqual({
       key: "boxette||2026-11-19|2026-11-30",
       forwarder: "boxette",
+      ahead: false,
       origin: null,
       flew: "2026-11-19",
       parcels: 1,
@@ -212,6 +225,8 @@ describe("lanes", () => {
       recordOf: null,
     });
     expect(lanes([flying(1, { eta: TODAY })], TODAY)[0]!.state).toBe("due-today");
+    // A forwarder may date a flight ahead: it has flown no days yet, not minus one.
+    expect(lanes([flying(1, { eta: undefined, since: "2026-11-30" })], TODAY)[0]).toMatchObject({ state: "open", days: 0 });
   });
 
   test("no expected day: open, counting the days since the flight; no flight day either: unknown", () => {

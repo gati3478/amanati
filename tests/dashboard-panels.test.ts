@@ -17,10 +17,10 @@ const PANEL = [
 ].join("\n");
 
 describe("the page's slot for panels", () => {
-  test("the shipped page has the one slot, between the parcels and the fold, and one script", () => {
+  test("the shipped page has the one slot, after customs and before the orders not shipped, and one script", () => {
     expect(source.split(PANEL_SLOT).length).toBe(2);
-    expect(source.indexOf('id="parcels"')).toBeLessThan(source.indexOf(PANEL_SLOT));
-    expect(source.indexOf(PANEL_SLOT)).toBeLessThan(source.indexOf('id="rules"'));
+    expect(source.indexOf('id="customs"')).toBeLessThan(source.indexOf(PANEL_SLOT));
+    expect(source.indexOf(PANEL_SLOT)).toBeLessThan(source.indexOf('id="ordered"'));
     expect(source.match(/<script>/g)).toEqual(["<script>"]);
   });
 
@@ -32,9 +32,9 @@ describe("the page's slot for panels", () => {
     const page = withPanels(source, [PANEL]);
     expect(page).not.toContain(PANEL_SLOT);
     expect(page.match(/<script>/g)).toEqual(["<script>"]);
-    expect(page.indexOf('id="demo"')).toBeGreaterThan(page.indexOf('id="parcels"'));
-    expect(page.indexOf('id="demo"')).toBeLessThan(page.indexOf('id="rules"'));
-    expect(page.indexOf('dash.draw("demo"')).toBeGreaterThan(page.indexOf('dash.draw("parcels"'));
+    expect(page.indexOf('id="demo"')).toBeGreaterThan(page.indexOf('id="customs"'));
+    expect(page.indexOf('id="demo"')).toBeLessThan(page.indexOf('id="ordered"'));
+    expect(page.indexOf('dash.draw("demo"')).toBeGreaterThan(page.indexOf('dash.draw("theme"'));
     expect(loadPage(page).declared.drawings).toContain("demo");
   });
 
@@ -43,11 +43,19 @@ describe("the page's slot for panels", () => {
     expect(mountPage(datasets, {}, withPanels(source, [PANEL])).text("#demo p")).toEqual(["Demo of 1"]);
   });
 
+  // A replacement string would read them as places in the page (28-12-2026, a planted fault).
+  test("a panel's own dollar signs are its text", () => {
+    const priced = PANEL.replace("Demo of", () => "$& $1 $$ of").replace("<h2>Demo", () => "<h2>$` $'");
+    const page = withPanels(source, [priced]);
+    expect(page).toContain("$& $1 $$ of");
+    expect(page).toContain("<h2>$` $'</h2>");
+  });
+
   test("several panels stand in the order given", () => {
-    const second = PANEL.replaceAll("demo", "other");
+    const second = PANEL.replaceAll("demo", "later");
     const page = withPanels(source, [PANEL, second]);
-    expect(page.indexOf('id="demo"')).toBeLessThan(page.indexOf('id="other"'));
-    expect(page.indexOf('dash.draw("demo"')).toBeLessThan(page.indexOf('dash.draw("other"'));
+    expect(page.indexOf('id="demo"')).toBeLessThan(page.indexOf('id="later"'));
+    expect(page.indexOf('dash.draw("demo"')).toBeLessThan(page.indexOf('dash.draw("later"'));
   });
 
   test("a panel with two scripts, or a page with no slot, is refused by name", () => {

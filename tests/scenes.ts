@@ -1,5 +1,5 @@
-// scenes.ts — the dashboard's stand-in days: what the export is handed on a busy day, with one
-// parcel, and with none. Every shop, order and code here is made up. The page's tests run its
+// scenes.ts — the dashboard's stand-in days: what the export is handed on a busy day, on an
+// evening with one thing to pick up and many orders not shipped, with thirty parcels, with one, and with none. Every shop, order and code here is made up. The page's tests run its
 // views on the rows the export builds from these, and tests/live/render-page.ts draws them.
 
 import type { Line300 } from "../plugin/skills/amanati/scripts/core/customs.ts";
@@ -8,7 +8,7 @@ import { NO_EXTRAS, type DashboardInput, type Extras } from "../plugin/skills/am
 import type { LedgerEntry } from "../plugin/skills/amanati/scripts/ledger/ledger-format.ts";
 import type { Landing, ParcelView } from "../plugin/skills/amanati/scripts/core/parcel.ts";
 
-export const SCENES = ["busy", "one", "empty"] as const;
+export const SCENES = ["busy", "evening", "many", "one", "empty"] as const;
 export type SceneName = (typeof SCENES)[number];
 
 const DAY_MS = 86_400_000;
@@ -89,14 +89,9 @@ export const monthsFrom = (at: string): Extras["months"] => {
     const m = new Date(Date.UTC(year!, month! - 1 + n, 1));
     const imports = n === 0 ? 8091.93 : n === 1 ? 3088.36 : 1009.94 + (n % 3) * 180;
     const [vat, freight] = [n === 0 ? 370.44 : 113.23, n === 0 ? 1074.65 : 135.15 + (n % 4) * 60];
-    return {
-      month: m.toISOString().slice(0, 7),
-      imports,
-      vat,
-      freight,
-      total: Math.round((imports + vat + freight) * 100) / 100,
-      owed: n === 0 ? 2140.5 : null,
-    };
+    const total = Math.round((imports + vat + freight) * 100) / 100;
+    // The month under way has most of its parcels paid; a later one owes them and all else in it.
+    return { month: m.toISOString().slice(0, 7), imports, vat, freight, total, owed: n === 0 ? 2140.5 : total + 3200 };
   });
 };
 export const withMonths = (at: string): Extras => ({
@@ -127,6 +122,81 @@ export function scene(name: SceneName, at: string, extras: Extras = NO_EXTRAS): 
           ["Tote bag", 2, 1578],
         ]),
       ]),
+      mail: fresh,
+    };
+  }
+
+  const mailed = (order: string, subject: string, ago: number) => ({
+    order,
+    from: `orders@${order.split(" #")[0]}`,
+    fromName: order.split(" #")[0]!,
+    subject,
+    date: `${day(-ago)}T09:00:00Z`,
+    account: "main",
+  });
+  if (name === "evening") {
+    const comics = view({
+      forwarder: "camex",
+      id: 7711,
+      shop: "press.example",
+      stage: "arrived",
+      declared: 4100,
+      currency: "GBP",
+      since: day(-2),
+      freightPaid: true,
+      readyForPickup: true,
+      origin: "gb",
+    });
+    const shirts = Array.from({ length: 5 }, (_, n) =>
+      view({
+        id: 5100 + n,
+        shop: "ink.example",
+        stage: n < 4 ? "warehouse" : "expected",
+        declared: 2280 + n * 20,
+        since: n < 4 ? day(-3) : null,
+      }),
+    );
+    const boots = view({ id: 5200, shop: "boots.example", stage: "transit", declared: 8900, since: day(-3), eta: day(8) });
+    const cables = view({ id: 5201, shop: "etsy.com", stage: "transit", declared: 1200, since: day(-3), eta: day(8) });
+    const things = ["Desk lamp", "Pocket notebook", "Vinyl brush", "Wool socks", "Field jacket", "Enamel mug", "Card sleeves"];
+    const waiting = Array.from({ length: 14 }, (_, n) => `shop${n + 1}.example #70000${n + 10}`);
+    return {
+      ...base,
+      parcels: [comics, ...shirts, boots, cables, ...landed(day)],
+      ledger: new Map([
+        entry(comics, at, [
+          ["Comic, issue 12", 1, 2900],
+          ["Art print", 1, 1200],
+        ]),
+        ...shirts.map((p, n) => entry(p, at, [[`T-shirt, print ${n + 1}`, 1, p.declared!]])),
+        entry(boots, at, [["Winter boots", 1, 8900]]),
+      ]),
+      mail: { at: fresh.at, unfiled: waiting.map((order, n) => mailed(order, "Order confirmed", 2 + n * 4)) },
+      extras: {
+        ...extras,
+        names: new Map(waiting.slice(0, 9).map((order, n) => [order, { name: things[n % things.length]!, others: n % 3 }])),
+      },
+    };
+  }
+
+  if (name === "many") {
+    const places = ["arrived", "transit", "transit", "warehouse", "expected"] as const;
+    const parcels = Array.from({ length: 30 }, (_, n) => {
+      const stage = places[n % places.length]!;
+      return view({
+        id: 6000 + n,
+        shop: `shop${n + 1}.example`,
+        stage,
+        declared: 2100 + ((n * 791) % 9000),
+        since: stage === "expected" ? null : day(-(1 + (n % 4))),
+        ...(stage === "transit" ? { eta: day(n % 10 < 6 ? 6 : 9) } : {}),
+        freightPaid: true,
+      });
+    });
+    return {
+      ...base,
+      parcels: [...parcels, ...landed(day)],
+      ledger: new Map(parcels.map((p, n) => entry(p, at, [[`Thing ${n + 1}, a name of the usual length`, 1, p.declared!]]))),
       mail: fresh,
     };
   }
@@ -183,14 +253,6 @@ export function scene(name: SceneName, at: string, extras: Extras = NO_EXTRAS): 
   const keys = view({ id: 992, shop: "keycaps.example", stage: "expected", declared: 4505, since: day(-3), track: track(1992) });
   const pins = view({ forwarder: "usa2georgia", id: 6666, shop: "pins.example", stage: "expected", notDeclared: true });
   const parcels: ParcelView[] = [moma, books, scents, lucky, coat, lens, vinyl, zines, crystals, hoodie, cap, keys, pins, ...landed(day)];
-  const mailed = (order: string, subject: string, ago: number) => ({
-    order,
-    from: `orders@${order.split(" #")[0]}`,
-    fromName: order.split(" #")[0]!,
-    subject,
-    date: `${day(-ago)}T09:00:00Z`,
-    account: "main",
-  });
   return {
     ...base,
     parcels,

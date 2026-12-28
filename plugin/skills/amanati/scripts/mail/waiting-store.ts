@@ -21,7 +21,7 @@ const isStoredMail = (v: unknown): v is StoredMail =>
   isObject(v) &&
   (v.at === null || typeof v.at === "string") &&
   areUnfiledOrders(v.unfiled) &&
-  v.unfiled.every((u) => ORDER_NAME.test(u.order));
+  v.unfiled.every((u) => ORDER_NAME.test(u.order) && (u.name === undefined || typeof u.name === "string"));
 
 function parsed(path: string): unknown {
   try {

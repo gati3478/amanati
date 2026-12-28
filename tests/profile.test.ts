@@ -150,7 +150,9 @@ describe("parseProfile", () => {
     expect(withLook("profile-proton.toml").dashboardLook).toBe(join(FIXTURES, "profile-proton.toml"));
     expect(withLook("gruvbox-hard").dashboardOffer).toBe(true);
     expect(parseProfile(proton, FIXTURES).dashboardLook).toBeNull();
-    expect(() => withLook("solarized")).toThrow(/dashboard\.look: no look named solarized \(shipped: gruvbox-hard\), and no file at /);
+    expect(() => withLook("solarized")).toThrow(
+      /dashboard\.look: no look named solarized \(shipped: console, gruvbox-hard\), and no file at /,
+    );
   });
 
   test("with no [browser] chromium, Chromium is looked for where this system keeps it", () => {

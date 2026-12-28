@@ -175,6 +175,7 @@ describe("an add-on's part of the dashboard", () => {
     where: new Map(),
     months: [{ month: "2026-11", imports: 50, vat: 0, freight: 5, total: 55, owed: null }],
     todo: (labelOf) => [{ kind: "answer", tier: "you", label: labelOf.get("far:4") ?? null, text: "which month?" }],
+    names: new Map([["store.example.org #A1", { name: "Lamp", others: 0 }]]),
     inputs: { lines: ["Notes"], months: ["Notes"], todo: ["Notes"] },
   };
 
@@ -183,7 +184,7 @@ describe("an add-on's part of the dashboard", () => {
     expect(d.parcels.rows[0]!.label).toBe("Example …4321");
     expect(d.months.rows).toEqual(notes.months);
     expect(d.todo.rows.map((r) => [r.kind, r.tier, r.label, r.text])).toEqual([
-      ["answer", "you", "Example …4321", "which month?"],
+      ["answer", "you", "Far parcel 4", "which month?"],
       ["ledger-gap", "yes", "Example …4321", "no order on record"],
       ["stale", "yes", null, "Order mail has never been searched"],
     ]);
@@ -211,6 +212,10 @@ describe("an add-on's part of the dashboard", () => {
         ["store.example.org", "Other"],
         ["b.example", "B"],
       ]),
+      names: new Map([
+        ["store.example.org #A1", { name: "Other", others: 1 }],
+        ["b.example #B1", { name: "Mug", others: 0 }],
+      ]),
       months: [{ month: "2026-12", imports: 1, vat: 0, freight: 0, total: 1, owed: null }],
       todo: () => [{ kind: "sync", tier: "yes", label: null, text: "1 change to write" }],
       inputs: { lines: [], months: ["Other"], todo: [] },
@@ -222,8 +227,15 @@ describe("an add-on's part of the dashboard", () => {
         ["b.example", "B"],
       ]),
     );
+    expect([...merged.names!].toSorted()).toEqual([
+      ["b.example #B1", { name: "Mug", others: 0 }],
+      ["store.example.org #A1", { name: "Lamp", others: 0 }],
+    ]);
+    // An add-on written before there were names has none.
+    const { names: _, ...before } = other;
+    expect([...mergeExtras([before]).names!]).toEqual([]);
     expect(merged.months.map((m) => m.month)).toEqual(["2026-11", "2026-12"]);
-    expect(merged.todo(new Map()).map((r) => r.kind)).toEqual(["answer", "sync"]);
+    expect(merged.todo(new Map(), new Map()).map((r) => r.kind)).toEqual(["answer", "sync"]);
     expect(merged.inputs.months).toEqual(["Notes", "Other"]);
     expect(mergeExtras([])).toMatchObject({ months: [], inputs: { lines: [], months: [], todo: [] } });
   });

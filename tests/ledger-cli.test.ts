@@ -310,6 +310,41 @@ describe("ledger.ts wait", () => {
     expect(JSON.parse(readFileSync(listOf(t.dir), "utf8")).at).toBe(at);
   });
 
+  test("--name says what an order is, for the dashboard: on a new one, on one a mail raised, and again to correct it", async () => {
+    const t = setup(both);
+    searched(t.dir, [mailed]);
+    const names = (): unknown[] =>
+      JSON.parse(readFileSync(listOf(t.dir), "utf8")).unfiled.map((o: object) => [o].map((x) => (x as { name?: string }).name)[0]);
+    const say = async (target: string, name: string): Promise<string> => {
+      const r = await t.run("ledger.ts", ["wait", target, "--name", name], t.rates);
+      expect([r.code, r.err]).toEqual([0, ""]);
+      return r.out;
+    };
+    expect(await say("brandname.example #5150", "Two zines")).toBe(
+      'status waits on brandname.example #5150 until it is filed or dismissed, as "Two zines"\n',
+    );
+    // The shop's own site names the order its mail host raised.
+    expect(await say("shop.example #AB1001", " Brass  lamp ")).toBe('status waits on shop.example #AB1001 already, as "Brass lamp"\n');
+    expect(names()).toEqual(["Brass lamp", "Two zines"]);
+    expect((await t.run("status.ts", [], t.rates)).code).toBe(0);
+    await say("shop.example #AB1001", "Desk lamp");
+    expect(names()).toEqual(["Desk lamp", "Two zines"]);
+    // Naming alone writes the page anew where there is one.
+    expect(readFileSync(join(t.dir, ".cache", "amanati", "dashboard", "dashboard.json"), "utf8")).toContain('"name":"Desk lamp"');
+
+    const blank = await t.run("ledger.ts", ["wait", "shop.example #AB1001", "--name", " "]);
+    expect([blank.code, blank.err]).toEqual([1, "ledger: --name needs a few words that say what the order is\n"]);
+    expect(names()).toEqual(["Desk lamp", "Two zines"]);
+  });
+
+  test("a list whose order has a name that is no text is not read, and not written over", async () => {
+    const t = setup(both);
+    searched(t.dir, [{ ...mailed, name: 7 }]);
+    const r = await t.run("ledger.ts", ["wait", "shop.example #AB1002"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("cannot be read as the orders status waits on");
+  });
+
   test("with no mail searched yet, status shows it and still says that mail never was", async () => {
     const t = setup(both);
     expect((await t.run("ledger.ts", ["wait", "shop.example #AB1001"])).code).toBe(0);

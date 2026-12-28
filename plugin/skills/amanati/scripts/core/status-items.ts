@@ -264,15 +264,21 @@ const numbered = (v: ParcelView): string => {
 
 // "a.com …2075": the shop and the track code's last four digits. `named` gives a shop's host a
 // better name where one is known (the dashboard's: an add-on's label); never a guessed one.
-export const parcelLabel = (v: ParcelView, named: (host: string) => string | undefined = () => undefined): string => {
+type ShopNames = (host: string) => string | undefined;
+
+export const parcelShop = (v: ParcelView, named: ShopNames = () => undefined): string | null => {
   const host = shopHost(v.shop);
+  return named(host) ?? (spoken(host, SHOP_MAX) || null);
+};
+
+export const parcelLabel = (v: ParcelView, named?: ShopNames): string => {
   const suffix = v.track ? trackSuffix(v.track) : null;
-  const shop = named(host) ?? (spoken(host, SHOP_MAX) || `parcel ${v.id}`);
+  const shop = parcelShop(v, named) ?? `parcel ${v.id}`;
   return suffix ? `${shop} …${suffix}` : shop;
 };
 const label: Namer = (v) => parcelLabel(v);
 
-const WAITING_ON: Readonly<Record<string, string>> = { expected: "has the shop shipped it?", warehouse: "ask the forwarder" };
+const WAITING_ON: Readonly<Record<string, string>> = { expected: "ask the shop where it is", warehouse: "ask the forwarder" };
 const WHERE: Readonly<Record<string, string>> = { expected: "expected", warehouse: "at the forwarder's warehouse" };
 
 // `recorded`: the day each parcel was first in the ledger, by its id there. `name_` names a parcel:
@@ -344,8 +350,16 @@ export const mailDay = (day: string): string => `mail of ${shortDay(day)}`;
 const VIA = / via .*$/i;
 const LAST_DAY = Date.parse("9999-12-31");
 
+// The shop an order is from: its own site, or through a relay the sender's display name; null where
+// that name is an address, which names no shop.
+export function orderShop(u: UnfiledOrder): string | null {
+  const host = u.order.split(" #")[0]!;
+  return isMailRelay(host) ? (u.fromName.includes("@") ? "" : spoken(u.fromName.replace(VIA, ""), SHOP_MAX)) || null : siteOf(host);
+}
+
 export function unfiledItem(u: UnfiledOrder): Item {
   const [host, id] = u.order.split(" #");
+  const shop = orderShop(u);
   const subject = plain(u.subject, SHOWN_SUBJECT_MAX);
   const shipped = saysShipped(u.subject);
   const when = shipped ? "" : " when it ships";
@@ -359,14 +373,12 @@ export function unfiledItem(u: UnfiledOrder): Item {
     since,
   });
   if (!isMailRelay(host!)) {
-    const order = `${siteOf(host!)} #${id}`;
+    const order = `${shop} #${id}`;
     return item(order, `file it${when}, or \`ledger.ts dismiss "${order}" --reason …\``);
   }
 
-  // A sender whose display name is its address names no shop.
-  const shop = (u.fromName.includes("@") ? "" : spoken(u.fromName.replace(VIA, ""), SHOP_MAX)) || "the shop";
   return item(
-    `${shop} #${id} (via ${host})`,
+    `${shop ?? "the shop"} #${id} (via ${host})`,
     `file it under the shop's own site${shipped ? ", which its invoice names" : when}, or \`ledger.ts dismiss "<that site> #${id}" --reason …\``,
   );
 }
@@ -426,7 +438,7 @@ export function nearLineItems(views: ParcelView[], line: Line300, name: Namer = 
       v,
       waiting.filter((x) => shopBrand(x.shop) === shopBrand(v.shop)),
     )) {
-      groups.set(g.map((x) => x.id).join(","), g);
+      groups.set(g.map((x) => ledgerId(x.forwarder, x.id)).join(","), g);
     }
   }
 
@@ -434,7 +446,7 @@ export function nearLineItems(views: ParcelView[], line: Line300, name: Namer = 
   return waiting.flatMap((v) => {
     const near = nearLimitWarning(v.declared!, v.currency, line);
     const together = shared
-      .filter((g) => Math.min(...g.map((x) => x.id)) === v.id)
+      .filter((g) => g.includes(v) && Math.min(...g.map((x) => x.id)) === v.id)
       .flatMap((g) => neighbourWarnings(v.shop ?? "", v.declared!, v.currency, v.splitFlights, line, neighboursOf(g), v.id));
     return [...(near ? [near] : []), ...together].map(
       (w): Item => ({

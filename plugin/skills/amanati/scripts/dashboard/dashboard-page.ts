@@ -161,18 +161,19 @@ const rule = (selector: string, tokens: Record<string, string>): string =>
 // in from outside.
 const POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 const FRAME = [
-  'html{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}',
+  'html{color-scheme:dark}:root[data-theme="light"]{color-scheme:light}',
   "body{margin:0;padding:24px 16px 48px;background:var(--color-bg);color:var(--color-fg);font:var(--cds-font-size-body)/1.45 var(--font-anthropic-sans);-webkit-text-size-adjust:100%}",
   "#dash-root{position:relative;max-width:1180px;margin:0 auto}",
+  "@media print{body{padding-bottom:0}}", // else paper ends on a blank page
   "[hidden]{display:none!important}",
   ".dash-skeleton{color:transparent}",
   "#dash-error{color:var(--color-bad)}",
 ].join("");
 
 // The switch between light and dark is the page's own (dashboard/index.html, its "theme" drawing),
-// which keeps the reader's choice under this key. The frame applies a kept choice before the page
-// is drawn, so it is the first theme painted. A browser may refuse a local file its storage: the
-// switch then works for the visit.
+// which keeps the reader's choice under this key: dark until they choose. The frame applies a kept
+// choice before the page is drawn, so it is the first theme painted. A browser may refuse a local
+// file its storage: the switch then works for the visit.
 const THEME_KEY = "parcel-dashboard-theme";
 const KEPT_THEME = `(() => {
   try {
@@ -181,7 +182,7 @@ const KEPT_THEME = `(() => {
   } catch {}
 })();`;
 
-// Where an add-on's panel stands in the page: after the parcels, before the fold.
+// Where an add-on's panel stands in the page: after customs, before the orders not shipped.
 export const PANEL_SLOT = "<!-- panels -->";
 const SCRIPT = /<script>([\s\S]*?)<\/script>/g;
 const SCRIPT_END = "</script>";
@@ -213,8 +214,7 @@ const inline = (value: unknown): string => JSON.stringify(value).replace(/</g, "
 
 export function localPage(source: string, look: Look, runtime: string, datasets: unknown): string {
   const colours = look.light.charts.map((_, n) => `var(--dash-chart-${n})`);
-  const dark = themed(look.dark);
-  const style = `${rule(":root", { ...shared(look), ...themed(look.light) })}@media (prefers-color-scheme: dark){${rule(':root:not([data-theme="light"])', dark)}}${rule(':root[data-theme="dark"]', dark)}${FRAME}`;
+  const style = `${rule(":root", { ...shared(look), ...themed(look.dark) })}${rule(':root[data-theme="light"]', themed(look.light))}${FRAME}`;
   return [
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`,
     `<meta http-equiv="Content-Security-Policy" content="${POLICY}"><title>Parcels</title><style>${style}</style></head><body>`,

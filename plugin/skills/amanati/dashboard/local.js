@@ -6,8 +6,8 @@ window.localDash = (answer, colors) => {
   const calcs = {};
   const draws = [];
   const listeners = [];
-  // Status, a filing and a refresh rewrite this file: shown again, the page reads it again. No timer,
-  // so a tab left in the background costs nothing; what was unfolded folds back.
+  // Status, a filing and a refresh rewrite this file: shown again, the page reads it again, and
+  // the page itself keeps its place. No timer, so a tab left in the background costs nothing.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       location.reload();

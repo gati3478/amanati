@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
-  <img alt="The parcel dashboard: what needs you, each flight in the air with the day it lands, what to do, and how near each parcel is to the customs limit" src="docs/images/dashboard-light.png">
+  <img alt="The parcel dashboard: what needs you first, where every parcel is on its way with the day each flight lands, and how near each is to the customs limit" src="docs/images/dashboard-light.png">
 </picture>
 
 Your coding agent declares your parcels to Georgian customs, files each with Boxette, Camex or USA2Georgia on your yes, and keeps this page current. *Amanati* is Georgian for a parcel.

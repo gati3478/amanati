@@ -14,11 +14,11 @@ const MEDIAN = 0.5;
 const PERCENT = 100;
 
 // How a forwarder's landed parcels, or flights from one origin, came against the day it expected
-// them, in days (−2: two days early). `early` and `likely` never pass the expected day: it is the
-// window's end, and a landing after it is late. `inside`: the percentage of the record that landed
+// them, in days (−2: two days early). `early` never passes the expected day: it is the window's end,
+// and a landing after it is late. `likely` is none where most came late: no day up to it is likely. `inside`: the percentage of the record that landed
 // in that window, counting only landings that said by how much; `unstated` said only that they
 // arrived, so where there are any, `inside` is a floor.
-export type ArrivalRecord = { basis: number; early: number; likely: number; inside: number; unstated: number; of: Landing["of"] };
+export type ArrivalRecord = { basis: number; early: number; likely: number | null; inside: number; unstated: number; of: Landing["of"] };
 
 export const LANE_STATES = ["ahead", "likely", "due", "due-today", "late", "open", "unknown"] as const;
 type LaneState = (typeof LANE_STATES)[number];
@@ -32,6 +32,7 @@ export type Lane = {
   forwarder: string;
   origin: string | null;
   flew: string | null;
+  ahead: boolean; // the day it flies is still to come
   parcels: number;
   earliest: string | null;
   likely: string | null;
@@ -79,8 +80,11 @@ export function arrivalRecord(landings: Landing[]): ArrivalRecord | null {
 
   const sorted = latest.map((l) => l.after).sort((a, b) => a - b);
   const early = Math.min(0, at(sorted, EARLY_PERCENTILE));
-  const likely = Math.min(0, at(sorted, MEDIAN));
-  const inside = latest.filter((l) => l.stated && l.after >= early && l.after <= 0).length;
+  const median = at(sorted, MEDIAN);
+  const likely = median > 0 ? null : median;
+  // With no early end, or no likely day, the flight is said to land by the expected day: any day up to it is inside.
+  const byLastDay = early === 0 || likely === null;
+  const inside = latest.filter((l) => l.stated && l.after <= 0 && (byLastDay || l.after >= early)).length;
   return {
     basis: latest.length,
     early,
@@ -115,16 +119,23 @@ export function lanes(views: ParcelView[], today: string, given: Landing[] = [])
   }
 
   const all = [...groups.values()].map(([v, ...rest]): Lane => {
-    const base = { key: laneKey(v), forwarder: v.forwarder, origin: v.origin ?? null, flew: v.since, parcels: rest.length + 1 };
+    const base = {
+      key: laneKey(v),
+      forwarder: v.forwarder,
+      origin: v.origin ?? null,
+      flew: v.since,
+      ahead: v.since !== null && v.since > today,
+      parcels: rest.length + 1,
+    };
     if (!v.eta) {
       const none = { earliest: null, likely: null, expected: null, basis: null, inside: null, unstated: null, recordOf: null };
       return v.since
-        ? { ...base, ...none, state: "open", days: serial(today) - serial(v.since) }
+        ? { ...base, ...none, state: "open", days: Math.max(0, serial(today) - serial(v.since)) } // one may be dated ahead
         : { ...base, ...none, state: "unknown", days: null };
     }
 
     const r = recordOf(v);
-    const likely = r ? shift(v.eta, r.likely) : null;
+    const likely = r && r.likely !== null ? shift(v.eta, r.likely) : null;
     const t = serial(today);
     const state: LaneState =
       t > serial(v.eta)

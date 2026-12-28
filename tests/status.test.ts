@@ -75,7 +75,7 @@ test("a parcel on record too long, which its forwarder does not date, is raised 
     JSON.stringify({ at, forwarder: "boxette", parcel: 7, event, trackCode: null, currency: "USD", declared: 2000, lines: [] });
   writeFileSync(ledgerFile(t.dir), `${filed("2026-01-05T10:00:00Z", "create")}\n${filed(new Date().toISOString(), "update")}\n`);
   const r = await t.run([]);
-  expect(r.out).toMatch(/shop\.example: on record for \d+ days \(since 5 Jan\) and still expected: has the shop shipped it\?/);
+  expect(r.out).toMatch(/shop\.example: on record for \d+ days \(since 5 Jan\) and still expected: ask the shop where it is/);
   const page = JSON.parse(readFileSync(join(t.dir, ".cache", "amanati", "dashboard", "dashboard.json"), "utf8"));
   expect(page.todo.rows.map((x: { kind: string }) => x.kind)).toContain("stuck");
 });
@@ -108,7 +108,7 @@ test("a dashboard status cannot write is one line; what needs the user is still 
   const r = await t.run([]);
   expect(r.code).toBe(0);
   expect(r.err).toBe(
-    "status: dashboard not written: lines row 1 title: a full track code (…1999). Fix the text at its source, then refresh again\n",
+    "status: dashboard not written: parcels row 1 name: a full track code (…1999); lines row 1 title: a full track code (…1999). Fix the text at its source, then refresh again\n",
   );
   expect(r.out.split("\n")[0]).toStartWith("What needs you — ");
   expect(r.out).toContain("dashboard never refreshed");

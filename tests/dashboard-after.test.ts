@@ -125,7 +125,7 @@ describe("where a dashboard was written before", () => {
     const r = await t.run("boxette.ts", ["ledger-add", t.entry(`Umbrella, tracked ${TRACK}`), "--yes"]);
     expect(r.code).toBe(0);
     expect(r.err).toBe(
-      "boxette: dashboard not written: lines row 1 title: a full track code (…1999). Fix the text at its source, then refresh again\n",
+      "boxette: dashboard not written: parcels row 1 name: a full track code (…1999); lines row 1 title: a full track code (…1999). Fix the text at its source, then refresh again\n",
     );
     expect(ledger(t.dir)).toContain('"event":"backfill"');
     expect(t.exported()).toBe(first);

@@ -40,6 +40,12 @@ function sameOrder(a: UnfiledOrder, b: UnfiledOrder): boolean {
 
 export const isListed = (list: UnfiledOrder[], u: UnfiledOrder): boolean => list.some((x) => sameOrder(x, u));
 
+const withName = (u: UnfiledOrder, name: string | undefined): UnfiledOrder => (name === undefined ? u : { ...u, name });
+
+// The list with an order called what the user calls it, on every entry that is that order.
+export const callIt = (list: UnfiledOrder[], order: UnfiledOrder, name: string): UnfiledOrder[] =>
+  list.map((u) => (sameOrder(u, order) ? withName(u, name) : u));
+
 // The orders waiting after a whole search: those that waited before it (`kept`, the open ones),
 // each saying what its mails last said, then those it found mailed since `from`. An older one it
 // found is left out, unless it is one waited on: a search reaching far back finds orders long settled.
@@ -48,7 +54,7 @@ export function waitingOrders(kept: UnfiledOrder[], found: UnfiledOrder[], from:
   for (const u of found) {
     const before = waiting.get(u.order);
     if (before) {
-      waiting.set(u.order, lastWord(before, u));
+      waiting.set(u.order, withName(lastWord(before, u), before.name));
     } else if (!(Date.parse(u.date) < from.getTime()) || isListed(kept, u)) {
       waiting.set(u.order, u);
     }
@@ -72,7 +78,8 @@ export function shownOrders(waiting: UnfiledOrder[]): UnfiledOrder[] {
     const first = shown[n]!;
     const { order, from, fromName } = isMailRelay(partsOf(first)[0]) ? u : first;
     const shipped = [first, u].filter((x) => saysShipped(x.subject));
-    shown[n] = { ...(shipped.length === 1 ? shipped[0]! : lastWord(first, u)), order, from, fromName };
+    const said = { ...(shipped.length === 1 ? shipped[0]! : lastWord(first, u)), order, from, fromName };
+    shown[n] = withName(said, first.name ?? u.name);
   }
 
   return shown;

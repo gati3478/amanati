@@ -21,7 +21,7 @@ export {
   secret,
   tempDir,
 } from "./harness.ts";
-export { all, COLORS, loadPage, mountPage, PAGE, textOf, type Node } from "./page.ts";
+export { all, dataOf, loadPage, mountPage, PAGE, textOf, type Data, type Node } from "./page.ts";
 export { scene, withMonths } from "./scenes.ts";
 export { named, OP_OWN, opStored, put, registry, stopWorlds, world, written, type World } from "./setup-world.ts";
 export { lacking, type Loose } from "./specs.ts";

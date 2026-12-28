@@ -1,0 +1,19 @@
+{
+  "system": { "name": "Console" },
+  "light": {
+    "ground": "#cccbc9", "card": "#e2e1df", "text": "#17171b", "muted": "#46464c", "border": "#a3a2a1",
+    "good": "#2a5a14", "warning": "#634300", "bad": "#981220",
+    "charts": ["#a92a6c", "#8450d2", "#1c4f9f", "#0a6e69", "#ffc61a"]
+  },
+  "dark": {
+    "ground": "#232427", "card": "#303136", "text": "#efeeeb", "muted": "#b2b2b8", "border": "#50515a",
+    "good": "#8fe07f", "warning": "#ffd047", "bad": "#ff766b",
+    "charts": ["#f58fbd", "#c4b0ff", "#6aa8f5", "#45cfd0", "#ffd047"]
+  },
+  "corners": "10px",
+  "sizes": { "caption": "14px", "body": "17px", "heading": "21px", "title": "32px" },
+  "fonts": {
+    "text": "'Fira Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    "display": "'Fira Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+  }
+}

@@ -90,6 +90,7 @@ function lookFile(look: string, dir: string): string {
     fail(
       `dashboard.look: no look named ${look} (shipped: ${readdirSync(LOOKS)
         .map((f) => f.replace(/\.json$/, ""))
+        .toSorted()
         .join(", ")}), and no file at ${own}`,
     );
   }

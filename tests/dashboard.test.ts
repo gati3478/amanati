@@ -158,13 +158,23 @@ describe("nothing identifying is written", () => {
     `${JSON.stringify({ at: "2026-11-10T10:00:00Z", forwarder: "boxette", parcel: 7, event: "create", trackCode: TRACK, currency: "USD", declared: 5200, lines: [{ key: "store.moma.org #M1 /1", title, qty: 1, paid: 5200, declared: 5200 }] })}\n`;
   const args = (t: { dir: string }) => ["refresh", "--out", join(t.dir, "out")];
 
+  test("one leak is enough to refuse: a code in the cheaper of two titles, which names no parcel", async () => {
+    const t = await setup();
+    const filed = JSON.parse(entry("Umbrella"));
+    filed.lines.push({ ...filed.lines[0], key: "store.moma.org #M1 /2", title: `Bag, tracked ${TRACK}`, paid: 100, declared: 100 });
+    writeFileSync(ledgerFile(t.dir), `${JSON.stringify(filed)}\n`);
+    const r = await t.run(args(t));
+    expect([r.code, r.err.match(/a full track code/g)?.length]).toEqual([1, 1]);
+    expect(existsSync(join(t.dir, "out", "dashboard.html"))).toBe(false);
+  });
+
   test("an item's title holding the parcel's full track code: refused by where and its last digits, no file, no stamp for status", async () => {
     const t = await setup();
     writeFileSync(ledgerFile(t.dir), entry(`Umbrella, tracked ${TRACK}`));
     const r = await t.run(args(t));
     expect(r.code).toBe(1);
     expect(r.err.trim()).toBe(
-      "dashboard: not written: lines row 1 title: a full track code (…1999). Fix the text at its source, then refresh again",
+      "dashboard: not written: parcels row 1 name: a full track code (…1999); lines row 1 title: a full track code (…1999). Fix the text at its source, then refresh again",
     );
     expect(r.out).toBe("");
     expect(existsSync(join(t.dir, "out", "dashboard.json"))).toBe(false);

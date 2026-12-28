@@ -60,6 +60,8 @@ const moma: LedgerEntry = {
 };
 
 const AT = "2026-11-17T18:00:00Z";
+// What a row that is about no waiting order says of one.
+const NO_ORDER = { shop: null, order: null, last: null, name: null, others: 0 };
 
 function input(over: Partial<DashboardInput> = {}): DashboardInput {
   return {
@@ -124,12 +126,19 @@ describe("parcels", () => {
       label: "MoMA …2075",
       stage: "expected",
       place: "abroad",
+      station: "shipped",
+      name: "Umbrella",
+      others: 1,
+      shop: "MoMA",
       since: "2026-11-16",
       currency: "$",
       declaredGel: 300,
       lineState: "pays",
       vatGel: 74,
+      vatIf: null,
       groupGel: null,
+      groupVat: null,
+      group: null,
       groupWith: null,
       freightPaid: false,
       heldAtCustoms: false,
@@ -139,6 +148,8 @@ describe("parcels", () => {
       hue: 0,
       landsFrom: null,
       landsBy: null,
+      lastDayOnly: false,
+      ahead: false,
       arrival: null,
       arrivalDays: null,
       mark: null,
@@ -184,8 +195,8 @@ describe("parcels", () => {
     ]);
   });
 
-  // A group reads as runs: one forwarder's parcels together, in the profile's order, the longest in its stage first.
-  test("within a place: by forwarder as the profile lists them, then the warehouse before expected, then the earliest day, one with no day last", () => {
+  // What is in the air reads as its flights do, whoever carries it; elsewhere one forwarder's parcels stand together.
+  test("within a place: in the air by flight, the next to land first; else by forwarder as the profile lists them, the warehouse before expected, the earliest day first", () => {
     const at = (id: number, day: string | null, over: Record<string, unknown> = {}) =>
       parcel({
         shipmentId: id,
@@ -207,15 +218,26 @@ describe("parcels", () => {
       }),
     );
     expect(d.parcels.rows.map((r) => [r.forwarder, r.parcel])).toEqual([
+      ["Camex", 1],
       ["Boxette", 4],
       ["Boxette", 3],
       ["Boxette", 2],
-      ["Camex", 1],
       ["Boxette", 6],
       ["Boxette", 5],
     ]);
+    const due = (p: ParcelView, eta: string): ParcelView => ({ ...p, eta });
+    const flown = buildDashboard(
+      input({ parcels: [due(at(1, "2026-11-10"), "2026-11-25"), camex(due(at(2, "2026-11-12"), "2026-11-19")), at(3, "2026-11-01")] }),
+    );
+    expect(flown.parcels.rows.map((r) => [r.parcel, r.landsBy])).toEqual([
+      [2, "2026-11-19"],
+      [1, "2026-11-25"],
+      [3, null],
+    ]);
+    expect(flown.flights.rows.map((f) => f.expected)).toEqual(["2026-11-19", "2026-11-25", null]);
     // A forwarder the profile does not name keeps its id and comes after those it names.
-    const odd = buildDashboard(input({ parcels: [{ ...at(9, "2026-11-01"), forwarder: "zzz" }, at(2, null)] }));
+    const inStock = { commonStatusCode: WAREHOUSE };
+    const odd = buildDashboard(input({ parcels: [{ ...at(9, "2026-11-01", inStock), forwarder: "zzz" }, at(2, null, inStock)] }));
     expect(odd.parcels.rows.map((r) => r.forwarder)).toEqual(["Boxette", "zzz"]);
   });
 
@@ -353,6 +375,33 @@ describe("parcels", () => {
     expect(rowOf(d.parcels.rows, 1)).toMatchObject({ lineState: "group", groupGel: 287.5 });
   });
 
+  // Seen 28-12-2026: 297.92 over 198.62 and 99.29.
+  test("a sum is what its parts, as printed, add up to; one that reaches the limit says the limit at least", () => {
+    const pair = (a: string, b: string, rate: number) =>
+      buildDashboard(
+        input({
+          parcels: [parcel({ declaredUsd: a, services: [113] }), parcel({ shipmentId: 2, declaredUsd: b, trCode: "1Z0000000000001111" })],
+          line: { ...LIMITS, rates: { USD: rate } },
+        }),
+      ).parcels.rows.map((r) => [r.declaredGel, r.groupGel, r.lineState]);
+    // 290.0488 ₾ rounds to 290.05; its parts are cut to 81.23 and 208.81.
+    expect(pair("30.00", "77.12", 2.7077)).toEqual([
+      [81.23, 290.04, "group"],
+      [208.81, 290.04, "group"],
+    ]);
+    // 300.00456 ₾, over parts of 82.97 and 217.02.
+    expect(pair("30.58", "79.98", 2.7135)).toEqual([
+      [82.97, 300, "group"],
+      [217.02, 300, "group"],
+    ]);
+  });
+
+  // 25.00 $ at 2.6912 is 67.28 ₾ exactly, and 67.2799… in floating point.
+  test("a value that comes to whole tetri is not cut by one", () => {
+    const d = buildDashboard(input({ parcels: [parcel({ declaredUsd: "25.00" })], line: { ...LIMITS, rates: { USD: 2.6912 } } }));
+    expect(rowOf(d.parcels.rows, 1).declaredGel).toBe(67.28);
+  });
+
   // Customs sums only parcels that may still share a flight: one already on its way flies alone.
   test("a parcel in transit neither has nor joins a same-store group", () => {
     const d = buildDashboard(
@@ -365,6 +414,35 @@ describe("parcels", () => {
     );
     expect(rowOf(d.parcels.rows, 1)).toMatchObject({ lineState: "under", groupGel: null, groupWith: null });
     expect(rowOf(d.parcels.rows, 2)).toMatchObject({ lineState: "under", groupGel: null, groupWith: null });
+  });
+
+  // Seen 28-12-2026: the warning went as the parcels took off together, which is when it comes true.
+  test("same-store parcels in one lane are summed still; in two lanes, or with no day to tell their flights by, they are not", () => {
+    const flown = (shipmentId: number, declaredUsd: string, days: { since: string | null; eta?: string }): ParcelView => ({
+      ...parcel({ shipmentId, declaredUsd, services: [113], commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY" }),
+      ...days,
+    });
+    const said = (...parcels: ParcelView[]) =>
+      buildDashboard(input({ parcels })).parcels.rows.map((r) => [r.parcel, r.lineState, r.groupGel, r.group]);
+    const day = { since: "2026-11-16", eta: "2026-11-27" };
+    const both = "boxette:1 boxette:2";
+    expect(said(flown(1, "60.00", day), flown(2, "70.00", day))).toEqual([
+      [1, "group", 325, both],
+      [2, "group", 325, both],
+    ]);
+    const alone = [
+      [1, "under", null, null],
+      [2, "under", null, null],
+    ];
+    expect(said(flown(1, "60.00", day), flown(2, "70.00", { ...day, eta: "2026-11-28" }))).toEqual(alone);
+    expect(said(flown(1, "60.00", { since: null }), flown(2, "70.00", { since: null }))).toEqual(alone);
+    // An estimate alone tells flights apart: Camex's London flights name no day they left.
+    expect(said(flown(1, "60.00", { ...day, since: null }), flown(2, "70.00", { ...day, since: null })).map((r) => r[1])).toEqual([
+      "group",
+      "group",
+    ]);
+    const split = [flown(1, "60.00", day), flown(2, "70.00", day)].map((p) => ({ ...p, splitFlights: true }));
+    expect(said(...split)).toEqual(alone);
   });
 
   // Two forwarders are two flights.
@@ -520,7 +598,7 @@ describe("what needs the user: status's whole list", () => {
       }),
     );
     expect(d.todo.rows).toEqual([
-      { kind: "stuck", label: "MoMA …2075", text: "on record for 22 days (since 26 Oct) and still expected: has the shop shipped it?" },
+      { kind: "stuck", label: "MoMA …2075", text: "on record for 22 days (since 26 Oct) and still expected: ask the shop where it is" },
     ]);
   });
 
@@ -540,16 +618,19 @@ describe("what needs the user: status's whole list", () => {
     ];
     const ledger = new Map([["boxette:1", { ...moma, trackCode: YT }]]);
     const gap = (over: Partial<DashboardInput>) =>
-      buildDashboard(input({ parcels, ledger, ...over })).todo.rows.find((r) => r.kind === "ledger-gap")!;
-    expect(gap({}).text).toBe("no order on record");
+      whole(input({ parcels, ledger, ...over })).todo.rows.find((r) => r.ref === "boxette:2" && r.kind !== "declare")!;
+    expect(gap({})).toMatchObject({ kind: "ledger-gap", text: "no order on record", detail: "no order on record" });
     const stuck = (over: Partial<DashboardInput>) =>
       buildDashboard(input({ parcels, ledger, recorded: new Map([["boxette:1", "2026-10-01"]]), ...over })).todo.rows.filter(
         (r) => r.kind === "stuck",
       ).length;
     expect([stuck({}), stuck({ handoffs: [{ code: YT, carrier: "YunExpress", next: SWX, nextCarrier: "US SWIFTX" }] })]).toEqual([1, 0]);
-    expect(gap({ handoffs: [{ code: YT, carrier: "YunExpress", next: SWX, nextCarrier: "US SWIFTX" }] }).text).toBe(
-      "arrived as boxette:1 (store.moma.org #M1), which YunExpress handed to US SWIFTX under this code",
-    );
+    // Its order is on record, so the page asks for it to be moved and not what the parcel is.
+    expect(gap({ handoffs: [{ code: YT, carrier: "YunExpress", next: SWX, nextCarrier: "US SWIFTX" }] })).toMatchObject({
+      kind: "renumbered",
+      text: "arrived as boxette:1 (store.moma.org #M1), which YunExpress handed to US SWIFTX under this code",
+      detail: "filed as Boxette parcel 1",
+    });
   });
 
   test("a live parcel the ledger lacks is a to-do, by its label, unless dismissed; no command reaches the page", () => {
@@ -628,6 +709,20 @@ describe("what needs the user: status's whole list", () => {
     expect(buildDashboard(input()).todo.rows).toEqual([]);
   });
 
+  test("no errand counts days, which would be false the next morning: it names the day", () => {
+    const old = parcel({
+      shipmentId: 1,
+      commonStatusDate: { date: "2026-10-26 00:00:00.000000" },
+      commonStatusCode: "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
+    });
+    const d = whole(input({ parcels: [old], ledger: new Map(), mail: { at: "2026-11-14T10:00:00Z", unfiled: [] } }));
+    expect(d.todo.rows.map((r) => [r.kind, r.detail])).toEqual([
+      ["stuck", "at the forwarder's warehouse since 26 Oct: ask the forwarder"],
+      ["ledger-gap", "no order on record"],
+      ["stale", "last searched 14 Nov"],
+    ]);
+  });
+
   test("every kind the list can carry is named in TODO_KINDS", () => {
     expect(TODO_KINDS).toEqual([
       "customs",
@@ -643,6 +738,8 @@ describe("what needs the user: status's whole list", () => {
       "answer",
       "check",
       "sync",
+      "customs-unread",
+      "renumbered",
       "stale",
     ]);
   });
@@ -651,6 +748,7 @@ describe("what needs the user: status's whole list", () => {
   test("every kind has its tier: what the user does, what waits for the user's yes, what waits on a shop", () => {
     expect(TIER).toEqual({
       customs: "you",
+      "customs-unread": "you",
       "pay-freight": "you",
       "pick-up": "you",
       stuck: "you",
@@ -658,6 +756,7 @@ describe("what needs the user: status's whole list", () => {
       check: "you",
       declare: "yes",
       "ledger-gap": "yes",
+      renumbered: "yes",
       "unfiled-mail": "yes",
       "fix-record": "yes",
       import: "yes",
@@ -670,6 +769,15 @@ describe("what needs the user: status's whole list", () => {
 });
 
 describe("two forwarders", () => {
+  // Seen 28-12-2026: £29.00 said as €29.00, since a Camex parcel whose currency cannot be read is taken for a euro one.
+  test("what an item cost is in its order's own currency, whatever the forwarder's list says", () => {
+    const d = whole(
+      input({ parcels: [parcel({ shipmentId: 1 })], ledger: new Map([["boxette:1", { ...moma, parcel: 1, currency: "GBP" }]]) }),
+    );
+    expect(d.parcels.rows[0]!.currency).toBe("$");
+    expect(d.lines.rows.map((l) => l.currency)).toEqual(["£", "£"]);
+  });
+
   test("one parcel number at two forwarders: each its own to-do, label, row and lines, with its currency", () => {
     const camex: ParcelView = {
       ...parcel({ shipmentId: 100, commonStatusCode: READY, isPaid: false, onlineShop: "shop.de", trCode: "LZ9999" }),
@@ -702,7 +810,7 @@ describe("two forwarders", () => {
       ["camex:100", "Camex", "€"],
     ]);
     expect(d.lines.rows.filter((l) => l.ref === "camex:100")).toEqual([
-      { id: "camex:100/1", ref: "camex:100", title: "Lampe", qty: 1, paid: 80, month: null, state: null },
+      { id: "camex:100/1", ref: "camex:100", title: "Lampe", qty: 1, paid: 80, currency: "€", month: null, state: null },
     ]);
   });
 });
@@ -719,6 +827,15 @@ describe("flights", () => {
       receiveTcountryExpectedDate: { date: "2026-11-21 00:00:00.000000" },
     });
 
+  test("a flight dated ahead has not flown: its lane and its parcels say so, until the day comes", () => {
+    const ahead = (at: string) => {
+      const d = whole(input({ parcels: [flying(1)], at }));
+      return [d.flights.rows[0]!.ahead, d.parcels.rows[0]!.ahead];
+    };
+    expect(ahead("2026-11-09T10:00:00Z")).toEqual([true, true]);
+    expect(ahead("2026-11-09T21:00:00Z")).toEqual([false, false]); // the 10th in Tbilisi
+  });
+
   test("a row per flight, with the export's day in Tbilisi", () => {
     // 18:00 UTC on the 17th is 22:00 in Tbilisi: still the 17th; 21:00 UTC is the 18th there.
     const rows = (at: string) => whole(input({ parcels: [flying(1), flying(2), parcel({ shipmentId: 3 })], at })).flights.rows;
@@ -728,6 +845,7 @@ describe("flights", () => {
         forwarder: "Boxette",
         hue: 0,
         flew: "2026-11-10",
+        ahead: false,
         parcels: 2,
         earliest: "2026-11-21",
         likely: null,
@@ -738,11 +856,36 @@ describe("flights", () => {
         inside: null,
         unstated: null,
         recordOf: null,
+        lastDayOnly: true,
         recordFrom: null,
         today: "2026-11-17",
       },
     ]);
     expect(rows("2026-11-17T21:00:00Z")[0]!.today).toBe("2026-11-18");
+  });
+
+  test("only the last day is left once the first has passed, or where the forwarder has no record; a flight and its parcels say so alike", () => {
+    const early: Landing[] = Array.from({ length: 10 }, (_, n) => ({
+      forwarder: "boxette",
+      origin: null,
+      of: "parcel",
+      day: `2026-10-${String(10 + n)}`,
+      after: -4,
+      stated: true,
+    }));
+    const said = (at: string, landings: Landing[]) => {
+      const { flights, parcels } = whole(input({ parcels: [flying(1)], landings, at }));
+      return [flights.rows[0]!.earliest, flights.rows[0]!.lastDayOnly, parcels.rows[0]!.lastDayOnly];
+    };
+    expect(said("2026-11-17T10:00:00Z", early)).toEqual(["2026-11-17", false, false]); // 17–21, on its first day
+    expect(said("2026-11-18T10:00:00Z", early)).toEqual(["2026-11-17", true, true]);
+    expect(said("2026-11-17T10:00:00Z", [])).toEqual(["2026-11-21", true, true]);
+  });
+
+  test("elsewhere than in the air the longest in its stage comes first, and one of no day last", () => {
+    const at = (id: number, since: string | null) => ({ ...parcel({ shipmentId: id }), since });
+    const rows = whole(input({ parcels: [at(1, null), at(2, "2026-11-12"), at(3, "2026-11-03")] })).parcels.rows;
+    expect(rows.map((r) => r.ref)).toEqual(["boxette:3", "boxette:2", "boxette:1"]);
   });
 
   // USA2Georgia's flights land from several warehouses, each with its own record.
@@ -818,35 +961,225 @@ describe("what a newer page reads", () => {
 
   test("the limits row says which shape the export has, so an older page can say it is older than its data", () => {
     expect(all({}).limits.rows[0]!.schema).toBe(SCHEMA);
-    expect(SCHEMA).toBe(3);
+    expect(SCHEMA).toBe(6);
+  });
+
+  test("a parcel's station: shipped and at the warehouse are two places, where `place` has one", () => {
+    const at = (shipmentId: number, commonStatusCode: string) => parcel({ shipmentId, commonStatusCode });
+    const d = all({ parcels: [at(1, EXPECTED), at(2, WAREHOUSE), flying(3, "2026-11-21"), at(4, READY), at(5, "COMMON_STATUS_NEW")] });
+    const said = new Map(d.parcels.rows.map((r) => [r.parcel, [r.station, r.place]]));
+    expect(said).toEqual(
+      new Map([
+        [1, ["shipped", "abroad"]],
+        [2, ["warehouse", "abroad"]],
+        [3, ["air", "transit"]],
+        [4, ["tbilisi", "tbilisi"]],
+        [5, ["other", "other"]],
+      ]),
+    );
+  });
+
+  test("a parcel is called by its dearest item, with how many others it holds, and its shop as the add-on names it", () => {
+    const dearest = { ...moma, lines: [...moma.lines, { ...moma.lines[0]!, key: "store.moma.org #M1 /3", title: "Lamp", paid: 9000 }] };
+    const said = (ledger: DashboardInput["ledger"], over = {}) => {
+      const { name, others, shop } = all({ ledger, parcels: [parcel(over)] }).parcels.rows[0]!;
+      return [name, others, shop];
+    };
+    expect(said(new Map([["boxette:1", moma]]))).toEqual(["Umbrella", 1, "MoMA"]);
+    expect(said(new Map([["boxette:1", dearest]]))).toEqual(["Lamp", 2, "MoMA"]);
+    expect(said(new Map())).toEqual([null, 0, "MoMA"]);
+    expect(said(new Map(), { onlineShop: "https://www.shop.example/" })).toEqual([null, 0, "shop.example"]);
+    expect(said(new Map(), { onlineShop: "" })).toEqual([null, 0, null]);
+  });
+
+  test("parcels customs could sum say which they are, and what VAT and the fee would be if they reached the line", () => {
+    const d = all({
+      parcels: [
+        parcel({ shipmentId: 1, declaredUsd: "80.00", services: [113] }),
+        parcel({ shipmentId: 2, declaredUsd: "60.00", services: [113] }),
+        parcel({ shipmentId: 3, declaredUsd: "116.00", onlineShop: "near.example" }),
+        parcel({ shipmentId: 4, declaredUsd: "20.00", onlineShop: "under.example" }),
+        parcel({ shipmentId: 5, declaredUsd: "200.00", onlineShop: "over.example" }),
+      ],
+    });
+    // 140 USD at 2.5 is 350 GEL: 63 of VAT and the fee of 20. 116 USD is 290 and pays nothing: reaching
+    // the line it pays that of 300, 54 and 20.
+    expect(d.parcels.rows.map((r) => [r.parcel, r.lineState, r.group, r.vatIf, r.vatGel])).toEqual([
+      [1, "group", "boxette:1 boxette:2", 83, null],
+      [2, "group", "boxette:1 boxette:2", 83, null],
+      [3, "near", null, 74, null],
+      [4, "under", null, null, null],
+      [5, "pays", null, null, 110],
+    ]);
+  });
+
+  test("what a sum would pay is the sum's own, also where one of its parcels nears the line or pays by itself", () => {
+    const vatOf = (first: string, second: string) =>
+      all({
+        parcels: [
+          parcel({ shipmentId: 1, declaredUsd: first, services: [113] }),
+          parcel({ shipmentId: 2, declaredUsd: second, services: [113] }),
+        ],
+      }).parcels.rows.map((r) => [r.lineState, r.vatIf, r.groupVat]);
+    // 232 USD at 2.5 is 580 GEL: 104.4 of VAT and the fee of 20. 256 USD is 640: 115.2 and 20.
+    expect(vatOf("116.00", "116.00")).toEqual([
+      ["near", 74, 124],
+      ["near", 74, 124],
+    ]);
+    expect(vatOf("140.00", "116.00")).toEqual([
+      ["pays", null, 135],
+      ["near", 74, 135],
+    ]);
+    expect(vatOf("80.00", "60.00")).toEqual([
+      ["group", 83, 83],
+      ["group", 83, 83],
+    ]);
+    expect(vatOf("20.00", "20.00")).toEqual([
+      ["under", null, null],
+      ["under", null, null],
+    ]);
+  });
+
+  test("a group that stays clear of the line says its members and no VAT", () => {
+    const small = (shipmentId: number) => parcel({ shipmentId, declaredUsd: "20.00", services: [113] });
+    const d = all({ parcels: [small(1), small(2)] });
+    expect(d.parcels.rows.map((r) => [r.group, r.vatIf])).toEqual([
+      ["boxette:1 boxette:2", null],
+      ["boxette:1 boxette:2", null],
+    ]);
+  });
+
+  describe("an order with no parcel", () => {
+    const mailed = (order: string, over: Partial<UnfiledOrder> = {}): UnfiledOrder => ({
+      order,
+      from: `orders@${order.split(" #")[0]}`,
+      fromName: "",
+      subject: "Thank you",
+      date: "2026-11-12T10:00:00Z",
+      account: "mail",
+      ...over,
+    });
+    const said = (unfiled: UnfiledOrder[], over: Partial<DashboardInput> = {}) =>
+      all({ mail: { at: input().at, unfiled }, ...over })
+        .todo.rows.filter((r) => r.kind === "unshipped" || r.kind === "unfiled-mail")
+        .map((r) => [r.shop, r.order, r.last, r.name, r.others]);
+    const named = (...names: [string, { name: string; others: number }][]): Partial<DashboardInput> => ({
+      extras: { ...EXTRAS, names: new Map(names) },
+    });
+    const lamp = { name: "Brass lamp", others: 2 };
+
+    test("says its shop, its number and the day of its last mail", () => {
+      expect(said([mailed("mail.shop.example #AB1001")])).toEqual([["shop.example", "AB1001", "2026-11-12", null, 0]]);
+      expect(said([mailed("news.moma.org #AB1001")])).toEqual([["MoMA", "AB1001", "2026-11-12", null, 0]]);
+      expect(said([mailed("shop.example #AB1001", { date: "", account: "" })])).toEqual([["shop.example", "AB1001", null, null, 0]]);
+    });
+
+    test("through a relay, says the shop the mail names, or none", () => {
+      const relayed = (fromName: string) => said([mailed("shopifyemail.com #AB1001", { fromName })])[0]![0];
+      expect(relayed("ZEB Store via Shopify")).toBe("ZEB Store");
+      expect(relayed("orders@zeb.example")).toBeNull();
+      expect(relayed("")).toBeNull();
+    });
+
+    test("is called by its items where an add-on holds the order, whichever of the shop's hosts mailed", () => {
+      expect(said([mailed("mail.shop.example #AB1001")], named(["store.shop.example #AB1001", lamp]))[0]!.slice(3)).toEqual([
+        "Brass lamp",
+        2,
+      ]);
+      expect(said([mailed("amazon.co.uk #111-0000001-0000001")], named(["amazon.com #111-0000001-0000001", lamp]))[0]!.slice(3)).toEqual([
+        "Brass lamp",
+        2,
+      ]);
+      const zeb = mailed("shopifyemail.com #AB1001", { fromName: "ZEB" });
+      expect(said([zeb], named(["zebtec.example #AB1001", lamp]))[0]!.slice(3)).toEqual(["Brass lamp", 2]);
+    });
+
+    // Seen 28-12-2026: uniqlo.eu mails an order placed at another of the shop's sites.
+    test("is called by its items where the shop mails from another of its sites", () => {
+      expect(said([mailed("brandname.eu #AB1001")], named(["brandname.com #AB1001", lamp]))[0]!.slice(3)).toEqual(["Brass lamp", 2]);
+    });
+
+    test("is not called by another order of its shop, nor another shop's of the same number", () => {
+      expect(said([mailed("shop.example #AB1001")], named(["shop.example #AB1002", lamp]))[0]!.slice(3)).toEqual([null, 0]);
+      expect(said([mailed("shop.example #AB1001")], named(["other.example #AB1001", lamp]))[0]!.slice(3)).toEqual([null, 0]);
+    });
+
+    test("is called by the user's word where no add-on holds it", () => {
+      const typed = mailed("shop.example #AB1001", { name: "Zine, issue 40" });
+      expect(said([typed])[0]!.slice(3)).toEqual(["Zine, issue 40", 0]);
+      expect(said([typed], named(["shop.example #AB1001", lamp]))[0]!.slice(3)).toEqual(["Brass lamp", 2]);
+    });
+
+    // One name must not stop the page, as one order's number must not.
+    test("shows no name, shop or number that holds a secret, and the export stays clean", () => {
+      const secrets: Secret[] = [
+        { kind: "track code", value: TRACK },
+        { kind: "mailbox login", value: "janeroe" },
+      ];
+      const unfiled = [
+        mailed(`shop.example #${TRACK}`, { name: "for jane.roe@mail.example" }),
+        mailed("janeroe.example #AB1001", { name: `box ${TRACK}` }),
+        mailed("fine.example #AB1002"),
+      ];
+      const over = { ...named(["fine.example #AB1002", { name: "Jane Roe's lamp", others: 1 }]), secrets };
+      expect(said(unfiled, over)).toEqual([
+        ["shop.example", null, "2026-11-12", null, 0],
+        [null, "AB1001", "2026-11-12", null, 0],
+        ["fine.example", "AB1002", "2026-11-12", null, 0],
+      ]);
+      expect(leaksIn(all({ mail: { at: input().at, unfiled }, ...over }), secrets)).toEqual([]);
+    });
+
+    test("a name of an add-on's that holds a secret gives way to the user's own", () => {
+      const typed = mailed("shop.example #AB1001", { name: "Zine, issue 40" });
+      const over = named(["shop.example #AB1001", { name: "for a@mail.example", others: 3 }]);
+      expect(said([typed], over)[0]!.slice(3)).toEqual(["Zine, issue 40", 0]);
+    });
+
+    test("a name is one line, with nothing that could pass for a command", () => {
+      expect(said([mailed("shop.example #AB1001", { name: 'A "12in" LP\n`rm`' })])[0]![3]).toBe('A "12in" LP rm');
+    });
+
+    test("a row about a parcel says none of these: its parcel does", () => {
+      const row = all({ parcels: [parcel({ commonStatusCode: READY, isPaid: true })] }).todo.rows.find((r) => r.kind === "pick-up")!;
+      expect([row.shop, row.order, row.last, row.name, row.others]).toEqual([null, null, null, null, 0]);
+    });
   });
 
   test("a parcel in the air says when it lands, as its lane does; one not in the air says nothing", () => {
     const d = all({ parcels: [flying(1, "2026-11-21"), flying(2, "2026-11-15"), parcel({ shipmentId: 3 })] });
     expect(d.parcels.rows.map((r) => [r.parcel, r.landsFrom, r.landsBy, r.arrival, r.arrivalDays])).toEqual([
-      [1, "2026-11-21", "2026-11-21", "due", null],
       [2, "2026-11-15", "2026-11-15", "late", 2],
+      [1, "2026-11-21", "2026-11-21", "due", null],
       [3, null, null, null, null],
     ]);
     const lane = d.flights.rows.find((r) => r.lane === rowOf(d.parcels.rows, 1).lane)!;
     expect([lane.earliest, lane.expected, lane.state, lane.days]).toEqual(["2026-11-21", "2026-11-21", "due", null]);
   });
 
-  test("a parcel that has landed and is not yet handed over says the day it landed, and is in no lane", () => {
+  test("a parcel that has landed and is not yet handed over says the day it landed, is in no lane, and is in Tbilisi", () => {
     const office = parcel({
       shipmentId: 4,
       commonStatusCode: "COMMON_STATUS_RECEIVED_OUTSTOCK",
       commonStatusDate: { date: "2026-11-16 08:00:00" },
     });
     const row = all({ parcels: [office] }).parcels.rows[0]!;
-    expect([row.place, row.lane, row.landsFrom, row.landsBy, row.arrival, row.arrivalDays]).toEqual([
+    expect([row.place, row.station, row.lane, row.landsFrom, row.landsBy, row.arrival, row.arrivalDays]).toEqual([
       "transit",
+      "tbilisi",
       null,
       "2026-11-16",
       "2026-11-16",
       "landed",
       null,
     ]);
+  });
+
+  test("a parcel that has landed is never near the limit: the rate of its landing day has decided", () => {
+    const near = { declaredUsd: "116.00", commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY" };
+    const landed = { ...near, commonStatusCode: "COMMON_STATUS_RECEIVED_OUTSTOCK", commonStatusDate: { date: "2026-11-16 08:00:00" } };
+    const state = (over: Record<string, unknown>) => all({ parcels: [parcel(over)] }).parcels.rows[0]!.lineState;
+    expect([state(near), state(landed), state({ ...landed, declaredUsd: "140.00" })]).toEqual(["near", "under", "pays"]);
   });
 
   test("a parcel ready to pick up is past landing: it says no day and no arrival", () => {
@@ -908,7 +1241,7 @@ describe("what a newer page reads", () => {
     expect(d.todo.rows.map((r) => [r.kind, r.mark, r.ref, r.detail])).toEqual([
       ["pay-freight", "move", "boxette:2", null],
       ["pick-up", "move", "boxette:1", "since 16 Nov"],
-      ["stuck", "blocked", "boxette:4", "at the forwarder's warehouse for 12 days (since 5 Nov): ask the forwarder"],
+      ["stuck", "blocked", "boxette:4", "at the forwarder's warehouse since 5 Nov: ask the forwarder"],
       ["declare", "yes", "boxette:3", null],
       ["ledger-gap", "yes", "boxette:3", "no order on record"],
       ["unfiled-mail", "yes", null, "mail of 12 Nov"],
@@ -948,17 +1281,73 @@ describe("what a newer page reads", () => {
 
   test("a parcel whose customs page could not be read says so, without the reason", () => {
     const customsUnread = { where: "shop.example/customs", why: "HTTP 500" };
-    const unread = { ...parcel({ commonStatusCode: READY, isPaid: true }), customsUnread };
-    const row = all({ parcels: [unread] }).todo.rows.find((r) => r.kind === "customs");
+    const unread = { ...parcel({ commonStatusCode: READY, isPaid: true }), customsUnread, readyForPickup: false };
+    const d = all({ parcels: [unread] });
     const said = "what customs asks could not be read: look at shop.example/customs";
-    expect([row?.text, row?.detail]).toEqual([said, said]);
+    // Nothing says customs holds it, so it is not the page's red one: the user looks.
+    const [row] = d.todo.rows;
+    expect([row?.kind, row?.tier, row?.mark, row?.text, row?.detail]).toEqual(["customs-unread", "you", "move", said, said]);
+    expect(d.parcels.rows.map((p) => [p.heldAtCustoms, p.mark])).toEqual([[false, "move"]]);
+    expect(all({ parcels: [{ ...unread, heldAtCustoms: true }] }).todo.rows[0]).toMatchObject({ kind: "customs", mark: "blocked" });
+  });
+
+  test("a declared parcel whose value cannot be read is the user's to check, not one to declare", () => {
+    const unread = { ...parcel({ commonStatusCode: WAREHOUSE }), declared: null };
+    const [row] = all({ parcels: [unread] }).todo.rows;
+    expect([row?.kind, row?.tier, row?.mark, row?.detail]).toEqual([
+      "check",
+      "you",
+      "move",
+      "its declared value cannot be read: check it against the 300 GEL limit by hand",
+    ]);
+    const undeclared = all({ parcels: [{ ...unread, notDeclared: true }] }).todo.rows;
+    expect(undeclared.map((r) => [r.kind, r.tier, r.detail])).toEqual([["declare", "yes", null]]);
+  });
+
+  // One failed read of a forwarder's customs page is a row for each parcel it has on the way.
+  test("what could not be read comes after the errands that are known", () => {
+    const customsUnread = { where: "shop.example/customs", why: "HTTP 500" };
+    const unread = [1, 2, 3].map((shipmentId) => ({
+      ...parcel({ shipmentId, commonStatusCode: READY, isPaid: true }),
+      customsUnread,
+      readyForPickup: false,
+    }));
+    const pickUp = parcel({ shipmentId: 4, commonStatusCode: READY, isPaid: true });
+    const held = { ...parcel({ shipmentId: 5, commonStatusCode: READY, isPaid: true }), heldAtCustoms: true, readyForPickup: false };
+    const rows = all({ parcels: [...unread, pickUp, held], ledger: new Map() }).todo.rows.filter((r) => r.tier === "you");
+    expect(rows.map((r) => r.kind)).toEqual(["customs", "pick-up", "customs-unread", "customs-unread", "customs-unread"]);
   });
 
   test("an add-on's row is drawn with its kind's mark and says what the add-on wrote", () => {
     const extras: Extras = { ...EXTRAS, todo: () => [{ kind: "answer", tier: TIER.answer, label: "MoMA …2075", text: "Which month?" }] };
     expect(all({ extras }).todo.rows).toEqual([
-      { kind: "answer", tier: "you", label: "MoMA …2075", text: "Which month?", detail: "Which month?", mark: "move", ref: null },
+      {
+        kind: "answer",
+        tier: "you",
+        label: "MoMA …2075",
+        text: "Which month?",
+        detail: "Which month?",
+        mark: "move",
+        ref: null,
+        ...NO_ORDER,
+      },
     ]);
+  });
+
+  test("an add-on is told a parcel's dearest item, or its forwarder's number for one the ledger lacks; a row about one marks it", () => {
+    const told: string[] = [];
+    const extras: Extras = {
+      ...EXTRAS,
+      todo: (labelOf) => {
+        told.push(labelOf.get("boxette:1")!, labelOf.get("boxette:2")!);
+        return [{ kind: "answer", tier: TIER.answer, label: labelOf.get("boxette:1")!, text: "Which month?", ref: "boxette:1" }];
+      },
+    };
+    const d = all({ extras, parcels: [parcel({}), parcel({ shipmentId: 2, trCode: "1Z999AA10000000002" })] });
+    const [first, second] = d.parcels.rows as [Record<string, unknown>, Record<string, unknown>];
+    expect(told).toEqual(["Umbrella", "Boxette parcel 2"]);
+    expect(second.name).toBeNull();
+    expect([first.mark, d.todo.rows.find((r) => r.kind === "answer")!.ref]).toEqual(["move", "boxette:1"]);
   });
 
   test("a flagged parcel carries its most urgent row's mark; one nothing waits on carries none", () => {
@@ -997,9 +1386,13 @@ describe("nothing identifying leaves in the file", () => {
     const titled = (code: string) =>
       hits({ ledger: new Map([["boxette:1", { ...moma, lines: [{ ...moma.lines[0]!, title: `Umbrella ${code}` }] }]]) });
     expect(titled(`${TRACK.toLowerCase().slice(0, 6)} ${TRACK.toLowerCase().slice(6)}`)).toEqual([
+      "parcels row 1 name: a full track code (…2075)",
       "lines row 1 title: a full track code (…2075)",
     ]);
-    expect(titled(TRACK.replace(/(.{4})/g, "$1-"))).toEqual(["lines row 1 title: a full track code (…2075)"]);
+    expect(titled(TRACK.replace(/(.{4})/g, "$1-"))).toEqual([
+      "parcels row 1 name: a full track code (…2075)",
+      "lines row 1 title: a full track code (…2075)",
+    ]);
   });
 
   // An order's number and its sender's name are a stranger's words, and one mail must not stop the page.

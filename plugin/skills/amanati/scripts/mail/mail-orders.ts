@@ -9,8 +9,16 @@ import { saysShipped, subjectMatches } from "./mail-words.ts";
 
 // An order whose mail names it, not in the ledger and not dismissed.
 // `from`, `fromName` and `subject` as `mail.ts find` read them, so a later status reads the mail
-// the same way.
-export type UnfiledOrder = { order: string; from: string; fromName: string; subject: string; date: string; account: string };
+// the same way. `name`: what the user calls it (`ledger.ts wait … --name`), which no mail says.
+export type UnfiledOrder = {
+  order: string;
+  from: string;
+  fromName: string;
+  subject: string;
+  date: string;
+  account: string;
+  name?: string;
+};
 
 // `from` the address, `fromName` the display name ("MoMA Design Store"), "" when there is none.
 // `bodyOrders`: the ids its body names, read only when the subject names none and the sender is not
@@ -225,21 +233,26 @@ export function markFound(
   return { messages, unfiled: [...unfiled.values()] };
 }
 
-// A stored unfiled order, read again later as `find` read it: still unfiled unless the ledger now
-// holds it for the shop the mail named, or a dismissal now names it.
-export function stillUnfiled(ledger: Map<string, LedgerEntry>, dismissed: Dismissal[]): (u: UnfiledOrder) => boolean {
-  return (u) => {
-    const id = u.order.split(" #")[1];
-    const again: Found = {
-      account: u.account,
-      mailbox: "",
-      id: "",
-      date: u.date,
-      from: u.from,
-      fromName: u.fromName,
-      subject: `${u.subject} #${id}`,
-      bodyOrders: [],
-    };
-    return markFound([again], ledger, dismissed).unfiled.some((x) => x.order === u.order);
-  };
-}
+const orderId = (u: UnfiledOrder): string => u.order.split(" #")[1]!;
+
+// A stored unfiled order, read again later as `find` read it.
+const mailOf = (u: UnfiledOrder): Found => ({
+  account: u.account,
+  mailbox: "",
+  id: "",
+  date: u.date,
+  from: u.from,
+  fromName: u.fromName,
+  subject: `${u.subject} #${orderId(u)}`,
+  bodyOrders: [],
+});
+
+// Still unfiled, unless the ledger now holds it for the shop the mail named, or a dismissal now names it.
+export const stillUnfiled =
+  (ledger: Map<string, LedgerEntry>, dismissed: Dismissal[]) =>
+  (u: UnfiledOrder): boolean =>
+    markFound([mailOf(u)], ledger, dismissed).unfiled.some((x) => x.order === u.order);
+
+// Whether a stored order is the one at `host` under `id`, by the rule that says it is filed there:
+// a shop's mail may come from another of its sites (uniqlo.eu for uniqlo.com).
+export const isOrderAt = (u: UnfiledOrder, host: string, id: string): boolean => orderId(u) === id && namesShop(mailOf(u), host, id);

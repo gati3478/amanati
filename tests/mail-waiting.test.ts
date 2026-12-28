@@ -174,6 +174,22 @@ describe("an order a payment service mailed about before its shop", () => {
   });
 });
 
+describe("the name the user gave an order", () => {
+  const named = mailed("shop.example #AB1001", OLD, { name: "Brass lamp" });
+
+  test("stays when a later search brings a newer mail of it", () => {
+    const newer = mailed("shop.example #AB1001", LATER, { subject: SHIPPED });
+    expect(waitingOrders([named], [newer], FROM)).toEqual([{ ...newer, name: "Brass lamp" }]);
+  });
+
+  test("shows on the one row of two senders' mails, whichever of them holds it", () => {
+    const other = mailed("mail.shop.example #AB1001", LATER);
+    expect(shownOrders([named, other]).map((u) => u.name)).toEqual(["Brass lamp"]);
+    expect(shownOrders([other, named]).map((u) => u.name)).toEqual(["Brass lamp"]);
+    expect(shownOrders([other]).map((u) => "name" in u)).toEqual([false]);
+  });
+});
+
 describe("an order added by hand", () => {
   test("waits with no day until a mail names it, however old, and keeps the name it was given", () => {
     const added = byHand("brandname.example", "5150");

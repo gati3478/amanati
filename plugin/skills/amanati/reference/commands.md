@@ -31,7 +31,7 @@ $S/usa2georgia.ts comment               # each parcel on its way with the commen
 $S/boxette.ts login                     # signs in and caches the token; prints where, never the token
 $S/boxette.ts categories [--refresh]    # Boxette's category list; --refresh reads it again into the cache
 $S/ledger.ts dismiss <forwarder:id | id | "shop #order" | sender-host> --reason <why> [--yes]   # status stops raising it; a parcel as status prints it, camex:2000000 (a bare id only with one forwarder)
-$S/ledger.ts wait "shop #order"         # status waits on an order the user names, whose mail is gone or was never found
+$S/ledger.ts wait "shop #order" [--name <what it is>]   # status waits on an order the user names, whose mail is gone or was never found; --name, on one it waits on too, says what the dashboard calls it
 $S/mail.ts eml <account> <mailbox> <id> <out.eml>          # one raw message
 $S/mail.ts pdf <in.eml> <out.pdf>                           # a saved message, printed
 $S/mail.ts inbox <account> <query>                          # the inbox's matches, for archive (an opted-in mailbox only)

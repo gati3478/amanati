@@ -1,199 +1,288 @@
 <meta name="dash-one-writer">
 <style>
-  /* A verdict, then bands: the flights, what waits beside customs, the parcels, an add-on's panel.
-     Every colour, face and size is a token of the type's, which the stored look fills.
-     A colour has one meaning: red, gold and green are a status, always on a shape that says it
-     too; a chart colour is a forwarder; ink and muted are neither. */
-  .pd { display: grid; gap: var(--cds-gap-xl); min-width: 0; container-type: inline-size; font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-body); font-variant-numeric: oldstyle-nums slashed-zero; }
-  /* Figures that stand under one another are lining and tabular; in a sentence they are old-style. */
-  .pd-amount, .pd-when, .pd-table, .pd-n, .pd-tail, .pd-ref { font-variant-numeric: lining-nums tabular-nums slashed-zero; }
-  .pd-head { position: relative; display: grid; gap: var(--cds-gap-sm); }
-  .pd-fresh { margin: 0; padding-right: 5rem; font-size: var(--cds-font-size-caption); font-weight: 400; color: var(--color-fg-muted); }
-  /* The switch between light and dark, in the head's corner; its ::after gives a finger room. */
-  .pd-theme { position: absolute; top: -0.25rem; right: 0; min-width: 3.5rem; padding: 2px 10px; font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); background: none; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); cursor: pointer; }
-  .pd-theme::after { content: ""; position: absolute; inset: -0.6rem; }
-  .pd-verdict { margin: 0; font-size: var(--cds-font-size-title); font-weight: 600; line-height: 1.15; text-wrap: balance; }
-  .pd-verdict b { font-weight: inherit; color: var(--color-warn); }
-  .pd-lede { margin: 0; max-width: 60ch; }
-  .pd-lede b { font-weight: var(--cds-font-weight-medium); }
-  .pd-pair { display: flex; flex-direction: column; gap: var(--cds-gap-xl); min-width: 0; }
-  .pd-sec { display: grid; gap: var(--cds-gap-md); min-width: 0; }
-  .pd-sec h2 { margin: 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
-  .pd-count { color: var(--color-fg-muted); font-weight: 400; }
-  .pd-muted { margin: 0; }
-  .pd-muted, .pd-note { color: var(--color-fg-muted); }
-  .pd-note { margin: 0; font-size: var(--cds-font-size-caption); max-width: 75ch; }
-  /* Read out, not shown: a mark's meaning, a lane as one sentence. */
+  /* One errand, one route, details a tap away. Narrow (under 900px), the route stands upright and
+     each place is a screen of its own; wide, it lies along the page with every list under it.
+     Every colour, face and size is a token of the type's, which the stored look fills. A chart
+     colour is a place (--pd-c), and green is Tbilisi; yellow is only the user's move and red only
+     what is blocked, each on a shape, with its word beside it. */
+  .pd { container-type: inline-size; min-width: 0; font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-body); line-height: 1.4; font-variant-numeric: lining-nums tabular-nums slashed-zero; }
+  .pd-page { display: grid; gap: var(--cds-gap-lg); min-width: 0; }
+  /* Where a shop's, an order's or a forwarder's own words stand. Not on the route: its names are
+     known, and there this would break "Camex" to give the days beside it room. */
+  .pd-top, .pd-sec { overflow-wrap: anywhere; }
+  .pd :where(h1, h2, p, ul) { margin: 0; padding: 0; font: inherit; }
+  .pd ul { list-style: none; }
+  .pd button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+  .pd summary { cursor: pointer; list-style: none; }
+  .pd summary::after { content: "+"; content: "+" / ""; width: 0.7em; text-align: center; color: var(--color-fg-muted); } /* it opens; after the slash, what is read out: nothing */
+  .pd details[open] > summary::after { content: "−"; content: "−" / ""; }
+  .pd summary::-webkit-details-marker { display: none; }
+  .pd :focus-visible { outline: 3px solid var(--color-fg); outline-offset: 2px; }
+  .pd :is(h1, h2):focus:not(:focus-visible) { outline: none; }
+  .pd-muted, .pd-tetri { color: var(--color-fg-muted); }
+  .pd-cap { font-size: var(--cds-font-size-caption); }
+  .pd-tetri { font-size: 0.8em; }
+  .pd-k { margin-right: 0.18em; } /* the gap between thousands is a margin, so the text reads as its data does */
+  .pd-name { font-weight: var(--cds-font-weight-medium); overflow-wrap: anywhere; }
+  /* Read out, not shown: a flight as one sentence. */
   .pd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  /* A status, by shape: a red square is blocked, a gold disc is the user's move, a ring waits
-     for the user's yes, a dotted ring waits on a shop. Each holds its meaning in words (.pd-sr). */
-  .pd-mark { flex: none; display: inline-block; position: relative; top: 0.02em; width: 0.625rem; height: 0.625rem; box-sizing: border-box; }
-  .pd-mark[data-mark="blocked"] { background: var(--color-bad); }
-  .pd-mark[data-mark="move"] { background: var(--color-warn); border-radius: 50%; }
-  .pd-mark[data-mark="yes"] { border: 2px solid var(--color-fg); border-radius: 50%; }
-  .pd-mark[data-mark="wait"] { border: 2px dotted var(--color-fg-muted); border-radius: 50%; }
+  .pd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cds-gap-md); min-height: 2.75rem; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .pd-bar > :last-child { margin-left: auto; }
+  .pd .pd-theme { min-height: 2.75rem; min-width: 2.75rem; padding: 0 var(--cds-pad-md); margin-right: calc(-1 * var(--cds-pad-md)); text-align: right; }
+  .pd .pd-back { display: none; min-height: 2.75rem; color: var(--color-fg); font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
 
-  /* Where a parcel is on its way, by shape: a dotted ring is ordered, a box is with the
-     forwarder, an arrowhead is in the air, a tick is in Tbilisi. The journey is their legend. */
-  .pd-glyph { flex: none; display: inline-block; box-sizing: border-box; width: 0.75rem; height: 0.75rem; color: var(--color-fg-muted); }
-  .pd-glyph[data-glyph="ordered"] { border: 2px dotted currentColor; border-radius: 50%; }
-  .pd-glyph[data-glyph="abroad"] { border: 2px solid currentColor; }
-  .pd-glyph[data-glyph="transit"] { color: var(--color-fg); background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%, 28% 50%); }
-  .pd-glyph[data-glyph="tbilisi"] { color: var(--color-ok); width: 0.45rem; height: 0.8rem; margin: 0 0.15rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-0.12rem) rotate(45deg); }
-  .pd-glyph[data-glyph="other"] { width: 0.4rem; height: 0.4rem; margin: 0 0.175rem; background: currentColor; border-radius: 50%; }
-  .pd-zero .pd-glyph { color: var(--color-fg-muted); }
-  /* A forwarder's colour, always beside its name. */
-  .pd-swatch { flex: none; display: inline-block; width: 0.3rem; height: 0.95em; margin-right: var(--cds-gap-sm); vertical-align: -0.12em; border-radius: 1px; }
+  /* The errand: the one card of the page. Where the look has a colour for a move (.pd-paint) the
+     card is filled with it, its ink black or white by how light that colour is; else outlined. */
+  .pd-top { display: grid; gap: var(--cds-gap-md) var(--cds-gap-xl); min-width: 0; }
+  .pd-errand { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cds-gap-xs); padding: var(--cds-pad-lg) var(--cds-pad-xl); border-radius: var(--cds-radius); background: var(--color-panel); box-shadow: inset 0 0 0 3px var(--color-warn); }
+  .pd-errand[data-mark="blocked"] { box-shadow: inset 0 0 0 3px var(--color-bad); }
+  .pd-paint { --pd-on-move: oklch(from var(--pd-move) clamp(0, (0.6 - l) * 1000, 1) 0 h); }
+  .pd-paint .pd-errand[data-mark="move"] { background: var(--pd-move); color: var(--pd-on-move); box-shadow: none; }
+  .pd-errand.pd-calm { padding: var(--cds-pad-sm) 0; background: none; box-shadow: none; }
+  .pd-verdict { text-wrap: balance; }
+  .pd-verb, .pd-thing { display: block; }
+  .pd-verb { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
+  .pd .pd-thing { font-size: var(--cds-font-size-title); font-weight: 600; line-height: 1.12; overflow-wrap: anywhere; }
+  .pd-more { display: grid; align-content: start; }
+  .pd-more > li { border-bottom: 1px solid var(--color-border-line); }
+  .pd-also { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; align-items: center; gap: 0 var(--cds-gap-md); min-height: 3.5rem; padding: var(--cds-pad-xs) 0; box-sizing: border-box; }
+  .pd-also b { font-weight: var(--cds-font-weight-medium); }
+  .pd-waiting { padding: 0 0 var(--cds-pad-md) calc(1rem + var(--cds-gap-md)); display: grid; gap: var(--cds-gap-sm); }
+  /* A mark by its shape: a square is blocked, a disc the user's move, a ring waits for a yes. */
+  .pd-mark { width: 0.875rem; height: 0.875rem; box-sizing: border-box; border: 2px solid var(--color-fg); border-radius: 50%; }
+  .pd-mark[data-mark="move"] { background: var(--pd-move, var(--color-warn)); }
+  .pd-mark[data-mark="blocked"] { background: var(--color-bad); border: 0; border-radius: 2px; }
 
-  /* What waits: a row is its mark, its verb, what it is about, and what the verb leaves unsaid. */
-  .pd-todo { list-style: none; margin: 0; padding: 0; display: grid; }
-  .pd-todo li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--cds-gap-xs) var(--cds-gap-sm); min-width: 0; min-height: 2.75rem; box-sizing: border-box; padding: var(--cds-pad-sm) 0; border-bottom: 1px solid var(--color-border-line); }
-  .pd-verb { min-width: 6.5rem; font-weight: var(--cds-font-weight-medium); white-space: nowrap; }
-  .pd-ref { overflow-wrap: anywhere; }
-  .pd-text { min-width: 0; overflow-wrap: anywhere; color: var(--color-fg-muted); }
+  /* The route: a station for each place, one box for each thing there. */
+  .pd-route { display: grid; min-width: 0; }
+  .pd-st { position: relative; display: grid; min-width: 0; }
+  .pd [data-field] { unicode-bidi: isolate; } /* a title's own direction turns no word around it */
+  .pd [data-station="ordered"] { --pd-c: var(--pd-ordered); }
+  .pd [data-station="shipped"] { --pd-c: var(--pd-shipped); }
+  .pd [data-station="warehouse"] { --pd-c: var(--pd-warehouse); }
+  .pd [data-station="air"] { --pd-c: var(--pd-air); }
+  .pd [data-station="tbilisi"] { --pd-c: var(--color-ok); }
+  .pd-rail { background: var(--pd-c); }
+  .pd-rail::before { content: ""; position: absolute; width: 13px; height: 13px; border-radius: 50%; background: var(--pd-c); box-shadow: 0 0 0 3px var(--color-bg); }
+  .pd-go { display: flex; align-items: baseline; gap: var(--cds-gap-sm); }
+  .pd button.pd-go::after { content: ""; position: absolute; inset: 0; } /* the whole station takes the finger: anything else to press in one needs a `position` of its own */
+  .pd-n { font-size: var(--cds-font-size-heading); font-weight: 600; }
+  .pd-word { font-weight: var(--cds-font-weight-medium); }
+  .pd-none .pd-go { color: var(--color-fg-muted); }
+  .pd-tiles { display: flex; flex-wrap: wrap; align-content: flex-end; gap: 4px; }
+  .pd-tile { position: relative; flex: none; width: 22px; height: 22px; color: var(--pd-c); }
+  .pd-tile svg { display: block; width: 100%; height: 100%; }
+  .pd-box { fill: currentColor; }
+  .pd-tape { fill: var(--pd-hole, var(--color-bg)); }
+  .pd-dashed { fill: none; stroke: currentColor; stroke-width: 2; stroke-dasharray: 3.2 2.4; }
+  /* A flagged box sits on a tile with an outline in ink: a shape first, then a colour. */
+  .pd-tile[data-mark] { --pd-hole: var(--pd-move, var(--color-warn)); margin: 5px; border-radius: 4px; color: var(--color-bg); background: var(--pd-hole); box-shadow: 0 0 0 3px var(--pd-hole), 0 0 0 5px var(--color-fg); }
+  .pd-paint .pd-tile[data-mark="move"] { color: var(--pd-on-move); }
+  .pd-tile[data-mark="blocked"] { --pd-hole: var(--color-bad); }
 
-  /* The journey: four steps a parcel takes, each its glyph, how many are there, and its name. */
-  .pd-journey { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: var(--cds-gap-sm); }
-  .pd-step { display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "glyph n leg" "word word word"; align-items: center; gap: 0 var(--cds-gap-sm); min-width: 0; }
-  .pd-step .pd-glyph { grid-area: glyph; }
-  .pd-n { grid-area: n; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
-  .pd-step-word { grid-area: word; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
-  .pd-zero .pd-n { color: var(--color-fg-muted); }
-  .pd-leg { grid-area: leg; position: relative; height: 1px; margin: 0 var(--cds-gap-xs); background: var(--color-fg-muted); }
-  .pd-leg::after { content: ""; position: absolute; right: 0; top: -3px; width: 6px; height: 6px; box-sizing: border-box; border: solid var(--color-fg-muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
+  /* The air: a lane for each flight. The right edge is Tbilisi, and a plane stands as many days
+     from it as its likely day is away, in the tinted band of the days it may land on. Solid is
+     flown, dotted is to go; a flight with no day given is a hollow plane on dots alone. */
+  .pd-lanes { display: grid; gap: var(--cds-gap-xs); min-width: 0; }
+  .pd-lane-text { display: flex; justify-content: space-between; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); }
+  .pd-lane-text b { font-weight: var(--cds-font-weight-medium); }
+  .pd-lane-text > :last-child { text-align: right; }
+  .pd-lane-text [data-field] { white-space: nowrap; } /* a line may break beside a day, never in it */
+  .pd-air { position: relative; height: 34px; margin-right: 18px; }
+  .pd-air > *, .pd-scale > * { position: absolute; }
+  .pd-week { top: 0; bottom: 0; width: 1px; background: var(--color-border-line); }
+  .pd-shore { top: 0; bottom: 0; left: calc(100% - 1px); width: 3px; border-radius: 2px; background: var(--color-ok); }
+  .pd-band { top: 6px; height: 22px; box-sizing: border-box; border: solid var(--pd-c); border-width: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--pd-c) 22%, transparent); }
+  .pd-trail { top: 16px; height: 3px; border-radius: 2px; background: var(--pd-c); }
+  .pd-togo { top: 16px; height: 3px; background: repeating-linear-gradient(90deg, var(--pd-c) 0 3px, transparent 3px 9px); }
+  .pd-over { top: 14px; height: 7px; border-radius: 2px; background: var(--color-fg); }
+  .pd-plane { top: 2px; width: 30px; height: 30px; margin-left: -15px; color: var(--color-fg); }
+  .pd-plane path { fill: currentColor; stroke: var(--color-bg); stroke-width: 1.5; paint-order: stroke; }
+  .pd-unknown .pd-plane path { fill: var(--color-bg); stroke: var(--color-fg); }
+  .pd-late { top: -1px; width: 36px; height: 36px; margin-left: -18px; box-sizing: border-box; border: 2px dashed var(--color-fg); border-radius: 50%; }
+  .pd-cargo { top: 8px; display: flex; align-items: center; gap: 2px; padding-right: 15px; transform: translateX(-100%); font-size: var(--cds-font-size-caption); }
+  .pd-cargo.pd-ahead { padding: 0 0 0 15px; transform: none; }
+  .pd-cargo .pd-tile { width: 18px; height: 18px; border-radius: 3px; background: var(--color-bg); }
+  .pd-times { padding: 0 2px; border-radius: 3px; background: var(--color-bg); } /* the trail runs behind it */
+  .pd-scale { position: relative; height: 1.4em; margin-right: 18px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .pd-scale > * { transform: translateX(-50%); white-space: nowrap; }
+  .pd-scale > .pd-home-end { right: -18px; transform: none; }
+  .pd-bit { display: inline-block; } /* a line breaks between the facts of a row, not inside one */
 
-  .pd-groups { display: grid; gap: var(--cds-gap-lg); min-width: 0; }
-  .pd-group { min-width: 0; }
-  .pd-group h3 { display: flex; align-items: center; gap: var(--cds-gap-sm); margin: 0; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
-  .pd-parcel, .pd-ordered li { min-width: 0; border-bottom: 1px solid var(--color-border-line); }
-  /* A row is one line of columns kept on every row, so marks, names, days and values each stand
-     under one another: its mark if something waits on it, whose it is, what it is, where it is. */
-  .pd-row { display: grid; grid-template-columns: 1rem 8.5rem minmax(0, 1fr) 12.5rem 6rem 1rem; grid-template-areas: "mark who label when amount fold"; align-items: baseline; align-content: center; gap: 0 var(--cds-gap-sm); box-sizing: border-box; min-height: 2.75rem; padding: var(--cds-pad-sm) 0; }
-  summary.pd-row, .pd-ordered > summary { cursor: pointer; list-style: none; }
-  summary.pd-row::-webkit-details-marker, .pd-ordered > summary::-webkit-details-marker { display: none; }
-  summary.pd-row::after, .pd-ordered > summary h3::after { content: "▸"; color: var(--color-fg-muted); font-weight: 400; }
-  summary.pd-row::after { grid-area: fold; text-align: right; }
-  details[open] > summary.pd-row::after, .pd-ordered[open] > summary h3::after { content: "▾"; }
-  .pd-gutter { grid-area: mark; }
-  .pd-who { grid-area: who; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
-  /* A parcel's label never loses its …NNNN: the shop's name gives way first. */
-  .pd-label { grid-area: label; display: flex; min-width: 0; }
-  .pd-name { font-weight: var(--cds-font-weight-medium); }
-  .pd-shop { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pd-tail { flex: none; white-space: pre; }
-  .pd-when { grid-area: when; white-space: nowrap; }
-  .pd-when b { font-weight: var(--cds-font-weight-medium); }
-  .pd-amount { grid-area: amount; text-align: right; white-space: nowrap; }
-  .pd-body { display: grid; gap: var(--cds-gap-sm); padding: 0 1rem var(--cds-pad-sm) calc(1rem + var(--cds-gap-sm)); }
-  .pd-scroll { overflow-x: auto; min-width: 0; }
-  .pd-id { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
-  .pd-ordered ul { list-style: none; margin: 0; padding: 0; }
-  .pd-ordered li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--cds-gap-sm); padding: var(--cds-pad-sm) 0 var(--cds-pad-sm) calc(1rem + var(--cds-gap-sm)); }
+  /* The lists: a row is its box, what it is over where it is from and how it stands, its value. */
+  .pd-lists, .pd-main, .pd-side { display: grid; align-content: start; min-width: 0; }
+  .pd-sec { display: grid; align-content: start; gap: var(--cds-gap-sm); min-width: 0; }
+  .pd-sec > h2 { display: flex; align-items: baseline; gap: var(--cds-gap-sm); font-size: var(--cds-font-size-heading); font-weight: 600; }
+  .pd-col { margin-left: auto; padding-right: calc(0.8rem + var(--cds-gap-sm)); font-weight: 400; } /* over the figures, clear of the rows' + */
+  .pd-sec[data-station] > h2::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--pd-c, var(--color-fg-muted)); }
+  .pd-count { font-weight: 400; color: var(--color-fg-muted); }
+  .pd-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 0 var(--cds-gap-md); align-items: center; min-height: 3.75rem; padding: var(--cds-pad-sm) 0; box-sizing: border-box; border-bottom: 1px solid var(--color-border-line); }
+  .pd-row > .pd-tile[data-mark] { width: 16px; height: 16px; }
+  .pd-row::after { grid-column: 4; }
+  .pd-row > :last-child:nth-child(2) { grid-column: 2 / 4; } /* with no value */
+  .pd-row b { font-weight: var(--cds-font-weight-medium); color: var(--color-fg); }
+  .pd-value { text-align: right; white-space: nowrap; }
+  details[open] > .pd-row { border-bottom-color: transparent; }
+  .pd-inside { display: grid; gap: var(--cds-gap-xs); padding: 0 0 var(--cds-pad-lg) calc(28px + var(--cds-gap-md)); border-bottom: 1px solid var(--color-border-line); }
+  .pd-item { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--cds-gap-md); }
+  .pd-item > :first-child { min-width: 0; overflow-wrap: anywhere; }
+  .pd-fold > summary { display: flex; align-items: center; gap: var(--cds-gap-sm); min-height: 2.75rem; color: var(--color-fg-muted); }
 
-  .pd-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); }
-  .pd-table th, .pd-table td { text-align: left; padding: var(--cds-pad-xs) var(--cds-pad-sm); border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
-  .pd-table th:first-child, .pd-table td:first-child { padding-left: 0; }
-  .pd-table th { color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); }
-  .pd-table .pd-num { text-align: right; }
-  .pd-table .pd-wrap { white-space: normal; min-width: 9rem; }
+  /* Customs: a bar for each sum customs would make, its parts adding up toward the line. */
+  .pd-sum { padding: var(--cds-pad-md) 0; border-bottom: 1px solid var(--color-border-line); }
+  .pd-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--cds-gap-md); }
+  summary.pd-head { grid-template-columns: minmax(0, 1fr) auto auto; align-content: center; min-height: 2.75rem; }
+  .pd-limit { position: relative; height: 18px; margin: var(--cds-gap-md) 0; }
+  .pd-parts { display: flex; gap: 2px; height: 100%; } /* as wide as the sum, its gaps within it */
+  .pd-part { min-width: 0; border-radius: 3px; background: var(--pd-c); }
+  .pd-line { position: absolute; top: -6px; bottom: -6px; width: 3px; margin-left: -1px; background: var(--color-fg); box-shadow: 0 0 0 2px var(--color-bg); }
 
-  /* Customs: a parcel that pays, with what; one near the line, with a meter. The meter is ink:
-     nobody can act on it, and it is no forwarder's. */
-  .pd-customs { list-style: none; margin: 0; padding: 0; display: grid; }
-  .pd-customs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--cds-gap-md); padding: var(--cds-pad-sm) 0; border-bottom: 1px solid var(--color-border-line); }
-  .pd-customs .pd-label, .pd-customs .pd-amount, .pd-cargo .pd-label, .pd-cargo .pd-amount { grid-area: auto; }
-  .pd-why { grid-column: 1 / -1; margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
-  .pd-meter { grid-column: 1 / -1; position: relative; height: 4px; margin: var(--cds-gap-sm) 0 var(--cds-gap-xs); background: var(--color-border-line); }
-  .pd-fill, .pd-ghost { position: absolute; inset: 0 auto 0 0; min-width: 1px; background: var(--color-fg); }
-  .pd-ghost { opacity: 0.3; }
-  .pd-tick { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--color-fg); }
-  .pd-fold > summary { cursor: pointer; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
-  .pd-fold > .pd-note { margin-top: var(--cds-gap-sm); }
+  /* A link to a screen, on a narrow page only. */
+  .pd .pd-link { display: flex; align-items: center; gap: var(--cds-gap-sm); width: 100%; min-height: 3.5rem; border-bottom: 1px solid var(--color-border-line); }
+  .pd-link b { font-weight: var(--cds-font-weight-medium); }
+  .pd-link::after { content: "›"; content: "›" / ""; margin-left: auto; color: var(--color-fg-muted); }
 
-  /* The timeline: a lane per flight, full width under the verdict. A lane is its forwarder's one
-     colour: solid has happened, hatched is projected, dotted is not known. Late is a shape: the
-     bar runs on past the expected day, thicker and in ink. A lane is read out as one sentence
-     (.pd-sr), so its drawing and the words set round it are hidden from a screen reader. */
-  .pd-flights { list-style: none; margin: 0; padding: 0; display: grid; }
-  .pd-lane, .pd-axis { display: grid; grid-template-columns: 11rem minmax(0, 1fr) 11rem; gap: 0 var(--cds-gap-md); align-items: center; }
-  .pd-lane { position: relative; min-height: 2.75rem; padding: var(--cds-pad-xs) 0; cursor: pointer; list-style: none; }
-  .pd-lane::-webkit-details-marker { display: none; }
-  .pd-lane-name::before { content: "▸"; display: inline-block; width: 1rem; color: var(--color-fg-muted); font-weight: 400; }
-  details[open] > .pd-lane .pd-lane-name::before { content: "▾"; }
-  /* Unfolded: the flight's parcels, each with its value. */
-  .pd-cargo-list { list-style: none; margin: 0 0 var(--cds-gap-sm); padding: 0 0 0 1rem; display: grid; max-width: 40rem; }
-  .pd-cargo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--cds-gap-md); padding: var(--cds-pad-xs) 0; border-bottom: 1px solid var(--color-border-line); }
-  .pd-lane-who, .pd-lane-when { display: grid; min-width: 0; }
-  .pd-lane-name, .pd-lane-arrival { font-weight: var(--cds-font-weight-medium); }
-  .pd-lane-cap { padding-left: 1rem; }
-  .pd-lane-when { text-align: right; }
-  .pd-lane-arrival, .pd-scale { font-variant-numeric: lining-nums tabular-nums slashed-zero; }
-  .pd-lane-cap, .pd-lane-says, .pd-scale { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
-  .pd-track { position: relative; height: 24px; }
-  .pd-track > span { position: absolute; }
-  .pd-grid, .pd-now { top: -10px; bottom: -10px; width: 1px; }
-  .pd-grid { background: var(--cds-chart-grid); }
-  .pd-now { background: var(--cds-chart-reference); }
-  .pd-window { top: 6px; height: 12px; box-sizing: border-box; border-left: 1px solid currentColor; background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 6px); opacity: 0.6; }
-  .pd-flown { top: 9px; height: 6px; background: currentColor; }
-  .pd-late { top: 7px; height: 10px; background: var(--color-fg); }
-  .pd-takeoff { top: 6px; height: 12px; width: 2px; background: currentColor; }
-  .pd-plane { top: 7px; width: 10px; height: 10px; margin-left: -5px; background: currentColor; border-radius: var(--cds-radius); }
-  .pd-plane.pd-overdue { background: var(--color-fg); }
-  .pd-likely { top: 8px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); background: var(--color-fg); outline: 1px solid var(--color-bg); }
-  .pd-expected { top: 4px; height: 16px; width: 2px; margin-left: -1px; background: var(--color-fg); }
-  .pd-open { top: 11px; height: 2px; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 8px); }
-  .pd-axis .pd-scale { grid-column: 2; position: relative; height: 1.5em; }
-  .pd-scale > span { position: absolute; white-space: nowrap; }
-  .pd-scale > .pd-today { transform: translateX(-50%); color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
-
-  .pd :focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
-
-  /* Wide: what waits beside customs, and the journey's steps each on one line. */
-  @container (min-width: 880px) {
-    .pd-pair { flex-direction: row; align-items: flex-start; }
-    .pd-pair > .pd-sec { flex: 7 1 0; }
-    .pd-pair > .pd-side { flex: 5 1 0; }
-    .pd-step { grid-template-columns: auto auto auto minmax(0, 1fr); grid-template-areas: "glyph n word leg"; }
-    .pd-step-word { font-size: var(--cds-font-size-body); }
+  @media screen {
+    @container (max-width: 899px) {
+      .pd-screen:not(.pd-here), .pd-away .pd-home:not(:has(.pd-stale)), .pd-away .pd-link { display: none; }
+      .pd-away .pd-back { display: block; }
+      .pd-away .pd-fresh { margin-left: auto; }
+      .pd-away .pd-bar > :last-child { margin-left: 0; }
+      .pd-away .pd-bar { flex-wrap: nowrap; } /* the day takes a second line, not the switch */
+    }
   }
 
-  /* Narrower: a parcel's row is two lines, the same on every row, so the values stay a column:
-     what it is and its value, then whose it is and where. */
-  @container (max-width: 720px) {
-    .pd-row { grid-template-columns: 1rem auto minmax(0, 1fr) auto 1rem; grid-template-areas: "mark label label amount fold" "mark who when when fold"; }
-    .pd-when { font-size: var(--cds-font-size-caption); }
+  @container (max-width: 899px) {
+    .pd-top:has(.pd-errand:not(.pd-calm)) .pd-next { display: none; } /* the route says it already */
+    .pd-lane-text .pd-flew { display: none; }
+    /* Upright: the line runs down the left edge, Tbilisi on top. */
+    .pd-st { grid-template-columns: 20px minmax(0, 1fr) auto 0.8rem; gap: 0 var(--cds-gap-md); min-height: 3.75rem; padding: 15px 0 10px; box-sizing: border-box; }
+    .pd-none { min-height: 2.75rem; padding: 7px 0; }
+    .pd-go { grid-area: 1 / 2; align-self: start; line-height: 30px; white-space: nowrap; }
+    .pd-st:not(.pd-none)::after { content: "›"; content: "›" / ""; grid-area: 1 / 4; justify-self: end; line-height: 30px; color: var(--color-fg-muted); }
+    .pd-tiles { grid-area: 1 / 3; align-self: start; align-content: center; align-items: center; justify-content: flex-end; gap: 3px; max-width: 130px; min-height: 30px; }
+    .pd-st .pd-tiles .pd-tile { width: 16px; height: 16px; }
+    .pd-lanes { grid-area: 2 / 2 / auto / -1; }
+    .pd-rail { position: absolute; left: 8px; top: 0; bottom: 0; width: 4px; }
+    .pd-rail::before { left: -5px; top: 23px; }
+    .pd-none .pd-rail::before { top: 15px; }
+    .pd-st:first-child .pd-rail { top: 30px; }
+    .pd-st:first-child .pd-rail::before { top: -7px; }
+    .pd-none:first-child .pd-rail { top: 22px; }
+    .pd-st:last-child .pd-rail { bottom: auto; height: 30px; }
   }
 
-  /* Narrow: a lane's words stand above its track, which takes the whole width. */
-  @container (max-width: 560px) {
-    .pd-lane, .pd-axis { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name when" "track track"; }
-    .pd-lane { padding: var(--cds-pad-sm) 0; border-bottom: 1px solid var(--color-border-line); }
-    .pd-lane-who { grid-area: name; }
-    .pd-lane-when { grid-area: when; }
-    .pd-track { grid-area: track; height: 20px; margin-top: var(--cds-gap-xs); }
-    .pd-axis .pd-scale { grid-area: track; }
-    .pd-grid, .pd-now { top: 0; bottom: 0; }
-    .pd-verb { min-width: 0; }
+  @container (min-width: 900px) {
+    .pd-page { gap: var(--cds-gap-xl); }
+    .pd .pd-link, .pd-home-end { display: none; } /* the station beside the lanes says it */
+    .pd-lists { gap: var(--cds-gap-xl); }
+    .pd-both { display: grid; gap: var(--cds-gap-xl) 48px; }
+    .pd-main, .pd-side { gap: var(--cds-gap-xl); }
+    /* Along the page: what is furthest from home on the left, Tbilisi at the right end; the places
+       over their boxes, so however many flights there are, where everything is comes first. */
+    .pd-route { grid-template-columns: auto auto auto minmax(0, 1fr) auto; align-items: start; }
+    .pd-st { height: 100%; grid-template-rows: auto auto 1fr; align-content: start; gap: 10px; }
+    .pd-st[data-station="ordered"] { order: 1; } .pd-st[data-station="shipped"] { order: 2; } .pd-st[data-station="warehouse"] { order: 3; }
+    .pd-st[data-station="air"] { order: 4; } .pd-st[data-station="tbilisi"] { order: 5; }
+    .pd-tiles, .pd-lanes { grid-row: 3; align-self: start; }
+    .pd-tiles { max-width: 156px; margin-right: var(--cds-gap-lg); }
+    .pd .pd-lanes { padding-right: var(--cds-gap-md); }
+    .pd-st[data-station="tbilisi"] .pd-tiles { margin: 0; }
+    .pd-rail { position: relative; grid-row: 2; height: 3px; }
+    .pd-rail::before { left: 0; top: -5px; }
+    .pd .pd-go { grid-row: 1; padding-right: var(--cds-gap-lg); white-space: nowrap; }
+    .pd .pd-st[data-station="tbilisi"] .pd-go { padding-right: 0; }
+  }
+
+  @container (min-width: 960px) {
+    .pd-top { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 48px; align-items: start; }
+    .pd-top > :only-child { grid-column: 1 / -1; }
+    .pd-both { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+    .pd-both > :only-child { grid-column: 1 / -1; }
+    .pd-orders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--cds-gap-xl); align-items: start; }
+  }
+
+  /* The entrance, once for each export (.pd-enter, 1.6 s in all): boxes arrive place by place, each
+     plane glides from its take-off to where it stands, a late one is ringed. Words stand still. A
+     flight with no day given does not glide: its place means nothing. */
+  @media (prefers-reduced-motion: no-preference) {
+    .pd-enter .pd-route { --pd-ease: cubic-bezier(0.22, 1, 0.36, 1); }
+    .pd-enter [data-station="shipped"] { --pd-s: 1; }
+    .pd-enter [data-station="warehouse"] { --pd-s: 2; }
+    .pd-enter [data-station="tbilisi"] { --pd-s: 4; }
+    .pd-enter .pd-tiles .pd-tile { animation: pd-arrive 280ms var(--pd-ease) calc(var(--pd-s, 0) * 80ms + var(--pd-i) * 24ms) backwards; }
+    .pd-enter .pd-air { container-type: inline-size; } /* a glide is a share of its lane */
+    .pd-enter .pd-lane { --pd-wait: calc(200ms + var(--pd-l) * 60ms); }
+    .pd-enter .pd-air:not(.pd-unknown) > :is(.pd-plane, .pd-cargo) { animation: pd-glide 800ms var(--pd-ease) var(--pd-wait) backwards; }
+    .pd-enter .pd-trail { transform-origin: left; animation: pd-grow 800ms var(--pd-ease) var(--pd-wait) backwards; }
+    .pd-enter .pd-over { transform-origin: left; animation: pd-grow 200ms linear calc(var(--pd-wait) + 600ms) backwards; }
+    .pd-enter .pd-late { animation: pd-ring 600ms var(--pd-ease) 1000ms backwards; }
+
+    .pd-in, .pd-out { overflow-x: clip; } /* only while a screen slides: it would cut a focus ring at the edge */
+    @container (max-width: 899px) { /* a screen comes in from the side it lies on */
+      .pd-in .pd-here { --pd-side: 32px; animation: pd-slide 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+      .pd-out .pd-home { --pd-side: -32px; animation: pd-slide 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+  }
+  @keyframes pd-arrive { from { opacity: 0; translate: 0 -10px; } }
+  @keyframes pd-glide { from { opacity: 0; translate: calc(var(--pd-flown) * -100cqw); } }
+  @keyframes pd-grow { from { scale: 0 1; } }
+  @keyframes pd-ring { from { opacity: 0; scale: 1.5; } }
+  @keyframes pd-slide { from { opacity: 0; translate: var(--pd-side); } }
+
+  /* Forced colours drop every background and shadow: what only they draw is drawn in the reader's ink. */
+  @media (forced-colors: active) {
+    .pd-errand:not(.pd-calm) { border: 3px solid CanvasText; }
+    .pd-tile[data-mark] { outline: 2px solid CanvasText; outline-offset: 3px; }
+    .pd-rail, .pd-rail::before, .pd-shore, .pd-trail, .pd-over, .pd-week, .pd-line, .pd-part, .pd-mark[data-mark] { forced-color-adjust: none; background: CanvasText; }
+    .pd-togo { forced-color-adjust: none; background: repeating-linear-gradient(90deg, CanvasText 0 3px, transparent 3px 9px); }
+    .pd-mark[data-mark] { border-color: CanvasText; }
+    .pd-mark[data-mark="yes"] { background: Canvas; }
+    .pd-rail::before { box-shadow: 0 0 0 3px Canvas; }
+    .pd-tape { fill: Canvas; }
+    .pd-plane path { fill: CanvasText; stroke: Canvas; }
+    .pd-unknown .pd-plane path { fill: Canvas; stroke: CanvasText; }
+  }
+
+  @media print {
+    .pd { print-color-adjust: exact; } /* the route and the bars are backgrounds, which paper drops */
+    .pd .pd-link, .pd .pd-theme { display: none; } /* paper has every screen, one under another */
+    /* A grid cut by the end of a page lays its rows over one another, printed upright or on its side. */
+    .pd .pd-lists, .pd .pd-both, .pd .pd-main, .pd .pd-side, .pd .pd-sec { display: block; }
+    .pd .pd-sec { margin-top: var(--cds-gap-xl); }
+    .pd-row, .pd-sum, .pd-lane, .pd-orders > li, .pd-sec > h2 { break-inside: avoid; }
+    .pd-sec > h2 { break-after: avoid; }
+    .pd-rail::before { box-shadow: none; } /* the ring is the page's ground, which paper has not */
   }
 </style>
 
 <!-- Words the page's drawings put beside the data. {name} is filled in by the drawing. -->
 <template class="pd-words" id="pd-words">
   <span data-word="failed">Failed to load</span>
+  <span data-word="failed-ask">Failed to load. Ask for a refresh.</span>
+  <span data-word="switch-to">Switch to</span>
   <span data-word="theme-light">Light</span>
   <span data-word="theme-dark">Dark</span>
-  <span data-word="mark-blocked">Blocked</span>
-  <span data-word="mark-move">Your move</span>
-  <span data-word="mark-yes">Waits for your yes</span>
-  <span data-word="mark-wait">Waits on the shop</span>
-  <span data-word="verb-customs">At customs</span>
+  <span data-word="stale">This picture is {n} days old.</span>
+  <span data-word="stale-of">It is the picture of {day}. Ask for a refresh.</span>
+  <span data-word="calm-yes">Only your yes is needed.</span>
+  <span data-word="calm">Nothing needs you.</span>
+  <span data-word="nothing">Nothing is on its way.</span>
+  <span data-word="nothing-how">An order shows here once its mail is read.</span>
+  <span data-word="next-expected">Next expected, {window}</span>
+  <span data-word="yes-one">1 thing waits for your yes</span>
+  <span data-word="yes-many">{n} wait for your yes</span>
+  <span data-word="yes-how">Answer in the chat</span>
+  <span data-word="verb-customs">Held at customs</span>
+  <span data-word="ask-customs">Ask {forwarder} what customs needs</span>
+  <span data-word="verb-customs-unread">Look at customs</span>
   <span data-word="verb-declare">Declare</span>
   <span data-word="verb-pay-freight">Pay freight</span>
   <span data-word="verb-pick-up">Pick up</span>
-  <span data-word="verb-stuck">Stuck</span>
-  <span data-word="verb-ledger-gap">Identify</span>
+  <span data-word="verb-stuck">Not moving</span>
+  <span data-word="verb-ledger-gap">Say what this is</span>
+  <span data-word="verb-renumbered">Move its order here</span>
   <span data-word="verb-unfiled-mail">File</span>
   <span data-word="verb-fix-record">Fix record</span>
   <span data-word="verb-import">Import</span>
@@ -201,119 +290,138 @@
   <span data-word="verb-check">Check</span>
   <span data-word="verb-sync">Write changes</span>
   <span data-word="verb-stale">Search the mail</span>
-  <span data-word="step-ordered">ordered</span>
-  <span data-word="step-abroad">at forwarder</span>
-  <span data-word="step-transit">in the air</span>
-  <span data-word="step-tbilisi">in Tbilisi</span>
-  <span data-word="group">{name} · {n}</span>
-  <span data-word="place-other">Elsewhere</span>
-  <span data-word="place-tbilisi">In Tbilisi</span>
-  <span data-word="place-transit">In the air</span>
-  <span data-word="place-abroad">At forwarder</span>
-  <span data-word="place-ordered">Ordered, not shipped</span>
-  <span data-word="stage-expected">awaited by forwarder</span>
-  <span data-word="stage-warehouse">at forwarder</span>
-  <span data-word="stage-arrived">in Tbilisi</span>
-  <span data-word="since">{stage} since {day}</span>
+  <span data-word="both">{name} and {other}</span>
+  <span data-word="and-more">{name} and {n} more</span>
+  <span data-word="and-one">and {other}</span>
+  <span data-word="and-many">and {n} more</span>
+  <span data-word="parcel-from">Parcel from {shop}</span>
+  <span data-word="parcel-n">Parcel {n}</span>
+  <span data-word="parcels-from">{n} parcels from {shop}</span>
+  <span data-word="parcels-unknown">{n} parcels, shop not known</span>
+  <span data-word="share">share a flight</span>
+  <span data-word="share-unknown">are from one shop and share a flight</span>
+  <span data-word="one-shop">are from one shop</span>
+  <span data-word="order-from">Order from {shop}</span>
+  <span data-word="order">An order</span>
+  <span data-word="order-n">Order {n}</span>
+  <span data-word="at-tbilisi">in Tbilisi</span>
+  <span data-word="at-air">in the air</span>
+  <span data-word="at-warehouse">at the warehouse</span>
+  <span data-word="at-shipped">shipped</span>
+  <span data-word="at-ordered">not shipped</span>
+  <span data-word="more-tiles">+{n}</span>
+  <span data-word="since">since {day}</span>
   <span data-word="lands">lands {window}</span>
   <span data-word="landed">landed {day}</span>
-  <span data-word="flew-on">flew {day}</span>
-  <span data-word="in-air">in the air</span>
-  <span data-word="air-day">{n} day in the air</span>
-  <span data-word="air-days">{n} days in the air</span>
-  <span data-word="late-by">+{n} d late</span>
-  <span data-word="why-pays">about {vat} ₾ VAT and fee</span>
-  <span data-word="why-near">within {pct} % under the limit: the arrival day's rate decides</span>
-  <span data-word="why-group">with {others}: {sum} ₾ if they share a flight</span>
-  <span data-word="per">{rate} ₾ per {currency}</span>
+  <span data-word="in-air">flew {day}</span>
+  <span data-word="to-fly">flies {day}</span>
+  <span data-word="from">from {day}</span>
+  <span data-word="late">late</span>
+  <span data-word="last-mail">last mail {day}</span>
+  <span data-word="no-mail">no mail seen</span>
   <span data-word="parcel-id">{forwarder} parcel {n}</span>
-  <span data-word="col-title">Item</span>
-  <span data-word="col-qty">Qty</span>
-  <span data-word="col-paid">Paid</span>
-  <span data-word="col-month">Budgeted in</span>
-  <span data-word="col-state">State</span>
+  <span data-word="declared">declared</span>
+  <span data-word="no-record">No order on record.</span>
+  <span data-word="budgeted">budgeted in {month}</span>
   <span data-word="not-budgeted">not budgeted</span>
-  <span data-word="planned">planned</span>
-  <span data-word="n-parcel">{n} parcel</span>
-  <span data-word="n-parcels">{n} parcels</span>
-  <span data-word="flew">{parcels} · flew {day}</span>
-  <span data-word="no-flight-day">{parcels} · no flight day</span>
-  <span data-word="lane-ahead">most likely {day}</span>
-  <span data-word="lane-likely">most likely today</span>
-  <span data-word="lane-due">due by {day}</span>
-  <span data-word="lane-due-today">due today</span>
-  <span data-word="lane-late">expected {day}</span>
-  <span data-word="lane-open">no arrival day given</span>
-  <span data-word="lane-unknown">no arrival day given</span>
-  <span data-word="in-transit">in transit</span>
-  <span data-word="today">today</span>
-  <span data-word="record">{forwarder}: {inside} % of its last {basis} parcels landed inside the window, on or before the day it expected.</span>
-  <span data-word="record-flights">{forwarder}, from {from}: {inside} % of its last {basis} flights landed inside the window, on or before the day it expected, by its own notes.</span>
-  <span data-word="record-flights-floor">{forwarder}, from {from}: at least {inside} % of its last {basis} flights landed inside the window, by its own notes; for {unstated} of them the note says only “arrived”.</span>
+  <span data-word="rest">{n} more</span>
+  <span data-word="flew">, flew {day}</span>
+  <span data-word="flies">, flies {day}</span>
+  <span data-word="likely">, likely {day}</span>
+  <span data-word="by">by {day}</span>
+  <span data-word="due-today">due {day}</span>
+  <span data-word="expected">, expected {day}</span>
+  <span data-word="no-day">no landing day given</span>
+  <span data-word="shore">Tbilisi</span>
+  <span data-word="week-away">a week away</span>
+  <span data-word="week">1 week</span>
+  <span data-word="weeks">{n} weeks</span>
+  <span data-word="sr-parcel">{n} parcel</span>
+  <span data-word="sr-parcels">{n} parcels</span>
   <span data-word="sr-lane">{forwarder}: {parcels}, flew {day}. {arrival}</span>
+  <span data-word="sr-lane-ahead">{forwarder}: {parcels}, flies {day}. {arrival}</span>
   <span data-word="sr-lane-unflown">{forwarder}: {parcels}, no flight day. {arrival}</span>
-  <span data-word="sr-ahead">Lands {window}, most likely {day}.</span>
-  <span data-word="sr-likely">Lands {window}, most likely today.</span>
+  <span data-word="sr-ahead">Lands {window}, likely {day}.</span>
   <span data-word="sr-due">Lands by {day}.</span>
-  <span data-word="sr-due-today">Due today.</span>
-  <span data-word="sr-late-one">{n} day late: it was expected {day}.</span>
-  <span data-word="sr-late">{n} days late: it was expected {day}.</span>
-  <span data-word="sr-open-one">{n} day in the air, no arrival day given.</span>
-  <span data-word="sr-open">{n} days in the air, no arrival day given.</span>
-  <span data-word="sr-unknown">In transit, no arrival day given.</span>
+  <span data-word="sr-due-today">Due {day}.</span>
+  <span data-word="sr-late">Late: it was expected {day}.</span>
+  <span data-word="sr-open">No landing day given.</span>
+  <span data-word="sr-unknown">In transit, no landing day given.</span>
+  <span data-word="why-pays">At or over {line}&nbsp;₾: about {vat}&nbsp;₾ VAT and fee.</span>
+  <span data-word="why-near">Just under {line}&nbsp;₾. The rate on the day it lands decides; at the limit or over it, about {vat}&nbsp;₾ VAT and fee.</span>
+  <span data-word="why-near-alone">On its own just under {line}&nbsp;₾. The rate on the day it lands decides; at the limit or over it, about {vat}&nbsp;₾ VAT and fee.</span>
+  <span data-word="why-group">Just under {line}&nbsp;₾ together. If they {share}, the rate on the day it lands decides; at the limit or over it, about {vat}&nbsp;₾ VAT and fee for all of them.</span>
+  <span data-word="why-over">At or over {line}&nbsp;₾ together. If they {share}, about {vat}&nbsp;₾ VAT and fee for all of them.</span>
+  <span data-word="why-group-aboard">Just under {line}&nbsp;₾ together, on one flight. The rate on the day it lands decides; at the limit or over it, about {vat}&nbsp;₾ VAT and fee for all of them.</span>
+  <span data-word="why-over-aboard">At or over {line}&nbsp;₾ together, on one flight: about {vat}&nbsp;₾ VAT and fee for all of them.</span>
+  <span data-word="per">{rate}&nbsp;₾ per {currency}</span>
+  <span data-word="record">{forwarder}: {inside} % of its last {basis} parcels landed within the days given, on or before the day it expected.</span>
+  <span data-word="record-flights">{forwarder}, from {from}: {inside} % of its last {basis} flights landed within the days given, on or before the day it expected, by its own notes.</span>
+  <span data-word="record-flights-floor">{forwarder}, from {from}: at least {inside} % of its last {basis} flights landed within the days given, by its own notes; for {unstated} of them the note says only “arrived”.</span>
+  <span data-word="record-likely">“Likely” is the day it lands if it comes as early as half of them did.</span>
 </template>
 
-<div class="pd">
-  <header class="pd-head" id="top">
-    <button class="pd-theme" type="button" data-draw="theme" aria-label="Switch between light and dark"></button>
-    <h1 class="pd-fresh">Parcels · <span data-draw="exported" data-source="limits" data-field="exportedAt" data-row="0">—</span></h1>
-    <p class="pd-verdict" data-read lang="en">
-      <span class="pd-v" data-variant="you-none" hidden>Nothing needs you.</span>
-      <span class="pd-v" data-variant="you-one" hidden><b>1</b> thing needs you.</span>
-      <span class="pd-v" data-variant="you-many"><b class="dash-skeleton" data-draw="n-you" data-source="summary" data-field="you" data-row="0">—</b> things need you.</span>
-      <span class="pd-v" data-variant="stale" hidden>This picture is <b data-draw="stale-days">—</b> days old.</span>
-    </p>
-    <p class="pd-lede" data-read lang="en">
-      <span class="pd-v" data-variant="yes-one" hidden>1 thing waits for your yes.</span>
-      <span class="pd-v" data-variant="yes-many" hidden><b data-draw="n-yes" data-source="summary" data-field="yes" data-row="0">—</b> things wait for your yes.</span>
-      <span class="pd-v" data-variant="more-one" hidden>1 more waits for your yes.</span>
-      <span class="pd-v" data-variant="more-many" hidden><b data-draw="n-yes" data-source="summary" data-field="yes" data-row="0">—</b> more wait for your yes.</span>
-      <span class="pd-v" data-variant="none" hidden>No parcel is on its way.</span>
-      <span class="pd-v" data-variant="stale" hidden>It is the picture of <b data-draw="stale-day" data-source="limits" data-field="exportedAt" data-row="0">—</b>. Ask for a refresh.</span>
-    </p>
-    <p class="pd-note" id="older" hidden>This page is older than its data and may draw it wrongly. Ask for the page to be updated.</p>
+<div class="pd" id="pd"><div class="pd-page">
+  <header class="pd-bar" id="top">
+    <button class="pd-back" type="button" data-to="">‹ All parcels</button>
+    <p class="pd-fresh">Parcels · <span data-draw="exported" data-source="limits" data-field="exportedAt" data-row="0">—</span></p>
+    <button class="pd-theme" type="button" data-draw="theme"></button>
   </header>
+  <p class="pd-muted" id="older" hidden>This page is older than its data and may draw it wrongly. Ask for the page to be updated.</p>
+  <p class="pd-muted" id="behind" hidden>The data is older than this page, which cannot draw it. Ask for a refresh.</p>
 
-  <section class="pd-sec" id="flights">
-    <h2>Flights <span class="pd-count">· <span data-draw="c-lanes" data-source="summary" data-field="lanes" data-row="0">—</span></span></h2>
-    <div class="pd-timeline dash-skeleton" data-draw="flights" data-source="flights parcels"></div>
-  </section>
+  <section class="pd-top pd-home dash-skeleton" aria-label="What needs you" data-draw="errand" data-source="todo parcels lines flights limits"></section>
+  <section class="pd-home" id="route" aria-label="Where everything is"><ul class="pd-route dash-skeleton" data-draw="route" data-source="parcels todo flights"></ul></section>
 
-  <div class="pd-pair" id="pair">
-    <section class="pd-sec" id="todo">
-      <h2>To do <span class="pd-count">· <span data-draw="c-todo" data-source="summary" data-field="todo" data-row="0">—</span></span></h2>
-      <ul class="pd-todo dash-skeleton" data-draw="todo" data-source="todo"></ul>
+  <section class="pd-lists" aria-label="The lists">
+    <div class="pd-both">
+      <div class="pd-main" id="main">
+        <button class="pd-link" type="button" data-to="other" id="to-other" hidden><b>Elsewhere</b></button>
+        <section class="pd-sec pd-screen" id="other" data-station="other" hidden>
+          <h2 tabindex="-1">Elsewhere <span class="pd-count" data-draw="n-other" data-source="summary" data-field="other" data-row="0">—</span><span class="pd-cap pd-muted pd-col" aria-hidden="true">declared value</span></h2>
+          <ul class="dash-skeleton" data-draw="list-other" data-source="parcels lines todo"></ul>
+        </section>
+        <section class="pd-sec pd-screen" id="tbilisi" data-station="tbilisi">
+          <h2 tabindex="-1">In Tbilisi <span class="pd-count" data-draw="n-tbilisi" data-source="summary" data-field="tbilisi" data-row="0">—</span><span class="pd-cap pd-muted pd-col" aria-hidden="true">declared value</span></h2>
+          <ul class="dash-skeleton" data-draw="list-tbilisi" data-source="parcels lines todo"></ul>
+        </section>
+        <section class="pd-sec pd-screen" id="air" data-station="air">
+          <h2 tabindex="-1">In the air <span class="pd-count" data-draw="n-air" data-source="summary" data-field="air" data-row="0">—</span><span class="pd-cap pd-muted pd-col" aria-hidden="true">declared value</span></h2>
+          <ul class="dash-skeleton" data-draw="list-air" data-source="parcels lines todo"></ul>
+          <details class="pd-fold pd-cap" id="records" data-keep="records">
+            <summary>How often the days given are right</summary>
+            <div class="pd-muted" data-draw="records" data-source="flights"></div>
+          </details>
+        </section>
+        <section class="pd-sec pd-screen" id="warehouse" data-station="warehouse">
+          <h2 tabindex="-1">At the warehouse <span class="pd-count" data-draw="n-warehouse" data-source="summary" data-field="warehouse" data-row="0">—</span><span class="pd-cap pd-muted pd-col" aria-hidden="true">declared value</span></h2>
+          <ul class="dash-skeleton" data-draw="list-warehouse" data-source="parcels lines todo"></ul>
+        </section>
+        <section class="pd-sec pd-screen" id="shipped" data-station="shipped">
+          <h2 tabindex="-1">Shipped <span class="pd-count" data-draw="n-shipped" data-source="summary" data-field="shipped" data-row="0">—</span><span class="pd-cap pd-muted pd-col" aria-hidden="true">declared value</span></h2>
+          <ul class="dash-skeleton" data-draw="list-shipped" data-source="parcels lines todo"></ul>
+        </section>
+      </div>
+      <div class="pd-side" id="side">
+        <button class="pd-link" type="button" data-to="customs" id="to-customs"><b>Customs</b> <span class="pd-muted"><span data-draw="near-n" data-source="summary" data-field="sums" data-row="0">—</span> at or near the limit</span></button>
+        <section class="pd-sec pd-screen" id="customs">
+          <h2 tabindex="-1">Customs</h2>
+          <ul class="dash-skeleton" data-draw="customs" data-source="parcels limits"></ul>
+          <details class="pd-fold pd-cap" id="rules" data-keep="rules">
+            <summary>How customs is counted</summary>
+            <p class="pd-muted">A parcel declared at or over <span data-draw="line" data-source="limits" data-field="line" data-row="0">—</span>&nbsp;₾ pays <span data-draw="vat-pct" data-source="limits" data-field="vatPercent" data-row="0">—</span> % VAT and a <span data-draw="fee" data-source="limits" data-field="feeGel" data-row="0">—</span>&nbsp;₾ fee. Values here are at the National Bank's rate on the day this page was made, <span data-draw="rates" data-source="rates">—</span>; customs uses the rate on the day a parcel lands, and may sum same-shop parcels that share a flight.</p>
+          </details>
+        </section>
+
+        <!-- panels -->
+      </div>
+    </div>
+    <section class="pd-sec pd-screen" id="ordered" data-station="ordered">
+      <h2 tabindex="-1">Not shipped <span class="pd-count" data-draw="n-ordered" data-source="summary" data-field="ordered" data-row="0">—</span></h2>
+      <ul class="pd-orders dash-skeleton" data-draw="list-ordered" data-source="todo"></ul>
     </section>
-
-    <section class="pd-sec pd-side" id="customs">
-      <h2>Customs</h2>
-      <ul class="pd-customs dash-skeleton" data-draw="customs" data-source="parcels limits"></ul>
-    </section>
-  </div>
-
-  <section class="pd-sec" id="parcels">
-    <h2>Parcels <span class="pd-count">· <span data-draw="c-flight" data-source="summary" data-field="inFlight" data-row="0">—</span></span></h2>
-    <ol class="pd-journey dash-skeleton" data-draw="journey" data-source="summary"></ol>
-    <div class="pd-groups dash-skeleton" data-draw="parcels" data-source="parcels lines todo"></div>
   </section>
-
-  <!-- panels -->
-
-  <details class="pd-fold" id="rules">
-    <summary>How customs is counted</summary>
-    <p class="pd-note">A parcel declared at or over <span data-draw="line-b" data-source="limits" data-field="line" data-row="0">—</span>&nbsp;₾ pays <span data-draw="vat-pct" data-source="limits" data-field="vatPercent" data-row="0">—</span> % VAT and a <span data-draw="fee" data-source="limits" data-field="feeGel" data-row="0">—</span>&nbsp;₾ fee. Values are at the export day's NBG rate, <span data-draw="rates" data-source="rates">—</span>; customs uses the arrival day's, and may sum same-shop parcels that share a flight.</p>
-  </details>
-</div>
+</div></div>
 
 <script>
   // Each dataset is one part of the exported dashboard.json.
@@ -326,35 +434,47 @@
 
   // An element as a view describes it; `build` below makes the real one. Text is always a text
   // node, so nothing the data holds can run.
-  const h = (tag, attrs = {}, ...children) => ({ tag, attrs, children: children.flat().filter((c) => c !== null && c !== "") });
+  const h = (tag, attrs = {}, ...children) => ({ tag, attrs, children: children.flat(Infinity).filter((c) => c !== null && c !== "") });
 
   // The export this page was written for (dashboard-data.ts, SCHEMA): a higher one may hold what
   // this page cannot draw, and the page then says it is the older of the two.
-  const SCHEMA = 3;
+  const SCHEMA = 6;
   const HOUR_MS = 3600000;
   const DAY_MS = 86400000;
-  const CAP = 1.5; // a meter's scale ends at 1.5 × the line; a sum past it runs to the edge
-  const HEADROOM = 1.05;
-  const DRAWN = ["pays", "near", "group"];
-  const PLACES = ["other", "tbilisi", "transit", "abroad"];
-  const STEPS = ["ordered", "abroad", "transit", "tbilisi"]; // the journey, in the order a parcel travels
-  const NAMED_STAGES = ["expected", "warehouse", "arrived"]; // a stage the page has words for
-  const AHEAD = ["ahead", "likely"]; // a likely day is drawn while a lane's words still print it
-  const MIN_DAYS = 14; // the timeline shows two weeks at least
-  const BACK_DAYS = 21; // and reaches no further back than three weeks before today
-  const AHEAD_DAYS = 3;
-  const FLIP = 0.85; // a label past this share of the width stands to the left of its day
+  const WIDE = 900; // px: the width the CSS lays the route along the page from
+  const STATIONS = ["tbilisi", "air", "warehouse", "shipped", "ordered"]; // nearest home first
+  const COLOURED = ["ordered", "shipped", "warehouse", "air", "move"]; // what each chart colour of the look stands for, in its order
+  const FLAGS = ["blocked", "move"]; // the marks a box is drawn flagged with, the more urgent first
+  const TILES = 21; // boxes at one station; past these a count
+  const CARGO = 6; // boxes behind one plane
+  const FOLD_OVER = 8; // a longer list shows FOLD_TO rows, the rest behind a fold
+  const FOLD_TO = 6;
+  const ERRANDS = 4; // beside the first
+  const NAMED = 3; // a sum of more parcels than this counts them, and names them behind a fold
+  const WEEK = 7;
+  const MIN_DAYS = 14; // the air is two weeks across at least, and four at most
+  const MAX_DAYS = 28;
+  const TILE_SHARE = 0.07; // of the narrowest lane, one box with its gap; a plane's own half is PLANE_SHARE
+  const PLANE_SHARE = 0.05;
+  const LAST_TILE = 10; // the entrance's boxes and lanes past these arrive with them
+  const LAST_LANE = 5;
+  const HEADROOM = 1.15; // a customs bar's scale ends past the line, or past the sum
 
-  // Marked numbers print without thousands separators, so they read as their data does.
   const num = (x) => x.toFixed(2);
   const pct = (share) => `${+(Math.min(1, Math.max(0, share)) * 100).toFixed(2)}%`;
   const month = (ym) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "short", year: "numeric" }).format(new Date(`${ym}-01T00:00:00Z`));
   const day = (ymd) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${ymd}T00:00:00Z`));
+  const serial = (ymd) => Date.parse(`${ymd}T00:00:00Z`) / DAY_MS;
   // In Tbilisi, where the parcels land and whose day the rate is of, wherever the page is read.
   const when = (iso, withTime) => {
-    const format = { timeZone: "Asia/Tbilisi", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true };
+    const format = { timeZone: "Asia/Tbilisi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true };
     const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", format).formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
-    return withTime ? `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute} ${parts.dayPeriod}` : `${parts.day} ${parts.month}`;
+    return withTime ? `${parts.day} ${parts.month}, ${parts.hour}:${parts.minute} ${parts.dayPeriod}` : `${parts.day} ${parts.month}`;
+  };
+  // "5 944.69": the gap is a margin and the tetri are quiet, so the text is the data's own.
+  const money = (x) => {
+    const [whole, tetri] = num(x).split(".");
+    return [whole.length > 3 ? [h("span", { class: "pd-k" }, whole.slice(0, -3)), whole.slice(-3)] : whole, h("span", { class: "pd-tetri" }, `.${tetri}`)];
   };
 
   // A value's mark: which cell of which dataset an element shows.
@@ -362,26 +482,20 @@
   const enc = (v) => String(v).replace(/[%&=]/g, encodeURIComponent);
   const ofParcel = (p) => ({ "data-where": `ref=${enc(p.ref)}` });
   const ofSummary = (field) => cell("summary", field, { "data-row": "0" });
-  const ofLane = (r) => ({ "data-where": `lane=${enc(r.lane)}` });
+  const inParcel = (p) => (field, text = String(p[field])) => h("span", cell("parcels", field, ofParcel(p)), text);
+  const inFlight = (f) => (field, text = String(f[field])) => h("span", cell("flights", field, { "data-where": `lane=${enc(f.lane)}` }), text);
+  // A to-do row is known by its place in the data: `at`, put on it by numbered().
+  const inTodo = (r) => (field, text = String(r[field])) => h("span", cell("todo", field, { "data-row": String(r.at) }), text);
+  const inLimits = (limits) => (field, text = String(limits[field])) => h("span", cell("limits", field, { "data-row": "0" }), text);
+  const gel = (mark, field, value) => (value === null ? "—" : [mark(field, money(value)), "\u00a0₾"]);
+  const numbered = (rows) => rows.map((r, at) => ({ ...r, at }));
 
-  // The timeline's days as numbers, and its domain: from the day before the first flight (three
-  // weeks back at most) to the day after the last expected one (today + 3 at least), two weeks at
-  // least. A day sits in the middle of its column.
-  const serial = (ymd) => Date.parse(`${ymd}T00:00:00Z`) / DAY_MS;
-  const domain = (rows) => {
-    const today = serial(rows[0].today);
-    const flew = rows.filter((r) => r.flew).map((r) => serial(r.flew));
-    const from = flew.length ? Math.max(Math.min(...flew) - 1, today - BACK_DAYS) : today - AHEAD_DAYS - 1;
-    const last = Math.max(today + AHEAD_DAYS, ...rows.filter((r) => r.expected).map((r) => serial(r.expected))) + 1;
-    const days = Math.max(MIN_DAYS, last - from + 1);
-    const mondays = Array.from({ length: days }, (_, n) => from + n).filter((s) => new Date(s * DAY_MS).getUTCDay() === 1);
-    return { from, days, today, mondays, at: (ymd) => (typeof ymd === "number" ? ymd : serial(ymd)) - from + 0.5 };
-  };
-  const share = (dom, ymd) => dom.at(ymd) / dom.days;
-
-  // A sentence from the page's words, with elements in place of its {names}.
-  // A part may itself be a phrase: it is spread in place, so the tree stays elements and strings.
-  const phrase = (text, parts) => text.split(/(\{\w+\})/).flatMap((bit) => (/^\{\w+\}$/.test(bit) && bit.slice(1, -1) in parts ? parts[bit.slice(1, -1)] : bit));
+  // A sentence from the page's words, with elements in place of its {names}. A part may itself be
+  // a phrase: it is spread in place, so the tree stays elements and strings.
+  const phrase = (text, parts) => text.split(/(\{\w+\})/).flatMap((bit) => (/^\{\w+\}$/.test(bit) && bit.slice(1, -1) in parts ? parts[bit.slice(1, -1)] : bit)).flat(Infinity).filter((bit) => bit !== "");
+  // Sentence parts with " · " between those there are.
+  const joined = (...parts) => parts.filter((p) => p !== null).flatMap((p, n) => [n ? " · " : "", h("span", { class: "pd-bit" }, p)]).filter((p) => p !== "");
+  const plural = (n, one, many) => (n === 1 ? one : many);
 
   // The days a parcel may land on: "14–17 Dec" within a month, "30 Nov – 2 Dec" across two, or
   // the one day. `first` and `last` wrap each end, so a drawing can mark it to its cell.
@@ -393,52 +507,95 @@
     return from.slice(0, 7) === to.slice(0, 7) ? [first(String(+from.slice(8))), "–", last(day(to))] : [first(day(from)), " – ", last(day(to))];
   };
 
-  // "MoMA …2075" as the shop and the tail, so a narrow column cuts the shop and keeps the digits.
-  const label = (p, cls) => {
-    const cut = p.label.lastIndexOf(" …");
-    const shop = h("span", { class: "pd-shop" }, cut < 0 ? p.label : p.label.slice(0, cut));
-    return h("span", { class: cls, ...cell("parcels", "label", ofParcel(p)) }, shop, cut < 0 ? null : h("span", { class: "pd-tail" }, p.label.slice(cut)));
+  // The day a flight is drawn to land on: its likely one, or once that has passed the last it may.
+  const landsOn = (f) => (f.likely && f.likely >= f.today ? f.likely : f.expected);
+  // Whether the day it lands by is all there is to say: the likely one is that very day.
+  const oneDay = (f) => f.lastDayOnly && f.likely === f.expected;
+  // The days a flight may land on; only the last of them where the data says so.
+  const within = (f, w, mark = (_, text) => text) => (f.lastDayOnly ? phrase(w("by"), { day: mark("expected", day(f.expected)) })
+    : landing(f.earliest, f.expected, (t) => mark("earliest", t), (t) => mark("expected", t)));
+
+  // What a parcel is called: its dearest item, and the other beside it or how many more; one the
+  // ledger lacks is its shop's, or its number.
+  const itemsOf = (p, lines) => lines.filter((x) => x.ref === p.ref);
+  const inItem = (x, field, text = String(x[field])) => h("span", cell("lines", field, { "data-where": `id=${enc(x.id)}` }), text);
+  const otherOf = (p, lines) => {
+    const items = itemsOf(p, lines);
+    return items.find((_, n) => n !== items.findIndex((x) => x.title === p.name));
   };
-  const amount = (p) => h("span", { class: "pd-amount" }, p.declaredGel === null ? "—" : [h("span", cell("parcels", "declaredGel", ofParcel(p)), num(p.declaredGel)), " ₾"]);
+  const called = (p, lines, w) => {
+    const mark = inParcel(p);
+    if (p.name === null) {
+      return p.shop === null ? phrase(w("parcel-n"), { n: mark("parcel") }) : phrase(w("parcel-from"), { shop: mark("shop") });
+    }
 
-  // A status mark: its shape is the CSS's, its meaning in words is inside it. An export older
-  // than the marks names none, and none is drawn.
-  const status = (mark, w) => (mark ? h("span", { class: "pd-mark", "data-mark": mark }, h("span", { class: "pd-sr" }, w(`mark-${mark}`))) : null);
-  // A journey glyph and a forwarder's swatch say nothing alone: each stands beside its word.
-  const glyph = (key) => h("span", { class: "pd-glyph", "data-glyph": key, "aria-hidden": "true" });
-  const hueOf = (colors, hue) => colors[hue % colors.length];
-  const swatch = (colors, hue) => (hue == null ? null : h("span", { class: "pd-swatch", "aria-hidden": "true", style: { background: hueOf(colors, hue) } }));
-  const numbered = (rows) => rows.map((r, i) => [r, { "data-row": String(i) }]);
+    const other = p.others === 1 ? otherOf(p, lines) : null;
+    return other ? phrase(w("both"), { name: mark("name"), other: inItem(other, "title") })
+      : p.others ? phrase(w("and-more"), { name: mark("name"), n: mark("others") }) : [mark("name")];
+  };
+  const calledOrder = (r, w) => {
+    const mark = inTodo(r);
+    if (r.name === null) {
+      return r.shop === null ? w("order") : phrase(w("order-from"), { shop: mark("shop") });
+    }
 
+    return r.others ? phrase(w("and-more"), { name: mark("name"), n: mark("others") }) : [mark("name")];
+  };
+  // What a to-do row is about: its parcel, its order, or the label an add-on gave it.
+  const about = (r, d, w) => {
+    const p = d.parcels.find((x) => x.ref === r.ref);
+    return p ? called(p, d.lines, w) : r.shop || r.name ? calledOrder(r, w) : r.label ? [inTodo(r)("label")] : null;
+  };
+
+  // A parcel's number at its forwarder, and only where another here goes by the same words: its
+  // item, its shop, or, with neither, a number that another forwarder may have given too.
+  const goesBy = (p) => p.name ?? p.shop ?? p.parcel;
+  const parcelId = (p, w) => phrase(w("parcel-id"), { forwarder: inParcel(p)("forwarder"), n: inParcel(p)("parcel") });
+  const apart = (ref, d, w) => {
+    const p = d.parcels.find((x) => x.ref === ref);
+    return p && d.parcels.some((x) => x.ref !== p.ref && goesBy(x) === goesBy(p)) ? parcelId(p, w) : null;
+  };
+  const calledApart = (p, d, w) => {
+    const id = apart(p.ref, d, w);
+    return id ? [called(p, d.lines, w), h("span", { class: "pd-cap pd-muted" }, " · ", id)] : called(p, d.lines, w);
+  };
+
+  // A box for a thing: solid with its tape, or dashed for one no carrier has yet. A flagged one
+  // stands on a tile; the row or the errand beside it has the word.
+  const box = (station) => h("svg", { viewBox: "0 0 22 22" }, station === "ordered"
+    ? h("rect", { class: "pd-dashed", x: 2, y: 4, width: 18, height: 15, rx: 2.5 })
+    : [h("rect", { class: "pd-box", x: 1.5, y: 3.5, width: 19, height: 16, rx: 2.5 }), h("path", { class: "pd-tape", d: "M9 3.5h4v6.5l-2-1.6-2 1.6z" })]);
+  const tile = (station, mark, n = 0) => h("span", { class: "pd-tile", "data-mark": FLAGS.includes(mark) ? mark : null, "aria-hidden": "true", style: { "--pd-i": String(Math.min(n, LAST_TILE)) } }, box(station));
+  const PLANE = "M22.5 12c0-1-1.3-1.7-2.7-1.7h-4.6L10 2.5H7.7l2.5 7.8H5.6L3.7 7.7H2l1.2 4.3L2 16.3h1.7l1.9-2.6h4.6l-2.500 7.800H10l5.200-7.800h4.600c1.400 0 2.700-.7 2.700-1.700z";
+  const urgency = (r) => (FLAGS.includes(r.mark) ? FLAGS.indexOf(r.mark) : FLAGS.length);
+  const flaggedFirst = (rows) => rows.toSorted((a, b) => urgency(a) - urgency(b)); // else as they came
+
+  const LANDING = ["ahead", "likely", "due", "due-today"]; // the states of a flight whose day is still to come
+  // The days a flight is said to land on: a window, or the one day it lands by.
+  const saidDays = (f) => (f.lastDayOnly ? f.expected : `${f.earliest} ${f.expected}`);
+  // The flight that lands next, and any other said to land on the very same days.
+  const soonest = (flights) => {
+    const [first, ...rest] = flights.filter((f) => LANDING.includes(f.state) && f.expected).toSorted((a, b) => landsOn(a).localeCompare(landsOn(b)));
+    return first ? [first, ...rest.filter((f) => saidDays(f) === saidDays(first))] : [];
+  };
+
+  // The sums customs would make that are at or near the line: a parcel's own, or a shop's together
+  // on one flight. One near it by itself is summed with its shop's others too: the two are not one sum.
+  const sumsOf = (parcels) => {
+    const at = (state) => parcels.filter((p) => p.lineState === state).toSorted((a, b) => b.declaredGel - a.declaredGel);
+    const groups = new Map([...at("group"), ...at("near")].filter((p) => p.group !== null).map((p) => [p.group, p]));
+    return { pays: at("pays"), groups: [...groups.values()].toSorted((a, b) => b.groupGel - a.groupGel), near: at("near") };
+  };
+
+  // Every view takes `d`, the datasets' rows by name with `limits` its one row, and `w`, the page's words.
   const views = {
-    summary(parcels, todo, flights = []) {
-      const at = (place) => parcels.filter((p) => p.place === place).length;
+    summary(parcels, todo) {
+      const at = (station) => parcels.filter((p) => p.station === station).length;
       const of = (tier) => todo.filter((t) => t.tier === tier).length;
       return [{
-        inFlight: parcels.length, tbilisi: at("tbilisi"), transit: at("transit"), abroad: at("abroad"), other: at("other"), ordered: of("wait"),
-        you: of("you"), yes: of("yes"), todo: of("you") + of("yes"), lanes: flights.length,
-        charted: parcels.filter((p) => DRAWN.includes(p.lineState)).length,
+        all: parcels.length + of("wait"), other: at("other"), tbilisi: at("tbilisi"), air: at("air"), warehouse: at("warehouse"), shipped: at("shipped"), ordered: of("wait"),
+        you: of("you"), yes: of("yes"), sums: Object.values(sumsOf(parcels)).flat().length,
       }];
-    },
-
-    // Which sentences of the verdict and the lede show. The verdict counts only what the user must
-    // do; what waits for a yes is the next sentence, and the last word when no parcel is on its
-    // way. Past its freshness the page makes no claim about now.
-    lede(summary, limits, now) {
-      if (!summary || !limits) {
-        return ["you-many"];
-      }
-
-      if (now - Date.parse(limits.exportedAt) > limits.staleHours * HOUR_MS) {
-        return ["stale"];
-      }
-
-      const many = (n, one, more) => (n === 1 ? one : more);
-      return [
-        summary.you === 0 ? "you-none" : many(summary.you, "you-one", "you-many"),
-        summary.yes === 0 ? null : summary.you === 0 ? many(summary.yes, "yes-one", "yes-many") : many(summary.yes, "more-one", "more-many"),
-        summary.inFlight === 0 ? "none" : null,
-      ].filter(Boolean);
     },
 
     // Whether the export is of a later shape than this page was written for.
@@ -446,262 +603,288 @@
       return Boolean(limits && limits.schema > SCHEMA);
     },
 
-    // What waits, the user's own rows first as the data has them: a mark, the kind's verb, what
-    // it is about, and what the verb leaves unsaid. Each is marked by its place in the whole list.
-    // An order its shop has not shipped is no to-do: it is listed with the parcels.
-    todo(rows, w) {
-      return numbered(rows).filter(([r]) => r.tier !== "wait").map(([r, at]) => {
-        // An export older than `detail` has only the whole text.
-        const field = "detail" in r ? "detail" : "text";
-        return h("li", {},
-          status(r.mark, w),
-          h("b", { class: "pd-verb" }, w(`verb-${r.kind}`)),
-          r.label ? h("span", { class: "pd-ref", ...cell("todo", "label", at) }, r.label) : null,
-          r[field] ? h("span", { class: "pd-text", ...cell("todo", field, at) }, r[field]) : null);
+    // Whether it is of an earlier shape, which lacks what this page draws from.
+    behind(limits) {
+      return Boolean(limits && !(limits.schema >= SCHEMA));
+    },
+
+    // Past its freshness the page makes no claim about now.
+    stale(limits, now) {
+      return now - Date.parse(limits.exportedAt) > limits.staleHours * HOUR_MS;
+    },
+
+    // What lands next, by name.
+    next(d, w) {
+      const flights = soonest(d.flights);
+      if (!flights.length) {
+        return null;
+      }
+
+      const [f] = flights;
+      const mark = inFlight(f);
+      const window = within(f, w, mark);
+      // The likely sooner flight's first, since only so many are named.
+      const aboard = flights.flatMap((x) => d.parcels.filter((p) => p.lane === x.lane));
+      return h("div", { class: "pd-next" },
+        h("p", { class: "pd-cap pd-muted" }, phrase(w("next-expected"), { window })),
+        h("ul", {}, aboard.slice(0, NAMED).map((p) => h("li", { class: "pd-name" }, calledApart(p, d, w))),
+          aboard.length > NAMED ? h("li", { class: "pd-muted" }, w("rest", { n: aboard.length - NAMED })) : null));
+    },
+
+    // The errand: the most urgent thing only the user can do, by name, and the number a counter
+    // asks for. With none, that, and what lands next. Beside it the user's other errands, and in
+    // one line what waits for a yes.
+    errand(d, now, w) {
+      if (views.stale(d.limits, now)) {
+        const days = Math.floor((now - Date.parse(d.limits.exportedAt)) / DAY_MS);
+        const from = inLimits(d.limits)("exportedAt", when(d.limits.exportedAt, false));
+        return [h("div", { class: "pd-errand pd-calm pd-stale" }, h("h1", { class: "pd-verdict pd-thing" }, w("stale", { n: days })), h("p", {}, phrase(w("stale-of"), { day: from })))];
+      }
+
+      const rows = numbered(d.todo);
+      const [first, ...rest] = rows.filter((r) => r.tier === "you");
+      const yes = rows.filter((r) => r.tier === "yes");
+      const verb = (r, cls) => h(cls ? "span" : "b", cls ? { class: cls } : {}, w(`verb-${r.kind}`));
+      // A hold that says nothing of what customs asks: its forwarder is whom to ask.
+      const holds = (r) => { const p = d.parcels.find((x) => x.ref === r.ref); return p ? phrase(w("ask-customs"), { forwarder: inParcel(p)("forwarder") }) : null; };
+      const says = (r) => (r.order || r.last ? joined(r.order ? phrase(w("order-n"), { n: inTodo(r)("order") }) : null, r.last ? phrase(w("last-mail"), { day: inTodo(r)("last", day(r.last)) }) : null)
+        : r.detail ? inTodo(r)("detail") : r.kind === "customs" ? holds(r) : null);
+      const under = (r) => (apart(r.ref, d, w) ? joined(says(r), apart(r.ref, d, w)) : says(r));
+
+      // What waits for a yes: one line that opens beside an errand, written out where nothing else waits.
+      const waits = [h("span", { class: "pd-mark", "data-mark": "yes", "aria-hidden": "true" }),
+        h("div", {}, h("b", {}, phrase(w(plural(yes.length, "yes-one", "yes-many")), { n: h("span", ofSummary("yes"), String(yes.length)) })), h("p", { class: "pd-cap pd-muted" }, w("yes-how")))];
+      const asked = yes.map((r) => h("li", {}, verb(r), about(r, d, w) ? [": ", about(r, d, w)] : null, under(r) ? h("p", { class: "pd-cap pd-muted" }, under(r)) : null));
+      const also = [
+        ...views.folded(rest.map((r) => h("li", { class: "pd-also" }, h("span", { class: "pd-mark", "data-mark": r.mark, "aria-hidden": "true" }),
+          h("div", {}, verb(r), about(r, d, w) ? [": ", about(r, d, w)] : null, under(r) ? h("p", { class: "pd-cap pd-muted" }, under(r)) : null))), "errands", w, ERRANDS, ERRANDS),
+        yes.length ? h("li", {}, first
+          ? h("details", { "data-keep": "yes" }, h("summary", { class: "pd-also" }, waits), h("ul", { class: "pd-waiting" }, asked))
+          : [h("div", { class: "pd-also" }, waits), h("ul", { class: "pd-waiting" }, views.folded(asked, "yes", w))]) : null,
+      ].filter(Boolean);
+      const beside = also.length ? h("ul", { class: "pd-more" }, also) : null;
+
+      if (!first) {
+        const none = d.parcels.length === 0 && !d.todo.some((r) => r.tier === "wait");
+        const calm = h("div", { class: "pd-errand pd-calm" }, h("h1", { class: "pd-verdict pd-thing" }, w(yes.length ? "calm-yes" : none ? "nothing" : "calm")), none && !yes.length ? h("p", { class: "pd-muted" }, w("nothing-how")) : null, views.next(d, w));
+        return [calm, beside].filter(Boolean);
+      }
+
+      const p = d.parcels.find((x) => x.ref === first.ref);
+      const other = p && p.others === 1 ? otherOf(p, d.lines) : null;
+      const shop = p && p.name !== null && p.shop !== null ? inParcel(p)("shop") : null;
+      const thing = p && p.name !== null ? inParcel(p)("name") : about(first, d, w);
+      const card = h("div", { class: "pd-errand", "data-mark": first.mark },
+        h("h1", { class: "pd-verdict" }, verb(first, "pd-verb"), thing ? [" ", h("span", { class: "pd-thing" }, thing)] : null),
+        other ? h("p", {}, phrase(w("and-one"), { other: inItem(other, "title") })) : p && p.others ? h("p", {}, phrase(w("and-many"), { n: inParcel(p)("others") })) : null,
+        ...(first.kind === "customs" ? [says(first), shop] : [joined(says(first), shop)]).filter((x) => x && x.length !== 0).map((x) => h("p", {}, x)),
+        p ? h("p", {}, parcelId(p, w)) : null);
+      return [card, beside || views.next(d, w)].filter(Boolean);
+    },
+
+    // The route: a station for each place, nearest home first, one box for each thing there, and
+    // the air with a lane for each flight. A station with something in it opens its list.
+    route(d, w) {
+      const counts = views.summary(d.parcels, d.todo)[0];
+      const there = (station) => flaggedFirst(station === "ordered" ? d.todo.filter((r) => r.tier === "wait") : d.parcels.filter((p) => p.station === station));
+      return STATIONS.map((station) => {
+        const n = counts[station];
+        const label = [h("span", { class: "pd-n", ...ofSummary(station) }, String(n)), " ", h("span", { class: "pd-word" }, w(`at-${station}`))];
+        const boxes = station === "air" ? views.air(d, w) : h("div", { class: "pd-tiles", "aria-hidden": "true" },
+          there(station).slice(0, TILES).map((x, n) => tile(station, x.mark, n)), n > TILES ? h("span", { class: "pd-cap pd-muted" }, w("more-tiles", { n: n - TILES })) : null);
+        return h("li", { class: n ? "pd-st" : "pd-st pd-none", "data-station": station },
+          h("span", { class: "pd-rail", "aria-hidden": "true" }),
+          n ? h("button", { class: "pd-go", type: "button", "data-to": station }, label) : h("div", { class: "pd-go" }, label),
+          boxes);
       });
     },
 
-    // The four places a parcel passes, in the order it passes them, each with how many are there.
-    journey(summary, w) {
-      return STEPS.map((key, n) => h("li", { class: `pd-step${summary[key] ? "" : " pd-zero"}` },
-        glyph(key),
-        h("b", { class: "pd-n", ...ofSummary(key) }, String(summary[key])),
-        h("span", { class: "pd-step-word" }, w(`step-${key}`)),
-        n < STEPS.length - 1 ? h("span", { class: "pd-leg", "aria-hidden": "true" }) : null));
+    // How many days across the air is: enough for the longest flight, two weeks at least.
+    reach(flights) {
+      const length = (f) => (f.expected && f.state !== "late" ? serial(landsOn(f)) - serial(f.today) + (f.flew ? serial(f.today) - serial(f.flew) : 0) + 1 : 0);
+      return Math.min(MAX_DAYS, Math.max(MIN_DAYS, ...flights.map(length)));
     },
 
-    // Every parcel, in the data's order: a group per place under its journey glyph, a row per
-    // parcel. A row says what differs between rows: a mark if something waits on it, whose it is,
-    // what it is, when it lands or where it waits, its value. One with order lines opens onto them;
-    // one the ledger lacks is a plain row. Last, closed, the orders their shops have not shipped.
-    parcels(parcels, lines, todo, colors, w) {
-      // No line an add-on gave a month or a state: no budget columns.
-      const budgeted = lines.some((x) => x.month || x.state);
-      const heading = (key, n) => h("h3", {}, glyph(key), h("span", {}, phrase(w("group"), { name: w(`place-${key}`), n: h("span", ofSummary(key), String(n)) })));
-
-      // Where a parcel is, in the page's words. In the air: when it lands, by how much it is late,
-      // or how long it has flown; an export older than the arrival has only the day it flew.
-      const where = (p) => {
-        const mark = (field, text) => h("span", cell("parcels", field, ofParcel(p)), text);
-        if (p.place !== "transit") {
-          const stage = NAMED_STAGES.includes(p.stage) ? w(`stage-${p.stage}`) : mark("stage", p.stage);
-          return p.since && p.stage !== "expected" ? phrase(w("since"), { stage, day: mark("since", day(p.since)) }) : stage;
-        }
-
-        const days = () => mark("arrivalDays", String(p.arrivalDays));
-        if (p.arrival === "late") {
-          return h("b", {}, phrase(w("late-by"), { n: days() }));
-        }
-
-        if (p.arrival === "open") {
-          return phrase(w(p.arrivalDays === 1 ? "air-day" : "air-days"), { n: days() });
-        }
-
-        if (p.landsBy) {
-          const window = landing(p.landsFrom, p.landsBy, (t) => mark("landsFrom", t), (t) => mark("landsBy", t));
-          return phrase(w(p.arrival === "landed" ? "landed" : "lands"), p.arrival === "landed" ? { day: window } : { window });
-        }
-
-        return p.arrival === undefined && p.since ? phrase(w("flew-on"), { day: mark("since", day(p.since)) }) : w("in-air");
-      };
-
-      const row = (p) => {
-        const mark = (field, text) => h("span", cell("parcels", field, ofParcel(p)), text);
-        const head = [
-          h("span", { class: "pd-gutter" }, status(p.mark, w)),
-          h("span", { class: "pd-who" }, swatch(colors, p.hue), mark("forwarder", p.forwarder)),
-          label(p, "pd-name pd-label"),
-          h("span", { class: "pd-when" }, where(p)),
-          amount(p),
-        ];
-        const mine = lines.filter((x) => x.ref === p.ref);
-        if (!mine.length) {
-          return h("div", { class: "pd-parcel" }, h("div", { class: "pd-row" }, head));
-        }
-
-        const columns = [
-          ["title", w("col-title"), "pd-wrap"], ["qty", w("col-qty"), "pd-num"], ["paid", `${w("col-paid")} ${p.currency}`, "pd-num"],
-          ...(budgeted ? [["month", w("col-month")], ["state", w("col-state")]] : []),
-        ];
-        const table = h("table", { class: "pd-table", "data-source": "lines", "data-row-key": "id" },
-          h("thead", {}, h("tr", {}, columns.map(([field, text, cls]) => h("th", { "data-field": field, class: cls || null }, text)))),
-          h("tbody", {}, mine.map((x) => h("tr", { "data-key": encodeURIComponent(x.id) },
-            h("td", { class: "pd-wrap" }, x.title),
-            h("td", { class: "pd-num" }, String(x.qty)),
-            h("td", { class: "pd-num" }, x.paid === null ? "—" : num(x.paid)),
-            budgeted ? [h("td", {}, x.month ? month(x.month) : w("not-budgeted")), h("td", {}, x.state || (x.month ? w("planned") : "—"))] : []))));
-        const id = phrase(w("parcel-id"), { forwarder: p.forwarder, n: mark("parcel", String(p.parcel)) });
-        return h("details", { class: "pd-parcel" }, h("summary", { class: "pd-row" }, head),
-          h("div", { class: "pd-body" }, h("div", { class: "pd-scroll" }, table), h("p", { class: "pd-id" }, id)));
-      };
-
-      const groups = PLACES.map((place) => [place, parcels.filter((p) => p.place === place)]).filter(([, rows]) => rows.length)
-        .map(([place, rows]) => h("section", { class: "pd-group" }, heading(place, rows.length), rows.map(row)));
-
-      const ordered = numbered(todo).filter(([r]) => r.tier === "wait");
-      if (!ordered.length) {
-        return groups;
-      }
-
-      const order = ([r, at]) => {
-        const field = "detail" in r ? "detail" : "text";
-        return h("li", {}, h("span", { class: "pd-ref", ...cell("todo", "label", at) }, r.label), r[field] ? h("span", { class: "pd-text", ...cell("todo", field, at) }, r[field]) : null);
-      };
-      return [...groups, h("details", { class: "pd-group pd-ordered" }, h("summary", {}, heading("ordered", ordered.length)), h("ul", {}, ordered.map(order)))];
-    },
-
-    // The parcels at or near the line: one that pays first, with its VAT; then near, then with its
-    // same-shop group, the higher first, each with a meter on a scale of its own that ends just
-    // past the line: the parcel's value solid, its group's sum faint behind it, the line ticked.
-    customs(parcels, limits, w) {
-      const reach = (p) => Math.max(p.groupGel || 0, p.declaredGel);
-      const rows = parcels.filter((p) => DRAWN.includes(p.lineState))
-        .sort((a, b) => DRAWN.indexOf(a.lineState) - DRAWN.indexOf(b.lineState) || reach(b) - reach(a) || b.declaredGel - a.declaredGel);
-      if (!rows.length || !limits) {
-        return [];
-      }
-
-      const line = limits.line;
-      const of = (p, field, text) => h("span", cell("parcels", field, ofParcel(p)), text);
-      const why = {
-        pays: (p) => phrase(w("why-pays"), { vat: of(p, "vatGel", String(p.vatGel)) }),
-        near: () => phrase(w("why-near"), { pct: h("span", cell("limits", "nearPercent", { "data-row": "0" }), String(limits.nearPercent)) }),
-        group: (p) => phrase(w("why-group"), { others: of(p, "groupWith", p.groupWith), sum: of(p, "groupGel", num(p.groupGel)) }),
-      };
-      const meter = (p) => {
-        const max = Math.min(line * CAP, Math.max(line, reach(p)) * HEADROOM);
-        return h("div", { class: "pd-meter", "aria-hidden": "true" },
-          p.groupGel === null ? null : h("div", { class: "pd-ghost", style: { width: pct(p.groupGel / max) } }),
-          h("div", { class: "pd-fill", style: { width: pct(p.declaredGel / max) } }),
-          h("div", { class: "pd-tick", style: { left: pct(line / max) } }));
-      };
-
-      return rows.map((p) => h("li", {},
-        label(p, "pd-name pd-label"),
-        amount(p),
-        h("p", { class: "pd-why" }, why[p.lineState](p)),
-        p.lineState === "pays" ? null : meter(p)));
-    },
-
-    // The axis above the lanes: a label each Monday; and below them, today.
-    axis(rows, w) {
-      const dom = domain(rows);
-      const at = (s) => (share(dom, s) > FLIP ? { right: pct(1 - share(dom, s)) } : { left: pct(share(dom, s)) });
-      return {
-        ticks: dom.mondays.map((s) => h("span", { style: at(s) }, day(new Date(s * DAY_MS).toISOString().slice(0, 10)))),
-        today: [h("span", { class: "pd-today", style: { left: pct(share(dom, dom.today)) } }, w("today"))],
-      };
-    },
-
-    // A lane per flight, in the data's order, between the axis and today, each unfolding onto its
-    // parcels; then what each forwarder's window rests on.
-    flights(rows, parcels, colors, w) {
-      const dom = domain(rows);
-      // A bar that starts before the axis is cut at its edge.
-      const edge = (ymd) => Math.min(1, Math.max(0, share(dom, ymd)));
-      const left = (ymd) => pct(edge(ymd));
-      const span = (a, b) => pct(Math.max(0, edge(b) - edge(a)));
-      const mark = (r, field, text) => h("span", cell("flights", field, ofLane(r)), text);
-      const count = (r) => (r.parcels === 1 ? "n-parcel" : "n-parcels");
+    air(d, w) {
+      const reach = views.reach(d.flights);
+      const x = (away) => 1 - Math.min(reach, Math.max(0, away)) / reach; // a day so many away from Tbilisi, as a share of the lane
+      const between = (from, to) => ({ left: pct(from), width: pct(to - from) });
 
       // The lane as one sentence, for a reader who cannot see it drawn.
-      const read = (r) => {
-        const n = { n: r.days };
+      const read = (f) => {
+        const window = () => within(f, w).join("");
+        const ahead = () => (oneDay(f) ? w("sr-due", { day: day(f.expected) }) : w("sr-ahead", { window: window(), day: day(f.likely) }));
         const arrival = {
-          ahead: () => w("sr-ahead", { window: landing(r.earliest, r.expected).join(""), day: day(r.likely) }),
-          likely: () => w("sr-likely", { window: landing(r.earliest, r.expected).join("") }),
-          due: () => w("sr-due", { day: day(r.expected) }),
-          "due-today": () => w("sr-due-today"),
-          late: () => w(r.days === 1 ? "sr-late-one" : "sr-late", { ...n, day: day(r.expected) }),
-          open: () => w(r.days === 1 ? "sr-open-one" : "sr-open", n),
+          ahead,
+          likely: ahead,
+          due: () => w("sr-due", { day: day(f.expected) }),
+          "due-today": () => w("sr-due-today", { day: day(f.expected) }),
+          late: () => w("sr-late", { day: day(f.expected) }),
+          open: () => w("sr-open"),
           unknown: () => w("sr-unknown"),
-        }[r.state]();
-        const said = { forwarder: r.forwarder, parcels: w(count(r), { n: r.parcels }), arrival };
-        return r.flew ? w("sr-lane", { ...said, day: day(r.flew) }) : w("sr-lane-unflown", said);
+        };
+        const said = { forwarder: f.forwarder, parcels: w(plural(f.parcels, "sr-parcel", "sr-parcels"), { n: f.parcels }), arrival: (f.expected || !LANDING.includes(f.state) ? arrival[f.state] : arrival.unknown)() };
+        return f.flew ? w(f.ahead ? "sr-lane-ahead" : "sr-lane", { ...said, day: day(f.flew) }) : w("sr-lane-unflown", said);
       };
 
-      const lane = (r) => {
-        const late = r.state === "late";
-        const now = dom.today;
-        const days = () => mark(r, "days", String(r.days));
-        const parcelsOf = phrase(w(count(r)), { n: mark(r, "parcels", String(r.parcels)) });
-        const arrival = r.expected
-          ? late ? phrase(w("late-by"), { n: days() }) : landing(r.earliest, r.expected, (t) => mark(r, "earliest", t), (t) => mark(r, "expected", t))
-          : r.state === "open" ? phrase(w(r.days === 1 ? "air-day" : "air-days"), { n: days() }) : w("in-transit");
-        const says = r.state === "ahead" ? phrase(w("lane-ahead"), { day: mark(r, "likely", day(r.likely)) })
-          : ["due", "late"].includes(r.state) ? phrase(w(`lane-${r.state}`), { day: mark(r, "expected", day(r.expected)) })
-            : w(`lane-${r.state}`);
-        const track = h("div", { class: "pd-track", "aria-hidden": "true", style: { color: hueOf(colors, r.hue) } },
-          dom.mondays.map((s) => h("span", { class: "pd-grid", style: { left: left(s) } })),
-          h("span", { class: "pd-now", style: { left: left(now) } }),
-          r.expected && !late ? h("span", { class: "pd-window", style: { left: left(r.earliest), width: span(r.earliest, r.expected) } }) : null,
-          r.flew ? h("span", { class: "pd-flown", style: { left: left(r.flew), width: span(r.flew, late ? r.expected : now) } }) : null,
-          late ? h("span", { class: "pd-late", style: { left: left(r.expected), width: span(r.expected, now) } }) : null,
-          r.flew && dom.at(r.flew) >= 0 ? h("span", { class: "pd-takeoff", style: { left: left(r.flew) } }) : null,
-          r.expected ? null : h("span", { class: "pd-open", style: r.flew ? { left: left(now), right: "0" } : { left: "0", right: "0" } }),
-          // Still to fly, to the window or the lone expected day.
-          r.expected && now < serial(r.earliest) ? h("span", { class: "pd-open", style: { left: left(now), width: span(now, r.earliest) } }) : null,
-          r.likely && AHEAD.includes(r.state) ? h("span", { class: "pd-likely", style: { left: left(r.likely) } }) : null,
-          r.expected ? h("span", { class: "pd-expected", style: { left: left(r.expected) } }) : null,
-          h("span", { class: late ? "pd-plane pd-overdue" : "pd-plane", style: { left: left(now) } }));
-        const row = h("summary", { class: "pd-lane" },
-          h("span", { class: "pd-sr" }, read(r)),
-          h("div", { class: "pd-lane-who", "aria-hidden": "true" },
-            h("b", { class: "pd-lane-name" }, swatch(colors, r.hue), mark(r, "forwarder", r.forwarder)),
-            h("span", { class: "pd-lane-cap" }, r.flew ? phrase(w("flew"), { parcels: parcelsOf, day: mark(r, "flew", day(r.flew)) }) : phrase(w("no-flight-day"), { parcels: parcelsOf }))),
-          track,
-          h("div", { class: "pd-lane-when", "aria-hidden": "true" }, h("b", { class: "pd-lane-arrival" }, arrival), h("span", { class: "pd-lane-says" }, says)));
-        const cargo = parcels.filter((p) => p.lane === r.lane).map((p) => h("li", { class: "pd-cargo" }, label(p, "pd-name pd-label"), amount(p)));
-        return h("li", { class: "pd-flight" }, h("details", {}, row, h("ul", { class: "pd-cargo-list" }, cargo)));
+      const lane = (f, n) => {
+        const mark = inFlight(f);
+        const late = f.state === "late";
+        const known = Boolean(f.expected);
+        const flown = f.flew ? Math.max(0, serial(f.today) - serial(f.flew)) : 0;
+        const away = (ymd) => serial(ymd) - serial(f.today);
+        // Where the plane stands. With no day given it goes in from the far edge by the days it has
+        // flown, and stops short of Tbilisi: nothing says it has come.
+        const left = !known ? Math.max(1, reach - flown) : late ? 0 : away(landsOn(f));
+        const at = x(left);
+        const from = x(left + flown);
+        const aboard = flaggedFirst(d.parcels.filter((p) => p.lane === f.lane));
+        const cargo = Math.min(aboard.length, CARGO);
+
+        const arrival = late ? [h("b", {}, w("late")), phrase(w("expected"), { day: mark("expected", day(f.expected)) })]
+          : !known ? w("no-day")
+            : f.state === "due-today" ? h("b", {}, phrase(w("due-today"), { day: mark("expected", day(f.expected)) }))
+              : f.state === "due" ? h("b", {}, phrase(w("by"), { day: mark("expected", day(f.expected)) }))
+                : [h("b", {}, within(f, w, mark)), oneDay(f) ? null : phrase(w("likely"), { day: mark("likely", day(f.likely)) })];
+
+        return h("li", { class: "pd-lane", style: { "--pd-l": String(Math.min(n, LAST_LANE)) } },
+          h("span", { class: "pd-sr" }, read(f)),
+          h("div", { class: "pd-lane-text", "aria-hidden": "true" },
+            h("span", {}, mark("forwarder"), f.flew ? h("span", { class: known ? "pd-flew pd-muted" : "pd-muted" }, phrase(w(f.ahead ? "flies" : "flew"), { day: mark("flew", day(f.flew)) })) : null),
+            h("span", {}, arrival)),
+          h("div", { class: known ? "pd-air" : "pd-air pd-unknown", "aria-hidden": "true", style: { "--pd-flown": (at - from).toFixed(4) } },
+            Array.from({ length: Math.ceil(reach / WEEK) - 1 }, (_, n) => h("span", { class: "pd-week", style: { left: pct(x((n + 1) * WEEK)) } })),
+            h("span", { class: "pd-shore" }),
+            known && !late && f.earliest !== f.expected ? h("span", { class: "pd-band", style: between(x(away(f.expected)), x(away(f.earliest))) }) : null,
+            f.flew ? h("span", { class: known ? "pd-trail" : "pd-togo", style: between(from, at) }) : null,
+            late ? [h("span", { class: "pd-over", style: between(x(f.days), 1) }), h("span", { class: "pd-late", style: { left: "100%" } })] : h("span", { class: "pd-togo", style: between(at, 1) }),
+            // Behind the plane, or ahead of it where the lane has no room behind.
+            h("span", { class: at < PLANE_SHARE + cargo * TILE_SHARE ? "pd-cargo pd-ahead" : "pd-cargo", style: { left: pct(at) } },
+              aboard.slice(0, CARGO).map((p) => tile("air", p.mark)), aboard.length > CARGO ? h("span", { class: "pd-times" }, w("more-tiles", { n: aboard.length - CARGO })) : null),
+            h("svg", { class: "pd-plane", viewBox: "0 0 24 24", style: { left: pct(at) } }, h("path", { d: PLANE }))));
       };
 
-      const { ticks, today } = views.axis(rows, w);
-      // One note per record: a forwarder's, or one of its origins' (recordFrom, from SCHEMA 3).
-      const records = rows.filter(
-        (r, n) => r.basis !== null && rows.findIndex((x) => x.forwarder === r.forwarder && x.recordFrom === r.recordFrom && x.basis !== null) === n,
-      );
-      const record = (r) => {
-        const said = { forwarder: mark(r, "forwarder", r.forwarder), inside: mark(r, "inside", String(r.inside)), basis: mark(r, "basis", String(r.basis)) };
-        if (r.recordOf !== "flight") {
-          return phrase(w("record"), said);
-        }
+      return h("ul", { class: "pd-lanes" }, d.flights.map(lane), d.flights.length ? h("li", { class: "pd-scale", "aria-hidden": "true" },
+        Array.from({ length: Math.ceil(reach / WEEK) - 1 }, (_, n) => h("span", { style: { left: pct(x((n + 1) * WEEK)) } }, n ? w("weeks", { n: n + 1 }) : w(reach > 2 * WEEK ? "week" : "week-away"))), h("span", { class: "pd-home-end" }, w("shore"))) : null);
+    },
 
-        const from = { from: mark(r, "recordFrom", r.recordFrom) };
-        return r.unstated
-          ? phrase(w("record-flights-floor"), { ...said, ...from, unstated: mark(r, "unstated", String(r.unstated)) })
-          : phrase(w("record-flights"), { ...said, ...from });
+    // The parcels at a station, in the data's order: a row each, opening onto its items, their
+    // budget month where an add-on gave one, and the forwarder's number for it.
+    list(station, d, w) {
+      const budgeted = d.lines.some((x) => x.month || x.state);
+      const verbs = numbered(d.todo);
+      const row = (p) => {
+        const mark = inParcel(p);
+        const flag = verbs.find((r) => r.ref === p.ref);
+        const window = !p.landsBy ? null : p.lastDayOnly ? phrase(w("by"), { day: mark("landsBy", day(p.landsBy)) }) : landing(p.landsFrom, p.landsBy, (t) => mark("landsFrom", t), (t) => mark("landsBy", t));
+        const stands = p.arrival === "late" ? [w("late"), phrase(w("expected"), { day: mark("landsBy", day(p.landsBy)) })]
+          : p.arrival === "landed" ? phrase(w("landed"), { day: window })
+            : p.arrival === "open" ? phrase(w(p.ahead ? "to-fly" : "in-air"), { day: mark("since", day(p.since)) })
+              : window ? phrase(w("lands"), { window })
+                : station === "other" ? mark("stage", p.stage.replaceAll("_", " "))
+                  : p.since && station !== "air" && station !== "shipped" ? phrase(w(p.ahead ? "from" : "since"), { day: mark("since", day(p.since)) }) : null;
+        const items = itemsOf(p, d.lines);
+        return h("li", {}, h("details", { "data-keep": p.ref },
+          h("summary", { class: "pd-row" }, tile(station, p.mark),
+            h("div", {}, h("div", { class: "pd-name" }, called(p, d.lines, w)),
+              h("div", { class: "pd-cap pd-muted" }, joined(flag ? h("b", {}, w(`verb-${flag.kind}`)) : null, p.name !== null && p.shop !== null ? mark("shop") : null, mark("forwarder"), stands))),
+            h("div", { class: "pd-value" }, p.declaredGel === null ? null : h("span", { class: "pd-sr" }, w("declared"), " "), gel(mark, "declaredGel", p.declaredGel))),
+          h("div", { class: "pd-inside" },
+            items.length ? items.map((x) => h("div", { class: "pd-item" },
+              h("span", {}, inItem(x, "title"), x.qty > 1 ? [" × ", inItem(x, "qty")] : null, budgeted ? h("span", { class: "pd-cap pd-muted" }, " · ", x.month ? phrase(w("budgeted"), { month: inItem(x, "month", month(x.month)) }) : w("not-budgeted"), x.state ? [" ", inItem(x, "state")] : null) : null),
+              h("span", {}, x.paid === null ? "—" : [x.currency, inItem(x, "paid", num(x.paid))]))) : h("p", {}, w("no-record")),
+            h("p", { class: "pd-cap pd-muted" }, phrase(w("parcel-id"), { forwarder: mark("forwarder"), n: mark("parcel") })))));
       };
-      return [
-        h("div", { class: "pd-axis", "aria-hidden": "true" }, h("div", { class: "pd-scale" }, ticks)),
-        h("ul", { class: "pd-flights" }, rows.map(lane)),
-        h("div", { class: "pd-axis", "aria-hidden": "true" }, h("div", { class: "pd-scale" }, today)),
-        ...records.map((r) => h("p", { class: "pd-note" }, record(r))),
-      ];
+
+      return views.folded(flaggedFirst(d.parcels.filter((p) => p.station === station)).map(row), station, w);
+    },
+
+    // A long list's first rows, then the rest behind a fold.
+    folded(rows, key, w, over = FOLD_OVER, to = FOLD_TO) {
+      return rows.length <= over ? rows : [...rows.slice(0, to),
+        h("li", {}, h("details", { class: "pd-fold", "data-keep": `rest-${key}` }, h("summary", {}, w("rest", { n: rows.length - to })), h("ul", {}, rows.slice(to))))];
+    },
+
+    // The orders their shops have not shipped, the one longest without word first; each opens onto
+    // its number.
+    orders(d, w) {
+      return numbered(d.todo).filter((r) => r.tier === "wait").toSorted((a, b) => (a.last || "9").localeCompare(b.last || "9")).map((r) => {
+        const mark = inTodo(r);
+        const mailed = r.last ? phrase(w("last-mail"), { day: mark("last", day(r.last)) }) : w("no-mail");
+        const row = [tile("ordered", null), h("div", {}, h("div", { class: "pd-name" }, calledOrder(r, w)), h("div", { class: "pd-cap pd-muted" }, joined(r.name !== null && r.shop !== null ? mark("shop") : null, mailed)))];
+        return h("li", {}, r.order === null ? h("div", { class: "pd-row" }, row)
+          : h("details", { "data-keep": `order-${r.order}` }, h("summary", { class: "pd-row" }, row), h("div", { class: "pd-inside" }, h("p", { class: "pd-cap pd-muted" }, phrase(w("order-n"), { n: mark("order") })))));
+      });
+    },
+
+    // Customs: what pays, then what is just under the line, alone or with its group, the higher
+    // first. A bar is one sum customs would make, a part for each parcel in its place's colour.
+    customs(d, w) {
+      const line = d.limits.line;
+      const limit = inLimits(d.limits)("line");
+      const bar = (parcels, sum) => {
+        const scale = Math.max(line, sum) * HEADROOM;
+        return h("div", { class: "pd-limit", "aria-hidden": "true" },
+          h("div", { class: "pd-parts", style: { width: pct(sum / scale) } }, parcels.map((p) => h("span", { class: "pd-part", "data-station": p.station, style: { flex: `${p.declaredGel} 1 0` } }))), h("span", { class: "pd-line", style: { left: pct(line / scale) } }));
+      };
+      const head = (name, value) => [h("span", { class: "pd-name" }, name), h("span", { class: "pd-value" }, value)];
+      const entry = (named, drawn, why) => h("li", { class: "pd-sum" }, named, drawn, h("p", { class: "pd-cap pd-muted" }, why));
+
+      const { pays, groups, near } = sumsOf(d.parcels);
+      const single = (p, vat, why) => entry(h("div", { class: "pd-head" }, head(calledApart(p, d, w), gel(inParcel(p), "declaredGel", p.declaredGel))),
+        vat === "vatIf" ? bar([p], p.declaredGel) : null, phrase(w(why), { line: limit, vat: inParcel(p)(vat) }));
+
+      const together = (first) => {
+        const refs = first.group.split(" ");
+        const parcels = d.parcels.filter((p) => refs.includes(p.ref)).toSorted((a, b) => b.declaredGel - a.declaredGel);
+        const each = h("ul", { class: "pd-cap" }, parcels.map((p) => h("li", { class: "pd-item" }, h("span", {}, calledApart(p, d, w)), h("span", { class: "pd-value" }, gel(inParcel(p), "declaredGel", p.declaredGel)))));
+        const known = first.shop !== null;
+        const title = head(phrase(w(known ? "parcels-from" : "parcels-unknown"), { n: String(parcels.length), shop: known ? inParcel(first)("shop") : null }), gel(inParcel(first), "groupGel", first.groupGel));
+        const named = parcels.length > NAMED ? h("details", { "data-keep": `sum-${refs[0]}` }, h("summary", { class: "pd-head" }, title), each) : [h("div", { class: "pd-head" }, title), each];
+        // What is still not known of them: whether they fly together, and whether one shop sent them.
+        const aboard = parcels.every((p) => p.lane !== null && p.lane === first.lane);
+        const unknown = aboard ? (known ? null : "one-shop") : known ? "share" : "share-unknown";
+        return entry(named, bar(parcels, first.groupGel),
+          phrase(w(`${first.groupGel >= line ? "why-over" : "why-group"}${unknown ? "" : "-aboard"}`), { line: limit, share: unknown && w(unknown), vat: inParcel(first)("groupVat") }));
+      };
+
+      const sums = [...pays.map((p) => single(p, "vatGel", "why-pays")), ...groups.map(together), ...near.map((p) => single(p, "vatIf", groups.some((g) => g.group.split(" ").includes(p.ref)) ? "why-near-alone" : "why-near"))];
+      return views.folded(sums, "customs", w);
     },
 
     rates(rows, w) {
-      return rows.flatMap((r, n) => [
-        n ? ", " : null,
-        ...phrase(w("per"), { rate: h("span", cell("rates", "rate", { "data-where": `currency=${enc(r.currency)}` }), String(r.rate)), currency: r.currency }),
-      ]).filter((x) => x !== null);
+      return rows.flatMap((r, n) => [n ? ", " : null, ...phrase(w("per"), { rate: h("span", cell("rates", "rate", { "data-where": `currency=${enc(r.currency)}` }), String(r.rate)), currency: r.currency })]).filter((x) => x !== null);
+    },
+
+    // What each forwarder's band rests on: one sentence per record, a forwarder's or one of its origins'.
+    records(flights, w) {
+      const rows = flights.filter((f, n) => f.basis !== null && flights.findIndex((x) => x.forwarder === f.forwarder && x.recordFrom === f.recordFrom && x.basis !== null) === n);
+      const sentences = rows.map((f) => {
+        const mark = inFlight(f);
+        const said = { forwarder: mark("forwarder"), inside: mark("inside"), basis: mark("basis"), from: mark("recordFrom"), unstated: mark("unstated") };
+        return h("p", {}, phrase(w(f.recordOf !== "flight" ? "record" : f.unstated ? "record-flights-floor" : "record-flights"), said));
+      });
+      return rows.some((f) => f.likely !== null) ? [...sentences, h("p", {}, w("record-likely"))] : sentences;
     },
   };
   window.pd = views;
 
   dash.calc("summary", {
-    inputs: ["parcels", "todo", "flights"],
+    inputs: ["parcels", "todo"],
     title: "Summary",
-    description: "Parcels on their way and where they are, the flights in the air, orders not shipped yet, how many things need you and how many wait for your yes, and how many parcels are at or near the customs line.",
-    fn: (parcels, todo, flights) => views.summary(parcels, todo, flights),
+    description: "How many parcels are at each place on their way, how many orders are not shipped yet, how many things need you and how many wait for your yes, and how many sums customs would make are at or near its line.",
+    fn: (parcels, todo) => views.summary(parcels, todo),
   });
 
   // From here on the page touches the document: a view's tree becomes elements, inside a drawing.
+  const SVG = "http://www.w3.org/2000/svg";
+  const DRAWN_TAGS = ["svg", "path", "rect"];
   const build = (n) => {
     if (typeof n === "string") {
       return document.createTextNode(n);
     }
 
-    const el = document.createElement(n.tag);
+    const el = DRAWN_TAGS.includes(n.tag) ? document.createElementNS(SVG, n.tag) : document.createElement(n.tag);
     for (const [name, value] of Object.entries(n.attrs)) {
       if (name === "style") {
         Object.entries(value).forEach(([prop, v]) => el.style.setProperty(prop, v));
@@ -713,12 +896,25 @@
     el.append(...n.children.map(build));
     return el;
   };
-  const put = (el, nodes) => el.replaceChildren(...[nodes].flat().map(build));
+
+  // The reader's place, kept for the tab: the export it was read in, the screen, how far down it is,
+  // the rows left open, and what the keyboard stood on.
+  // The local page is read again each time its tab is shown, and a refresh redraws it.
+  const PLACE_KEY = "parcel-dashboard-place";
+  const kept = (storage, act) => { try { return act(window[storage]); } catch { return null; } };
+  let place = null;
+  // Where the browser keeps nothing, its history still says which screen was open.
+  const placeOf = () => (place ??= { of: null, screen: window.history.state?.pd ?? null, home: 0, y: 0, open: [], focus: null, ...kept("sessionStorage", (s) => JSON.parse(s.getItem(PLACE_KEY))) });
+  const reopen = (el) => el.querySelectorAll("details[data-keep]").forEach((x) => { x.open = placeOf().open.includes(x.dataset.keep); });
+  const put = (el, nodes) => {
+    el.replaceChildren(...[nodes].flat(Infinity).map(build));
+    reopen(el);
+  };
 
   // A word from the page's HTML, with its {names} filled in.
   const word = (key, fill = {}) => {
     let text = key;
-    document.querySelectorAll("template.pd-words").forEach((t) => t.content.querySelectorAll(`[data-word="${key}"]`).forEach((el) => { text = el.textContent.trim(); }));
+    document.querySelectorAll("template.pd-words").forEach((t) => t.content.querySelectorAll(`[data-word="${key}"]`).forEach((el) => { text = el.textContent; }));
     return text.replace(/\{(\w+)\}/g, (all, name) => (name in fill ? String(fill[name]) : all));
   };
 
@@ -727,70 +923,288 @@
     return d.status === "ok" && d.data && d.data[0] ? d.data[0] : null;
   };
   const rowsOf = (id) => (dash.data(id).status === "ok" ? dash.data(id).data : []);
+  const dataset = () => ({ ...Object.fromEntries(["parcels", "lines", "todo", "flights"].map((id) => [id, rowsOf(id)])), limits: first("limits") });
 
-  // The loading placeholder comes off once a source is no longer loading; what stands in for the
-  // data until then, and when it fails.
-  const settle = (el, d) => {
-    if (d.status !== "loading") {
-      el.classList.remove("dash-skeleton");
+  // The loading placeholder comes off once every source is in; a source that fails says so in its place.
+  const settle = (el, ids) => {
+    const states = ids.map((id) => dash.data(id).status);
+    if (states.includes("loading")) {
+      return false;
     }
 
-    if (d.status !== "ok") {
-      put(el, d.status === "error" ? word("failed") : "—");
+    el.classList.remove("dash-skeleton");
+    if (states.some((s) => s !== "ok")) {
+      put(el, h(el.tagName === "UL" ? "li" : "span", {}, word(el.dataset.draw === "errand" ? "failed-ask" : "failed")));
+      return false;
     }
 
-    return d.status === "ok";
+    return true;
   };
   const hide = (selector, hidden) => document.querySelectorAll(selector).forEach((el) => { el.hidden = hidden; });
 
-  // Runs before the drawings, so what it shows draws: the sentences of the verdict and the lede,
-  // and only the sections that have something to show.
+  // Narrow, one screen shows at a time, by a class: the type lets a script write no other attribute
+  // that would do. A step in is a step of the browser's history, so its own way back works too.
+  const page = () => document.querySelector("#pd");
+  // A screen that is gone, its last parcel handed over since, is the home screen.
+  const show = (id) => {
+    const there = id !== null && document.getElementById(id);
+    placeOf().screen = there && !there.hidden ? id : null;
+    page().classList.toggle("pd-away", placeOf().screen !== null);
+    document.querySelectorAll(".pd-screen").forEach((s) => s.classList.toggle("pd-here", s.id === placeOf().screen));
+  };
+  // Which way the next screen comes in; none where the browser drew its own way back (a swipe).
+  const slide = (way) => ["pd-in", "pd-out"].forEach((name) => page().classList.toggle(name, name === way));
+  let sought = null; // the list a wide page was last asked for, while it is still in view
+  const slid = (e) => { if (e.animationName === "pd-slide") { slide(null); } };
+  const goTo = (id) => {
+    const screen = document.getElementById(id);
+    const heading = screen.querySelector("h2");
+    if (page().clientWidth >= WIDE) {
+      screen.scrollIntoView({ block: "start" });
+      heading.focus({ preventScroll: true });
+      sought = id;
+      return;
+    }
+
+    placeOf().home = window.scrollY;
+    try { window.history.pushState({ pd: id }, ""); } catch { /* a frame may refuse; the page's own way back stays */ }
+    slide("pd-in");
+    show(id);
+    window.scrollTo(0, 0);
+    heading.focus({ preventScroll: true });
+  };
+  const goHome = (drawn = false) => {
+    const from = placeOf().screen;
+    slide(drawn ? null : "pd-out");
+    show(null);
+    window.scrollTo(0, placeOf().home);
+    document.querySelector(`.pd-home [data-to="${from}"], .pd-link[data-to="${from}"]`)?.focus({ preventScroll: true });
+  };
+
+  // What the keyboard stands on, as a selector; null for a reader who points or touches.
+  const focused = () => {
+    const el = document.activeElement?.closest("[data-to], details[data-keep] > summary, .pd-screen > h2");
+    if (!el || !el.matches(":focus-visible")) {
+      return null;
+    }
+
+    return el.dataset.to !== undefined ? `[data-to="${el.dataset.to}"]` : el.tagName === "H2" ? `#${el.parentElement.id} > h2` : `[data-keep="${el.parentElement.dataset.keep}"] > summary`;
+  };
+  // One place may have two ways to it, only one of them shown: a hidden one takes no focus.
+  const refocus = (selector) => [...document.querySelectorAll(selector)].find((el) => {
+    el.focus({ preventScroll: true });
+    return document.activeElement === el;
+  });
+
+  // Back in its tab, the page is where it was left; but a newer export opens on what needs the
+  // reader, not on the screen the older one was left on.
+  const comeBack = (exportedAt) => {
+    const { of } = placeOf();
+    if (of !== null && exportedAt && of !== exportedAt) {
+      Object.assign(placeOf(), { screen: null, y: 0, focus: null });
+      try { window.history.replaceState(null, ""); } catch { /* as with pushState */ }
+    }
+
+    show(placeOf().screen);
+    window.scrollTo(0, placeOf().y);
+    placeOf().focus && refocus(placeOf().focus);
+  };
+
+  // The entrance plays once for each export, when the page is first seen; where the browser keeps
+  // nothing, once a visit.
+  const ENTERED_KEY = "parcel-dashboard-entered";
+  const ENTRANCE_MS = 1600; // when the last of it ends (the CSS, .pd-enter)
+  let entered = null;
+  const enter = (exportedAt) => {
+    if (entered === exportedAt) {
+      return;
+    }
+
+    entered = exportedAt;
+    if (kept("localStorage", (s) => s.getItem(ENTERED_KEY)) === exportedAt) {
+      return;
+    }
+
+    const play = () => {
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+
+      document.removeEventListener("visibilitychange", play);
+      page().classList.add("pd-enter");
+      // Kept once seen to its end: the local page is read again when its tab is come back to.
+      window.setTimeout(() => {
+        page().classList.remove("pd-enter");
+        kept("localStorage", (s) => s.setItem(ENTERED_KEY, exportedAt));
+      }, ENTRANCE_MS);
+    };
+    document.addEventListener("visibilitychange", play);
+    play();
+  };
+
+  let wired = false;
+  const wire = () => {
+    wired = true;
+    // A look with fewer colours than places uses them again in turn; the move has its own or none.
+    COLOURED.forEach((name, n) => {
+      const colour = name === "move" ? dash.colors[n] : dash.colors[n % dash.colors.length];
+      colour && page().style.setProperty(`--pd-${name}`, colour);
+    });
+    page().classList.toggle("pd-paint", dash.colors.length >= COLOURED.length);
+
+    page().addEventListener("click", (e) => {
+      const to = e.target.closest("[data-to]");
+      if (!to) {
+        return;
+      }
+
+      if (to.dataset.to) {
+        goTo(to.dataset.to);
+      } else if (window.history.state && window.history.state.pd) {
+        window.history.back();
+      } else {
+        goHome();
+      }
+    });
+    window.addEventListener("popstate", (e) => {
+      if (e.state && e.state.pd) {
+        slide(e.hasUAVisualTransition ? null : "pd-in");
+        show(e.state.pd);
+      } else if (placeOf().screen) {
+        goHome(e.hasUAVisualTransition);
+      }
+    });
+    reopen(page());
+    page().addEventListener("animationend", slid);
+    page().addEventListener("toggle", ({ target }) => {
+      const others = placeOf().open.filter((key) => key !== target.dataset.keep);
+      placeOf().open = target.open && target.dataset.keep ? [...others, target.dataset.keep] : others;
+    }, true); // it does not bubble
+    const keep = () => kept("sessionStorage", (s) => s.setItem(PLACE_KEY, JSON.stringify({ ...placeOf(), of: first("limits")?.exportedAt ?? null, y: window.scrollY, focus: focused() })));
+    window.addEventListener("pagehide", keep);
+    document.addEventListener("visibilitychange", () => {
+      const limits = first("limits");
+      if (document.visibilityState === "hidden") {
+        keep();
+      } else if (limits && views.stale(limits, Date.now())) {
+        // A page left open is not drawn again by itself: shown once more, it says how old it has grown.
+        put(document.querySelector('[data-draw="errand"]'), views.errand(dataset(), Date.now(), word));
+      }
+    });
+
+    // A phone turned on its side may be wide enough for the whole page: the reader stays at the
+    // list, and is still at the one they asked for when it is turned upright.
+    const isWide = () => page().clientWidth >= WIDE;
+    let wide = isWide();
+    window.addEventListener("scroll", () => {
+      if (sought && isWide()) {
+        const { top, bottom } = document.getElementById(sought).getBoundingClientRect();
+        sought = bottom < 0 || top > window.innerHeight ? null : sought;
+      }
+    }, { passive: true });
+    new window.ResizeObserver(() => {
+      if (isWide() && !wide && placeOf().screen) {
+        sought = placeOf().screen;
+        document.getElementById(sought).scrollIntoView({ block: "start" });
+      } else if (!isWide() && wide && sought && !placeOf().screen) {
+        goTo(sought);
+      }
+
+      wide = isWide();
+    }).observe(page());
+  };
+
+  // Where the section being read stands: drawing the page again empties and fills what is above it,
+  // and Safari's engine then leaves the reader somewhere else (seen 28-12-2026).
+  const standing = () => [...document.querySelectorAll(".pd-top, #route, .pd-sec")].filter((el) => el.getClientRects().length)
+    .map((el) => ({ el, top: el.getBoundingClientRect().top })).filter(({ top }) => top <= 0).toSorted((a, b) => b.top - a.top)[0] ?? null;
+
+  // Runs before the drawings, so what it shows draws: only the sections that have something to
+  // show. The screen the tab was left on follows once a panel too has said whether it is there.
+  let returned = false;
+  let held = null;
   dash.onData(() => {
+    held ??= returned ? standing() : null;
+    if (!wired) {
+      wire();
+    }
+
     const summary = first("summary");
-    const limits = first("limits");
-    const shown = new Set(views.lede(summary, limits, Date.now()));
-    document.querySelectorAll(".pd-v").forEach((v) => { v.hidden = !shown.has(v.dataset.variant); });
     const none = (field) => summary !== null && summary[field] === 0;
-    hide("#older", !views.older(limits));
-    hide("#flights", none("lanes"));
-    hide("#todo", none("todo"));
-    hide("#customs", none("charted"));
-    hide("#pair", none("todo") && none("charted"));
-    hide("#parcels", none("inFlight") && none("ordered"));
-    hide("#rules", none("inFlight"));
+    hide("#older", !views.older(first("limits")));
+    const behind = views.behind(first("limits"));
+    hide("#behind", !behind);
+    hide(".pd-top, .pd-lists", behind);
+    hide("#route", behind || none("all"));
+    ["tbilisi", "air", "warehouse", "shipped", "ordered"].forEach((id) => hide(`#${id}`, none(id)));
+    hide("#other, #to-other", summary === null || summary.other === 0);
+    hide("#customs, #to-customs", none("sums"));
+    hide("#records", !rowsOf("flights").some((f) => f.basis !== null));
+
+    if (summary && first("limits") && dash.data("flights").status === "ok") {
+      enter(first("limits").exportedAt);
+    }
+
+    if (summary && dash.data("limits").status !== "loading") {
+      window.requestAnimationFrame(() => {
+        if (returned) {
+          show(placeOf().screen);
+          held && window.scrollBy(0, held.el.getBoundingClientRect().top - held.top);
+          held = null;
+          return;
+        }
+
+        returned = true;
+        comeBack(first("limits")?.exportedAt);
+      });
+    }
   });
 
   // The reader's own switch between light and dark (the maintainer, 26-11-2026 and 13-12-2026). A
   // host turns its whole document by `data-theme` on the root: the type mirrors it into its own
-  // attribute, the local page's frame reads it. The page follows its host until pressed; a choice
-  // is kept in this browser, where the browser allows one. The button names what a press gives.
+  // attribute, the local page's frame reads it. The page is dark until pressed (the maintainer,
+  // 28-12-2026), and light on paper; a choice is kept in this browser, where the browser allows
+  // one. The button names what a press gives.
   const THEME_KEY = "parcel-dashboard-theme";
   const THEMES = ["light", "dark"];
   let themeWatched = false;
   dash.draw("theme", (button) => {
     const root = document.documentElement;
-    const system = window.matchMedia("(prefers-color-scheme: dark)");
     const set = () => root.getAttribute("data-theme");
-    const other = () => ((THEMES.includes(set()) ? set() : system.matches ? "dark" : "light") === "dark" ? "light" : "dark");
-    const say = () => document.querySelectorAll('[data-draw="theme"]').forEach((el) => put(el, word(`theme-${other()}`)));
-    const store = (act) => { try { return act(window.localStorage); } catch { return null; } };
+    const other = () => (set() === "light" ? "dark" : "light");
+    const say = () => document.querySelectorAll('[data-draw="theme"]').forEach((el) => put(el, [h("span", { class: "pd-sr" }, word("switch-to"), " "), word(`theme-${other()}`)]));
 
     if (!themeWatched) {
       themeWatched = true;
-      const kept = store((s) => s.getItem(THEME_KEY));
-      if (THEMES.includes(kept)) {
-        root.setAttribute("data-theme", kept);
-      }
+      const chosen = kept("localStorage", (s) => s.getItem(THEME_KEY));
+      root.setAttribute("data-theme", THEMES.includes(chosen) ? chosen : "dark");
 
-      // A theme the host or the system changes while the page is open changes what a press gives.
+      // Printing may announce itself twice: the theme to go back to is the one before the first.
+      let before = null;
+      let folded = [];
+      window.addEventListener("beforeprint", () => {
+        before ??= set();
+        root.setAttribute("data-theme", "light");
+        folded.push(...document.querySelectorAll("details.pd-fold:not([open])"));
+        folded.forEach((el) => { el.open = true; });
+      });
+      window.addEventListener("afterprint", () => {
+        folded.forEach((el) => { el.open = false; });
+        folded = [];
+        if (before !== null) {
+          root.setAttribute("data-theme", before);
+          before = null;
+        }
+      });
+
+      // A theme the host sets while the page is open changes what a press gives.
       new window.MutationObserver(say).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-      system.addEventListener("change", say);
     }
 
     button.onclick = () => {
       const next = other();
       root.setAttribute("data-theme", next);
-      store((s) => s.setItem(THEME_KEY, next));
+      kept("localStorage", (s) => s.setItem(THEME_KEY, next));
       say();
     };
     say();
@@ -798,60 +1212,32 @@
 
   // One value each: a cell of the summary or of the customs line, as it is or formatted.
   const values = [
-    ["n-you", "summary", (s) => String(s.you)], ["n-yes", "summary", (s) => String(s.yes)], ["c-todo", "summary", (s) => String(s.todo)],
-    ["c-lanes", "summary", (s) => String(s.lanes)], ["c-flight", "summary", (s) => String(s.inFlight)],
-    ["line-b", "limits", (l) => String(l.line)], ["vat-pct", "limits", (l) => String(l.vatPercent)], ["fee", "limits", (l) => String(l.feeGel)],
-    ["stale-day", "limits", (l) => when(l.exportedAt, false)], ["exported", "limits", (l) => when(l.exportedAt, true)],
-    ["stale-days", "limits", (l) => String(Math.floor((Date.now() - Date.parse(l.exportedAt)) / DAY_MS))],
+    ...["other", ...STATIONS].map((station) => [`n-${station}`, "summary", (s) => String(s[station])]),
+    ["near-n", "summary", (s) => String(s.sums)],
+    ["line", "limits", (l) => String(l.line)], ["vat-pct", "limits", (l) => String(l.vatPercent)], ["fee", "limits", (l) => String(l.feeGel)],
+    ["exported", "limits", (l) => when(l.exportedAt, true)],
   ];
-  for (const [name, source, show] of values) {
+  for (const [name, source, say] of values) {
     dash.draw(name, (el) => {
       const row = first(source);
-      if (dash.data(source).status !== "loading") {
-        el.classList.remove("dash-skeleton");
-      }
-
-      put(el, row ? show(row) : "—");
+      put(el, row ? say(row) : "—");
     });
   }
 
-  dash.draw("todo", (ul) => {
-    const d = dash.data("todo");
-    if (settle(ul, d)) {
-      put(ul, views.todo(d.data, word));
-    }
-  });
-
-  dash.draw("journey", (ol) => {
-    const d = dash.data("summary");
-    if (settle(ol, d)) {
-      put(ol, views.journey(d.data[0], word));
-    }
-  });
-
-  dash.draw("flights", (box) => {
-    const d = dash.data("flights");
-    if (settle(box, d) && d.data.length) {
-      put(box, views.flights(d.data, rowsOf("parcels"), dash.colors, word));
-    }
-  });
-
-  dash.draw("rates", (el) => {
-    const d = dash.data("rates");
-    put(el, d.status === "ok" && d.data.length ? views.rates(d.data, word) : "—");
-  });
-
-  dash.draw("customs", (box) => {
-    const d = dash.data("parcels");
-    if (settle(box, d)) {
-      put(box, views.customs(d.data, first("limits"), word));
-    }
-  });
-
-  dash.draw("parcels", (box) => {
-    const d = dash.data("parcels");
-    if (settle(box, d)) {
-      put(box, views.parcels(d.data, rowsOf("lines"), rowsOf("todo"), dash.colors, word));
-    }
-  });
+  const drawings = [
+    ["errand", ["todo", "parcels", "lines", "flights", "limits"], (d) => views.errand(d, Date.now(), word)],
+    ["route", ["parcels", "todo", "flights"], (d) => views.route(d, word)],
+    ...["other", "tbilisi", "air", "warehouse", "shipped"].map((station) => [`list-${station}`, ["parcels", "lines", "todo"], (d) => views.list(station, d, word)]),
+    ["list-ordered", ["todo"], (d) => views.orders(d, word)],
+    ["customs", ["parcels", "lines", "limits"], (d) => views.customs(d, word)],
+    ["records", ["flights"], (d) => views.records(d.flights, word)],
+    ["rates", ["rates"], () => views.rates(rowsOf("rates"), word)],
+  ];
+  for (const [name, sources, view] of drawings) {
+    dash.draw(name, (el) => {
+      if (settle(el, sources)) {
+        put(el, view(dataset()));
+      }
+    });
+  }
 </script>
