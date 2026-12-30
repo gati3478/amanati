@@ -88,7 +88,7 @@
   .pd-lane-text { display: flex; justify-content: space-between; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); }
   .pd-lane-text b { font-weight: var(--cds-font-weight-medium); }
   .pd-lane-text > :last-child { text-align: right; }
-  .pd-lane-text [data-field] { white-space: nowrap; } /* a line may break beside a day, never in it */
+  .pd-lane-text [data-field] { white-space: nowrap; } /* a line breaks after a comma, never in a day */
   .pd-air { position: relative; height: 34px; margin-right: 18px; }
   .pd-air > *, .pd-scale > * { position: absolute; }
   .pd-week { top: 0; bottom: 0; width: 1px; background: var(--color-border-line); }
@@ -101,9 +101,10 @@
   .pd-plane path { fill: currentColor; stroke: var(--color-bg); stroke-width: 1.5; paint-order: stroke; }
   .pd-unknown .pd-plane path { fill: var(--color-bg); stroke: var(--color-fg); }
   .pd-late { top: -1px; width: 36px; height: 36px; margin-left: -18px; box-sizing: border-box; border: 2px dashed var(--color-fg); border-radius: 50%; }
-  .pd-cargo { top: 8px; display: flex; align-items: center; gap: 2px; padding-right: 15px; transform: translateX(-100%); font-size: var(--cds-font-size-caption); }
-  .pd-cargo.pd-ahead { padding: 0 0 0 15px; transform: none; }
-  .pd-cargo .pd-tile { width: 18px; height: 18px; border-radius: 3px; background: var(--color-bg); }
+  .pd-cargo { top: 50%; display: flex; align-items: center; gap: 2px; padding-right: 15px; transform: translate(-100%, -50%); font-size: var(--cds-font-size-caption); }
+  .pd-cargo.pd-ahead { padding: 0 0 0 15px; transform: translateY(-50%); }
+  .pd-cargo .pd-tile { width: 18px; height: 18px; }
+  .pd-cargo .pd-tile:not([data-mark]) { border-radius: 3px; background: var(--color-bg); }
   .pd-times { padding: 0 2px; border-radius: 3px; background: var(--color-bg); } /* the trail runs behind it */
   .pd-scale { position: relative; height: 1.4em; margin-right: 18px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .pd-scale > * { transform: translateX(-50%); white-space: nowrap; }
@@ -155,7 +156,6 @@
 
   @container (max-width: 899px) {
     .pd-top:has(.pd-errand:not(.pd-calm)) .pd-next { display: none; } /* the route says it already */
-    .pd-lane-text .pd-flew { display: none; }
     /* Upright: the line runs down the left edge, Tbilisi on top. */
     .pd-st { grid-template-columns: 20px minmax(0, 1fr) auto 0.8rem; gap: 0 var(--cds-gap-md); min-height: 3.75rem; padding: 15px 0 10px; box-sizing: border-box; }
     .pd-none { min-height: 2.75rem; padding: 7px 0; }
@@ -173,7 +173,12 @@
     .pd-st:last-child .pd-rail { bottom: auto; height: 30px; }
   }
 
+  @container (max-width: 479px) {
+    .pd-lane-text .pd-flew { display: none; } /* little room beside the day it lands */
+  }
+
   @container (min-width: 900px) {
+    .pd-main:not(:has(> .pd-sec:not([hidden]))) { display: none; } /* nothing on its way: the rest takes its place */
     .pd-page { gap: var(--cds-gap-xl); }
     .pd .pd-link, .pd-home-end { display: none; } /* the station beside the lanes says it */
     .pd-lists { gap: var(--cds-gap-xl); }
@@ -267,6 +272,7 @@
   <span data-word="stale">This picture is {n} days old.</span>
   <span data-word="stale-of">It is the picture of {day}. Ask for a refresh.</span>
   <span data-word="calm-yes">Only your yes is needed.</span>
+  <span data-word="calm-answer">Only your answer is needed.</span>
   <span data-word="calm">Nothing needs you.</span>
   <span data-word="nothing">Nothing is on its way.</span>
   <span data-word="nothing-how">An order shows here once its mail is read.</span>
@@ -274,6 +280,9 @@
   <span data-word="yes-one">1 thing waits for your yes</span>
   <span data-word="yes-many">{n} wait for your yes</span>
   <span data-word="yes-how">Answer in the chat</span>
+  <span data-word="answer-one">1 thing waits for your answer</span>
+  <span data-word="answer-many">{n} wait for your answer</span>
+  <span data-word="answer-how">In the chat</span>
   <span data-word="verb-customs">Held at customs</span>
   <span data-word="ask-customs">Ask {forwarder} what customs needs</span>
   <span data-word="verb-customs-unread">Look at customs</span>
@@ -325,12 +334,12 @@
   <span data-word="budgeted">budgeted in {month}</span>
   <span data-word="not-budgeted">not budgeted</span>
   <span data-word="rest">{n} more</span>
-  <span data-word="flew">, flew {day}</span>
-  <span data-word="flies">, flies {day}</span>
-  <span data-word="likely">, likely {day}</span>
+  <span data-word="flew">, flew&nbsp;{day}</span>
+  <span data-word="flies">, flies&nbsp;{day}</span>
+  <span data-word="likely">, likely&nbsp;{day}</span>
   <span data-word="by">by {day}</span>
   <span data-word="due-today">due {day}</span>
-  <span data-word="expected">, expected {day}</span>
+  <span data-word="expected">, expected&nbsp;{day}</span>
   <span data-word="no-day">no landing day given</span>
   <span data-word="shore">Tbilisi</span>
   <span data-word="week-away">a week away</span>
@@ -444,6 +453,7 @@
   const WIDE = 900; // px: the width the CSS lays the route along the page from
   const STATIONS = ["tbilisi", "air", "warehouse", "shipped", "ordered"]; // nearest home first
   const COLOURED = ["ordered", "shipped", "warehouse", "air", "move"]; // what each chart colour of the look stands for, in its order
+  const ASKS = ["ledger-gap"]; // of what waits for a yes, the kinds that ask for a word instead
   const FLAGS = ["blocked", "move"]; // the marks a box is drawn flagged with, the more urgent first
   const TILES = 21; // boxes at one station; past these a count
   const CARGO = 6; // boxes behind one plane
@@ -504,7 +514,7 @@
       return [last(day(to))];
     }
 
-    return from.slice(0, 7) === to.slice(0, 7) ? [first(String(+from.slice(8))), "–", last(day(to))] : [first(day(from)), " – ", last(day(to))];
+    return from.slice(0, 7) === to.slice(0, 7) ? [first(String(+from.slice(8))), "–", last(day(to))] : [first(day(from)), "\u00a0–\u00a0", last(day(to))];
   };
 
   // The day a flight is drawn to land on: its likely one, or once that has passed the last it may.
@@ -650,14 +660,17 @@
       const says = (r) => (r.order || r.last ? joined(r.order ? phrase(w("order-n"), { n: inTodo(r)("order") }) : null, r.last ? phrase(w("last-mail"), { day: inTodo(r)("last", day(r.last)) }) : null)
         : r.detail ? inTodo(r)("detail") : r.kind === "customs" ? holds(r) : null);
       const under = (r) => (apart(r.ref, d, w) ? joined(says(r), apart(r.ref, d, w)) : says(r));
+      // Beside the card, where to: its forwarder, which a customs errand and a parcel told apart name already.
+      const whereTo = (r) => { const p = d.parcels.find((x) => x.ref === r.ref); return !p || r.kind.startsWith("customs") || apart(r.ref, d, w) ? under(r) : joined(says(r), inParcel(p)("forwarder")); };
 
       // What waits for a yes: one line that opens beside an errand, written out where nothing else waits.
+      const ask = yes.some((r) => ASKS.includes(r.kind)) ? "answer" : "yes";
       const waits = [h("span", { class: "pd-mark", "data-mark": "yes", "aria-hidden": "true" }),
-        h("div", {}, h("b", {}, phrase(w(plural(yes.length, "yes-one", "yes-many")), { n: h("span", ofSummary("yes"), String(yes.length)) })), h("p", { class: "pd-cap pd-muted" }, w("yes-how")))];
+        h("div", {}, h("b", {}, phrase(w(`${ask}-${plural(yes.length, "one", "many")}`), { n: h("span", ofSummary("yes"), String(yes.length)) })), h("p", { class: "pd-cap pd-muted" }, w(`${ask}-how`)))];
       const asked = yes.map((r) => h("li", {}, verb(r), about(r, d, w) ? [": ", about(r, d, w)] : null, under(r) ? h("p", { class: "pd-cap pd-muted" }, under(r)) : null));
       const also = [
         ...views.folded(rest.map((r) => h("li", { class: "pd-also" }, h("span", { class: "pd-mark", "data-mark": r.mark, "aria-hidden": "true" }),
-          h("div", {}, verb(r), about(r, d, w) ? [": ", about(r, d, w)] : null, under(r) ? h("p", { class: "pd-cap pd-muted" }, under(r)) : null))), "errands", w, ERRANDS, ERRANDS),
+          h("div", {}, verb(r), about(r, d, w) ? [": ", about(r, d, w)] : null, whereTo(r) ? h("p", { class: "pd-cap pd-muted" }, whereTo(r)) : null))), "errands", w, ERRANDS, ERRANDS),
         yes.length ? h("li", {}, first
           ? h("details", { "data-keep": "yes" }, h("summary", { class: "pd-also" }, waits), h("ul", { class: "pd-waiting" }, asked))
           : [h("div", { class: "pd-also" }, waits), h("ul", { class: "pd-waiting" }, views.folded(asked, "yes", w))]) : null,
@@ -666,7 +679,7 @@
 
       if (!first) {
         const none = d.parcels.length === 0 && !d.todo.some((r) => r.tier === "wait");
-        const calm = h("div", { class: "pd-errand pd-calm" }, h("h1", { class: "pd-verdict pd-thing" }, w(yes.length ? "calm-yes" : none ? "nothing" : "calm")), none && !yes.length ? h("p", { class: "pd-muted" }, w("nothing-how")) : null, views.next(d, w));
+        const calm = h("div", { class: "pd-errand pd-calm" }, h("h1", { class: "pd-verdict pd-thing" }, w(yes.length ? `calm-${ask}` : none ? "nothing" : "calm")), none && !yes.length ? h("p", { class: "pd-muted" }, w("nothing-how")) : null, views.next(d, w));
         return [calm, beside].filter(Boolean);
       }
 
@@ -731,6 +744,7 @@
         const mark = inFlight(f);
         const late = f.state === "late";
         const known = Boolean(f.expected);
+        const twin = d.flights.some((x) => x !== f && x.forwarder === f.forwarder); // by the day it flew the two are told apart, so a phone says it too
         const flown = f.flew ? Math.max(0, serial(f.today) - serial(f.flew)) : 0;
         const away = (ymd) => serial(ymd) - serial(f.today);
         // Where the plane stands. With no day given it goes in from the far edge by the days it has
@@ -750,7 +764,7 @@
         return h("li", { class: "pd-lane", style: { "--pd-l": String(Math.min(n, LAST_LANE)) } },
           h("span", { class: "pd-sr" }, read(f)),
           h("div", { class: "pd-lane-text", "aria-hidden": "true" },
-            h("span", {}, mark("forwarder"), f.flew ? h("span", { class: known ? "pd-flew pd-muted" : "pd-muted" }, phrase(w(f.ahead ? "flies" : "flew"), { day: mark("flew", day(f.flew)) })) : null),
+            h("span", {}, mark("forwarder"), f.flew ? h("span", { class: known && !twin ? "pd-flew pd-muted" : "pd-muted" }, phrase(w(f.ahead ? "flies" : "flew"), { day: mark("flew", day(f.flew)) })) : null),
             h("span", {}, arrival)),
           h("div", { class: known ? "pd-air" : "pd-air pd-unknown", "aria-hidden": "true", style: { "--pd-flown": (at - from).toFixed(4) } },
             Array.from({ length: Math.ceil(reach / WEEK) - 1 }, (_, n) => h("span", { class: "pd-week", style: { left: pct(x((n + 1) * WEEK)) } })),
@@ -975,6 +989,7 @@
   };
   const goHome = (drawn = false) => {
     const from = placeOf().screen;
+    sought = null;
     slide(drawn ? null : "pd-out");
     show(null);
     window.scrollTo(0, placeOf().home);
@@ -1070,6 +1085,7 @@
       if (e.state && e.state.pd) {
         slide(e.hasUAVisualTransition ? null : "pd-in");
         show(e.state.pd);
+        if (!isWide()) { document.querySelector(".pd-here h2")?.focus({ preventScroll: true }); } // a wide page shows every list, and keeps its scroll
       } else if (placeOf().screen) {
         goHome(e.hasUAVisualTransition);
       }

@@ -162,7 +162,13 @@ export function lanes(views: ParcelView[], today: string, given: Landing[] = [])
   });
 
   const rank = (l: Lane): number => (l.expected ? 0 : l.flew ? 1 : 2);
+  // The day it is drawn to land on: its likely one, or once that has passed the last it may.
+  const lands = (l: Lane): string => (l.likely !== null && l.likely >= today ? l.likely : (l.expected ?? ""));
   return all.sort(
-    (a, b) => rank(a) - rank(b) || (a.expected ?? "").localeCompare(b.expected ?? "") || (a.flew ?? "").localeCompare(b.flew ?? ""),
+    (a, b) =>
+      rank(a) - rank(b) ||
+      lands(a).localeCompare(lands(b)) ||
+      (a.expected ?? "").localeCompare(b.expected ?? "") ||
+      (a.flew ?? "").localeCompare(b.flew ?? ""),
   );
 }

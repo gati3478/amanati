@@ -264,6 +264,22 @@ describe("lanes", () => {
     ]);
   });
 
+  // As the page's top names them: what lands next is the first lane.
+  test("of two flights the one likely to land sooner comes first, though its last day is the later one; past its likely day a flight goes by its last", () => {
+    const given = [...parcelLandings(landed(Array.from({ length: 10 }, () => 0))), ...noted(Array.from({ length: 10 }, () => -6))];
+    const order = (today: string) =>
+      lanes(
+        [flying(1, { eta: "2026-12-01" }), flying(2, { forwarder: "usa2georgia", origin: "DELAWARE", eta: "2026-12-04" })],
+        today,
+        given,
+      ).map((l) => [l.forwarder, l.likely]);
+    expect(order("2026-11-25")).toEqual([
+      ["usa2georgia", "2026-11-28"],
+      ["boxette", "2026-12-01"],
+    ]);
+    expect(order("2026-11-29").map(([forwarder]) => forwarder)).toEqual(["boxette", "usa2georgia"]);
+  });
+
   test("a flight's record is its origin's, from the landings its forwarder gives: another origin's is not its own", () => {
     const from = (id: number, origin: string) => flying(id, { forwarder: "usa2georgia", origin });
     const given = [

@@ -62,7 +62,7 @@ describe("a fresh export", () => {
   const page = mountPage(exported());
 
   test("the errand, the day it was drawn, and a station for each place", () => {
-    expect(page.text(".pd-verdict")).toEqual(["Only your yes is needed."]);
+    expect(page.text(".pd-verdict")).toEqual(["Only your answer is needed."]);
     expect(page.text(".pd-fresh")[0]).toMatch(/^Parcels · \d{1,2} \w{3}, \d{1,2}:\d{2} (AM|PM)$/);
     expect(page.text(".pd-go")).toEqual(["0 in Tbilisi", "0 in the air", "0 at the warehouse", "2 shipped", "0 not shipped"]);
   });
@@ -345,9 +345,9 @@ describe("the screens of a narrow page", () => {
       page.document.dispatchEvent(new page.window.Event("visibilitychange") as unknown as Event);
       return page.text(".pd-verdict");
     };
-    expect(shown("visible")).toEqual(["Only your yes is needed."]);
+    expect(shown("visible")).toEqual(["Only your answer is needed."]);
     Object.assign(sets.limits!.rows[0]!, { exportedAt: new Date(Date.now() - 75 * HOUR_MS).toISOString() });
-    expect(shown("hidden")).toEqual(["Only your yes is needed."]);
+    expect(shown("hidden")).toEqual(["Only your answer is needed."]);
     expect(shown("visible")).toEqual(["This picture is 3 days old."]);
   });
 
@@ -408,6 +408,6 @@ describe("the screens of a narrow page", () => {
           },
         }),
     };
-    expect(mountPage(exported(), {}, source(), denied as never).text(".pd-verdict")).toEqual(["Only your yes is needed."]);
+    expect(mountPage(exported(), {}, source(), denied as never).text(".pd-verdict")).toEqual(["Only your answer is needed."]);
   });
 });

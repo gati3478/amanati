@@ -28,10 +28,12 @@ const TEST_MS = 20_000;
 // scroll back: a frame may not, and then the page's own is all there is.
 const LOW = 300;
 const UNHELPED = '(history.scrollRestoration = "manual")';
+// An add-on's section, which a day with nothing on its way still shows.
+const PANEL = '<section class="pd-sec" id="extra"><h2>Extra</h2></section>';
 const WAIT_MS = 5_000;
 const POLL_MS = 20;
 
-type Reader = { width: number; height?: number; timezone?: string; day?: "busy" | "evening" };
+type Reader = { width: number; height?: number; timezone?: string; day?: "busy" | "evening" | "empty" };
 type Page = {
   run: <T>(expression: string) => Promise<T>;
   until: (expression: string) => Promise<void>;
@@ -50,10 +52,10 @@ describe.skipIf(!existsSync(CHROMIUM) || Boolean(process.env.CI))("the page in a
     const pageOf = (day: NonNullable<Reader["day"]>): string => {
       const sets = buildDashboard(scene(day, new Date().toISOString()));
       const file = join(dir, `${day}.html`);
-      writeFileSync(file, localPage(withPanels(shipped("index.html"), []), readLook(shipped("look.json")), shipped("local.js"), sets));
+      writeFileSync(file, localPage(withPanels(shipped("index.html"), [PANEL]), readLook(shipped("look.json")), shipped("local.js"), sets));
       return pathToFileURL(file).href;
     };
-    urls = { busy: pageOf("busy"), evening: pageOf("evening") };
+    urls = { busy: pageOf("busy"), evening: pageOf("evening"), empty: pageOf("empty") };
     browser = await launchHeadless(CHROMIUM);
   }, START_MS);
 
@@ -185,9 +187,29 @@ describe.skipIf(!existsSync(CHROMIUM) || Boolean(process.env.CI))("the page in a
       await page.until(HOME);
       await page.run("history.forward()");
       await page.until('document.querySelector("#air.pd-here")');
+      expect(await page.run<string>("document.activeElement.textContent")).toStartWith("In the air");
       await page.run("(document.querySelectorAll('#air details').forEach((d) => { d.open = true; }), window.scrollTo(0, 120))");
       await page.reload();
       expect(await page.run<Place>(PLACE)).toEqual({ screens: ["air"], home: false, back: true, y: 120 });
+      page.close();
+    },
+    TEST_MS,
+  );
+
+  test(
+    "forward on a page turned wide since moves no focus out of sight",
+    async () => {
+      const page = await open({ width: TABLET, height: LOW });
+      await page.run(press('[data-to="shipped"]'));
+      await page.run("history.back()");
+      await page.until(HOME);
+      await page.send("Emulation.setDeviceMetricsOverride", { width: WIDE, height: LOW, deviceScaleFactor: 1, mobile: false });
+      await page.until(`window.innerWidth === ${WIDE}`);
+      await page.run(FRAMES); // the turn is over before the reader goes forward
+      await page.run("history.forward()");
+      await page.until("history.state && history.state.pd");
+      await page.run(FRAMES);
+      expect(await page.run<boolean>('document.activeElement.closest("#shipped") === null')).toBe(true);
       page.close();
     },
     TEST_MS,
@@ -223,6 +245,22 @@ describe.skipIf(!existsSync(CHROMIUM) || Boolean(process.env.CI))("the page in a
       await left.send("Emulation.setDeviceMetricsOverride", { width: TABLET, height: LOW, deviceScaleFactor: 1, mobile: false });
       await left.until(`window.innerWidth === ${TABLET}`);
       await left.run(FRAMES);
+      expect(await left.run<Place>(PLACE)).toMatchObject({ screens: [], home: true });
+      // One they went back from is left too, though a turn had kept it once and it is still in view.
+      await left.run(press('.pd-go[data-to="shipped"]'));
+      await left.run(FRAMES);
+      const turned = async (width: number): Promise<void> => {
+        await left.send("Emulation.setDeviceMetricsOverride", { width, height: 3000, deviceScaleFactor: 1, mobile: false });
+        await left.until(`window.innerWidth === ${width}`);
+        await left.run(FRAMES);
+      };
+      await turned(1180);
+      await turned(TABLET);
+      expect(await left.run<Place>(PLACE)).toMatchObject({ screens: ["shipped"] });
+      await left.run(press(".pd-back"));
+      await left.until(HOME);
+      await turned(1180);
+      await turned(TABLET);
       expect(await left.run<Place>(PLACE)).toMatchObject({ screens: [], home: true });
       left.close();
     },
@@ -368,6 +406,39 @@ describe.skipIf(!existsSync(CHROMIUM) || Boolean(process.env.CI))("the page in a
     TEST_MS,
   );
 
+  test(
+    "a phone says the day a flight flew only where that tells two apart, a wider page always",
+    async () => {
+      const flew = `[...document.querySelectorAll(".pd-lane-text")].map((el) => el.firstElementChild.innerText)`;
+      const read = async (width: number): Promise<string[]> => {
+        const page = await open({ width });
+        const lanes = await page.run<string[]>(flew);
+        page.close();
+        return lanes.map((text) => text.replace(/\d+\s\w+$/, "").trim());
+      };
+      expect(await read(PHONE)).toEqual(["Boxette, flew", "USA2Georgia", "Boxette, flew", "Camex, flew"]);
+      expect(await read(TABLET)).toEqual(["Boxette, flew", "USA2Georgia, flew", "Boxette, flew", "Camex, flew"]);
+    },
+    TEST_MS,
+  );
+
+  test(
+    "with nothing on its way, a wide page's sections stand under its headline; else beside the lists",
+    async () => {
+      const edges = `["#extra", ".pd-verdict"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().left))`;
+      const read = async (day: "empty" | "busy"): Promise<number[]> => {
+        const page = await open({ width: WIDE, day });
+        const [section, headline] = await page.run<number[]>(edges);
+        page.close();
+        return [section!, headline!];
+      };
+      const [section, headline] = await read("empty");
+      expect(section).toBe(headline!);
+      expect((await read("busy"))[0]).toBeGreaterThan(WIDE / 2);
+    },
+    TEST_MS,
+  );
+
   // Each of these was taken out of the page on 28-12-2026, and every other test passed.
   test(
     "what a drawing says with a shape, a pattern or an ink is there to be seen",
@@ -385,7 +456,20 @@ describe.skipIf(!existsSync(CHROMIUM) || Boolean(process.env.CI))("the page in a
           return borderRadius;
         };
         const stations = [...document.querySelectorAll(".pd-st")].map((el) => [el.getBoundingClientRect().left, el.dataset.station]);
+        // One held on its way keeps its box and its red, in the middle of its lane.
+        const aboard = document.querySelector(".pd-cargo .pd-tile");
+        aboard.dataset.mark = "blocked";
+        const inItsMiddle = () => {
+          const [tile, lane] = [aboard, aboard.closest(".pd-air")].map((el) => el.getBoundingClientRect());
+          return Math.abs(tile.top + tile.height / 2 - (lane.top + lane.height / 2)) <= 1;
+        };
+        const behind = inItsMiddle();
+        aboard.parentElement.classList.add("pd-ahead"); // where a plane has only just left
+        const ahead = inItsMiddle();
+        aboard.parentElement.classList.remove("pd-ahead");
         return {
+          heldInTheAir: getComputedStyle(aboard).backgroundColor !== getComputedStyle(aboard).color,
+          inItsMiddle: [behind, ahead],
           daysItMayLand: css(".pd-band").height !== "0px" && css(".pd-band").backgroundColor !== "rgba(0, 0, 0, 0)",
           customsLine: css(".pd-line").backgroundColor === css(".pd-page").color,
           blockedIsNoDisc: mark("blocked") !== mark("move"),
@@ -399,6 +483,8 @@ describe.skipIf(!existsSync(CHROMIUM) || Boolean(process.env.CI))("the page in a
       })()`);
       page.close();
       expect(seen).toEqual({
+        heldInTheAir: true,
+        inItsMiddle: [true, true],
         daysItMayLand: true,
         customsLine: true,
         blockedIsNoDisc: true,

@@ -172,6 +172,20 @@ describe("the errand", () => {
     );
   });
 
+  test("an errand beside the card names its forwarder, and never twice", () => {
+    const first = { ...parcel({ shipmentId: 9 }), heldAtCustoms: true };
+    const ledger = new Map([
+      ["boxette:1", moma],
+      ["boxette:9", { ...moma, parcel: 9, lines: [{ ...moma.lines[0]!, title: "Kettle" }] }],
+    ]);
+    const also = (over: Partial<ParcelView>) =>
+      texts(classed(views.errand(data({ parcels: [first, { ...parcel({}), ...over }], ledger }), NOW, word), "pd-also"));
+    expect(also({ stage: "arrived", freightPaid: false })).toEqual(["Pay freight: Umbrella and BagBoxette"]);
+    expect(also({ heldAtCustoms: true })).toEqual(["Held at customs: KettleAsk Boxette what customs needs"]);
+    const where = "boxette.example/customs";
+    expect(also({ customsUnread: { where, why: "HTTP 500" } }).join()).not.toContain("Boxette");
+  });
+
   test("the user's other errands stand beside it, by name; past four the rest are behind a fold", () => {
     const parcels = Array.from({ length: 7 }, (_, n) => ready({ shipmentId: n + 1, onlineShop: `shop${n + 1}.example` }));
     const ledger = new Map(
@@ -179,10 +193,10 @@ describe("the errand", () => {
     );
     const tree = views.errand(data({ parcels, ledger }), NOW, word);
     expect(textOf(classed(tree, "pd-thing"))).toBe("Thing 1");
-    expect(texts(classed(tree, "pd-also"))).toEqual([2, 3, 4, 5, 6, 7].map((n) => `Pick up: Thing ${n}`));
+    expect(texts(classed(tree, "pd-also"))).toEqual([2, 3, 4, 5, 6, 7].map((n) => `Pick up: Thing ${n}Boxette`));
     const fold = classed(tree, "pd-fold");
     expect(texts(fold.flatMap((f) => all(f).filter((n) => n.tag === "summary")))).toEqual(["2 more"]);
-    expect(texts(classed(fold, "pd-also"))).toEqual(["Pick up: Thing 6", "Pick up: Thing 7"]);
+    expect(texts(classed(fold, "pd-also"))).toEqual(["Pick up: Thing 6Boxette", "Pick up: Thing 7Boxette"]);
   });
 
   test("parcels that go by the same words are told apart by their number; one of its own name has none beside it", () => {
@@ -195,7 +209,7 @@ describe("the errand", () => {
     expect(beside(new Map([named(1, "T-shirt"), named(2, "T-shirt"), named(3, "T-shirt"), named(4, "Bag")]))).toEqual([
       "Pick up: T-shirtBoxette parcel 2",
       "Pick up: T-shirtBoxette parcel 3",
-      "Pick up: Bag",
+      "Pick up: BagBoxette",
     ]);
     // Two the ledger lacks go by their shop, so they are twins too.
     expect(beside(new Map([named(1, "T-shirt"), named(2, "Bag")])).filter((t) => t.includes("Parcel from"))).toEqual([
@@ -206,7 +220,7 @@ describe("the errand", () => {
     const alike = [1, 5, 9].map((id) => ready({ shipmentId: id, onlineShop: "" }));
     const twins = [...alike, { ...alike[1]!, forwarder: "camex" } as ParcelView];
     const read = texts(classed(views.errand(data({ parcels: twins, ledger: new Map() }), NOW, word), "pd-also"));
-    expect(read.slice(0, 3)).toEqual(["Pick up: Parcel 5Boxette parcel 5", "Pick up: Parcel 9", "Pick up: Parcel 5Camex parcel 5"]);
+    expect(read.slice(0, 3)).toEqual(["Pick up: Parcel 5Boxette parcel 5", "Pick up: Parcel 9Boxette", "Pick up: Parcel 5Camex parcel 5"]);
     // The same for what waits for a yes: here the two parcels the ledger lacks.
     const waiting = data({ parcels: [5, 6].map((id) => parcel({ shipmentId: id, declaredUsd: "20.00" })), ledger: new Map() });
     expect(texts(all(classed(views.errand(waiting, NOW, word), "pd-waiting")).filter((n) => n.tag === "li"))).toEqual([
@@ -234,6 +248,19 @@ describe("the errand", () => {
     // Many are written out as a long list is: the first of them, and the rest behind a fold.
     const twelve = Array.from({ length: 12 }, (_, n) => order(String(2000 + n), "Order shipped"));
     expect(behind(views.errand(data({ mail: { at: AT, unfiled: twelve } }), NOW, word))).toEqual(["6 more"]);
+  });
+
+  // Seen 31-12-2026: "Only your yes is needed." over "Say what this is".
+  test("where a parcel needs naming the page asks for an answer, not a yes, whatever else waits with it", () => {
+    const shipped = { at: AT, unfiled: [order("1002", "Order shipped")] };
+    const said = (over: Partial<DashboardInput>) => {
+      const tree = views.errand(data({ parcels: [parcel({ declaredUsd: "20.00" })], ledger: new Map(), ...over }), NOW, word);
+      return [textOf(classed(tree, "pd-verdict")), textOf(classed(tree, "pd-also"))];
+    };
+    expect(said({})).toEqual(["Only your answer is needed.", "1 thing waits for your answerIn the chat"]);
+    expect(said({ mail: shipped })).toEqual(["Only your answer is needed.", "2 wait for your answerIn the chat"]);
+    const beside = views.errand(data({ parcels: [ready(), parcel({ shipmentId: 2, declaredUsd: "20.00" })] }), NOW, word);
+    expect(texts(all(beside).filter((n) => n.tag === "summary"))).toEqual(["1 thing waits for your answerIn the chat"]);
   });
 
   test("a parcel the ledger lacks is its shop's, or its number", () => {
@@ -356,6 +383,27 @@ describe("the air", () => {
         m.replace("=", "@lane=boxette||2026-11-10|2026-11-21="),
       ),
     );
+  });
+
+  // A phone hides `pd-flew` (tests/dashboard-browser.test.ts).
+  test("a phone is told the day a flight flew where its forwarder has another in the air, or no landing day is given", () => {
+    const hidden = (...flights: Record<string, unknown>[]) =>
+      classed(draw(...flights), "pd-lane").map((n) => classed([n], "pd-flew").length);
+    const [first, second] = d.flights as [Record<string, unknown>, Record<string, unknown>];
+    expect(hidden(first, second)).toEqual([1, 0]);
+    expect(hidden(first, { ...first, lane: "later", flew: "2026-11-12" }, second)).toEqual([0, 0, 0]);
+  });
+
+  test("a lane's words break after a comma, never before a day", () => {
+    const [lane] = classed(draw(boxette), "pd-lane-text");
+    expect(writtenIn(lane!)).toBe("Boxette, flew\u00a010 Nov17–21 Nov, likely\u00a019 Nov");
+    expect(writtenIn(classed(draw({ ...boxette, state: "late" }), "pd-lane-text"))).toEndWith("late, expected\u00a021 Nov");
+    expect(writtenIn(classed(draw({ ...boxette, ahead: true }), "pd-lane-text"))).toStartWith("Boxette, flies\u00a010 Nov");
+    const [across] = classed(
+      draw({ ...boxette, state: "ahead", earliest: "2026-11-28", likely: "2026-11-30", expected: "2026-12-02" }),
+      "pd-lane-text",
+    );
+    expect(writtenIn(across!)).toEndWith("28 Nov\u00a0–\u00a02 Dec, likely\u00a030 Nov");
   });
 
   // The page may be read a day after it was written: it names the day, never "today".

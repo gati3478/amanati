@@ -119,9 +119,9 @@ describe("no meaning by colour alone", () => {
     const errand = views.errand(d, Date.parse(AT), word);
     const marked = all(errand).filter((n) => n.children.some((c) => typeof c !== "string" && cls(c) === "pd-mark"));
     expect(marked.map((n) => textOf(n))).toEqual([
-      "Pay freight: Soundtrack, 2 LP",
-      "Pick up: Zine, issue 39since 9 Dec",
-      "3 wait for your yesAnswer in the chat",
+      "Pay freight: Soundtrack, 2 LPBoxette",
+      "Pick up: Zine, issue 39since 9 Dec · Camex",
+      "3 wait for your answerIn the chat",
     ]);
     const rows = ["tbilisi", "air", "warehouse", "shipped"].flatMap((station) => having(views.list(station, d, word), "pd-row"));
     const flagged = rows.filter((row) => having(row, "pd-tile")[0]!.attrs["data-mark"]);
