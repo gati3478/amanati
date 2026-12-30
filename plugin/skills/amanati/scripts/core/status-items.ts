@@ -3,6 +3,7 @@
 
 import { DAY_MS, daysSince, shortDay, sinceDay, tbilisiDay, tbilisiTime } from "./calendar.ts";
 import { nearLimitWarning, neighbourWarnings, type Line300 } from "./customs.ts";
+import { filedBefore } from "../ledger/ledger-entry.ts";
 import { ledgerId, type Dismissal, type LedgerEntry } from "../ledger/ledger-format.ts";
 import { isMailRelay, shopBrand, shopHost, siteOf } from "./shop.ts";
 import { flightGroups, isWaiting, neighboursOf, type ParcelView, UNSAID_ASK } from "./parcel.ts";
@@ -53,7 +54,8 @@ const rankOf = (kind: string): number =>
 
 // `name`: the parcel or order an item is about; `text`: what is true of it; `hint`: what Claude
 // runs about it, which only status prints. `of`: the parcel, when it is about one. `was`: the
-// parcel it arrived as, when that one is another.
+// parcel its order is on record as, when that one is another; `stays` when that is another box too,
+// and not this one under its number before.
 export type Item = {
   kind: ItemKind;
   name: string | null;
@@ -61,7 +63,7 @@ export type Item = {
   hint: string | null;
   since: string | null;
   of?: { forwarder: string; parcel: number };
-  was?: { forwarder: string; parcel: number };
+  was?: { forwarder: string; parcel: number; stays?: true };
 };
 
 // An item as status prints it: "name: text — hint", a part it lacks left out.
@@ -86,29 +88,30 @@ function gapsOf(views: ParcelView[], ledger: Map<string, LedgerEntry>, dismissed
 
 // Live parcels the ledger does not hold, unless dismissed: raised until filed or dismissed. One that
 // arrived as a ledgered advance id, by its track code, is offered as that pair; failing that, one
-// under the code a carrier handed a ledgered parcel on under (`handoffs`), as that pair.
+// under the code a carrier handed a ledgered parcel on under (`handoffs`), as that pair; failing
+// that, one under a code its order was filed with before (`ended`), as that order. `views` are every
+// parcel listed, delivered ones too.
 export function ledgerGaps(
   views: ParcelView[],
   ledger: Map<string, LedgerEntry>,
   dismissed: Dismissal[],
   name: Namer = numbered,
   handoffs: Handoff[] = [],
+  ended: readonly LedgerEntry[] = [],
 ): Item[] {
   return gapsOf(views, ledger, dismissed).map((v): Item => {
     const of = { forwarder: v.forwarder, parcel: v.id };
     const advance = advanceOf(v, ledger);
-    const handedOn = advance === null ? handedOnOf(v, ledger, handoffs) : null;
-    if (handedOn) {
-      return { kind: "ledger-gap", name: name(v), ...handedOn, since: v.since, of };
+    const tied = advance === null ? (handedOnOf(v, views, ledger, handoffs) ?? filedBeforeOf(v, views, ledger, ended, handoffs)) : null;
+    if (tied) {
+      return { kind: "ledger-gap", name: name(v), ...tied, since: v.since, of };
     }
 
     return {
       kind: "ledger-gap",
       name: name(v),
       text: advance ? `arrived as ${ledgerId(v.forwarder, advance)}, declared before it reached the forwarder` : NOT_IN_LEDGER,
-      hint: advance
-        ? `\`${v.arrivalCommand} ${advance} ${v.id}\` moves its lines here (a preview until --yes)`
-        : `\`${v.forwarder}.ts ledger-add\` its lines, or \`ledger.ts dismiss ${ledgerId(v.forwarder, v.id)} --reason …\``,
+      hint: advance ? `\`${v.arrivalCommand} ${advance} ${v.id}\` moves its lines here (a preview until --yes)` : byHand(v),
       since: v.since,
       of,
       ...(advance ? { was: { forwarder: v.forwarder, parcel: advance } } : {}),
@@ -116,15 +119,19 @@ export function ledgerGaps(
   });
 }
 
-// A parcel whose ledger-gap item files it onto its ledgered pair (an advance id, or a hand-off) is
-// declared by that fix: its NOT DECLARED item points there instead of naming a fix of its own. And
-// the pair has arrived: that it is still listed where it was is not asked about.
+const byHand = (v: ParcelView): string =>
+  `\`${v.forwarder}.ts ledger-add\` its lines, or \`ledger.ts dismiss ${ledgerId(v.forwarder, v.id)} --reason …\``;
+
+// A parcel whose ledger-gap item files it onto its ledgered pair (an advance id, or a hand-off), or
+// moves its order off another box, is declared by that fix: its NOT DECLARED item points there
+// instead of naming a fix of its own. And a pair has arrived: that it is still listed where it was
+// is not asked about. Another box (`stays`) is a parcel of its own, and still is.
 const DEFERS = 'its "arrived as" line says how it is declared';
 export function oneFixEach(items: Item[]): Item[] {
   const key = (of: NonNullable<Item["of"]>): string => ledgerId(of.forwarder, of.parcel);
   const arrived = items.filter((i) => i.was);
   const paired = new Set(arrived.map((i) => key(i.of!)));
-  const before = new Set(arrived.map((i) => key(i.was!)));
+  const before = new Set(arrived.filter((i) => !i.was!.stays).map((i) => key(i.was!)));
   return items
     .filter((i) => !(i.kind === "stuck" && i.of && before.has(key(i.of))))
     .map((i) => (i.kind === "declare" && i.text === NOT_DECLARED && i.of && paired.has(key(i.of)) ? { ...i, hint: DEFERS } : i));
@@ -134,31 +141,99 @@ export function oneFixEach(items: Item[]): Item[] {
 const LINE_SUFFIX = / \/\d+$/;
 const ORDER_ID = / #.*$/;
 
+const isExpected = (views: readonly ParcelView[], e: LedgerEntry): boolean =>
+  views.some((x) => x.forwarder === e.forwarder && x.id === e.parcel && x.stage === "expected");
+
 // At a forwarder that lists a parcel another carrier took over as a new one (`handoffCommand`): the
-// ledgered parcel of the same forwarder, still holding lines, whose carrier handed it on under this
-// parcel's track code, said with the fix that files its declaration onto this one.
-function handedOnOf(v: ParcelView, ledger: Map<string, LedgerEntry>, handoffs: Handoff[]): Pick<Item, "text" | "hint" | "was"> | null {
+// ledgered parcel of the same forwarder, still expected and holding lines, whose carrier handed it on
+// under this parcel's track code, said with the fix that files its declaration onto this one.
+function handedOnOf(
+  v: ParcelView,
+  views: readonly ParcelView[],
+  ledger: Map<string, LedgerEntry>,
+  handoffs: Handoff[],
+): Pick<Item, "text" | "hint" | "was"> | null {
   const track = normalizeStored(v.track);
   const matches = v.handoffCommand ? handoffs.filter((h) => sameTrack(h.next, track)) : [];
   for (const h of matches) {
     const e = [...ledger.values()].find(
-      (x) => x.forwarder === v.forwarder && x.parcel !== v.id && x.lines.length > 0 && sameTrack(normalizeStored(x.trackCode), h.code),
+      (x) =>
+        x.forwarder === v.forwarder &&
+        x.parcel !== v.id &&
+        x.lines.length > 0 &&
+        sameTrack(normalizeStored(x.trackCode), h.code) &&
+        isExpected(views, x),
     );
     if (!e) {
       continue;
     }
 
-    const orders = [...new Set(e.lines.map((l) => l.key.replace(LINE_SUFFIX, "")))];
-    const shop = orders[0]!.replace(ORDER_ID, "");
-    const command = v.handoffCommand!.replace("{id}", String(v.id)).replace("{advance}", String(e.parcel));
     return {
-      text: `arrived as ${ledgerId(e.forwarder, e.parcel)} (${orders.join(", ")}), which ${h.carrier} handed to ${spoken(h.nextCarrier ?? "", SHOP_MAX) || "another carrier"} under this code`,
-      hint: `build its spec from ${shop}'s order mail (\`mail.ts find --from ${shop}\`), then \`${command}\` (a preview until --yes)`,
+      text: `arrived as ${ledgerId(e.forwarder, e.parcel)} (${ordersOf(e).join(", ")}), which ${h.carrier} handed to ${spoken(h.nextCarrier ?? "", SHOP_MAX) || "another carrier"} under this code`,
+      hint: movingHint(v, e),
       was: { forwarder: e.forwarder, parcel: e.parcel },
     };
   }
 
   return null;
+}
+
+const ordersOf = (e: LedgerEntry): string[] => [...new Set(e.lines.map((l) => l.key.replace(LINE_SUFFIX, "")))];
+
+// The one update that declares `v` with the order `e` holds, and moves it there.
+function replacingHint(v: ParcelView, e: LedgerEntry): string {
+  const shop = ordersOf(e)[0]!.replace(ORDER_ID, "");
+  const command = v.handoffCommand!.replace("{id}", String(v.id)).replace("{advance}", String(e.parcel));
+  return `build its spec from ${shop}'s order mail (\`mail.ts find --from ${shop}\`), then \`${command}\` (a preview until --yes)`;
+}
+
+const addLines = (v: ParcelView): string => `\`${v.forwarder}.ts ledger-add\` this parcel's lines`;
+
+// What puts the order `e` holds, on a parcel still expected, on `v`: one declared already takes no
+// update, so the expected parcel is deleted and the lines are added by hand.
+const movingHint = (v: ParcelView, e: LedgerEntry): string =>
+  v.notDeclared ? replacingHint(v, e) : `\`${v.forwarder}.ts delete ${e.parcel}\`, then ${addLines(v)}`;
+
+// A parcel under a code its order was filed with before, by a parcel deleted since: said as that
+// order, and where the ledger has it now. Only at a forwarder whose update takes an order off another
+// parcel (`handoffCommand`). One declared already takes no update: its lines are added by hand, which
+// takes them off a box past expected the same way.
+function filedBeforeOf(
+  v: ParcelView,
+  views: readonly ParcelView[],
+  ledger: Map<string, LedgerEntry>,
+  ended: readonly LedgerEntry[],
+  handoffs: readonly Handoff[],
+): Pick<Item, "text" | "hint" | "was"> | null {
+  const before = v.handoffCommand ? filedBefore(v, views, ledger, ended, handoffs) : null;
+  if (!before) {
+    return null;
+  }
+
+  const { filing, holder } = before;
+  const arrived = `arrived as ${ordersOf(filing).join(", ")}, by the track code that order was filed under before`;
+  if (!holder) {
+    return {
+      text: `${arrived}, as ${ledgerId(filing.forwarder, filing.parcel)}, whose record ended since`,
+      hint: v.notDeclared ? null : addLines(v),
+    };
+  }
+
+  const on = ledgerId(holder.forwarder, holder.parcel);
+  const was = { forwarder: holder.forwarder, parcel: holder.parcel };
+  if (isExpected(views, holder)) {
+    return {
+      text: `${arrived}; it is on record as ${on}, still expected`,
+      hint: movingHint(v, holder),
+      was,
+    };
+  }
+
+  return {
+    text: `${arrived}; it is on record as ${on}, a box that came under another code`,
+    hint: v.notDeclared ? replacingHint(v, holder) : `${addLines(v)}, which takes them off ${on}`,
+    was: { ...was, stays: true },
+  };
 }
 
 // The codes worth asking carriers' trackers about: only while a parcel with no order on record, and

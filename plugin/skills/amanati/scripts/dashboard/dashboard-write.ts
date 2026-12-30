@@ -16,7 +16,7 @@ import { buildDashboard, leaksIn, mergeExtras, type Extras, type Secret } from "
 import { localPage, readLook, withPanels } from "./dashboard-page.ts";
 import { writeOwnerOnly } from "../core/files.ts";
 import type { LedgerEntry } from "../ledger/ledger-format.ts";
-import { readDismissals, readLedger, readRecordedDays } from "../ledger/ledger-store.ts";
+import { readDismissals, readEndedFilings, readLedger, readRecordedDays } from "../ledger/ledger-store.ts";
 import type { Landing, ParcelSource, ParcelView } from "../core/parcel.ts";
 import { inAir } from "./flights.ts";
 import { mergeLines, sourcesFor } from "../forwarders/parcel-sources.ts";
@@ -106,6 +106,7 @@ export async function writeDashboard(
     recorded: readRecordedDays(profile.ledgerPath),
     mail,
     handoffs: keptHandoffs(state.handoffs),
+    ended: readEndedFilings(profile.ledgerPath),
     secrets,
     landings,
     extras,

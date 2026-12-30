@@ -8,6 +8,7 @@ import type { ParcelView } from "../plugin/skills/amanati/scripts/core/parcel.ts
 import { arrivalEntries } from "../plugin/skills/amanati/scripts/ledger/ledger-entry.ts";
 import {
   dismissals,
+  endedFilings,
   latestEntries,
   recordedDays,
   type Dismissal,
@@ -277,5 +278,39 @@ describe("the day each parcel was recorded", () => {
         JSON.stringify({ at: "2026-11-01T10:00:00Z", event: "not-filed", forwarder: "camex", parcel: 2, reason: "r" }),
       ),
     ).toEqual({});
+  });
+});
+
+describe("endedFilings", () => {
+  const of = (parcel: number, over: Partial<LedgerEntry> = {}) =>
+    JSON.stringify({
+      at: "2026-12-24T10:00:00Z",
+      forwarder: "boxette",
+      parcel,
+      event: "create",
+      trackCode: "9300120111400000001234",
+      currency: "USD",
+      declared: 1500,
+      lines: [{ key: "widgets.example #5150 /1", title: "Widget", qty: 1, paid: 1500, declared: 1500 }],
+      ...over,
+    });
+  const ended = (...lines: string[]) => endedFilings(lines.join("\n"), "l.jsonl").map((e) => [e.parcel, e.event, e.trackCode]);
+  const gone = (parcel: number) => of(parcel, { event: "delete", lines: [] });
+
+  test("a deleted parcel's last filing, with the code and lines its delete drops; a live one's is none", () => {
+    expect(ended(of(4), of(5), gone(4))).toEqual([[4, "create", "9300120111400000001234"]]);
+    // The code of its last filing, not of its first.
+    expect(ended(of(4, { trackCode: null }), of(4, { event: "update" }), gone(4))).toEqual([[4, "update", "9300120111400000001234"]]);
+  });
+
+  test("none for a delete with nothing filed before it, of a filing with no code, or of one with no lines", () => {
+    expect(ended(gone(4))).toEqual([]);
+    expect(ended(of(4, { trackCode: null }), gone(4))).toEqual([]);
+    expect(ended(of(4, { lines: [] }), gone(4))).toEqual([]);
+    expect(ended(of(4), gone(4), gone(4))).toHaveLength(1);
+  });
+
+  test("another forwarder's parcel of the same id is another parcel", () => {
+    expect(ended(of(4), of(4, { forwarder: "camex", event: "delete", lines: [] }))).toEqual([]);
   });
 });

@@ -69,6 +69,33 @@ test("what needs the user, most urgent first, then how old each stored source is
   expect(writes(t.fake.requests)).toEqual([]);
 });
 
+test("a parcel under a code its order was filed with before is named as that order, by status and on the page it writes", async () => {
+  const CODE = "9300120111400000001234";
+  const t = await setup([
+    listed({ shipmentId: 6, trCode: "BXN0000000001" }),
+    listed({
+      shipmentId: 5,
+      commonStatusCode: "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
+      trCode: `42019720${CODE}`,
+      onlineShop: "",
+      isDeclared: false,
+      declaredUsd: null,
+    }),
+  ]);
+  const LINES = [{ key: "widgets.example #5150 /1", title: "Widget", qty: 1, paid: 2000, declared: 2000 }];
+  const row = (parcel: number, event: string, trackCode: string, lines: unknown[]) =>
+    `${JSON.stringify({ at: "2026-12-28T10:00:00Z", forwarder: "boxette", parcel, event, trackCode, currency: "USD", declared: 2000, lines })}\n`;
+  writeFileSync(ledgerFile(t.dir), row(4, "create", CODE, LINES) + row(6, "update", "BXN0000000001", LINES) + row(4, "delete", CODE, []));
+  const SAID =
+    "arrived as widgets.example #5150, by the track code that order was filed under before; it is on record as boxette:6, a box that came under another code";
+  const r = await t.run([]);
+  expect(r.err).toBe("");
+  expect(r.out).toContain(
+    `  parcel 5: ${SAID} \u2014 build its spec from widgets.example's order mail (\`mail.ts find --from widgets.example\`), then \`boxette.ts update 5 spec.json --replaces 6\` (a preview until --yes)`,
+  );
+  expect(readFileSync(join(t.dir, ".cache", "amanati", "dashboard", "dashboard.json"), "utf8")).toContain(SAID);
+});
+
 test("a parcel on record too long, which its forwarder does not date, is raised by status and on the page it writes, an update since or not", async () => {
   const t = await setup([listed({ shipmentId: 7, commonStatusCode: "COMMON_STATUS_STATUS_WAITING_TO_RECEIVE" })]);
   const filed = (at: string, event: string) =>

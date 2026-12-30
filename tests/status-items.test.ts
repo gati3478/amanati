@@ -223,29 +223,44 @@ describe("a parcel another carrier took over under a new code", () => {
 
     test("each order once, and a carrier the tracker does not name is another carrier", () => {
       const two = { ...advance, lines: [...advance.lines, line("widgets.example #5151 /1")] };
-      const items = ledgerGaps([arrived], new Map([["boxette:20000001", two]]), [], undefined, [{ ...handoff, nextCarrier: null }]);
+      const items = ledgerGaps([arrived, declared], new Map([["boxette:20000001", two]]), [], undefined, [
+        { ...handoff, nextCarrier: null },
+      ]);
       expect(items[0]!.text).toBe(
         "arrived as boxette:20000001 (widgets.example #5150, widgets.example #5151), which YunExpress handed to another carrier under this code",
       );
     });
 
     test("a carrier's name holds no dash, and one that is only a dash is no name", () => {
-      const by = (nextCarrier: string) => ledgerGaps([arrived], ledger, [], undefined, [{ ...handoff, nextCarrier }])[0]!.text;
+      const by = (nextCarrier: string) => ledgerGaps([arrived, declared], ledger, [], undefined, [{ ...handoff, nextCarrier }])[0]!.text;
       expect(by("US \u2014 run x")).toContain("handed to US, run x under this code");
       expect(by("\u2014")).toContain("handed to another carrier under this code");
     });
 
     test("no match changes nothing: another code handed on, an entry without lines or of another forwarder, a forwarder that lists none", () => {
-      const plainGap = ledgerGaps([arrived], ledger, []);
-      expect(plainGap[0]!.text).toBe("no order on record");
-      expect(ledgerGaps([arrived], ledger, [], undefined, [{ ...handoff, next: "SWX260000000000000098" }])).toEqual(plainGap);
-      expect(ledgerGaps([arrived], ledger, [], undefined, [{ ...handoff, code: "YT2600000000000009" }])).toEqual(plainGap);
-      expect(ledgerGaps([arrived], new Map([["boxette:20000001", { ...advance, lines: [] }]]), [], undefined, [handoff])).toEqual(plainGap);
-      expect(ledgerGaps([arrived], new Map([["camex:20000001", { ...advance, forwarder: "camex" }]]), [], undefined, [handoff])).toEqual(
-        plainGap,
-      );
+      const gapWith = (ledgered: Map<string, LedgerEntry>, handoffs: Handoff[], v = arrived) =>
+        ledgerGaps([v, declared], ledgered, [], undefined, handoffs)[0];
+      const plainGap = gapWith(ledger, [])!;
+      expect(plainGap.text).toBe("no order on record");
+      expect(gapWith(ledger, [{ ...handoff, next: "SWX260000000000000098" }])).toEqual(plainGap);
+      expect(gapWith(ledger, [{ ...handoff, code: "YT2600000000000009" }])).toEqual(plainGap);
+      expect(gapWith(new Map([["boxette:20000001", { ...advance, lines: [] }]]), [handoff])).toEqual(plainGap);
+      expect(gapWith(new Map([["camex:20000001", { ...advance, forwarder: "camex" }]]), [handoff])).toEqual(plainGap);
       const unlisted = lacking<ParcelView>({ ...arrived, handoffCommand: undefined });
-      expect(ledgerGaps([unlisted], ledger, [], undefined, [handoff])).toEqual(ledgerGaps([unlisted], ledger, []));
+      expect(gapWith(ledger, [handoff], unlisted)).toEqual(gapWith(ledger, [], unlisted));
+    });
+
+    test("on a parcel declared already the expected one goes, and the lines are added by hand", () => {
+      const own = { ...arrived, notDeclared: false };
+      expect(ledgerGaps([declared, own], ledger, [], undefined, [handoff])[0]!.hint).toBe(
+        "`boxette.ts delete 20000001`, then `boxette.ts ledger-add` this parcel's lines",
+      );
+    });
+
+    test("a hand-off is not said of a parcel the update would refuse: one past expected, or no longer listed", () => {
+      const plain = "no order on record";
+      expect(ledgerGaps([arrived, { ...declared, stage: "warehouse" }], ledger, [], undefined, [handoff])[0]!.text).toBe(plain);
+      expect(ledgerGaps([arrived], ledger, [], undefined, [handoff])[0]!.text).toBe(plain);
     });
 
     test("a ledgered advance id of the parcel's own track code still wins, as Camex's renumbering is offered", () => {
@@ -288,6 +303,118 @@ describe("a parcel another carrier took over under a new code", () => {
         looked: [{ code: CODE, carrier: "YunExpress", next: NEXT, nextCarrier: "US SWIFTX", at: new Date(now).toISOString() }],
       });
     });
+  });
+});
+
+// 28 to 30-12-2026: an order declared by mistake on a box with no readable code, its own parcel
+// deleted; then its own box arrived, under the code it had been filed with.
+describe("a parcel whose code an order was filed under before", () => {
+  const CODE = "9300120111400000001234";
+  const REPLACES = "boxette.ts update {id} spec.json --replaces {advance}";
+  const line = (key: string) => ({ key, title: "Widget", qty: 1, paid: 1500, declared: 1500 });
+  const filing: LedgerEntry = { ...entry, parcel: 4, trackCode: CODE, lines: [line("widgets.example #5150 /1")] };
+  const holder: LedgerEntry = { ...filing, parcel: 6, event: "update", trackCode: "BXN0000000001" };
+  const arrived = view(5, { stage: "warehouse", track: `42019720${CODE}`, shop: null, notDeclared: true, handoffCommand: REPLACES });
+  const on = (...held: LedgerEntry[]) => new Map(held.map((e) => [`${e.forwarder}:${e.parcel}`, e]));
+  const box = view(6, { stage: "transit", track: "BXN0000000001", shop: "widgets.example", handoffCommand: REPLACES });
+  const gap = (ledger: Map<string, LedgerEntry>, v = arrived, ended = [filing], others = [box]) =>
+    ledgerGaps([v, ...others], ledger, [], undefined, [], ended)[0]!;
+  const PLAIN = "no order on record";
+  const SAID = "arrived as widgets.example #5150, by the track code that order was filed under before";
+  const ADD = "`boxette.ts ledger-add` this parcel's lines";
+
+  test("it is named as that order, with the parcel the ledger has it on and the update that moves it", () => {
+    const item = gap(on(holder));
+    expect(itemLine(item)).toBe(
+      `parcel 5: ${SAID}; it is on record as boxette:6, a box that came under another code \u2014 build its spec from widgets.example's order mail (\`mail.ts find --from widgets.example\`), then \`boxette.ts update 5 spec.json --replaces 6\` (a preview until --yes)`,
+    );
+    expect(item.was).toEqual({ forwarder: "boxette", parcel: 6, stays: true });
+  });
+
+  test("declared already, it takes no update: its lines are added by hand, which takes them off the box", () => {
+    expect(gap(on(holder), { ...arrived, notDeclared: false }).hint).toBe(`${ADD}, which takes them off boxette:6`);
+  });
+
+  test("on a parcel still expected, that one has not come: it is the same parcel's number before, and goes", () => {
+    const expected = [{ ...box, stage: "expected" as const }];
+    const item = gap(on(holder), arrived, [filing], expected);
+    expect(item.text).toBe(`${SAID}; it is on record as boxette:6, still expected`);
+    expect(item.hint).toEndWith("then `boxette.ts update 5 spec.json --replaces 6` (a preview until --yes)");
+    expect(item.was).toEqual({ forwarder: "boxette", parcel: 6 });
+    expect(gap(on(holder), { ...arrived, notDeclared: false }, [filing], expected).hint).toBe(`\`boxette.ts delete 6\`, then ${ADD}`);
+  });
+
+  test("an order no listed parcel holds is named too, its declaring left to the parcel's own NOT DECLARED line", () => {
+    for (const item of [gap(on()), gap(on(holder), arrived, [filing], [])]) {
+      expect(item.text).toBe(`${SAID}, as boxette:4, whose record ended since`);
+      expect(item.hint).toBeNull();
+      expect(item.was).toBeUndefined();
+    }
+
+    expect(gap(on(), { ...arrived, notDeclared: false }).hint).toBe(ADD);
+  });
+
+  test("nothing is said where the ledger does not settle it", () => {
+    expect(gap(on(holder), { ...arrived, track: "9300120111400000009999" }).text).toBe(PLAIN);
+    expect(gap(on(holder), { ...arrived, track: null }).text).toBe(PLAIN);
+    expect(gap(on(holder), arrived, []).text).toBe(PLAIN);
+    expect(gap(on(holder), arrived, [{ ...filing, forwarder: "camex" }]).text).toBe(PLAIN);
+    // Held elsewhere under that very code, with another order's line, in two parcels, or by another forwarder.
+    expect(gap(on({ ...holder, trackCode: CODE })).text).toBe(PLAIN);
+    expect(gap(on({ ...holder, lines: [...holder.lines, line("widgets.example #5151 /1")] })).text).toBe(PLAIN);
+    const second = view(7, { track: "BXN0000000002" });
+    expect(gap(on(holder, { ...holder, parcel: 7, trackCode: "BXN0000000002" }), arrived, [filing], [box, second]).text).toBe(PLAIN);
+    expect(gap(on({ ...holder, forwarder: "camex" })).text).toBe(PLAIN);
+  });
+
+  test("a box its carrier handed the old code on to is that order's own, whatever comes under that code since", () => {
+    const handedOn = { code: CODE, carrier: "YunExpress", next: "BXN0000000001", nextCarrier: null };
+    expect(ledgerGaps([arrived, box], on(holder), [], undefined, [handedOn], [filing])[0]!.text).toBe(PLAIN);
+    expect(ledgerGaps([arrived, box], on(holder), [], undefined, [{ ...handedOn, next: "BXN0000000009" }], [filing])[0]!.text).toContain(
+      SAID,
+    );
+  });
+
+  test("an order sent in two boxes is no mix-up: the part in this one is not the part on record", () => {
+    const whole = { ...filing, lines: [...filing.lines, line("widgets.example #5150 /2")] };
+    expect(gap(on(holder), arrived, [whole]).text).toBe(PLAIN);
+    // As many lines, one of them another order's.
+    const mixed = { ...holder, lines: [...holder.lines, line("widgets.example #5151 /1")] };
+    expect(gap(on(mixed), arrived, [whole]).text).toBe(PLAIN);
+  });
+
+  test("the code as its forwarder may list it, spaced, is the same code", () => {
+    expect(gap(on(holder), { ...arrived, track: CODE.replace("9300", "9300 ") }).text).toStartWith(SAID);
+  });
+
+  test("where no update takes an order off another parcel, nothing changes, its own way of declaring included", () => {
+    const elsewhere = lacking<ParcelView>({ ...arrived, forwarder: "usa2georgia", handoffCommand: undefined, declareHint: "declare it" });
+    const there = (e: LedgerEntry): LedgerEntry => ({ ...e, forwarder: "usa2georgia" });
+    const gapThere = gap(on(there(holder)), elsewhere, [there(filing)], [{ ...box, forwarder: "usa2georgia" }]);
+    expect(gapThere.text).toBe(PLAIN);
+    const items = oneFixEach([...parcelItems([elsewhere], new Map(), 0, {}), gapThere]);
+    expect(items.find((i) => i.kind === "declare")!.hint).toBe("declare it");
+  });
+
+  test("the box the order was taken off is not offered it back", () => {
+    const moved = { ...filing, parcel: 5, trackCode: `42019720${CODE}` };
+    expect(gap(on(moved), box, [filing, holder], [arrived]).text).toBe(PLAIN);
+  });
+
+  test("the latest filing under that code speaks for it", () => {
+    const later = { ...filing, parcel: 3, lines: [line("widgets.example #5160 /1")] };
+    expect(gap(on(), arrived, [filing, later]).text).toContain("#5160");
+  });
+
+  test("its NOT DECLARED line points here, and the box that stays is still asked about when stuck", () => {
+    const at = Date.parse("2026-12-30T00:00:00Z");
+    const stuck = view(6, { stage: "warehouse", track: "BXN0000000001", shop: "widgets.example", since: "2026-12-01" });
+    const items = oneFixEach([
+      ...parcelItems([{ ...arrived, declareHint: "declare it with `update 5`" }, stuck], new Map(), at, STAGE_AGE_DAYS),
+      gap(on(holder)),
+    ]);
+    expect(items.find((i) => i.kind === "declare")!.hint).toBe('its "arrived as" line says how it is declared');
+    expect(items.filter((i) => i.kind === "stuck").map((i) => i.of!.parcel)).toEqual([6]);
   });
 });
 

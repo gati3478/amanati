@@ -1,6 +1,7 @@
 // ledger-entry.ts — the ledger's own rules, the same for every forwarder: what `ledger-add` takes,
 // when it must refuse, and how an entry is checked against the forwarder's view of its parcel. Pure.
 
+import { isHandedOn, type Handoff } from "../core/carriers.ts";
 import { ParcelError } from "../core/errors.ts";
 import { ledgerId, type LedgerEntry, type LedgerLine } from "./ledger-format.ts";
 import { formatMoney, toMinor, type Currency } from "../core/money.ts";
@@ -15,10 +16,11 @@ function fail(msg: string): never {
 }
 
 // ledger-add's input: a backfill's lines (no declared values), or a filing's printed entry (all of
-// them). `path` names the file in messages.
-export function parseLedgerInput(raw: Record<string, unknown>, path: string): LedgerInput {
+// them). `path` names the file in messages. `takesNone`: no line at all is an answer too, that nobody
+// knows what the parcel holds, which `ledgerAddRefusal` takes for a parcel that is `closed`.
+export function parseLedgerInput(raw: Record<string, unknown>, path: string, takesNone = false): LedgerInput {
   const parcel = raw.parcel;
-  if (!Number.isInteger(parcel) || !Array.isArray(raw.lines) || !raw.lines.length) {
+  if (!Number.isInteger(parcel) || !Array.isArray(raw.lines) || (!raw.lines.length && !takesNone)) {
     fail(`${path}: needs {"parcel": <id>, "lines": [{"key", "title", "qty", "paid"}, …]}`);
   }
 
@@ -56,7 +58,7 @@ export function parseLedgerInput(raw: Record<string, unknown>, path: string): Le
     fail(`lines[${twice}]: ${lines[twice]!.key} is listed twice: one order line is in a parcel once`);
   }
 
-  const fromFiling = lines.every((l) => l.declared !== null);
+  const fromFiling = lines.length > 0 && lines.every((l) => l.declared !== null);
   if (!fromFiling && lines.some((l) => l.declared !== null)) {
     fail(`${path}: every line carries a declared value, or none does: a filing's entry has them all, a backfill none`);
   }
@@ -73,8 +75,10 @@ const WHOLE: Keeps = (sent) => sent;
 const listsAs = (listed: number, sent: number, keeps: Keeps): boolean => listed === sent || listed === keeps(sent);
 
 // Why ledger-add must not append `input` over `prior`, given the forwarder's declared total in minor
-// units of `currency`; null when it may. A backfill would blank a filing's declared values;
-// a filing's entry must add up to what the forwarder declares, as sent or as it `keeps` a total.
+// units of `currency`; null when it may. A backfill would blank a filing's declared values, and
+// `update` is what changes those. A parcel that takes no update any more (`closed`) is put right only
+// here: other lines, or none where nobody knows what it holds, stand over whatever it was filed with.
+// A filing's entry must add up to what the forwarder declares, as sent or as it `keeps` a total.
 export function ledgerAddRefusal(
   input: LedgerInput,
   prior: LedgerEntry | undefined,
@@ -82,9 +86,18 @@ export function ledgerAddRefusal(
   name: string,
   currency: Currency,
   keeps: Keeps = WHOLE,
+  closed = false,
 ): string | null {
-  if (prior && !input.fromFiling && prior.lines.some((l) => l.declared !== null)) {
-    return prior.event === "backfill"
+  if (!input.lines.length && !(closed && prior?.lines.length)) {
+    return closed
+      ? `the ledger has no order on parcel ${input.parcel}: there is none to take off it`
+      : `parcel ${input.parcel} still takes an \`update\`: only a parcel past that is said to hold nothing known`;
+  }
+
+  const keys = new Set(input.lines.map((l) => l.key));
+  const isCorrection = closed && !(prior?.lines.length === keys.size && prior.lines.every((l) => keys.has(l.key)));
+  if (prior && !input.fromFiling && !isCorrection && prior.lines.some((l) => l.declared !== null)) {
+    return prior.event === "backfill" || closed
       ? `parcel ${input.parcel}: input without declared values would blank the declared values its ledger entry of ${prior.at} recorded`
       : `parcel ${input.parcel} is in the ledger, recorded by its ${prior.event} of ${prior.at}: change it with \`update\`, which records again`;
   }
@@ -173,4 +186,43 @@ export function arrivalEntries(
       lines: [],
     },
   ];
+}
+
+// The order a parcel's track code was last filed under, by a parcel deleted since (`filing`), and
+// where the ledger has that order now: `holder`, a parcel of the same forwarder that came under
+// another code and holds that order whole and nothing else, so one it was put on by mistake; null
+// when no parcel has any of it. Null whole where the ledger does not settle whose the order is: a
+// part of it elsewhere is an order sent in two boxes, and a holder whose code a carrier handed the old
+// one on as (`handoffs`) is that order's own box. `listed` is every parcel the forwarder lists,
+// delivered ones included: an order on one it no longer lists is on none.
+export type FiledBefore = { filing: LedgerEntry; holder: LedgerEntry | null };
+export function filedBefore(
+  of: Pick<ParcelView, "forwarder" | "id" | "track">,
+  listed: readonly Pick<ParcelView, "forwarder" | "id">[],
+  ledger: ReadonlyMap<string, LedgerEntry>,
+  ended: readonly LedgerEntry[],
+  handoffs: readonly Handoff[],
+): FiledBefore | null {
+  const track = normalizeStored(of.track);
+  const isIt = (e: LedgerEntry): boolean => e.forwarder === of.forwarder && e.parcel === of.id;
+  const filing = ended.findLast((e) => e.forwarder === of.forwarder && !isIt(e) && sameTrack(e.trackCode, track));
+  if (!filing) {
+    return null;
+  }
+
+  const keys = new Set(filing.lines.map((l) => l.key));
+  const isListed = (e: LedgerEntry): boolean => listed.some((v) => v.forwarder === e.forwarder && v.id === e.parcel);
+  const holders = [...ledger.values()].filter(
+    (e) => !isIt(e) && e.lines.some((l) => keys.has(l.key)) && (e.forwarder !== of.forwarder || isListed(e)),
+  );
+  const holder = holders[0] ?? null;
+  const settled =
+    holder === null ||
+    (holders.length === 1 &&
+      holder.forwarder === of.forwarder &&
+      holder.lines.length === keys.size &&
+      holder.lines.every((l) => keys.has(l.key)) &&
+      !sameTrack(holder.trackCode, track) &&
+      !isHandedOn(handoffs, track, holder.trackCode));
+  return settled ? { filing, holder } : null;
 }

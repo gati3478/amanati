@@ -11,7 +11,7 @@ import { die } from "../core/cli.ts";
 import { NotFiled } from "../core/errors.ts";
 import { declare, type DeclarePolicy, type Line } from "../core/invoice.ts";
 import { rewriteDashboard } from "../dashboard/dashboard-write.ts";
-import { appendDismissal, appendEntry, readDismissals, readHistory, readLedger } from "../ledger/ledger-store.ts";
+import { appendDismissal, appendEntry, readDismissals, readEndedFilings, readHistory, readLedger } from "../ledger/ledger-store.ts";
 import { arrivalEntries, ledgerAddRefusal, type Keeps, type LedgerInput } from "../ledger/ledger-entry.ts";
 import { BEFORE_SETUP, ledgerId, type LedgerDraft, type LedgerEntry } from "../ledger/ledger-format.ts";
 import { CENTS, formatMinor, type Currency } from "../core/money.ts";
@@ -217,6 +217,8 @@ function readOrStop<T>(read: (path: string) => T, profile: Profile): T {
 export const ledgerForChecks = (profile: Profile): ReturnType<typeof readLedger> => readOrStop(readLedger, profile);
 // The same, with every entry a parcel was given.
 export const historyForChecks = (profile: Profile): ReturnType<typeof readHistory> => readOrStop(readHistory, profile);
+// The last filing of each parcel deleted since, the same way.
+export const endedForChecks = (profile: Profile): ReturnType<typeof readEndedFilings> => readOrStop(readEndedFilings, profile);
 
 const LEDGER_ADD_STEPS = "save the next line as entry.json, check it with `ledger-add entry.json`, then add --yes";
 
@@ -290,14 +292,26 @@ export function refuseHeldLines(ledger: ReturnType<typeof readLedger>, keys: str
 // track code and declared total. Appended only with `yes`. `note` is said under the entry.
 // `keeps` is the forwarder's rule of a total it keeps less of than it was sent. `held` is its own
 // rule of a line filed already, for one whose live list decides that (Boxette); the ledger alone
-// decides where none is given.
+// decides where none is given. `p.closed`: the parcel takes no update any more, so what the ledger has
+// on it is put right here. `ends` closes the record of the parcel these lines come off, and is
+// appended first: a line is never on two parcels.
 export async function backfill(
   profile: Profile,
-  p: { forwarder: string; name: string; id: number; track: string | null; declared: number; currency: Currency; keeps?: Keeps },
+  p: {
+    forwarder: string;
+    name: string;
+    id: number;
+    track: string | null;
+    declared: number;
+    currency: Currency;
+    keeps?: Keeps;
+    closed?: boolean;
+  },
   input: LedgerInput,
   yes: boolean,
   note: string | null = null,
   held: ((keys: string[]) => void) | null = null,
+  ends: LedgerEntry | null = null,
 ): Promise<void> {
   const keys = input.lines.map((l) => l.key);
   held?.(keys);
@@ -308,7 +322,7 @@ export async function backfill(
   }
 
   const prior = ledger.get(own);
-  const refusal = ledgerAddRefusal(input, prior, p.declared, p.name, p.currency, p.keeps);
+  const refusal = ledgerAddRefusal(input, prior, p.declared, p.name, p.currency, p.keeps, p.closed);
   if (refusal) {
     die(refusal);
   }
@@ -317,7 +331,8 @@ export async function backfill(
     at: nowMs(),
     forwarder: p.forwarder,
     parcel: p.id,
-    event: "backfill",
+    // No line is no order on record, as a deleted parcel's last entry says it.
+    event: input.lines.length ? "backfill" : "delete",
     trackCode: normalizeStored(p.track),
     currency: p.currency,
     declared: p.declared,
@@ -329,7 +344,11 @@ export async function backfill(
   }
 
   if (prior) {
-    console.log(`replaces the ${prior.event} of ${prior.at}`);
+    const kept = new Set([...keys, ...[...ledger].filter(([id]) => id !== own).flatMap(([, e]) => e.lines.map((l) => l.key))]);
+    const left = prior.lines.map((l) => l.key).filter((key) => !kept.has(key));
+    console.log(
+      `replaces the ${prior.event} of ${prior.at}${left.length ? `, leaving on no parcel ${left.join(", ")}: file that when its own parcel comes, since nothing else asks for it` : ""}`,
+    );
   }
 
   if (!yes) {
@@ -337,7 +356,7 @@ export async function backfill(
     return;
   }
 
-  appendEntry(profile.ledgerPath, entry);
+  [...(ends ? [ends] : []), entry].forEach((e) => appendEntry(profile.ledgerPath, e));
   console.log(`appended to ${profile.ledgerPath}`);
   await rewriteDashboard(profile);
 }

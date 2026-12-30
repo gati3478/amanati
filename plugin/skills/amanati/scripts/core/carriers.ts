@@ -10,6 +10,10 @@ import { normalizeStored, sameTrack, trackSuffix } from "./track.ts";
 // `next`: the code the carrier handed the parcel on under; `nextCarrier`: who took it, as the tracker names them.
 export type Handoff = { code: string; carrier: string; next: string; nextCarrier: string | null };
 
+// Whether a carrier's tracker showed a parcel under code `from` handed on under code `to`.
+export const isHandedOn = (handoffs: readonly Handoff[], from: string | null, to: string | null): boolean =>
+  handoffs.some((h) => sameTrack(h.code, from) && sameTrack(h.next, to));
+
 // A tracker is read one of two ways: a page whose own request is heard in a browser (one that
 // signs its request), or a plain request any client may make, with no browser started.
 export type Carrier = {

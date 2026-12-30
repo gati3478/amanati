@@ -29,11 +29,12 @@ import { gel, nearLimitWarning, neighbourWarnings, rateOf, reachesLimit } from "
 import { NotFiled, ParcelError, Refusal } from "../../core/errors.ts";
 import { forwarderOf, shipToRefusal, type ForwarderProfile } from "../forwarder.ts";
 import { declare, type DeclarePolicy } from "../../core/invoice.ts";
+import { isHandedOn, type Handoff } from "../../core/carriers.ts";
 import { BEFORE_SETUP, ledgerId, type Dismissal, type LedgerDraft, type LedgerEntry } from "../../ledger/ledger-format.ts";
 import { formatMinor } from "../../core/money.ts";
 import { parseKey, type Spec } from "../../core/order.ts";
 import { shopBrand } from "../../core/shop.ts";
-import { normalizeStored, sameTrack } from "../../core/track.ts";
+import { normalizeStored, sameTrack, trackSuffix } from "../../core/track.ts";
 
 export type FilingFacts = {
   cmd: "create" | "update";
@@ -244,15 +245,49 @@ export function refuseFiledLines(
   }
 }
 
-// An update that replaces a parcel (`update --replaces`) carries every line the ledger holds on it:
-// the replaced parcel is deleted once the update is filed, so a line left out would be on neither.
-export function refuseLostLines(replaced: LedgerEntry, keys: string[]): void {
+// What moves an order off a parcel carries every line the ledger holds on it: that parcel's record
+// ends, so a line left out would be on neither. One that stays may hold that line itself, an order
+// sent in two boxes: `stays` is what to run once the ledger says so.
+export function refuseLostLines(replaced: LedgerEntry, keys: string[], stays: string | null): void {
   const lost = replaced.lines.find((l) => !keys.includes(l.key));
   if (lost) {
+    const said = `${lost.key} is on parcel ${replaced.parcel}, whose order moves, and not given here`;
     throw new ParcelError(
-      `${lost.key} is on parcel ${replaced.parcel}, which this update replaces, and not in the spec: a move keeps every line, so add it`,
+      stays === null
+        ? `${said}: a move keeps every line, so add it`
+        : `${said}: add it if it is in this parcel; if parcel ${replaced.parcel} holds it, \`ledger-add\` what parcel ${replaced.parcel} holds, then ${stays}`,
     );
   }
+}
+
+// Said before an order is taken off a box that stays: that box may be the right one, under a code of
+// its own, and the old code the wrong one, which the ledger cannot tell.
+export const codeAlone = (arrived: ListedParcel, box: ListedParcel): string =>
+  `only the track code says this order is in parcel ${arrived.shipmentId}: it was last filed under it. If parcel ${box.shipmentId} is known to hold it, stop here`;
+
+// What ties a parcel to the expected one its update replaces: their track code, in either USPS form,
+// or a hand-off a carrier's tracker told status of. With neither the two may be two boxes: said on
+// the dry run, and left to the user, who may know better. `isProven`: the ledger ties the parcel to
+// the order itself (`filedBefore`), and then only the expected parcel's own box is in question.
+export function untiedWarning(arrived: ListedParcel, expected: ListedParcel, handoffs: Handoff[], isProven: boolean): string | null {
+  const from = normalizeStored(expected.trCode);
+  const to = normalizeStored(arrived.trCode);
+  if (sameTrack(from, to) || isHandedOn(handoffs, from, to)) {
+    return null;
+  }
+
+  const [parcel, other] = [`parcel ${arrived.shipmentId}`, `parcel ${expected.shipmentId}`];
+  if (from === null) {
+    return isProven
+      ? null
+      : `nothing ties ${parcel} to ${other}: ${other} was filed with no track code, so only its shop, dates and weight can say whether they are one box`;
+  }
+
+  const suffix = trackSuffix(from);
+  const said = isProven
+    ? `${parcel} has the track code this order was filed under before, and ${other} another`
+    : `nothing ties ${parcel} to ${other}: they share no track code, and no carrier is known to have handed one on as the other`;
+  return `${said}. The code ${other} waits under is ${suffix ? `…${suffix}` : from}: if a box is still on its way under it, it will arrive as a parcel of its own, undeclared`;
 }
 
 // A create Boxette applied but the ledger never got (an unclear answer, a failed append) leaves a

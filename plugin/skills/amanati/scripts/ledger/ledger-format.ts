@@ -188,6 +188,32 @@ export function entryHistory(text: string, path: string): Map<string, LedgerEntr
 export const latestEntries = (text: string, path: string): Map<string, LedgerEntry> =>
   new Map([...entryHistory(text, path)].map(([key, entries]) => [key, entries.at(-1)!]));
 
+// The last filing of each parcel a delete ended, in the order they were deleted: the track code and
+// order lines it was filed with, which entryHistory drops. A box may still arrive under that code.
+export function endedFilings(text: string, path: string): LedgerEntry[] {
+  const last = new Map<string, LedgerEntry>();
+  const out: LedgerEntry[] = [];
+  for (const row of rows(text, path)) {
+    if (!("entry" in row)) {
+      continue;
+    }
+
+    const key = id(row.entry);
+    if (row.entry.event !== "delete") {
+      last.set(key, row.entry);
+      continue;
+    }
+
+    const filing = last.get(key);
+    last.delete(key);
+    if (filing?.trackCode && filing.lines.length) {
+      out.push(filing);
+    }
+  }
+
+  return out;
+}
+
 // The day in Tbilisi each parcel was first recorded, keyed as latestEntries. An update since does not
 // move it, nor does a new id: `arrivalEntries` copies the old one's `at` to the millisecond, so an
 // entry at a time already met is the same parcel's. A delete ends it, and so does a dismissal. An

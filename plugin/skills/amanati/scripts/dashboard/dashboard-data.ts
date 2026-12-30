@@ -141,6 +141,7 @@ export type DashboardInput = {
   recorded?: ReadonlyMap<string, string>; // the day each parcel was first in the ledger, by its id there; none when left out
   mail: StoredMail | null; // the orders waited on, and when mail was last searched whole
   handoffs?: Handoff[]; // the hand-offs status found and keeps (state.ts); none when left out
+  ended?: LedgerEntry[]; // the last filing of each parcel deleted since (ledger-store.ts); none when left out
   secrets?: Secret[]; // what no order's name may carry onto the page; none when left out
   landings?: Landing[]; // the landings sources gave apart from their parcels (ParcelSource.landings); none when left out
   extras: Extras;
@@ -541,7 +542,7 @@ function todo(i: DashboardInput, live: ParcelView[], labelOf: Map<string, string
   for (const item of rank([
     ...oneFixEach([
       ...parcelItems(live.map(unsaid), i.recorded ?? new Map(), now, STAGE_AGE_DAYS, name),
-      ...ledgerGaps(live, i.ledger, i.dismissed, name, i.handoffs ?? []),
+      ...ledgerGaps(i.parcels, i.ledger, i.dismissed, name, i.handoffs ?? [], i.ended ?? []),
     ]),
     ...unfiled,
   ]).toSorted((a, b) => isUnread(a) - isUnread(b))) {

@@ -14,7 +14,7 @@ $S/boxette.ts arrived [--all]           # in Tbilisi: freight unpaid, held at cu
 $S/boxette.ts check-track <code>        # exists | new
 $S/boxette.ts limits                    # 300 GEL limit, NBG rate, service prices; --json
 $S/boxette.ts update <shipmentId> spec.json                 # a preview; --yes sends
-$S/boxette.ts update <shipmentId> spec.json --replaces <expected>  # the same for a parcel listed under a new id: the expected one is deleted, its lines moved
+$S/boxette.ts update <shipmentId> spec.json --replaces <other>  # the same, taking the order off the parcel it is on record as: an expected one is deleted (forwarders/boxette.md)
 $S/boxette.ts delete <shipmentId>       # a preview; --yes deletes (expected parcels only, on the user's yes)
 $S/ledger.ts check                      # a verdict per forwarder, then entries its list contradicts and live parcels the ledger lacks
 $S/boxette.ts ledger-add entry.json     # a preview; --yes appends an entry by hand (reference/ledger.md)

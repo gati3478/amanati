@@ -633,6 +633,30 @@ describe("what needs the user: status's whole list", () => {
     });
   });
 
+  test("a live parcel under a code its order was filed with before asks for that order to be moved", () => {
+    const CODE = "9300120111400000001234";
+    const parcels = [
+      parcel({ shipmentId: 6, trCode: "BXN0000000001", commonStatusCode: "COMMON_STATUS_SHIPPED_FROM_FCOUNTRY" }),
+      parcel({
+        shipmentId: 5,
+        trCode: `42019720${CODE}`,
+        commonStatusCode: "COMMON_STATUS_RECEIVED_AT_THE_INSTOCK",
+        isDeclared: false,
+        declaredUsd: null,
+        onlineShop: "",
+      }),
+    ];
+    const ledger = new Map([["boxette:6", { ...moma, parcel: 6, trackCode: "BXN0000000001" }]]);
+    // The box it was put on is found once delivered too, though the page draws no delivered parcel.
+    for (const box of [parcels[0]!, parcel({ shipmentId: 6, trCode: "BXN0000000001", commonStatusCode: DELIVERED })]) {
+      const rows = whole(input({ parcels: [box, parcels[1]!], ledger, ended: [{ ...moma, parcel: 4, trackCode: CODE }] })).todo.rows;
+      expect(rows.find((r) => r.ref === "boxette:5" && r.kind !== "declare")).toMatchObject({
+        kind: "renumbered",
+        detail: "filed as Boxette parcel 6",
+      });
+    }
+  });
+
   test("a live parcel the ledger lacks is a to-do, by its label, unless dismissed; no command reaches the page", () => {
     const parcels = [parcel({ shipmentId: 3 }), parcel({ shipmentId: 4, trCode: "1Z999AA10000004444" })];
     const d = buildDashboard(

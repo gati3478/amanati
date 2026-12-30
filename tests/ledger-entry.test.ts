@@ -55,6 +55,8 @@ describe("parseLedgerInput", () => {
 
   test("each malformed input is refused with the CLI's words", () => {
     expect(() => parseLedgerInput({ parcel: "7", lines: [] }, "e.json")).toThrow('e.json: needs {"parcel": <id>');
+    expect(() => parseLedgerInput({ parcel: 7, lines: [] }, "e.json")).toThrow('e.json: needs {"parcel": <id>');
+    expect(parseLedgerInput({ parcel: 7, lines: [] }, "e.json", true)).toEqual({ parcel: 7, lines: [], fromFiling: false });
     expect(() => parseLedgerInput({ parcel: 7, lines: [{ key: "a.com 1", title: "x", qty: 1, paid: 1 }] }, "e.json")).toThrow(
       'key "a.com 1" is not "shop #orderId /line"',
     );
@@ -94,6 +96,22 @@ describe("ledgerAddRefusal", () => {
     expect(ledgerAddRefusal(input(null), entry({ event: "backfill" }), 2000, "Boxette", "USD")).toContain(
       "would blank the declared values",
     );
+  });
+
+  test("another order over a filing's entry, or none, is taken only for a parcel that takes no update", () => {
+    const other = { ...input(null), lines: [{ ...input(null).lines[0]!, key: "a.com #2 /1" }] };
+    const none = { ...input(null), lines: [] };
+    const of = (given: typeof other, closed: boolean, prior: LedgerEntry | undefined = entry()) =>
+      ledgerAddRefusal(given, prior, 2000, "Boxette", "USD", undefined, closed);
+    expect([of(other, true), of(none, true)]).toEqual([null, null]);
+    expect(of(other, false)).toContain("change it with `update`");
+    expect(of(none, false)).toContain("parcel 7 still takes an `update`");
+    expect(of(input(null), true)).toContain("would blank the declared values");
+    expect(of({ ...other, lines: [...input(null).lines, ...other.lines] }, true)).toBeNull();
+    // One line of two is another answer too; nothing on record leaves nothing to take off.
+    expect(of(input(null), true, entry({ lines: [...entry().lines, { ...entry().lines[0]!, key: "a.com #1 /2" }] }))).toBeNull();
+    expect(of(none, true, entry({ event: "delete", lines: [] }))).toContain("no order on parcel 7");
+    expect(ledgerAddRefusal(none, undefined, 2000, "Boxette", "USD", undefined, true)).toContain("no order on parcel 7");
   });
 
   test("declared values must add up to the forwarder's total", () => {

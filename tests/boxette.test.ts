@@ -1719,9 +1719,18 @@ describe("update --replaces: a parcel declared in advance, listed under a new id
   };
   const DELETE_LINE = "parcel 4 · shop.example · …4321 · $20.00";
 
-  async function replacing(s: Setup = {}, ledger = onRecord(4, [LINE])) {
+  // What status keeps once parcel 4's carrier said it handed the box on under parcel 5's code.
+  const HANDED_ON = {
+    at: "2026-12-20T10:00:00.000Z",
+    looked: [
+      { code: "YT2612345678904321", carrier: "YunExpress", next: "SWX260000000005", nextCarrier: "", at: "2026-12-20T10:00:00.000Z" },
+    ],
+  };
+  async function replacing(s: Setup = {}, ledger = onRecord(4, [LINE]), handoffs: unknown = HANDED_ON) {
     const t = await setup({ parcels: [advance(), arrived], ...s });
     writeFileSync(ledgerFile(t.dir), ledger);
+    mkdirSync(join(t.dir, ".cache", "amanati"), { recursive: true });
+    writeFileSync(join(t.dir, ".cache", "amanati", "state.json"), JSON.stringify(handoffs ? { handoffs } : {}));
     return t;
   }
 
@@ -1797,12 +1806,12 @@ describe("update --replaces: a parcel declared in advance, listed under a new id
       [["update", "5", t.spec(), "--replaces", "4x"], "boxette: update: --replaces must be a number, got 4x"],
       [
         ["update", "5", t.spec(), "--replaces", "5"],
-        "boxette: update: --replaces 5 is the parcel being updated: give the expected parcel it replaces",
+        "boxette: update: --replaces 5 is the parcel being updated: give the parcel that has its order",
       ],
       [["update", "5", t.spec(), "--replaces", "3"], "boxette: no parcel 3 in this account"],
       [
         ["update", "5", t.spec(), "--replaces", "6"],
-        "boxette: parcel 6 is RECEIVED_AT_THE_INSTOCK; the web app deletes only expected parcels",
+        "boxette: parcel 6 is past expected, so it stays, and nothing proves that its order is in parcel 5: `ledger-add` what parcel 6 holds, with no lines when nobody knows, then update without --replaces",
       ],
       [
         ["update", "5", t.spec(), "--replaces", "7"],
@@ -1814,7 +1823,7 @@ describe("update --replaces: a parcel declared in advance, listed under a new id
       ],
       [
         ["update", "5", t.spec(), "--replaces", "8", "--yes"],
-        `boxette: ${SECOND} is on parcel 8, which this update replaces, and not in the spec: a move keeps every line, so add it`,
+        `boxette: ${SECOND} is on parcel 8, whose order moves, and not given here: a move keeps every line, so add it`,
       ],
     ];
     for (const [args, said] of refusals) {
@@ -1858,8 +1867,450 @@ describe("update --replaces: a parcel declared in advance, listed under a new id
     expect(r.code).toBe(0);
     expect(writes(t.fake.requests).map((q) => q.path)).toEqual(["shipment/update-shipment"]);
     expect(r.err).toContain(
-      "boxette: warning: parcel 4 was not deleted: the ledger lacks this update, which carries its order lines; `ledger-add` the entry above, then `boxette.ts delete 4 --yes`\n",
+      "boxette: warning: parcel 4 was not deleted: the ledger lacks this update, which carries its order lines; `boxette.ts delete 4 --yes`, then `ledger-add` the entry above\n",
     );
+  });
+
+  // 30-12-2026: the advice had named the two the other way round, and ledger-add refuses a line a listed parcel holds.
+  test("that warning's advice, followed to the letter, ends with the order on the parcel filed", async () => {
+    const listed: Record<string, unknown> = { ...arrived };
+    const t = await replacing({ parcels: [advance(), listed] });
+    chmodSync(ledgerFile(t.dir), 0o444);
+    const r = await t.run(["update", "5", t.spec(), "--replaces", "4", "--yes"]);
+    chmodSync(ledgerFile(t.dir), 0o600);
+    Object.assign(listed, { isDeclared: true, declaredUsd: "20.00" });
+    const entry = join(t.dir, "entry.json");
+    writeFileSync(entry, r.err.split("\n").find((l) => l.startsWith("{"))!);
+    expect((await t.run(["ledger-add", entry, "--yes"])).err).toBe(
+      `boxette: ${LINE} is already filed as parcel 4: it is still expected: if that order came as parcel 5, \`delete 4\`, then run this again\n`,
+    );
+    expect((await t.run(["delete", "4", "--yes"])).code).toBe(0);
+    expect((await t.run(["ledger-add", entry, "--yes"])).code).toBe(0);
+    expect(t.ledger().slice(1)).toMatchObject([
+      { parcel: 4, event: "delete", lines: [] },
+      { parcel: 5, lines: [{ key: LINE }] },
+    ]);
+  });
+
+  // 28-12-2026: a box with no readable code was paired with a tracked order by the day it came; the order arrived two days later.
+  describe("a pair nothing ties", () => {
+    const UNTIED =
+      "boxette: warning: nothing ties parcel 5 to parcel 4: they share no track code, and no carrier is known to have handed one on as the other. The code parcel 4 waits under is …4321: if a box is still on its way under it, it will arrive as a parcel of its own, undeclared\n";
+
+    test("the dry run and the filing both say so; the user may still say yes", async () => {
+      const t = await replacing({}, undefined, null);
+      const dry = await t.run(["update", "5", t.spec(), "--replaces", "4"]);
+      expect(dry.code).toBe(0);
+      expect(dry.err).toBe(UNTIED);
+      const filed = await t.run(["update", "5", t.spec(), "--replaces", "4", "--yes"]);
+      expect(filed.code).toBe(0);
+      expect(filed.err).toBe(UNTIED);
+      expect(writes(t.fake.requests)).toHaveLength(2);
+    });
+
+    test("a code with too few digits for a short form is said whole", async () => {
+      const t = await replacing({ parcels: [advance({ trCode: "ABC12" }), arrived] }, undefined, null);
+      expect((await t.run(["update", "5", t.spec(), "--replaces", "4"])).err).toContain("The code parcel 4 waits under is ABC12: if");
+    });
+
+    test("a hand-off to another code, or of another parcel's, ties nothing", async () => {
+      const looked = (over: Record<string, string>) => ({ ...HANDED_ON, looked: [{ ...HANDED_ON.looked[0]!, ...over }] });
+      for (const kept of [looked({ next: "SWX260000000006" }), looked({ code: "YT2612345678900000" }), looked({ next: "" })]) {
+        const t = await replacing({}, undefined, kept);
+        expect((await t.run(["update", "5", t.spec(), "--replaces", "4"])).err).toBe(UNTIED);
+      }
+    });
+
+    test("one code in a carrier's two forms ties them; a parcel filed with no code is said to have none", async () => {
+      const usps = "9300120111400000001234";
+      const same = await replacing(
+        {
+          parcels: [
+            advance({ trCode: usps }),
+            { ...arrived, trCode: `42019720${usps}`, editForm: { ...arrived.editForm, trackCode: `42019720${usps}` } },
+          ],
+        },
+        undefined,
+        null,
+      );
+      expect((await same.run(["update", "5", same.spec(), "--replaces", "4"])).err).toBe("");
+      const untracked = await replacing({ parcels: [advance({ trCode: null }), arrived] }, undefined, null);
+      expect((await untracked.run(["update", "5", untracked.spec(), "--replaces", "4"])).err).toBe(
+        "boxette: warning: nothing ties parcel 5 to parcel 4: parcel 4 was filed with no track code, so only its shop, dates and weight can say whether they are one box\n",
+      );
+    });
+  });
+
+  // The other half of 28-12-2026: the order's own box arrives while the ledger has it on one that has flown.
+  describe("an order on record in a box that is not its own", () => {
+    const CODE = "9300120111400000001234";
+    const wrong = (over: Record<string, unknown> = {}) =>
+      parcel({
+        shipmentId: 6,
+        commonStatusCode: TRANSIT,
+        onlineShop: "shop.example",
+        trCode: "BXN0000000001",
+        declaredUsd: "20.00",
+        ...over,
+      });
+    const own = { ...arrived, trCode: `42019720${CODE}`, editForm: { ...arrived.editForm, trackCode: `42019720${CODE}` } };
+    const at = (n: number) => `2026-12-0${n}T10:00:00Z`;
+    const entry = (n: number, parcel: number, event: string, trackCode: string, keys: string[]) =>
+      `${JSON.stringify({ at: at(n), forwarder: "boxette", parcel, event, trackCode, currency: "USD", declared: 2000, lines: keys.map((key) => ({ key, title: "toy", qty: 1, paid: 2000, declared: 2000 })) })}\n`;
+    // Filed as parcel 4 under its code, declared as parcel 6 by mistake, parcel 4 deleted.
+    const MIXED_UP = entry(1, 4, "create", CODE, [LINE]) + entry(2, 6, "update", "BXN0000000001", [LINE]) + entry(3, 4, "delete", CODE, []);
+    const mixedUp = (ledger = MIXED_UP, over: Record<string, unknown> = {}) => replacing({ parcels: [wrong(over), own] }, ledger, null);
+    const STAYS =
+      "takes the order off parcel 6 · shop.example · …0001 · $20.00: it stays as it is declared, with no order on record until someone says what it holds";
+    const CODE_ALONE =
+      "only the track code says this order is in parcel 5: it was last filed under it. If parcel 6 is known to hold it, stop here";
+    const DOUBT = `boxette: warning: ${CODE_ALONE}\n`;
+    const holds = (t: { dir: string }, parcel: number, ...keys: string[]): string => {
+      const path = join(t.dir, `holds-${parcel}-${keys.length}.json`);
+      writeFileSync(path, JSON.stringify({ parcel, lines: keys.map((key) => ({ key, title: "toy", qty: 1, paid: 20 })) }));
+      return path;
+    };
+
+    test("without --replaces the refusal names it, since a declared parcel past expected takes no update", async () => {
+      const t = await mixedUp();
+      const r = await t.run(["update", "5", t.spec()]);
+      expect(r.code).toBe(1);
+      expect(r.err).toBe(
+        `boxette: ${LINE} is already filed as parcel 6: it is past expected and declared, so it takes no update; if that order is not in it, run this update with \`--replaces 6\`\n`,
+      );
+    });
+
+    test("without that proof the refusal names what frees the order, and it works word for word", async () => {
+      const t = await mixedUp(entry(2, 6, "update", "BXN0000000001", [LINE]));
+      const refused = (await t.run(["update", "5", t.spec()])).err;
+      expect(refused).toBe(
+        `boxette: ${LINE} is already filed as parcel 6: it is past expected and declared, so it takes no update; if that order is not in it, \`ledger-add\` what parcel 6 holds, with no lines when nobody knows, then run this again\n`,
+      );
+      expect((await t.run(["create", t.spec()])).err).toBe(refused);
+      const held = join(t.dir, "held.json");
+      writeFileSync(held, JSON.stringify({ parcel: 6, lines: [{ key: "lamps.example #9 /1", title: "lamp", qty: 1, paid: 13 }] }));
+      const add = await t.run(["ledger-add", held, "--yes"]);
+      expect(add.err).toBe("");
+      expect(add.out).toContain(`, leaving on no parcel ${LINE}: file that when its own parcel comes, since nothing else asks for it\n`);
+      expect((await t.run(["update", "5", t.spec(), "--yes"])).code).toBe(0);
+      expect(t.ledger().at(-1)).toMatchObject({ parcel: 5, lines: [{ key: LINE }] });
+    });
+
+    test("a box still at the warehouse, not declared, takes an update of its own", async () => {
+      const t = await mixedUp(MIXED_UP, { commonStatusCode: WAREHOUSE, isDeclared: false });
+      expect((await t.run(["update", "5", t.spec()])).err).toBe(`boxette: ${LINE} is already filed as parcel 6: use \`update 6\`\n`);
+    });
+
+    // The update reached Boxette and the ledger has neither line of it: a run cut short, or one made in the web app.
+    describe("an update the ledger never got", () => {
+      const declared = { ...own, isDeclared: true, declaredUsd: "20.00" };
+      const lines = (...keys: string[]) => ({
+        parcel: 5,
+        lines: keys.map((key) => ({ key, title: "toy", qty: 1, paid: 20, declared: 20 / keys.length, categoryId: 3 })),
+      });
+      const cutShort = async (ledger = MIXED_UP, given: unknown = lines(LINE), other = wrong()) => {
+        const t = await replacing({ parcels: [other, declared] }, ledger, null);
+        const path = join(t.dir, "entry.json");
+        writeFileSync(path, JSON.stringify(given));
+        return { ...t, add: (...yes: string[]) => t.run(["ledger-add", path, ...yes]) };
+      };
+
+      test("ledger-add takes the order off the box as the update would, on the same proof", async () => {
+        const t = await cutShort();
+        const dry = await t.add();
+        expect(dry.err).toBe("");
+        expect(dry.out).toContain(`\n${STAYS}\n${CODE_ALONE}\nnot appended`);
+        expect(t.ledger()).toHaveLength(3);
+        expect((await t.add("--yes")).code).toBe(0);
+        expect(t.ledger().slice(3)).toMatchObject([
+          { parcel: 6, event: "delete", trackCode: "BXN0000000001", lines: [] },
+          { parcel: 5, event: "backfill", lines: [{ key: LINE }] },
+        ]);
+        expect(writes(t.fake.requests)).toEqual([]);
+      });
+
+      test("the order on both parcels, the box's end having failed: the same command ends it", async () => {
+        const t = await cutShort(MIXED_UP + entry(4, 5, "update", CODE, [LINE]));
+        expect((await t.add("--yes")).code).toBe(0);
+        expect(t.ledger().slice(4)).toMatchObject([
+          { parcel: 6, lines: [] },
+          { parcel: 5, lines: [{ key: LINE }] },
+        ]);
+      });
+
+      test("without the proof it is refused as before, and with it a line left out is", async () => {
+        const never = await cutShort(entry(2, 6, "update", "BXN0000000001", [LINE]));
+        expect((await never.add("--yes")).err).toContain("parcels 6 and 5 may be one package filed twice");
+        const both = MIXED_UP.replaceAll('"lines":[{', `"lines":[{"key":"${SECOND}","title":"toy","qty":1,"paid":0,"declared":0},{`);
+        const part = await cutShort(both);
+        expect((await part.add("--yes")).err).toBe(
+          `boxette: ${SECOND} is on parcel 6, whose order moves, and not given here: add it if it is in this parcel; if parcel 6 holds it, \`ledger-add\` what parcel 6 holds, then run this again\n`,
+        );
+        expect(part.ledger()).toHaveLength(3);
+        expect((await part.run(["ledger-add", holds(part, 6, SECOND), "--yes"])).err).toBe("");
+        expect((await part.add("--yes")).err).toBe("");
+        expect(part.ledger().slice(3)).toMatchObject([
+          { parcel: 6, lines: [{ key: SECOND }] },
+          { parcel: 5, lines: [{ key: LINE }] },
+        ]);
+      });
+
+      test("a parcel still expected keeps its order until it is deleted, as status says to do first", async () => {
+        const t = await cutShort(MIXED_UP, lines(LINE), advance({ shipmentId: 6, trCode: "BXN0000000001" }));
+        expect((await t.add("--yes")).err).toContain("if that order came as parcel 5, `delete 6`, then run this again");
+        expect(t.ledger()).toHaveLength(3);
+        expect((await t.run(["delete", "6", "--yes"])).code).toBe(0);
+        expect((await t.add("--yes")).code).toBe(0);
+        expect(t.ledger().at(-1)).toMatchObject({ parcel: 5, lines: [{ key: LINE }] });
+      });
+
+      test("lines of another order leave the box alone", async () => {
+        const t = await cutShort(MIXED_UP, lines("lamps.example #9 /1"));
+        expect((await t.add("--yes")).out).not.toContain("takes the order off");
+        expect(t.ledger().slice(3)).toMatchObject([{ parcel: 5 }]);
+      });
+    });
+
+    test("the code as Boxette may store it, spaced or in lower case, is the same proof", async () => {
+      const lz = MIXED_UP.replaceAll(CODE, "LZ123456700CN");
+      for (const trCode of ["lz123456700cn", "LZ 123 456 700 CN"]) {
+        const mine = { ...arrived, trCode, editForm: { ...arrived.editForm, trackCode: trCode } };
+        const t = await replacing({ parcels: [wrong(), mine] }, lz, null);
+        expect((await t.run(["update", "5", t.spec(), "--replaces", "6"])).err).toBe(DOUBT);
+      }
+    });
+
+    test("an order sent in two boxes: the box holding its other part is not taken for a mix-up", async () => {
+      const split =
+        entry(1, 4, "create", CODE, [LINE, SECOND]) + entry(2, 6, "update", "1Z999AA10000004444", [LINE]) + entry(3, 4, "delete", CODE, []);
+      const t = await mixedUp(split);
+      const r = await t.run(["update", "5", t.spec({ orders: [twoLines] }), "--replaces", "6"]);
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("nothing proves that its order is in parcel 5");
+    });
+
+    test("filed again as a parcel still expected: tied by the order's old code, and only that parcel's own box is in question", async () => {
+      const again = (trCode: string | null) =>
+        replacing({ parcels: [advance({ shipmentId: 7, trCode }), own] }, MIXED_UP.replaceAll('"parcel":6', '"parcel":7'), null);
+      const none = await again(null);
+      expect((await none.run(["update", "5", none.spec(), "--replaces", "7"])).err).toBe("");
+      const another = await again("YT2612345678904321");
+      expect((await another.run(["update", "5", another.spec(), "--replaces", "7"])).err).toBe(
+        "boxette: warning: parcel 5 has the track code this order was filed under before, and parcel 7 another. The code parcel 7 waits under is …4321: if a box is still on its way under it, it will arrive as a parcel of its own, undeclared\n",
+      );
+    });
+
+    test("the dry run says the order leaves it and it stays; nothing is sent or written", async () => {
+      const t = await mixedUp();
+      const r = await t.run(["update", "5", t.spec(), "--replaces", "6"]);
+      expect(r.err).toBe(DOUBT);
+      expect(r.code).toBe(0);
+      expect(r.out.trimEnd().split("\n").slice(-2)).toEqual([STAYS, "nothing sent: on the user's yes, run it again with --yes"]);
+      expect(writes(t.fake.requests)).toEqual([]);
+      expect(t.ledger()).toHaveLength(3);
+    });
+
+    test("with --yes one update is sent and no delete; the ledger has the order on the box it is in, and nothing on the other", async () => {
+      const t = await mixedUp();
+      const r = await t.run(["update", "5", t.spec(), "--replaces", "6", "--yes"]);
+      expect(r.err).toBe(DOUBT);
+      expect(r.code).toBe(0);
+      expect(writes(t.fake.requests).map((q) => [q.method, q.path, (q.body as { shipmentId?: number }).shipmentId])).toEqual([
+        ["PUT", "shipment/update-shipment", 5],
+      ]);
+      expect(t.ledger().slice(3)).toMatchObject([
+        { parcel: 6, event: "delete", trackCode: "BXN0000000001", declared: 2000, lines: [] },
+        { parcel: 5, event: "update", trackCode: `42019720${CODE}`, lines: [{ key: LINE }] },
+      ]);
+      const check = await t.ledgerRun(["check"]);
+      expect(check.out).toContain("parcel 6");
+    });
+
+    test("refused when the code is not the one that order was filed under, or the box holds a line filed elsewhere", async () => {
+      const other = MIXED_UP.replaceAll(CODE, "9300120111400000009999");
+      const more =
+        entry(1, 4, "create", CODE, [LINE]) + entry(2, 6, "update", "BXN0000000001", [LINE, SECOND]) + entry(3, 4, "delete", CODE, []);
+      const never = entry(2, 6, "update", "BXN0000000001", [LINE]);
+      for (const ledger of [other, more, never]) {
+        const t = await mixedUp(ledger);
+        const r = await t.run(["update", "5", t.spec({ orders: [ledger === more ? twoLines : order(20)] }), "--replaces", "6", "--yes"]);
+        expect(r.code).toBe(1);
+        expect(r.err).toStartWith("boxette: parcel 6 is past expected, so it stays, and nothing proves that its order is in parcel 5");
+        expect(writes(t.fake.requests)).toEqual([]);
+        expect(t.ledger()).toHaveLength(ledger.trim().split("\n").length);
+      }
+    });
+
+    test("still at the warehouse it flies as declared, so it stays a same-store neighbour", async () => {
+      // 2 × $60 at 2.7 is 324 GEL.
+      const lines = MIXED_UP.replaceAll("2000", "6000");
+      const t = await replacing({ parcels: [wrong({ commonStatusCode: WAREHOUSE, declaredUsd: "60.00" }), own] }, lines, null);
+      const r = await t.run(["update", "5", t.spec({ orders: [order(60)] }), "--replaces", "6"]);
+      expect(r.code).toBe(0);
+      expect(r.err).toContain("with 6 ($60.00, NO split flights) from shop.example, the same-store total is $120.00");
+    });
+
+    test("the proof is of the box named: another one past expected is refused though the order itself is proven", async () => {
+      const other = "shop.example #7 /1";
+      const t = await replacing(
+        { parcels: [wrong(), wrong({ shipmentId: 7, trCode: "BXN0000000002" }), own] },
+        MIXED_UP + entry(4, 7, "update", "BXN0000000002", [other]),
+        null,
+      );
+      const r = await t.run(["update", "5", t.spec({ orders: [{ ...order(20), orderId: "7" }] }), "--replaces", "7", "--yes"]);
+      expect(r.code).toBe(1);
+      expect(r.err).toStartWith("boxette: parcel 7 is past expected, so it stays, and nothing proves that its order is in parcel 5");
+      expect(writes(t.fake.requests)).toEqual([]);
+    });
+
+    test("refused when the box has no order on record, with no delete advised for one that cannot be deleted", async () => {
+      const t = await mixedUp(MIXED_UP + entry(4, 6, "delete", "BXN0000000001", []));
+      const r = await t.run(["update", "5", t.spec(), "--replaces", "6"]);
+      expect(r.code).toBe(1);
+      expect(r.err).toBe("boxette: parcel 6 has no order on record, so no line moves: update without --replaces\n");
+    });
+
+    test("a ledger that takes no line: the filing stands, and the advice followed to the letter puts it right", async () => {
+      const listed: Record<string, unknown> = { ...own };
+      const t = await replacing({ parcels: [wrong(), listed] }, MIXED_UP, null);
+      chmodSync(ledgerFile(t.dir), 0o444);
+      const r = await t.run(["update", "5", t.spec(), "--replaces", "6", "--yes"]);
+      chmodSync(ledgerFile(t.dir), 0o600);
+      expect(r.code).toBe(0);
+      const said = r.err.replace(DOUBT, "").split("\n");
+      expect(said[0]).toStartWith(`boxette: warning: the ledger ${ledgerFile(t.dir)} still has this order on parcel 6 (`);
+      expect(said[0]).toEndWith("): `ledger-add` the next line first, then any entry below");
+      Object.assign(listed, { isDeclared: true, declaredUsd: "20.00" });
+      const path = join(t.dir, "entry.json");
+      for (const line of [said[1]!, said.find((l) => l.startsWith('{"parcel":5'))!]) {
+        writeFileSync(path, line);
+        expect((await t.run(["ledger-add", path, "--yes"])).err).toBe("");
+      }
+
+      expect(t.ledger().slice(3)).toMatchObject([
+        { parcel: 6, event: "delete", lines: [] },
+        { parcel: 5, lines: [{ key: LINE }] },
+      ]);
+    });
+
+    // A second read of this change, 30-12-2026: each of these ended in a message that led nowhere, or to a false declaration.
+    describe("every way out leads out", () => {
+      const twoItems = (split: boolean) => ({
+        ...twoLines,
+        lines: [{ ...twoLines.lines[0]!, ...(split && { otherParcel: true }) }, twoLines.lines[1]!],
+      });
+      const WHOLE = [LINE, SECOND];
+      const WHOLE_ON_6 =
+        entry(1, 4, "create", CODE, WHOLE) + entry(2, 6, "update", "BXN0000000001", WHOLE) + entry(3, 4, "delete", CODE, []);
+
+      test("an order in two boxes, on record whole in the first: the part that came is declared, and no item twice", async () => {
+        const t = await mixedUp(WHOLE_ON_6);
+        const spec = t.spec({ orders: [twoItems(true)] });
+        expect((await t.run(["update", "5", spec, "--replaces", "6"])).err).toBe(
+          `boxette: ${LINE} is on parcel 6, whose order moves, and not given here: add it if it is in this parcel; if parcel 6 holds it, \`ledger-add\` what parcel 6 holds, then update without --replaces\n`,
+        );
+        const add = await t.run(["ledger-add", holds(t, 6, LINE), "--yes"]);
+        expect(add.err).toBe("");
+        expect(add.out).toContain(
+          `, leaving on no parcel ${SECOND}: file that when its own parcel comes, since nothing else asks for it\n`,
+        );
+        expect((await t.run(["update", "5", spec, "--yes"])).code).toBe(0);
+        expect(t.ledger().slice(3)).toMatchObject([
+          { parcel: 6, event: "backfill", lines: [{ key: LINE }] },
+          { parcel: 5, event: "update", lines: [{ key: SECOND }] },
+        ]);
+      });
+
+      test("nobody knows what the box holds: no lines take the order off it, and the parcel is declared", async () => {
+        const t = await mixedUp(entry(2, 6, "update", "BXN0000000001", [LINE]));
+        expect((await t.run(["ledger-add", holds(t, 6)])).out).toContain(
+          `leaving on no parcel ${LINE}: file that when its own parcel comes, since nothing else asks for it\nnot appended`,
+        );
+        expect(t.ledger()).toHaveLength(1);
+        expect((await t.run(["ledger-add", holds(t, 6), "--yes"])).err).toBe("");
+        expect(t.ledger()[1]).toMatchObject({ parcel: 6, event: "delete", trackCode: "BXN0000000001", declared: 2000, lines: [] });
+        expect((await t.run(["update", "5", t.spec(), "--yes"])).code).toBe(0);
+        expect((await t.run(["ledger-add", holds(t, 6), "--yes"])).err).toBe(
+          "boxette: the ledger has no order on parcel 6: there is none to take off it\n",
+        );
+      });
+
+      test("what the box holds is announced as a parcel still expected: that one's delete is named", async () => {
+        const nine = "lamps.example #9 /1";
+        const t = await replacing(
+          { parcels: [wrong(), own, advance({ shipmentId: 8, trCode: null })] },
+          entry(2, 6, "update", "BXN0000000001", [LINE]) + entry(3, 8, "create", "", [nine]).replace('"trackCode":""', '"trackCode":null'),
+          null,
+        );
+        expect((await t.run(["ledger-add", holds(t, 6, nine), "--yes"])).err).toBe(
+          `boxette: ${nine} is already filed as parcel 8: it is still expected: if that order came as parcel 6, \`delete 8\`, then run this again\n`,
+        );
+        expect((await t.run(["delete", "8", "--yes"])).code).toBe(0);
+        expect((await t.run(["ledger-add", holds(t, 6, nine), "--yes"])).err).toBe("");
+      });
+
+      test("two boxes with each other's orders: the refusal names what untangles them", async () => {
+        const nine = "lamps.example #9 /1";
+        const t = await replacing(
+          { parcels: [wrong(), wrong({ shipmentId: 7, trCode: "BXN0000000002" })] },
+          entry(2, 6, "update", "BXN0000000001", [LINE]) + entry(3, 7, "update", "BXN0000000002", [nine]),
+          null,
+        );
+        expect((await t.run(["ledger-add", holds(t, 6, nine), "--yes"])).err).toBe(
+          `boxette: ${nine} is already filed as parcel 7: parcels 7 and 6 may be one package filed twice (\`show\` both); if that order is not in parcel 7, \`ledger-add\` what parcel 7 holds, with no lines when nobody knows, then run this again\n`,
+        );
+        expect((await t.run(["ledger-add", holds(t, 7), "--yes"])).err).toBe("");
+        expect((await t.run(["ledger-add", holds(t, 6, nine), "--yes"])).err).toBe("");
+        expect((await t.run(["ledger-add", holds(t, 7, LINE), "--yes"])).err).toBe("");
+        expect(t.ledger().slice(-2)).toMatchObject([
+          { parcel: 6, lines: [{ key: nine }] },
+          { parcel: 7, lines: [{ key: LINE }] },
+        ]);
+      });
+
+      test("a parcel that still takes an update is changed by that alone, not by hand", async () => {
+        const t = await replacing({ parcels: [advance(), own] }, undefined, null);
+        const before = t.ledger().length;
+        expect((await t.run(["ledger-add", holds(t, 4, "lamps.example #9 /1"), "--yes"])).err).toContain("change it with `update`");
+        expect((await t.run(["ledger-add", holds(t, 4), "--yes"])).err).toBe(
+          "boxette: parcel 4 still takes an `update`: only a parcel past that is said to hold nothing known\n",
+        );
+        expect(t.ledger()).toHaveLength(before);
+      });
+
+      test("the same lines without their declared values say nothing new, and would blank them", async () => {
+        const t = await mixedUp();
+        expect((await t.run(["ledger-add", holds(t, 6, LINE), "--yes"])).err).toContain("would blank the declared values");
+      });
+
+      test("a box the order was handed on to by its carrier is that order's own: the old code proves nothing", async () => {
+        const kept = { ...HANDED_ON, looked: [{ ...HANDED_ON.looked[0]!, code: CODE, next: "BXN0000000001" }] };
+        const t = await replacing({ parcels: [wrong(), own] }, MIXED_UP, kept);
+        expect((await t.run(["update", "5", t.spec(), "--replaces", "6"])).err).toContain("nothing proves that its order is in parcel 5");
+        // Nor when its lines are added by hand.
+        const filed = await replacing({ parcels: [wrong(), { ...own, isDeclared: true, declaredUsd: "20.00" }] }, MIXED_UP, kept);
+        expect((await filed.run(["ledger-add", holds(filed, 5, LINE), "--yes"])).err).toContain("may be one package filed twice");
+        expect(filed.ledger()).toHaveLength(3);
+      });
+
+      test("the order on both parcels: ending one leaves no line on none", async () => {
+        const t = await mixedUp(MIXED_UP + entry(4, 5, "update", CODE, [LINE]));
+        const out = (await t.run(["ledger-add", holds(t, 6), "--yes"])).out;
+        expect(out).toContain("replaces the update of ");
+        expect(out).not.toContain("leaving on no parcel");
+      });
+
+      test("the order on a parcel still expected, proven: the refusal names --replaces, as status does", async () => {
+        const t = await replacing(
+          { parcels: [advance({ shipmentId: 7, trCode: null }), own] },
+          MIXED_UP.replaceAll('"parcel":6', '"parcel":7'),
+          null,
+        );
+        expect((await t.run(["update", "5", t.spec()])).err).toBe(
+          `boxette: ${LINE} is already filed as parcel 7: it is still expected, and this parcel has the track code that order was last filed under: run this update with \`--replaces 7\`\n`,
+        );
+      });
+    });
   });
 
   test("an unclear delete is settled by the list, as `delete` settles it", async () => {
