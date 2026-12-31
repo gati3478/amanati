@@ -27,6 +27,8 @@ const MS_PER_SECOND = 1000;
 export type Headless = { base: string; stop: () => Promise<void> };
 
 // A headless Chromium of its own, on a new empty profile that stop() deletes; open tabs on `base`.
+// Its control pipe (descriptors 3 and 4) carries nothing: Chromium quits when the pipe closes, which
+// it does however this process ends, killed outright too, where no handler runs.
 export async function launchHeadless(binary: string, timeoutMs: number = LAUNCH_TIMEOUT_MS): Promise<Headless> {
   if (!(await Bun.file(binary).exists())) {
     throw new BrowserError(`no Chromium at ${binary}: install it, or set browser.chromium in the profile`);
@@ -40,13 +42,14 @@ export async function launchHeadless(binary: string, timeoutMs: number = LAUNCH_
         binary,
         HEADLESS,
         "--remote-debugging-port=0",
+        "--remote-debugging-pipe",
         `--user-data-dir=${profile}`,
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-extensions",
         BLANK_PAGE,
       ],
-      { stdout: "ignore", stderr: "ignore" },
+      { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
     );
   } catch (e) {
     await rm(profile, { recursive: true, force: true });

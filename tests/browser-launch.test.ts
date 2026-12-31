@@ -2,7 +2,7 @@
 // port file a headless launch reads, and stand-in probes for ensureBrowser.
 
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserError, NoBrowserError } from "../plugin/skills/amanati/scripts/browser/browser.ts";
@@ -92,9 +92,19 @@ ${WRITES_PORT}`;
     }
   };
 
-  async function leaveWith(ending: "exit" | "SIGTERM"): Promise<{ pid: number; profile: string; signal: NodeJS.Signals | number | null }> {
+  // As Chromium does: with the flag it ends when its control pipe, descriptor 3, closes, and here says so;
+  // without it, not.
+  const ENDS_WITH_PIPE = RECORDS_PID.replace(
+    "exec /bin/sleep",
+    'case "$*" in *--remote-debugging-pipe*) /bin/cat <&3 && : > "$PID_FILE.closed"; exit;; esac\nexec /bin/sleep',
+  );
+
+  async function leaveWith(
+    ending: "exit" | "SIGTERM" | "SIGKILL",
+    chromium = RECORDS_PID,
+  ): Promise<{ pid: number; closed: boolean; profile: string; signal: NodeJS.Signals | number | null }> {
     const dir = tempDir();
-    fakeBin(dir, "chromium", RECORDS_PID);
+    fakeBin(dir, "chromium", chromium);
     const pidFile = join(dir, "pid");
     const script = `import { launchHeadless } from ${JSON.stringify(join(SCRIPTS, "browser/browser-launch.ts"))};
 await launchHeadless(${JSON.stringify(join(dir, "chromium"))}, 2000);
@@ -107,8 +117,8 @@ ${ending === "exit" ? "process.exit(0);" : "await new Promise(() => {});"}`;
     });
     const reader = proc.stdout.getReader();
     await reader.read();
-    if (ending === "SIGTERM") {
-      proc.kill("SIGTERM");
+    if (ending !== "exit") {
+      proc.kill(ending);
     }
 
     await proc.exited;
@@ -117,7 +127,12 @@ ${ending === "exit" ? "process.exit(0);" : "await new Promise(() => {});"}`;
       await Bun.sleep(50);
     }
 
-    return { pid, profile: readFileSync(`${pidFile}.profile`, "utf8").trim(), signal: proc.signalCode };
+    return {
+      pid,
+      closed: existsSync(`${pidFile}.closed`),
+      profile: readFileSync(`${pidFile}.profile`, "utf8").trim(),
+      signal: proc.signalCode,
+    };
   }
 
   test("a script that exits without stop() takes its browser and profile down", async () => {
@@ -131,6 +146,18 @@ ${ending === "exit" ? "process.exit(0);" : "await new Promise(() => {});"}`;
     expect(alive(left.pid)).toBe(false);
     expect(existsSync(left.profile)).toBe(false);
     expect(left.signal).toBe("SIGTERM");
+  });
+
+  // Ten browsers outlived their runs on 31-12-2026: no handler runs in a process killed outright.
+  test("a script killed outright takes its browser down: the control pipe closes with it", async () => {
+    const left = await leaveWith("SIGKILL", ENDS_WITH_PIPE);
+    const outlived = alive(left.pid);
+    if (outlived) {
+      process.kill(left.pid);
+    }
+
+    rmSync(left.profile, { recursive: true, force: true });
+    expect([left.signal, outlived, left.closed]).toEqual(["SIGKILL", false, true]);
   });
 
   test("a Chromium that cannot be run is named, and leaves no profile behind", async () => {
