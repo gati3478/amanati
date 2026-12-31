@@ -7,7 +7,7 @@
 import { extname } from "node:path";
 import { SpecError } from "./errors.ts";
 import { CURRENCIES, formatMinor, toMinor, type Currency } from "./money.ts";
-import { isMailRelay, shopHost } from "./shop.ts";
+import { isMailRelay, shopBrand, shopHost } from "./shop.ts";
 import { normalizeTrack } from "./track.ts";
 
 export { SpecError } from "./errors.ts";
@@ -96,6 +96,11 @@ export function parseKey(key: string): KeyParts | null {
   const host = key.slice(0, key.indexOf(" "));
   return { host, orderId: m[1]!, order: `${host} #${m[1]}`, line: Number(key.slice(key.lastIndexOf("/") + 1)) };
 }
+
+// One number at two sites of one shop, "shop.com #1" and "shop.eu #1": one order written under two
+// names, or two orders that share a number. The keys cannot say which.
+export const atAnotherSite = (a: KeyParts, b: KeyParts): boolean =>
+  a.orderId === b.orderId && a.host !== b.host && shopBrand(a.host) === shopBrand(b.host);
 
 function unknownKeys(o: Record<string, unknown>, known: string[], at: string, what: string): void {
   const extra = Object.keys(o).filter((k) => !known.includes(k));

@@ -682,6 +682,22 @@ describe("the ledger", () => {
     expect((await t.run(["ledger-add", entry, "--yes"])).code).toBe(0);
   });
 
+  test("ledger-add warns of an order another parcel holds under another site of its shop, and adds it", async () => {
+    const t = await setup({ parcels: [parcel({ shipmentId: 7, declaredUsd: "25.00" }), parcel({ shipmentId: 8, declaredUsd: "25.00" })] });
+    const entry = join(t.dir, "entry.json");
+    const add = async (n: number, shop: string): Promise<string> => {
+      writeFileSync(entry, JSON.stringify({ parcel: n, lines: [{ key: `${shop} #1 /1`, title: "Case", qty: 1, paid: 25 }] }));
+      const r = await t.run(["ledger-add", entry, "--yes"]);
+      expect(r.code).toBe(0);
+      return r.out;
+    };
+    expect(await add(7, "shop.test")).not.toContain("warning");
+    expect(await add(8, "shop.example")).toContain(
+      "\nwarning: shop.example #1 may be filed already, as shop.test #1 on boxette:7: if they are one order, name its shop shop.test here too; if they are two, go on\n",
+    );
+    expect(t.ledger().map((e) => e.parcel)).toEqual([7, 8]);
+  });
+
   test("ledger-add refuses a parcel not in the account and a malformed key", async () => {
     const t = await setup({ parcels: [parcel({ shipmentId: 7 })] });
     const entry = join(t.dir, "entry.json");
@@ -908,6 +924,41 @@ describe("a filing whose outcome is unknown", () => {
       `${JSON.stringify({ ...elsewhere, lines: [{ ...elsewhere.lines[0], key: "shop.example #2 /1" }] })}\n`,
     );
     expect((await t.run(["create", t.spec(), "--yes"])).code).toBe(0);
+  });
+
+  // 31-12-2026: an order filed under one of a shop's sites shares no key with itself under another.
+  test("an order the ledger holds under another site of its shop is warned of, dry and with --yes, and goes through", async () => {
+    const lines = [{ key: "shop.test #1 /1", title: "toy", qty: 1, paid: 2000, declared: 2000, categoryId: 3 }];
+    const WARNED =
+      "boxette: warning: shop.example #1 may be filed already, as shop.test #1 on boxette:7: if they are one order, name its shop shop.test here too; if they are two, go on";
+    for (const args of [[], ["--yes"]]) {
+      const t = await setup({ parcels: [parcel({ shipmentId: 7 })] });
+      writeFileSync(ledgerFile(t.dir), `${JSON.stringify({ ...ledgerOf(7), lines })}\n`);
+      const r = await t.run(["create", t.spec(), ...args]);
+      expect(r.code).toBe(0);
+      expect(r.err.split("\n").filter((l) => l.includes("shop.test"))).toEqual([WARNED]);
+      expect(writes(t.fake.requests)).toHaveLength(args.length);
+    }
+
+    // Named as the ledger names it, the order is refused as any filed one is.
+    const t = await setup({ parcels: [parcel({ shipmentId: 7 })] });
+    writeFileSync(ledgerFile(t.dir), `${JSON.stringify({ ...ledgerOf(7), lines })}\n`);
+    const r = await t.run(["create", t.spec({ orders: [{ ...order(20), shop: "shop.test" }] })]);
+    expect([r.code, r.err]).toEqual([1, "boxette: shop.test #1 /1 is already filed as parcel 7: use `update 7`\n"]);
+  });
+
+  test("no warning of the parcel being updated, nor of one Boxette lists no more; another forwarder's is warned of", async () => {
+    const lines = [{ key: "shop.test #1 /1", title: "toy", qty: 1, paid: 2000, declared: 2000, categoryId: 3 }];
+    const warned = async (entry: object, args: (spec: string) => string[]): Promise<boolean> => {
+      const t = await setup({ parcels: [parcel({ shipmentId: 7 })] });
+      writeFileSync(ledgerFile(t.dir), `${JSON.stringify({ ...ledgerOf(7), lines, ...entry })}\n`);
+      const r = await t.run(args(t.spec()));
+      expect(r.code).toBe(0);
+      return r.err.includes("may be filed already");
+    };
+    expect(await warned({}, (spec) => ["update", "7", spec])).toBe(false);
+    expect(await warned({ parcel: 8 }, (spec) => ["create", spec])).toBe(false);
+    expect(await warned({ parcel: 8, forwarder: "camex" }, (spec) => ["create", spec])).toBe(true);
   });
 
   test("a line filed on a parcel already delivered is filed all the same: refused", async () => {
@@ -1784,6 +1835,16 @@ describe("update --replaces: a parcel declared in advance, listed under a new id
     expect(third.code).toBe(1);
     expect(third.err).toBe(`boxette: ${SECOND} is already filed as parcel 9: use \`update 9\`\n`);
     expect(writes(t.fake.requests)).toEqual([]);
+  });
+
+  test("an order the replaced parcel holds under another site of its shop is refused: a move keeps the ledger's name", async () => {
+    const t = await replacing({}, onRecord(4, [LINE.replace("shop.example", "shop.test")]));
+    const r = await t.run(["update", "5", t.spec(), "--replaces", "4"]);
+    expect([r.code, r.err]).toEqual([
+      1,
+      `boxette: ${LINE.replace("shop.example", "shop.test")} is on parcel 4, whose order moves, and here that order is ${LINE.replace(" /1", "")}: name its shop shop.test here too\n`,
+    ]);
+    expect((await t.run(["update", "5", t.spec({ orders: [{ ...order(20), shop: "shop.test" }] }), "--replaces", "4"])).code).toBe(0);
   });
 
   test("each refusal is one line naming what is wrong, and sends nothing", async () => {

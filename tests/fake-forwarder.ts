@@ -87,9 +87,12 @@ async function main(): Promise<void> {
       if (fault === "held") {
         die("shop.example #O-1 /1 is already filed");
       }
+
+      return ["a warning of the guard's"];
     },
-    preview() {
+    preview(plan) {
       say("preview");
+      plan.warnings.forEach((w) => console.error(`${SCRIPT}: warning: ${w}`));
     },
     async send(_plan, f) {
       say("send");

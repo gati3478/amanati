@@ -53,7 +53,7 @@ import { gelText, rateOf } from "./core/customs.ts";
 import {
   addedParcel,
   planFiling,
-  refuseFiledLines,
+  checkFiledLines,
   codeAlone,
   refuseLostLines,
   refuseUnledgeredTwin,
@@ -357,10 +357,12 @@ function filing(bx: Boxette, profile: Profile, showBody: boolean, replaces: numb
         ledger.delete(ledgerId(BOXETTE_ID, replaced.parcel.shipmentId));
       }
 
-      refuseFiledLines(ledger, keys, parcels, cmd === "update" ? id! : null, (n) => onParcel(parcels, n, proven));
+      const warnings = checkFiledLines(ledger, keys, parcels, cmd === "update" ? id! : null, (n) => onParcel(parcels, n, proven));
       if (cmd === "create" && plan.ledger.trackCode === null) {
         refuseUnledgeredTwin(ledgerForChecks(profile), readDismissals(profile.ledgerPath), plan.ledger, parcels);
       }
+
+      return warnings;
     },
     preview(plan, { cmd, id, limits, replaced }) {
       printBreakdown(cmd === "update" ? id! : null, plan.declaration, plan.services, limits, plan.body);
@@ -552,7 +554,7 @@ async function ledgerAdd(bx: Boxette, profile: Profile, path: string, yes: boole
         ledger.delete(ledgerId(BOXETTE_ID, box.shipmentId));
       }
 
-      refuseFiledLines(ledger, keys, parcels, p.shipmentId, (n) => alsoOn(p, inAccount(parcels, n)));
+      return checkFiledLines(ledger, keys, parcels, p.shipmentId, (n) => alsoOn(p, inAccount(parcels, n)));
     },
     box && endOf(box),
   );

@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { formatMinor, toMinor } from "../plugin/skills/amanati/scripts/core/money.ts";
-import { KEY, lineKey, parseKey, parseSpec, SpecError } from "../plugin/skills/amanati/scripts/core/order.ts";
+import { atAnotherSite, KEY, lineKey, parseKey, parseSpec, SpecError } from "../plugin/skills/amanati/scripts/core/order.ts";
 import { hasWordRun, shopHost } from "../plugin/skills/amanati/scripts/core/shop.ts";
 import { balanced, order, spec } from "./specs.ts";
 import { refuses } from "./specs.ts";
@@ -167,6 +167,22 @@ describe("parseKey", () => {
   test("anything not shaped shop #order /line is null", () => {
     expect(parseKey("bad")).toBeNull();
     expect(parseKey("a.com #1 /0")).toBeNull();
+  });
+});
+
+describe("atAnotherSite", () => {
+  const at = (a: string, b: string): boolean => atAnotherSite(parseKey(`${a} /1`)!, parseKey(`${b} /2`)!);
+
+  test("one number at two sites of one shop, whichever line", () => {
+    expect(at("shop.com #1", "shop.eu #1")).toBe(true);
+    expect(at("amazon.com #111-1", "amazon.co.uk #111-1")).toBe(true);
+    expect(at("moma.org #1", "store.moma.org #1")).toBe(true);
+  });
+
+  test("not one site, another shop, or another number", () => {
+    expect(at("shop.com #1", "shop.com #1")).toBe(false);
+    expect(at("shop.com #1", "shopper.com #1")).toBe(false);
+    expect(at("shop.com #1", "shop.eu #11")).toBe(false);
   });
 });
 

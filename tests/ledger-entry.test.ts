@@ -6,6 +6,7 @@ import {
   arrivalEntries,
   ledgerAddRefusal,
   ledgerMismatches,
+  otherSiteWarnings,
   parseLedgerInput,
 } from "../plugin/skills/amanati/scripts/ledger/ledger-entry.ts";
 import type { LedgerEntry } from "../plugin/skills/amanati/scripts/ledger/ledger-format.ts";
@@ -233,5 +234,26 @@ describe("arrivalEntries", () => {
   test("a closed entry on the arrived id is no obstacle: a delete holds no lines", () => {
     const closed = entry({ forwarder: "camex", parcel: 20000001, event: "delete", lines: [] });
     expect(arrivalEntries(ledger(advance, closed), arrived, 500, AT, "Camex")[0].parcel).toBe(20000001);
+  });
+});
+
+describe("otherSiteWarnings", () => {
+  const line = (key: string) => ({ key, title: "x", qty: 1, paid: 1000, declared: 1000 });
+  const ledger = new Map([
+    ["boxette:7", entry({ lines: [line("shop.com #1 /1"), line("shop.com #1 /2")] })],
+    ["camex:8", entry({ forwarder: "camex", parcel: 8, lines: [line("shop.com #1 /3"), line("no key")] })],
+    ["camex:9", entry({ forwarder: "camex", parcel: 9, lines: [line("other.com #1 /1"), line("shop.com #2 /1")] })],
+  ]);
+
+  test("one for each parcel that holds the number under another site, however many lines it has there or here", () => {
+    const said = (id: string): string =>
+      `shop.eu #1 may be filed already, as shop.com #1 on ${id}: if they are one order, name its shop shop.com here too; if they are two, go on`;
+    expect(otherSiteWarnings(ledger, ["shop.eu #1 /1", "shop.eu #1 /2"], null)).toEqual([said("boxette:7"), said("camex:8")]);
+    expect(otherSiteWarnings(ledger, ["shop.eu #1 /1"], "boxette:7")).toEqual([said("camex:8")]);
+  });
+
+  test("none for an order the ledger has under this very site, or for a key that is not one", () => {
+    expect(otherSiteWarnings(ledger, ["shop.com #1 /4"], null)).toEqual([]);
+    expect(otherSiteWarnings(ledger, ["no key"], null)).toEqual([]);
   });
 });

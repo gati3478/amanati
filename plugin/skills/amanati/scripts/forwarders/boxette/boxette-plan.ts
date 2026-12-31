@@ -30,9 +30,10 @@ import { NotFiled, ParcelError, Refusal } from "../../core/errors.ts";
 import { forwarderOf, shipToRefusal, type ForwarderProfile } from "../forwarder.ts";
 import { declare, type DeclarePolicy } from "../../core/invoice.ts";
 import { isHandedOn, type Handoff } from "../../core/carriers.ts";
+import { otherSiteWarnings } from "../../ledger/ledger-entry.ts";
 import { BEFORE_SETUP, ledgerId, type Dismissal, type LedgerDraft, type LedgerEntry } from "../../ledger/ledger-format.ts";
 import { formatMinor } from "../../core/money.ts";
-import { parseKey, type Spec } from "../../core/order.ts";
+import { atAnotherSite, parseKey, type Spec } from "../../core/order.ts";
 import { shopBrand } from "../../core/shop.ts";
 import { normalizeStored, sameTrack, trackSuffix } from "../../core/track.ts";
 
@@ -224,14 +225,14 @@ export function planFiling(f: FilingFacts): FilingPlan {
 // A line on another parcel Boxette lists, delivered ones included, is filed already; one deleted
 // since is not. A line the ledger holds on another forwarder's parcel is filed there, whatever
 // that forwarder's list still shows. `own` is the parcel being written; `advice` what to do
-// instead, given the other.
-export function refuseFiledLines(
+// instead, given the other. What it does not refuse, it warns of.
+export function checkFiledLines(
   ledger: Map<string, LedgerEntry>,
   keys: string[],
   parcels: ListedParcel[],
   own: number | null,
   advice: (filed: number) => string,
-): void {
+): string[] {
   const listed = new Set(parcels.map((p) => p.shipmentId));
   for (const [id, entry] of ledger) {
     const taken = entry.lines.find((l) => keys.includes(l.key));
@@ -243,6 +244,9 @@ export function refuseFiledLines(
       throw new ParcelError(`${taken.key} is already filed as parcel ${entry.parcel}: ${advice(entry.parcel)}`);
     }
   }
+
+  const filed = new Map([...ledger].filter(([, e]) => e.forwarder !== BOXETTE_ID || listed.has(e.parcel)));
+  return otherSiteWarnings(filed, keys, own === null ? null : ledgerId(BOXETTE_ID, own));
 }
 
 // What moves an order off a parcel carries every line the ledger holds on it: that parcel's record
@@ -250,6 +254,14 @@ export function refuseFiledLines(
 // sent in two boxes: `stays` is what to run once the ledger says so.
 export function refuseLostLines(replaced: LedgerEntry, keys: string[], stays: string | null): void {
   const lost = replaced.lines.find((l) => !keys.includes(l.key));
+  const was = lost && parseKey(lost.key);
+  const here = keys.map(parseKey).find((k) => was && k && atAnotherSite(was, k));
+  if (lost && here) {
+    throw new ParcelError(
+      `${lost.key} is on parcel ${replaced.parcel}, whose order moves, and here that order is ${here.order}: name its shop ${was!.host} here too`,
+    );
+  }
+
   if (lost) {
     const said = `${lost.key} is on parcel ${replaced.parcel}, whose order moves, and not given here`;
     throw new ParcelError(

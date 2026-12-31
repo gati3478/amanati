@@ -35,7 +35,7 @@ import {
   printLines,
   readEntry,
   record,
-  refuseHeldLines,
+  checkHeldLines,
   runFiling,
 } from "./forwarders/filing.ts";
 import { parseLedgerInput, type LedgerInput } from "./ledger/ledger-entry.ts";
@@ -165,7 +165,7 @@ function filing(cx: Camex, profile: Profile): FilingPort<CamexFacts, CamexPlan> 
     },
     plan: planCamexFiling,
     guard(plan, { id }) {
-      refuseHeldLines(
+      return checkHeldLines(
         ledgerForChecks(profile),
         plan.ledger.lines.map((l) => l.key),
         id === null ? null : ledgerId(CAMEX_ID, id),

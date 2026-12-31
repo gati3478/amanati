@@ -27,6 +27,7 @@ const SPEC = {
     },
   ],
 };
+const WARNINGS = "parcelo: warning: a warning of the plan's\nparcelo: warning: a warning of the guard's\n";
 const NOTHING_SENT = "nothing sent: on the user's yes, run it again with --yes";
 
 const said = (out: string, by: string): string[] =>
@@ -72,8 +73,8 @@ describe("a dry run", () => {
     expect(r.ledger).toEqual([]);
   });
 
-  test("leaves the plan's warnings to the preview, which says them in their place", async () => {
-    expect((await file(["create"])).err).toBe("");
+  test("leaves the plan's warnings and the guard's to the preview, which says them in their place", async () => {
+    expect((await file(["create"])).err).toBe(WARNINGS);
   });
 
   test("of an update names the parcel", async () => {
@@ -151,7 +152,7 @@ describe("a filing", () => {
     const r = await file(["create", "--yes"]);
     expect(r.code).toBe(0);
     expect(r.calls).toEqual(["facts create null", "plan", "guard", "send", "filed, with 1 in the ledger"]);
-    expect(r.err).toBe("parcelo: warning: a warning of the plan's\n");
+    expect(r.err).toBe(WARNINGS);
     expect(r.out).not.toContain(NOTHING_SENT);
     expect(r.ledger).toHaveLength(1);
     expect(r.ledger[0]).toMatchObject({ forwarder: "parcelo", parcel: 7, event: "create", declared: 2500, currency: "USD" });

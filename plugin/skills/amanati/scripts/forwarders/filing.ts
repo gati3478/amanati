@@ -12,7 +12,7 @@ import { NotFiled } from "../core/errors.ts";
 import { declare, type DeclarePolicy, type Line } from "../core/invoice.ts";
 import { rewriteDashboard } from "../dashboard/dashboard-write.ts";
 import { appendDismissal, appendEntry, readDismissals, readEndedFilings, readHistory, readLedger } from "../ledger/ledger-store.ts";
-import { arrivalEntries, ledgerAddRefusal, type Keeps, type LedgerInput } from "../ledger/ledger-entry.ts";
+import { arrivalEntries, ledgerAddRefusal, type Keeps, type LedgerInput, otherSiteWarnings } from "../ledger/ledger-entry.ts";
 import { BEFORE_SETUP, ledgerId, type LedgerDraft, type LedgerEntry } from "../ledger/ledger-format.ts";
 import { CENTS, formatMinor, type Currency } from "../core/money.ts";
 import { isObject, parseKey, parseSpec, type Spec } from "../core/order.ts";
@@ -279,20 +279,23 @@ export async function readEntry(path: string): Promise<Record<string, unknown>> 
 
 // A line the ledger holds on any other parcel is filed already, whatever its forwarder's list
 // still shows (a list can drop old parcels). `own` is the parcel being written, as the ledger names it.
-export function refuseHeldLines(ledger: ReturnType<typeof readLedger>, keys: string[], own: string | null): void {
+// What it does not refuse, it warns of.
+export function checkHeldLines(ledger: ReturnType<typeof readLedger>, keys: string[], own: string | null): string[] {
   for (const [id, entry] of ledger) {
     const taken = entry.lines.find((l) => keys.includes(l.key));
     if (taken && id !== own) {
       die(`${taken.key} is already in the ledger on ${id}: one order line is in one parcel`);
     }
   }
+
+  return otherSiteWarnings(ledger, keys, own);
 }
 
 // A parcel declared at a forwarder by hand: the order lines it holds, with the forwarder's own
 // track code and declared total. Appended only with `yes`. `note` is said under the entry.
 // `keeps` is the forwarder's rule of a total it keeps less of than it was sent. `held` is its own
-// rule of a line filed already, for one whose live list decides that (Boxette); the ledger alone
-// decides where none is given. `p.closed`: the parcel takes no update any more, so what the ledger has
+// rule of a line filed already, for one whose live list decides that (Boxette), and answers with its
+// warnings; the ledger alone decides where none is given. `p.closed`: the parcel takes no update any more, so what the ledger has
 // on it is put right here. `ends` closes the record of the parcel these lines come off, and is
 // appended first: a line is never on two parcels.
 export async function backfill(
@@ -310,16 +313,13 @@ export async function backfill(
   input: LedgerInput,
   yes: boolean,
   note: string | null = null,
-  held: ((keys: string[]) => void) | null = null,
+  held: ((keys: string[]) => string[]) | null = null,
   ends: LedgerEntry | null = null,
 ): Promise<void> {
   const keys = input.lines.map((l) => l.key);
-  held?.(keys);
   const ledger = readLedger(profile.ledgerPath);
   const own = ledgerId(p.forwarder, p.id);
-  if (!held) {
-    refuseHeldLines(ledger, keys, own);
-  }
+  const warnings = held ? held(keys) : checkHeldLines(ledger, keys, own);
 
   const prior = ledger.get(own);
   const refusal = ledgerAddRefusal(input, prior, p.declared, p.name, p.currency, p.keeps, p.closed);
@@ -343,6 +343,7 @@ export async function backfill(
     console.log(note);
   }
 
+  warnings.forEach((w) => console.log(`warning: ${w}`));
   if (prior) {
     const kept = new Set([...keys, ...[...ledger].filter(([id]) => id !== own).flatMap(([, e]) => e.lines.map((l) => l.key))]);
     const left = prior.lines.map((l) => l.key).filter((key) => !kept.has(key));
@@ -389,8 +390,8 @@ export type Sent = { id: number | null; filed(): Promise<boolean> };
 
 // A forwarder's own five parts of a filing; the runner owns the rest. `facts` only fetches, and
 // stops for a parcel or an invoice that is not there; `plan` is pure; `guard` refuses a line filed
-// before, by the forwarder's own rule of what that is; `preview` prints the approval view, the
-// plan's warnings in their place; `send` writes, and holds the
+// before, by the forwarder's own rule of what that is, and answers with what it only warns of, which
+// joins the plan's warnings; `preview` prints the approval view, those warnings in their place; `send` writes, and holds the
 // forwarder's own repair of an unclear answer: there is no shared send protocol. `script` prefixes
 // its messages, `list` is its command that shows a new parcel's id, and `rulings` its own rulings,
 // which a dry run says while they stand at their defaults.
@@ -400,7 +401,7 @@ export type FilingPort<F, P extends FilingPlan> = {
   rulings?: Ruled;
   facts(cmd: Filing, id: number | null, spec: Spec, specPath: string): Promise<F>;
   plan(facts: F): P;
-  guard(plan: P, facts: F): void;
+  guard(plan: P, facts: F): string[];
   preview(plan: P, facts: F): void | Promise<void>;
   send(plan: P, facts: F, specPath: string): Promise<Sent>;
 };
@@ -435,7 +436,7 @@ export async function runFiling<F, P extends FilingPlan>(
     throw e;
   }
 
-  port.guard(plan, facts);
+  plan = { ...plan, warnings: [...plan.warnings, ...port.guard(plan, facts)] };
   const entry = (parcel: number): LedgerEntry => ({ ...plan.ledger, at: now(), parcel, event: cmd });
   if (!yes) {
     const { forwarder } = plan.ledger;

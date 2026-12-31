@@ -24,7 +24,7 @@ import {
   ledgerForChecks,
   printLines,
   readEntry,
-  refuseHeldLines,
+  checkHeldLines,
   runFiling,
 } from "./forwarders/filing.ts";
 import { parseLedgerInput, type LedgerInput } from "./ledger/ledger-entry.ts";
@@ -314,7 +314,7 @@ function filing(ug: Usa2Georgia, profile: Profile): FilingPort<U2gFacts, U2gPlan
     },
     plan: planU2gFiling,
     guard(plan, { id }) {
-      refuseHeldLines(
+      return checkHeldLines(
         ledgerForChecks(profile),
         plan.ledger.lines.map((l) => l.key),
         id === null ? null : ledgerId(U2G_ID, id),

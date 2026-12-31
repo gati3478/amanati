@@ -939,6 +939,28 @@ describe("the command", () => {
     expect([no.entries(), lost.entries()]).toEqual([[], []]);
   });
 
+  test("an order the ledger holds under another site of its shop is warned of, and goes through", async () => {
+    const s = setup(site(), [
+      {
+        at: "2026-01-01T00:00:00Z",
+        forwarder: "boxette",
+        parcel: 10000001,
+        event: "create",
+        trackCode: "TBA000000000009",
+        currency: "USD",
+        declared: 3900,
+        lines: [{ key: "books.test #B-1 /1", title: "Held", qty: 1, paid: 3900, declared: null }],
+      },
+    ]);
+    const r = await s.run(["create", s.spec()]);
+    expect([r.code, r.err.split("\n").filter((l) => l.includes("books.test"))]).toEqual([
+      0,
+      [
+        "usa2georgia: warning: books.example #B-1 may be filed already, as books.test #B-1 on boxette:10000001: if they are one order, name its shop books.test here too; if they are two, go on",
+      ],
+    ]);
+  });
+
   test("nothing is sent for a line the ledger holds on another parcel, an order shipped to another forwarder (recorded as not filed), or an update of no parcel", async () => {
     const s = setup(site(), [
       {

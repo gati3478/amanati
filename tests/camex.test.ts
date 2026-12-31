@@ -1176,6 +1176,43 @@ describe("camex.ts", () => {
     expect(readFileSync(ledgerFile(s.dir), "utf8").trim().split("\n")).toHaveLength(1);
   });
 
+  test("ledger-add warns of an order the ledger holds under another site of its shop", async () => {
+    const other = {
+      at: "2026-11-01T00:00:00Z",
+      forwarder: "boxette",
+      parcel: 10000001,
+      event: "create",
+      trackCode: null,
+      currency: "USD",
+      declared: 3900,
+      lines: [{ ...LINE, key: LINE.key.replace("books.example", "books.test"), paid: 3900, declared: 3900, categoryId: 190 }],
+    };
+    const s = setup([other]);
+    const r = await s.run(["ledger-add", s.entry({ parcel: 20000001, lines: [LINE] })]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(
+      "\nwarning: books.example #B0000001 may be filed already, as books.test #B0000001 on boxette:10000001: if they are one order, name its shop books.test here too; if they are two, go on\n",
+    );
+  });
+
+  test("ledger-add does not warn a parcel of its own earlier entry, put right under another site of the shop", async () => {
+    const own = {
+      at: "2026-11-01T00:00:00Z",
+      forwarder: "camex",
+      parcel: 20000001,
+      event: "backfill",
+      trackCode: null,
+      currency: "EUR",
+      declared: 3900,
+      lines: [{ ...LINE, key: LINE.key.replace("books.example", "books.test"), declared: null }],
+    };
+    const s = setup([own]);
+    const r = await s.run(["ledger-add", s.entry({ parcel: 20000001, lines: [LINE] })]);
+    expect([r.err, r.code]).toEqual(["", 0]);
+    expect(r.out).toContain("replaces the backfill of");
+    expect(r.out).not.toContain("may be filed already");
+  });
+
   test("ledger-add reads its file before it signs in: a file that is not there costs no sign-in", async () => {
     const s = setup();
     const r = await s.run(["ledger-add", join(s.dir, "none.json"), "--yes"]);

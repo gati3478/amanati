@@ -5,7 +5,7 @@ import { isHandedOn, type Handoff } from "../core/carriers.ts";
 import { ParcelError } from "../core/errors.ts";
 import { ledgerId, type LedgerEntry, type LedgerLine } from "./ledger-format.ts";
 import { formatMoney, toMinor, type Currency } from "../core/money.ts";
-import { isObject, KEY } from "../core/order.ts";
+import { atAnotherSite, isObject, KEY, parseKey } from "../core/order.ts";
 import type { ParcelView } from "../core/parcel.ts";
 import { normalizeStored, sameTrack } from "../core/track.ts";
 
@@ -225,4 +225,24 @@ export function filedBefore(
       !sameTrack(holder.trackCode, track) &&
       !isHandedOn(handoffs, track, holder.trackCode));
   return settled ? { filing, holder } : null;
+}
+
+// An order filed under one of a shop's sites and again under another shares no key with itself, so no
+// check of keys sees it. Two orders may share a number, so it is said, and the user decides.
+export function otherSiteWarnings(ledger: ReadonlyMap<string, LedgerEntry>, keys: string[], own: string | null): string[] {
+  const orders = new Map(keys.flatMap((key) => [parseKey(key)].filter((k) => k !== null)).map((k) => [k.order, k]));
+  const warnings = [...ledger]
+    .filter(([id]) => id !== own)
+    .flatMap(([id, entry]) =>
+      entry.lines.flatMap((l) => {
+        const held = parseKey(l.key);
+        return [...orders.values()]
+          .filter((k) => held && atAnotherSite(held, k))
+          .map(
+            (k) =>
+              `${k.order} may be filed already, as ${held!.order} on ${id}: if they are one order, name its shop ${held!.host} here too; if they are two, go on`,
+          );
+      }),
+    );
+  return [...new Set(warnings)];
 }

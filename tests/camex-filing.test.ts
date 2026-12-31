@@ -859,6 +859,26 @@ describe("camex.ts create and update", () => {
     ]);
   });
 
+  test("an order the ledger holds under another site of its shop is warned of, dry and with --yes, and goes through", async () => {
+    const held = {
+      at: "2026-11-01T00:00:00Z",
+      forwarder: "boxette",
+      parcel: 5,
+      event: "create",
+      trackCode: null,
+      currency: "GBP",
+      declared: 100,
+      lines: [{ key: "games.test #G-1 /1", title: "A game", qty: 1, paid: 100, declared: 100 }],
+    };
+    const WARNED =
+      "camex: warning: games.example #G-1 may be filed already, as games.test #G-1 on boxette:5: if they are one order, name its shop games.test here too; if they are two, go on";
+    for (const args of [[], ["--yes"]]) {
+      const s = setup([], {}, [held]);
+      const r = await s.run(["create", s.spec(), ...args]);
+      expect([r.code, r.err.split("\n").filter((l) => l.includes("games.test"))]).toEqual([0, [WARNED]]);
+    }
+  });
+
   test("an order shipped to another forwarder is recorded as not filed; one to no forwarder is only said", async () => {
     const s = setup();
     const r = await s.run(["create", s.spec(raw(undefined, { shipTo: ["Suite EL0000"] }))]);
