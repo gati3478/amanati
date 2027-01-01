@@ -6,6 +6,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FORWARDER_TABLES } from "../plugin/skills/amanati/scripts/forwarders/forwarders.ts";
+import { question as gmailQuestion } from "../plugin/skills/amanati/scripts/setup/gmail-step.ts";
 import { REPO_ROOT, SKILL_ROOT } from "./harness.ts";
 import { named, stopWorlds, stored, world } from "./setup-world.ts";
 
@@ -88,6 +89,21 @@ test("a forwarder's question is one line ending in ?, and its why and what each 
   }
 });
 
+test("so do those of the question on a connected Gmail", () => {
+  const [ask, why, yes, no, ...rest] = gmailQuestion("ana@gmail.com").split("\n");
+  expect(rest).toEqual([]);
+  expect(ask).toMatch(/\?$/);
+  expect(words(ask!)).toBeLessThanOrEqual(ASK_WORDS_MAX);
+  expect(words(why!)).toBeLessThanOrEqual(WHY_WORDS_MAX);
+  for (const [answer, does] of [
+    ["y", yes!],
+    ["n", no!],
+  ] as const) {
+    expect(does).toStartWith(`  ${answer}  `);
+    expect(words(does) - 1).toBeLessThanOrEqual(ANSWER_WORDS_MAX);
+  }
+});
+
 // A stop as printed: its first line, and each question under its flag.
 function stop(err: string): { first: string; questions: string[] } {
   const [first, ...questions] = err.trim().split(/\n\n(?=--)/);
@@ -129,6 +145,9 @@ test("no question of a named command names a key to press", () => {
     "setup/rulings-step.ts",
     "setup/forwarders-step.ts",
     "setup/mailbox-step.ts",
+    "setup/gmail-step.ts",
+    "mail/gmail-ask.ts",
+    "mail/gmail-find.ts",
     "setup/amazon-step.ts",
     "setup/addon-step.ts",
     "setup/named.ts",

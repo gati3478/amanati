@@ -1247,7 +1247,7 @@ describe("what a command has no use for", () => {
     const r = await named(own, ["add", "mailbox", ADDRESS, "--vault", "Elsewhere"]);
     expect([r.code, r.err.trim()]).toEqual([
       1,
-      "setup: add mailbox me@provider.test takes --install, --login, --imap, --archive, not --vault",
+      "setup: add mailbox me@provider.test takes --gmail, --install, --login, --imap, --archive, not --vault",
     ]);
     expect(text(own)).toBe(SECRETS);
 

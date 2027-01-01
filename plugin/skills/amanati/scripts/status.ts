@@ -22,9 +22,10 @@ import { DASHBOARD_FOLDER } from "./dashboard/hand-over.ts";
 import { readDismissals, readEndedFilings, readLedger, readRecordedDays } from "./ledger/ledger-store.ts";
 import { carrierOf } from "./core/carriers.ts";
 import { sourcesFor } from "./forwarders/parcel-sources.ts";
+import { sweepJobs } from "./mail/gmail-ask.ts";
 import { stillUnfiled } from "./mail/mail-orders.ts";
 import { monthBack } from "./mail/mail-search.ts";
-import { loadProfile, type Profile } from "./core/profile.ts";
+import { loadProfile, type Profile, throughGmail } from "./core/profile.ts";
 import { headlessBrowser, tokenDaysLeft, tokenVerdict } from "./setup/checks.ts";
 import { readState, saveState, type State } from "./core/state.ts";
 import { lookUpHandoffs } from "./browser/carrier-track.ts";
@@ -59,6 +60,20 @@ const sourcesOf = (p: Profile, on: Addon[]): Source[] => [
   ...on.map(({ status: s }): Source => ({ name: s.source, never: s.never, refresh: s.refresh, texts: s.texts })),
   DASHBOARD,
 ];
+
+// How long a search the session made stands for the one --all would start.
+const SEARCHED_LATELY_MS = 60 * 60_000;
+
+// A mailbox only the session can read has its search made there, in several runs: a line names it.
+function sayMailSearch(profile: Profile): void {
+  const { at } = readWaiting(profile.ledgerPath);
+  if (at === null || Date.now() - Date.parse(at) > SEARCHED_LATELY_MS) {
+    const names = profile.mailboxes.filter(throughGmail).map((m) => m.name);
+    console.error(
+      `status: mail is not searched here, since mailbox ${names.join(", ")} is read through the session's own Gmail tools: run \`mail.ts find --since ${monthBack(new Date())}\` until it asks for no more calls, then \`status.ts\`, which shows what it found`,
+    );
+  }
+}
 
 // The mail search and an add-on's command store their results as they run; status then reads
 // them. Their stderr passes through as it is written, so a wait for a sign-in is said while it waits.
@@ -108,12 +123,18 @@ async function handoffsFor(
 
 async function main(): Promise<void> {
   const { flags } = parseArgs(USAGE, ["status", ...process.argv.slice(2)], import.meta.path);
+  sweepJobs();
   const profile = await loadProfile(process.env);
   const installed = await addons();
   const on = installed.filter((a) => a.status.has(profile));
   const parts = sourcesOf(profile, on);
   if (flags.has("--all")) {
-    await refresh(parts.includes(MAIL), on);
+    const bySession = profile.mailboxes.some(throughGmail);
+    if (bySession) {
+      sayMailSearch(profile);
+    }
+
+    await refresh(parts.includes(MAIL) && !bySession, on);
   }
 
   // A token's last day, as setup recorded it: under thirty days, doctor's fix is the user's errand

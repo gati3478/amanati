@@ -328,6 +328,24 @@ describe("doctor.ts", () => {
     expect(line(lines, "Amazon")).toBe("  --   Amazon: not set up: its orders come from mail or a PDF (`setup.ts add amazon` adds it)");
   });
 
+  test("a mailbox read through the session's Gmail tools is a note, and needs no himalaya", async () => {
+    const dir = tempDir();
+    fakeBin(dir, "op", `case "$*" in --version) echo "9.8.7";; "vault list"*) echo "[]";; *) exit 1;; esac`);
+    fakeBin(dir, "pdftotext", `echo "pdftotext version 9.8.7" >&2`);
+    writeFileSync(
+      join(dir, "profile.toml"),
+      '[secrets]\nmanager = "1password"\n\n[[mailboxes]]\nname = "gmail"\nthrough = "gmail-tools"\nuser = "ana@gmail.com"\n',
+    );
+    const r = await runScript("doctor.ts", [], { PATH: dir, HOME: dir, AMANATI_PROFILE: join(dir, "profile.toml") });
+    const lines = r.out.trim().split("\n");
+    expect(line(lines, "gmail")).toBe(
+      "  --   gmail: read through the session's own Gmail tools, which only the session can call (`mail.ts find` asks it to)",
+    );
+    expect(line(lines, "pdftotext")).toBe("  ok   pdftotext: 9.8.7");
+    expect(r.out).not.toContain("himalaya");
+    expect(r.out).not.toContain("ana@gmail.com");
+  });
+
   test("the manager's program is the profile's: with 1Password, op is asked and pass-cli never", async () => {
     const dir = tempDir();
     fakeBin(dir, "op", `case "$*" in --version) echo "9.8.7";; "vault list"*) echo "[]";; *) exit 1;; esac`);

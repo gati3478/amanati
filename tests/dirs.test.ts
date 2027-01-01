@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { cacheDir, configDir, dataDir, SKILL_DIR } from "../plugin/skills/amanati/scripts/core/dirs.ts";
-import { loadProfile, parseProfile } from "../plugin/skills/amanati/scripts/core/profile.ts";
+import { loadProfile, overImap, parseProfile } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import { SKILL_ROOT, tempDir } from "./harness.ts";
 import { userInfo } from "node:os";
 
@@ -50,7 +50,7 @@ describe("the profile's defaults", () => {
 
   test("a mailbox cert named without a folder sits beside the profile", async () => {
     const text = (await Bun.file(FIXTURE).text()).replace(/^(user = .*)$/m, '$1\ncert = "bridge-cert.pem"');
-    expect(parseProfile(text, "/profile/dir").mailboxes[0]!.cert).toBe("/profile/dir/bridge-cert.pem");
+    expect(parseProfile(text, "/profile/dir").mailboxes.filter(overImap)[0]!.cert).toBe("/profile/dir/bridge-cert.pem");
   });
 });
 

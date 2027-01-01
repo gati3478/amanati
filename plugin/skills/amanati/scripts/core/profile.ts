@@ -22,8 +22,9 @@ import type { ForwarderTable } from "../forwarders/forwarder-table.ts";
 
 export { ProfileError } from "./toml-check.ts";
 
-// `archive`: the folder a received order's mail moves to from `inbox`; none (the default) never moves mail.
-export type Mailbox = {
+// A mailbox read over IMAP. `archive`: the folder a received order's mail moves to from `inbox`; none
+// (the default) never moves mail.
+export type ImapMailbox = {
   name: string;
   imap: string;
   starttls: boolean;
@@ -33,7 +34,17 @@ export type Mailbox = {
   search: string[];
   inbox: string;
   archive: string | null;
+  through?: undefined;
 };
+
+// `through` of a mailbox read through the Gmail the user connected to their harness, by the session's
+// own Gmail tools (gmail-read.ts): no server, password or folder is named, and its mail is never moved.
+export const GMAIL_TOOLS = "gmail-tools";
+export type GmailMailbox = { name: string; through: typeof GMAIL_TOOLS; user: string };
+export type Mailbox = ImapMailbox | GmailMailbox;
+
+export const overImap = (m: Mailbox): m is ImapMailbox => m.through === undefined;
+export const throughGmail = (m: Mailbox): m is GmailMailbox => m.through === GMAIL_TOOLS;
 
 // What an add-on keeps in the profile (addon.ts): its own top-level tables, checked by `read`
 // alone, which gets them as written, by name, beside the profile's forwarder ids. `byForwarder`
@@ -98,6 +109,19 @@ function lookFile(look: string, dir: string): string {
   return own;
 }
 
+// A web address and nothing after it: hooks/stop.sh shows it to a later session, which would read
+// words there as the hook's own.
+const PAGE_ADDRESS = /^https:\/\/[\w.-]+(:\d+)?([/?#][\w.~%/?#=&:@+,-]*)?$/;
+
+function pageAddress(written: unknown): string {
+  const url = str(written, "dashboard.url");
+  if (!PAGE_ADDRESS.test(url)) {
+    fail("dashboard.url is the page's address alone, as the browser shows it: https://, and no spaces or quotes");
+  }
+
+  return url;
+}
+
 // [dashboard]: the address of the user's own page, or `artifact = false`, the user's no to one;
 // and the look the local page wears.
 function dashboard(written: unknown, dir: string): Pick<Profile, "dashboardUrl" | "dashboardOffer" | "dashboardLook"> {
@@ -116,7 +140,7 @@ function dashboard(written: unknown, dir: string): Pick<Profile, "dashboardUrl" 
   }
 
   return {
-    dashboardUrl: url === undefined ? null : str(url, "dashboard.url"),
+    dashboardUrl: url === undefined ? null : pageAddress(url),
     dashboardOffer: url === undefined && artifact === undefined,
     dashboardLook,
   };
@@ -242,10 +266,20 @@ export function parseProfile(
     top.mailboxes === undefined
       ? []
       : list(top.mailboxes, "mailboxes", (x, at): Mailbox => {
-          const t = table(x, at, ["name", "imap", "user", "password", "search"], ["starttls", "cert", "inbox", "archive"]);
+          const through = (x as Table | null)?.through;
+          const t =
+            through === undefined
+              ? table(x, at, ["name", "imap", "user", "password", "search"], ["starttls", "cert", "inbox", "archive"])
+              : table(x, at, ["name", "through", "user"]);
           const name = str(t.name, `${at}.name`);
           if (!MAILBOX_NAME.test(name)) {
             fail(`${at}.name must be lowercase letters, digits, - or _, got ${name}`);
+          }
+
+          if (through !== undefined) {
+            return through === GMAIL_TOOLS
+              ? { name, through, user: str(t.user, `${at}.user`) }
+              : fail(`${at}.through must be "${GMAIL_TOOLS}", got ${JSON.stringify(through)}`);
           }
 
           if (t.starttls !== undefined && typeof t.starttls !== "boolean") {

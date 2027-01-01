@@ -4,7 +4,7 @@
 import { join } from "node:path";
 import { PROFILE_ENV, SKILL_DIR } from "../core/dirs.ts";
 import { BUN_FLAGS } from "../core/launch.ts";
-import type { Profile } from "../core/profile.ts";
+import { overImap, type Profile } from "../core/profile.ts";
 
 // The script himalaya runs for a mailbox's password: the guarded read, by the mailbox's name.
 const PASSWORD_SCRIPT = join(SKILL_DIR, "scripts", "secret.ts");
@@ -18,6 +18,7 @@ export function himalayaConfig(p: Profile, onlyAt?: string): string {
   const at = onlyAt === undefined ? [] : ["/usr/bin/env", `${PROFILE_ENV}=${onlyAt}`];
 
   const accounts = p.mailboxes
+    .filter(overImap)
     .map((m) =>
       [
         `[accounts.${m.name}]`,

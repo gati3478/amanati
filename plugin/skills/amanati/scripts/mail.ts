@@ -1,6 +1,7 @@
 #!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // mail.ts — order and shipping mail across the profile's mailboxes, through the himalaya IMAP
-// client: read-only, save `archive`, which moves a received order's mail out of an inbox. himalaya's config is generated from the profile on every run
+// client, or for a mailbox read through the session's own Gmail tools through those (gmail-find.ts: a
+// run stops with the calls it needs, and is run again): read-only, save `archive`, which moves a received order's mail out of an inbox. himalaya's config is generated from the profile on every run
 // (profile.ts), and each password is a command it runs against the profile's password manager.
 //
 //   mail.ts find --since YYYY-MM-DD [--account NAME]   one JSON line per message, oldest first
@@ -29,6 +30,7 @@ import {
   bodyQueries,
   checkSince,
   daysBefore,
+  type Envelope,
   listAll,
   monthBack,
   monthStart,
@@ -48,7 +50,10 @@ import { recentOrderIds, type Dismissal, type LedgerEntry } from "./ledger/ledge
 import { readDismissals, readLedger } from "./ledger/ledger-store.ts";
 import { writePrivate } from "./core/cache.ts";
 import { CONFIG_FILE, MailboxSession, moveMessages, sessionsOn } from "./mail/mail-driver.ts";
-import { loadProfile, type Mailbox, type Profile } from "./core/profile.ts";
+import { type ImapMailbox, loadProfile, overImap, type Profile, throughGmail } from "./core/profile.ts";
+import { doneInGmail, findInGmail, mailInGmail } from "./mail/gmail-find.ts";
+import { Owed, sweepJobs } from "./mail/gmail-ask.ts";
+import { GMAIL_FOLDER } from "./mail/gmail-read.ts";
 import { himalayaConfig } from "./mail/himalaya-config.ts";
 import { headlessBrowser } from "./setup/checks.ts";
 import { install } from "./setup/machine.ts";
@@ -105,6 +110,19 @@ function safeWaitingRead(profile: Profile): UnfiledOrder[] | null {
   }
 }
 
+// The outcome of one mailbox's work, as Promise.allSettled gives it; a run that waits on the session stops whole.
+function settle<T>(work: () => T): PromiseSettledResult<T> {
+  try {
+    return { status: "fulfilled", value: work() };
+  } catch (reason) {
+    if (reason instanceof Owed) {
+      throw reason;
+    }
+
+    return { status: "rejected", reason };
+  }
+}
+
 const NO_MAILBOXES = "no mailbox is set up to search: `setup.ts add mailbox <address>` adds one, and an invoice PDF handed over needs none";
 
 async function find(profile: Profile, since: string, only: string | null, all: boolean, sender: string | null): Promise<void> {
@@ -129,22 +147,40 @@ async function find(profile: Profile, since: string, only: string | null, all: b
     die(only ? `no mailbox "${only}" in the profile` : NO_MAILBOXES);
   }
 
-  const searches = mailboxes.flatMap((m) => m.search.map((mailbox) => ({ account: m.name, mailbox })));
+  const viaImap = mailboxes.filter(overImap);
+  const viaGmail = mailboxes.filter(throughGmail);
+  const own = profile.mailboxes.map((m) => m.user);
+  const keepFrom = daysBefore(since, ORDER_MAIL_WINDOW_DAYS);
+  const isWanted = (e: Envelope): boolean => (sender === null ? subjectMatches(e.subject) : senderMatches(e, sender));
+
+  // Before any server is asked: while the session has calls to make, this run only names them.
+  const [knownIds, toldIds] = sender === null ? [[...known], told.filter((id) => !known.has(id))] : [[], []];
+  const inGmail = viaGmail.map((box) =>
+    settle(() => findInGmail(box, { since, known: knownIds, told: toldIds, wanted: isWanted, own, keepFrom })),
+  );
+
+  const searches = [
+    ...viaImap.flatMap((m) => m.search.map((mailbox) => ({ account: m.name, mailbox }))),
+    ...viaGmail.map((m) => ({ account: m.name, mailbox: GMAIL_FOLDER })),
+  ];
 
   // Each mailbox's session reads its password: one check that the manager answers, before them, and
   // each mailbox's item held against its login, which its own searches wait on.
-  await ensureSignedIn(profile.secrets);
-  const held = new Map(mailboxes.map((m) => [m.name, mailboxItem(profile.secrets, m)]));
+  if (viaImap.length) {
+    await ensureSignedIn(profile.secrets);
+  }
+
+  const held = new Map(viaImap.map((m) => [m.name, mailboxItem(profile.secrets, m)]));
   await using sessions = sessionsOn(
     writeConfig(profile),
-    mailboxes.map((m) => m.name),
+    viaImap.map((m) => m.name),
   );
 
   // Each search stands alone: a mailbox that fails (Bridge not running, an item that is not its
   // login) costs only its own messages.
   let cut = false;
-  const settled = await Promise.allSettled(
-    searches.map(async ({ account, mailbox }) => {
+  const fromServers = await Promise.allSettled(
+    searches.slice(0, searches.length - viaGmail.length).map(async ({ account, mailbox }) => {
       await held.get(account);
       const session = sessions.of(account);
       const listed = await listAll((page) => session.search(mailbox, window, page));
@@ -172,23 +208,40 @@ async function find(profile: Profile, since: string, only: string | null, all: b
         listed: listed.envelopes.length + listed.unread,
         // The window's own: a body search finds none it does not hold.
         unread: listed.unread,
-        envelopes: [
-          ...listed.envelopes.filter((e) => (sender === null ? subjectMatches(e.subject) : senderMatches(e, sender))),
-          ...byKnown.flatMap((l) => l.envelopes),
-        ],
+        envelopes: [...listed.envelopes.filter(isWanted), ...byKnown.flatMap((l) => l.envelopes)],
         byTold: byTold.flatMap((l) => l.envelopes),
       };
     }),
   );
+  const settled = [
+    ...fromServers,
+    ...inGmail.map((s, i) =>
+      s.status === "rejected" ? s : { ...s, value: { ...s.value, account: viaGmail[i]!.name, mailbox: GMAIL_FOLDER } },
+    ),
+  ];
+  const leftInGmail = inGmail.flatMap((s) => (s.status === "fulfilled" ? [s.value.later] : [])).reduce((a, b) => a + b, 0);
+  for (const [i, box] of viaGmail.entries()) {
+    const s = inGmail[i]!;
+    if (s.status === "fulfilled" && s.value.cut) {
+      console.error(
+        `mail: ${box.name}/${GMAIL_FOLDER} holds more mail since ${since} than one search lists, so the oldest is missing: search again with a later --since`,
+      );
+      cut = true;
+    }
+  }
 
   const batches = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
   const seen = merge([...batches, ...batches.map((b) => ({ ...b, envelopes: b.byTold, told: true }))]);
   const read = await readBodies(
-    profile.mailboxes.map((m) => m.user),
+    own,
     seen,
-    daysBefore(since, ORDER_MAIL_WINDOW_DAYS),
+    keepFrom,
     {
-      read: (m) => sessions.of(m.account).raw(m.mailbox, m.id),
+      // A body of Gmail's that was read is in the cache by now: one that is not there could not be.
+      read: (m) =>
+        viaGmail.some((box) => box.name === m.account)
+          ? Promise.reject(new ParcelError("Gmail did not give this message"))
+          : sessions.of(m.account).raw(m.mailbox, m.id),
       parse: parseBody,
     },
     process.env,
@@ -244,10 +297,11 @@ async function find(profile: Profile, since: string, only: string | null, all: b
     );
   }
 
-  if (read.later) {
-    const one = read.later === 1;
+  const later = read.later + leftInGmail;
+  if (later) {
+    const one = later === 1;
     console.error(
-      `mail: ${read.later} message${one ? "" : "s"} more hold${one ? "s" : ""} the number of an order waited on: the next search reads ${one ? "it" : "them"}`,
+      `mail: ${later} message${one ? "" : "s"} more hold${one ? "s" : ""} the number of an order waited on: the next search reads ${one ? "it" : "them"}`,
     );
   }
 
@@ -263,7 +317,7 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   const partial = [
     only && "one account searched",
     sender !== null && "one sender searched",
-    silent && "no folder listed a message: check that himalaya reads the query (doctor.ts)",
+    silent && (viaImap.length ? "no folder listed a message: check that himalaya reads the query (doctor.ts)" : "Gmail listed no message"),
     since > monthBack(new Date()) && "--since is less than a month back",
     cut && "a listing was cut",
     failed.length && "a search failed",
@@ -273,12 +327,15 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   if (partial.length) {
     console.error(`mail: not stored for status: ${partial.join(", ")}`);
   } else {
-    const at = new Date();
+    // Gmail's part is of the moment its first call was asked for, over how many runs it took.
+    const at = new Date(Math.min(Date.now(), ...inGmail.flatMap((s) => (s.status === "fulfilled" ? [s.value.asOf] : []))));
     updateWaiting(profile.ledgerPath, (held) => ({
       at: at.toISOString(),
       unfiled: waitingOrders(held.unfiled.filter(open), unfiled, monthStart(at)),
     }));
   }
+
+  viaGmail.forEach(doneInGmail);
 
   for (const { search, reason } of failed) {
     if (!(reason instanceof ParcelError)) {
@@ -293,13 +350,29 @@ async function find(profile: Profile, since: string, only: string | null, all: b
   }
 }
 
-async function eml(profile: Profile, account: string, mailbox: string, id: string, path: string): Promise<void> {
-  await ensureMailboxes(
-    profile.secrets,
-    profile.mailboxes.filter((m) => m.name === account),
-  );
+// One message as an email file, and its PDFs; from Gmail, which gives a file a call, the first of them alone.
+async function message(
+  profile: Profile,
+  account: string,
+  mailbox: string,
+  id: string,
+  withPdf: boolean,
+): Promise<{ raw: Uint8Array; pdf: Uint8Array | null; pdfs: number; names: string[] }> {
+  const box = profile.mailboxes.find((m) => m.name === account);
+  if (box && throughGmail(box)) {
+    const mail = mailInGmail(box, id, withPdf);
+    return { ...mail, pdfs: mail.names.length };
+  }
+
+  await ensureMailboxes(profile.secrets, box ? [box] : []);
   await using mail = new MailboxSession(writeConfig(profile), account);
   const raw = await mail.raw(mailbox, id);
+  const attached = withPdf ? pdfAttachments(raw) : [];
+  return { raw, pdf: attached[0] ?? null, pdfs: attached.length, names: [] };
+}
+
+async function eml(profile: Profile, account: string, mailbox: string, id: string, path: string): Promise<void> {
+  const { raw } = await message(profile, account, mailbox, id, false);
   writeOwnerOnly(path, raw);
   console.log(`${path} ${raw.length} bytes`);
 }
@@ -311,16 +384,10 @@ async function invoice(profile: Profile, account: string, mailbox: string, id: s
     die(`pdftotext is not installed (${install("pdftotext")})`);
   }
 
-  await ensureMailboxes(
-    profile.secrets,
-    profile.mailboxes.filter((m) => m.name === account),
-  );
-  await using mail = new MailboxSession(writeConfig(profile), account);
-  const raw = await mail.raw(mailbox, id);
+  const { raw, pdf: attached, pdfs, names } = await message(profile, account, mailbox, id, true);
   const base = join(dir, `${account}-${id}`.replace(/[^\w.-]/g, "_"));
-  const attached = pdfAttachments(raw);
-  if (attached.length) {
-    writeOwnerOnly(`${base}.pdf`, attached[0]!);
+  if (attached) {
+    writeOwnerOnly(`${base}.pdf`, attached);
   } else {
     writeOwnerOnly(`${base}.eml`, raw);
     await pdf(profile, `${base}.eml`, `${base}.pdf`, true);
@@ -336,15 +403,20 @@ async function invoice(profile: Profile, account: string, mailbox: string, id: s
     console.error("mail: the PDF holds no text, as a scan does: read the PDF itself");
   }
 
-  console.log(`${base}.pdf${attached.length > 1 ? ` (the first of ${attached.length} PDFs attached)` : ""}`);
+  const named = names.length ? `: ${names.join(", ")}` : "";
+  console.log(`${base}.pdf${pdfs > 1 ? ` (the first of ${pdfs} PDFs attached${named})` : ""}`);
   console.log(`${base}.txt`);
 }
 
 // Archiving is the user's opt-in, per mailbox: only one the profile gives an `archive` folder.
-function archivable(profile: Profile, account: string): Mailbox & { archive: string } {
+function archivable(profile: Profile, account: string): ImapMailbox & { archive: string } {
   const mailbox = profile.mailboxes.find((m) => m.name === account);
   if (!mailbox) {
     die(`no mailbox "${account}" in the profile`);
+  }
+
+  if (throughGmail(mailbox)) {
+    die(`mailbox "${account}" is read through the session's own Gmail tools: its mail is never moved, and the user archives it in Gmail`);
   }
 
   if (mailbox.archive === null) {
@@ -358,10 +430,7 @@ function archivable(profile: Profile, account: string): Mailbox & { archive: str
 
 async function inbox(profile: Profile, account: string, query: string): Promise<void> {
   const mailbox = archivable(profile, account);
-  await ensureMailboxes(
-    profile.secrets,
-    profile.mailboxes.filter((m) => m.name === account),
-  );
+  await ensureMailboxes(profile.secrets, [mailbox]);
   await using mail = new MailboxSession(writeConfig(profile), account);
   const { envelopes, unread } = await mail.search(mailbox.inbox, query, 1);
   for (const e of envelopes) {
@@ -380,10 +449,7 @@ async function archive(profile: Profile, account: string, ids: string): Promise<
     die(`archive takes the inbox's message ids as inbox prints them, comma-separated; got ${ids}`);
   }
 
-  await ensureMailboxes(
-    profile.secrets,
-    profile.mailboxes.filter((m) => m.name === account),
-  );
+  await ensureMailboxes(profile.secrets, [mailbox]);
   const { count, left } = await moveMessages(writeConfig(profile), account, mailbox.inbox, mailbox.archive, list);
   const inbox = `${account}/${mailbox.inbox}`;
   if (count) {
@@ -430,6 +496,7 @@ async function pdf(profile: Profile, emlPath: string, pdfPath: string, quiet = f
 async function main(): Promise<void> {
   const { cmd, pos, flags, opts } = parseArgs(USAGE, process.argv.slice(2), import.meta.path);
   const profile = await loadProfile(process.env);
+  sweepJobs();
 
   if (cmd === "find") {
     await find(profile, opts.get("--since")!, opts.get("--account") ?? null, flags.has("--all"), opts.get("--from") ?? null);

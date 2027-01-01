@@ -14,7 +14,7 @@ import { PASS_CLI, tokenEnv } from "../../plugin/skills/amanati/scripts/managers
 import { FORWARDER_TABLES } from "../../plugin/skills/amanati/scripts/forwarders/forwarders.ts";
 import { SITES } from "../../plugin/skills/amanati/scripts/amazon/amazon-pages.ts";
 import { run } from "../../plugin/skills/amanati/scripts/core/proc.ts";
-import { loadProfile, type Profile } from "../../plugin/skills/amanati/scripts/core/profile.ts";
+import { loadProfile, overImap, type Profile } from "../../plugin/skills/amanati/scripts/core/profile.ts";
 import { ensureSignedIn } from "../../plugin/skills/amanati/scripts/managers/secrets.ts";
 
 type Item = { ref: string; purpose: Purpose; sites: string[]; mailboxLogin: string | null };
@@ -30,7 +30,7 @@ function itemsOf(profile: Profile): Item[] {
   const amazon: Item[] = profile.amazon
     ? [{ ref: profile.amazon.login, purpose: "amazon", sites: Object.keys(SITES), mailboxLogin: null }]
     : [];
-  const mail = profile.mailboxes.map((m): Item => ({ ref: m.password, purpose: "mail", sites: [], mailboxLogin: m.user }));
+  const mail = profile.mailboxes.filter(overImap).map((m): Item => ({ ref: m.password, purpose: "mail", sites: [], mailboxLogin: m.user }));
 
   return [...forwarders, ...amazon, ...mail];
 }

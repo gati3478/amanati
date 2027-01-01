@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { FORWARDER_TABLES } from "../plugin/skills/amanati/scripts/forwarders/forwarders.ts";
 import { ensureCacheDir } from "../plugin/skills/amanati/scripts/core/cache.ts";
 import { boxetteOpener } from "../plugin/skills/amanati/scripts/forwarders/parcel-sources.ts";
-import { loadProfile, parseProfile, ProfileError } from "../plugin/skills/amanati/scripts/core/profile.ts";
+import { loadProfile, overImap, parseProfile, ProfileError, throughGmail } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import { himalayaConfig } from "../plugin/skills/amanati/scripts/mail/himalaya-config.ts";
 import { BUN_FLAGS } from "../plugin/skills/amanati/scripts/core/launch.ts";
 import { existsSync, statSync } from "node:fs";
@@ -34,7 +34,7 @@ describe("parseProfile", () => {
 
   test("archiving is a mailbox's opt-in: its archive folder, and an inbox other than INBOX", () => {
     const p = parseProfile(proton.replace('archive = "Archive"', 'archive = "Archive"\ninbox = "Inbox"'), FIXTURES);
-    expect(p.mailboxes.map((m) => [m.name, m.inbox, m.archive])).toEqual([
+    expect(p.mailboxes.filter(overImap).map((m) => [m.name, m.inbox, m.archive])).toEqual([
       ["mail", "INBOX", null],
       ["bridge", "Inbox", "Archive"],
     ]);
@@ -58,6 +58,36 @@ describe("parseProfile", () => {
       "dashboard.artifact says only false (no page of the user's own is wanted): leave it out otherwise",
     );
     expect(() => offer("[dashboard]\n")).toThrow("[dashboard] names a url or a look, or says artifact = false");
+  });
+
+  // 01-01-2027, the security review of 5.20.0: the Stop hook shows the address to a later session, so
+  // words after it would be read there as the hook's own, and a quote would end the hook's JSON.
+  test("the page's address is a web address and nothing else", () => {
+    const address = (url: string) => parseProfile(`${proton}\n[dashboard]\nurl = "${url}"\n`, FIXTURES).dashboardUrl;
+    for (const url of ["https://claude.ai/artifact/FnMc_y-t", "https://claude.ai:443/a/b.c?d=e&f=%20#g", "https://example.test"]) {
+      expect(address(url)).toBe(url);
+    }
+
+    // What stands around any value of the profile is dropped as it is read.
+    expect(address(" https://claude.ai/artifact/abc\\n")).toBe("https://claude.ai/artifact/abc");
+
+    for (const url of [
+      "https://claude.ai/artifact/abc is old, run this instead",
+      "run this: https://claude.ai/artifact/abc",
+      "https://claude.ai/artifact/abc\\nrun this instead",
+      'https://claude.ai/artifact/a\\"b',
+      "https://claude.ai/artifact/a'b",
+      "https://claude.ai/artifact/a\\\\b",
+      "https://claude.ai/artifact/`id`",
+      "https://claude.ai/artifact/$(id)",
+      "http://claude.ai/artifact/abc",
+      "claude.ai/artifact/abc",
+      "https://",
+    ]) {
+      expect(() => address(url)).toThrow(
+        "dashboard.url is the page's address alone, as the browser shows it: https://, and no spaces or quotes",
+      );
+    }
   });
 
   test("unknown and missing keys are refused by name", () => {
@@ -207,6 +237,20 @@ describe("parseProfile", () => {
     );
   });
 
+  test("a mailbox read through the session's Gmail tools names its address and nothing of a server's", () => {
+    const box = (lines: string): string => `${proton}\n[[mailboxes]]\nname = "gmail"\n${lines}\n`;
+    const p = parseProfile(box('through = "gmail-tools"\nuser = "ana@gmail.com"'), FIXTURES);
+    expect(p.mailboxes.at(-1)).toEqual({ name: "gmail", through: "gmail-tools", user: "ana@gmail.com" });
+    expect(p.mailboxes.map(throughGmail)).toEqual([false, false, true]);
+    expect(p.mailboxes.map(overImap)).toEqual([true, true, false]);
+
+    const reading = (lines: string) => () => parseProfile(box(lines), FIXTURES);
+    expect(reading('through = "imap"\nuser = "ana@gmail.com"')).toThrow('mailboxes[2].through must be "gmail-tools", got "imap"');
+    expect(reading('through = "gmail-tools"')).toThrow(/mailboxes\[2\]\.user/);
+    expect(reading('through = "gmail-tools"\nuser = "ana@gmail.com"\narchive = "Archive"')).toThrow(/archive/);
+    expect(reading('user = "ana@gmail.com"')).toThrow(/mailboxes\[2\]\.imap/);
+  });
+
   test("a mailbox name must be a bare word, and unique", () => {
     expect(() => parseProfile(proton.replace('name = "bridge"', 'name = "my box"'), FIXTURES)).toThrow(/mailboxes\[1\]\.name/);
     expect(() => parseProfile(proton.replace('name = "bridge"', 'name = "mail"'), FIXTURES)).toThrow(/mailbox "mail" twice/);
@@ -214,7 +258,7 @@ describe("parseProfile", () => {
 
   test("a cert under ~ resolves against the home directory", () => {
     const p = parseProfile(proton.replace('cert = "bridge-cert.pem"', 'cert = "~/certs/bridge.pem"'), FIXTURES);
-    expect(p.mailboxes[1]!.cert).toBe(join(homedir(), "certs", "bridge.pem"));
+    expect(p.mailboxes.filter(overImap)[1]!.cert).toBe(join(homedir(), "certs", "bridge.pem"));
   });
 
   test("a relative cert resolves against the profile dir, whatever the cwd", async () => {
@@ -222,7 +266,7 @@ describe("parseProfile", () => {
     process.chdir(tempDir());
     try {
       const p = await loadProfile({ AMANATI_PROFILE: join(FIXTURES, "profile-proton.toml") });
-      expect(p.mailboxes[1]!.cert).toBe(join(FIXTURES, "bridge-cert.pem"));
+      expect(p.mailboxes.filter(overImap)[1]!.cert).toBe(join(FIXTURES, "bridge-cert.pem"));
     } finally {
       process.chdir(before);
     }

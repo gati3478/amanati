@@ -1,6 +1,6 @@
 # Architecture
 
-Amanati is a skill: prose an agent reads, and scripts it runs. The agent never works out a declared price, calls a forwarder's site or reads a password itself. A script does each, and prints what the agent tells the user. Bun runs the scripts, with no runtime dependency; the two hooks are plain shell. The plugin a harness installs is `plugin/`; the tests and these docs sit beside it, at the repository's top. A path below without a folder of the repository's top is the skill's, under `plugin/skills/amanati/`.
+Amanati is a skill: prose an agent reads, and scripts it runs. The agent never works out a declared price, calls a forwarder's site or reads a password itself. A script does each, and prints what the agent tells the user. Bun runs the scripts, with no runtime dependency; each hook starts as plain shell. The plugin a harness installs is `plugin/`; the tests and these docs sit beside it, at the repository's top. A path below without a folder of the repository's top is the skill's, under `plugin/skills/amanati/`.
 
 ## The shape
 
@@ -40,6 +40,8 @@ The scripts sit in folders by feature: `scripts/core/`, `scripts/ledger/`, `scri
 Each forwarder the profile configures is a `ParcelSource` (`scripts/core/parcel.ts`, opened in `scripts/forwarders/parcel-sources.ts`): its live parcels as `ParcelView`s in shared stages, and its customs line. `status.ts` reads every source and the ledger live, with the mail and each add-on's part as last stored (`--all` reads those live too), and prints what needs the user, most urgent first.
 
 From the same reads, `scripts/dashboard/dashboard-write.ts`, the one writer, leaves two files in the cache: `dashboard.json`, the datasets, and `dashboard.html`, a page that draws them with no server. Once they exist, every write that took the user's yes refreshes them, unasked. Under Claude Code a Stop hook (`plugin/hooks/stop.sh`) holds the turn once, so the agent hands the new data to the user's own claude.ai page.
+
+Mail comes over IMAP or through the session's Gmail tools, which no script can call: `mail.ts` stops with the calls it needs, a hook (`plugin/hooks/gmail.sh`) keeps each answer, and the next run goes on.
 
 ## The plug points
 

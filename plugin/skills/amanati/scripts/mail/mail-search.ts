@@ -87,14 +87,10 @@ export function windowQuery(since: string): string {
 // more than fit). Seen 25-12-2026.
 const QUERY_MAX = 1024;
 
-// A body naming an order already filed, or one status waits on: a follow-up on a known order is
-// found whatever its subject says. An id is one token, which a word-matching server and a
-// substring-matching one find alike. Terms side by side are all required; `and` is no operator
-// there, only a word. As many queries as the ids need, none when no id is left to ask for.
-export function bodyQueries(since: string, orderIds: string[]): string[] {
-  const query = (ids: string[]): string => `${windowQuery(since)} (${ids.map((id) => `body:"${id}"`).join(" or ")})`;
+// `ids` in as few groups as `query` can hold: one longer than QUERY_MAX starts another.
+export function grouped(ids: string[], query: (group: string[]) => string): string[][] {
   const groups: string[][] = [];
-  for (const id of orderIds.filter(isSearchable)) {
+  for (const id of ids) {
     const last = groups.at(-1);
     if (last && query([...last, id]).length <= QUERY_MAX) {
       last.push(id);
@@ -103,7 +99,16 @@ export function bodyQueries(since: string, orderIds: string[]): string[] {
     }
   }
 
-  return groups.map(query);
+  return groups;
+}
+
+// A body naming an order already filed, or one status waits on: a follow-up on a known order is
+// found whatever its subject says. An id is one token, which a word-matching server and a
+// substring-matching one find alike. Terms side by side are all required; `and` is no operator
+// there, only a word. As many queries as the ids need, none when no id is left to ask for.
+export function bodyQueries(since: string, orderIds: string[]): string[] {
+  const query = (ids: string[]): string => `${windowQuery(since)} (${ids.map((id) => `body:"${id}"`).join(" or ")})`;
+  return grouped(orderIds.filter(isSearchable), query).map(query);
 }
 
 // A listing read to its end, newest first: a page shorter than `pageSize` is the last. Mail that

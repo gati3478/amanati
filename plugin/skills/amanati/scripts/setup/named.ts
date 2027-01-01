@@ -19,6 +19,9 @@ import { forwardersStep } from "./forwarders-step.ts";
 import { refuseShared, whichForwarder } from "./login-step.ts";
 import type { ForwarderTable } from "../forwarders/forwarder-table.ts";
 import { wanted, archiveOf, foldersOf, addMailbox } from "./mailbox-step.ts";
+import { GMAIL } from "./gmail-step.ts";
+import { commandLine } from "../mail/gmail-ask.ts";
+import { overImap } from "../core/profile.ts";
 import { AMAZON_LOGIN, amazonLogin, BROWSER, browserPick, amazonStep } from "./amazon-step.ts";
 import { addonStep } from "./addon-step.ts";
 
@@ -40,7 +43,11 @@ function shown(d: Draft): string[] {
     ...p.forwarders.map(
       (f) => `forwarder ${f.id}: ${f.name}${raw.forwarders?.[f.id]?.login ? `, login ${raw.forwarders[f.id]!.login}` : ""}`,
     ),
-    ...p.mailboxes.map((m) => `mailbox ${m.name}: ${m.imap}, searches ${m.search.join(", ")}, archives ${m.archive ?? "nothing"}`),
+    ...p.mailboxes.map((m) =>
+      overImap(m)
+        ? `mailbox ${m.name}: ${m.imap}, searches ${m.search.join(", ")}, archives ${m.archive ?? "nothing"}`
+        : `mailbox ${m.name}: through the session's own Gmail tools, archives nothing`,
+    ),
     `amazon: ${p.amazon ? `login ${p.amazon.login}` : "none"}`,
     ...d.addons.filter((a) => a.setup.done(p)).map((a) => `${a.id}: set`),
     `dashboard: ${p.dashboardUrl ?? `the local page; a page of the user's own ${own}`}`,
@@ -83,7 +90,7 @@ const settable = (d: Draft): string[] => [
   ...d.profile!.forwarders.flatMap((f) =>
     ["login", ...(d.registry[f.id]?.questions ?? []).map((q) => q.key)].map((key) => `forwarders.${f.id}.${key}`),
   ),
-  ...d.profile!.mailboxes.map((m) => archiveKey(m.name)),
+  ...d.profile!.mailboxes.filter(overImap).map((m) => archiveKey(m.name)),
   ...addonKeys(d),
 ];
 
@@ -105,6 +112,12 @@ const FORWARDERS = "forwarders.";
 async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boolean> {
   const answers = settable(d);
   const box = d.profile!.mailboxes.find((m) => key === archiveKey(m.name));
+  if (box && !overImap(box)) {
+    throw new ParcelError(
+      `mailbox ${box.name} is read through the session's own Gmail tools, so its mail is never moved: \`setup.ts remove mailbox ${box.name}\`, then \`setup.ts add mailbox ${box.user} --gmail n --archive y\`, reads it over IMAP`,
+    );
+  }
+
   if (box) {
     await setArchive(io, d, box.name, value);
     return true;
@@ -300,7 +313,8 @@ async function adding(
       throw new ParcelError(`${name ?? "that"} is not an email address`);
     }
 
-    return { takes: [INSTALL, "login", "imap", "archive"], step: (io) => addMailbox(io, d, name, parts.domain) };
+    const again = ["setup.ts", "add", "mailbox", name, ...[...flags].flatMap(([key, value]) => (key === GMAIL ? [] : [`--${key}`, value]))];
+    return { takes: [GMAIL, INSTALL, "login", "imap", "archive"], step: (io) => addMailbox(io, d, name, parts.domain, commandLine(again)) };
   }
 
   if (kind === "amazon") {

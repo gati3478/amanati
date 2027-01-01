@@ -10,7 +10,7 @@ import { ensureCacheDir } from "../core/cache.ts";
 import { himalayaConfig } from "../mail/himalaya-config.ts";
 import { answerLimitMs, himalaya } from "../mail/mail-driver.ts";
 import { run } from "../core/proc.ts";
-import type { Profile } from "../core/profile.ts";
+import { overImap, type Mailbox, type Profile } from "../core/profile.ts";
 import { append, table, type Value } from "../core/profile-text.ts";
 import { ensureMailboxes } from "../managers/secrets.ts";
 import type { Io } from "./setup-io.ts";
@@ -35,6 +35,8 @@ import {
 } from "./setup-mail.ts";
 import { type Draft, YES, YES_OR_NO, parse, said, save, takesTable } from "./draft.ts";
 import { installWithBrowser } from "./install-step.ts";
+import { refuseTwin, throughSession } from "./gmail-step.ts";
+import { isGmail } from "../mail/gmail-read.ts";
 import { foundLogin, loginOf } from "./login-step.ts";
 
 const BRIDGE_CERT = "bridge-cert.pem";
@@ -65,7 +67,7 @@ async function bridgeCert(d: Draft): Promise<string | null> {
   }
 
   const path = certPath(d);
-  const user = d.profile!.mailboxes.find((m) => m.cert === path);
+  const user = d.profile!.mailboxes.filter(overImap).find((m) => m.cert === path);
   if (!user || !existsSync(path)) {
     return pem.out;
   }
@@ -233,25 +235,32 @@ const CANNOT_TELL = /\[(UNAVAILABLE|INUSE|LIMIT)\]|too many/i;
 const refusedPassword = ({ message }: ParcelError): boolean => message.includes(SIGN_IN_REFUSED) && !CANNOT_TELL.test(message);
 
 // The mailbox of the profile that is the login `server` names, in any case of it.
-const twinOf = (d: Draft, server: Server): string | undefined =>
-  d.profile!.mailboxes.find((m) => serverAt(m.imap) === serverAt(server.imap) && m.user.toLowerCase() === server.user.toLowerCase())?.name;
+const twinOf = (d: Draft, server: Server): Mailbox | undefined =>
+  d
+    .profile!.mailboxes.filter(overImap)
+    .find((m) => serverAt(m.imap) === serverAt(server.imap) && m.user.toLowerCase() === server.user.toLowerCase());
+
+// Where a domain of Google Workspace sends its mail.
+const GOOGLES_MX = /(^|\.)(google|googlemail)\.com$/;
 
 // One mailbox, from its address: its server, the programs it runs, its password (found at its
 // provider's app-password page or its server, else the item --login names), its folders, an
-// envelope from each as proof, then its table. False when it was left out.
-export async function addMailbox(io: Io, d: Draft, address: string, domain: string): Promise<boolean> {
+// envelope from each as proof, then its table. False when it was left out. One whose Gmail the
+// session itself reaches needs none of these (gmail-step.ts). `command`: this command as it was
+// given, but for its --gmail.
+export async function addMailbox(io: Io, d: Draft, address: string, domain: string, command: string): Promise<boolean> {
   takesTable(d, "mailboxes", "[[mailboxes]]");
+  const googles = async (): Promise<boolean> => isGmail(domain) || GOOGLES_MX.test((await mxOf(d, domain)) ?? "");
+  if (await throughSession(io, d, { address, domain, command }, googles)) {
+    return true;
+  }
+
   const server = await serverFor(io, d, address, domain);
   if (!server) {
     throw new ParcelError(`--imap ${JSON.stringify(io.given("imap"))} is no server as host:port, such as imap.example.com:993`);
   }
 
-  const twin = twinOf(d, server);
-  if (twin) {
-    throw new ParcelError(
-      `${address} is in the profile, as mailbox ${twin}: \`setup.ts set mailboxes.${twin}.archive y\` has its received mail archived, \`setup.ts remove mailbox ${twin}\` takes it out`,
-    );
-  }
+  refuseTwin(address, twinOf(d, server));
 
   // Before anything is asked: a Bridge that is not running can refuse the mailbox outright.
   const bridge = server.imap === BRIDGE.imap;
@@ -294,7 +303,7 @@ export async function addMailbox(io: Io, d: Draft, address: string, domain: stri
       throw e instanceof ParcelError && refusedPassword(e) ? new ParcelError(`${e.message}. ${wrongPassword(takes)}`) : e;
     });
     const candidate = parse(d, append(d.text, box(listed.search, null)));
-    return said(io, await mailbox(config, candidate.mailboxes.at(-1)!, candidate.secrets)) ? listed : null;
+    return said(io, await mailbox(config, candidate.mailboxes.filter(overImap).at(-1)!, candidate.secrets)) ? listed : null;
   });
   if (!folders) {
     return false;

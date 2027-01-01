@@ -510,3 +510,32 @@ describe("a parcel another carrier took over under a new code", () => {
     expect(t.launches()).toBe(2);
   });
 });
+
+// A mailbox only the session can read: status starts no search of it, and says what does.
+test("--all with a mailbox read through the session's Gmail tools names the search to run, unless one was stored within the hour", async () => {
+  const t = await setup([]);
+  const profile = join(t.dir, "profile.toml");
+  writeFileSync(
+    profile,
+    `${readFileSync(profile, "utf8")}\n[[mailboxes]]\nname = "gmail"\nthrough = "gmail-tools"\nuser = "ana@gmail.com"\n`,
+  );
+  const told = await t.run(["--all"]);
+  expect(told.code).toBe(0);
+  const since = /mail\.ts find --since (\d{4}-\d\d-\d\d)/.exec(told.err)?.[1];
+  expect(told.err).toBe(
+    `status: mail is not searched here, since mailbox gmail is read through the session's own Gmail tools: run \`mail.ts find --since ${since}\` until it asks for no more calls, then \`status.ts\`, which shows what it found\n`,
+  );
+  expect(told.err).not.toContain("ana@gmail.com");
+  expect((await t.run([])).err).toBe("");
+
+  const MINUTE = 60_000;
+  const searched = async (minutesAgo: number): Promise<string> => {
+    writeFileSync(
+      join(dirname(ledgerFile(t.dir)), "waiting.json"),
+      JSON.stringify({ at: new Date(Date.now() - minutesAgo * MINUTE).toISOString(), unfiled: [] }),
+    );
+    return (await t.run(["--all"])).err;
+  };
+  expect(await searched(50)).toBe("");
+  expect(await searched(70)).toBe(told.err);
+});

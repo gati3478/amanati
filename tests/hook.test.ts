@@ -15,6 +15,10 @@ const SCRIPT = join(ROOT, "hooks", "session-start.sh");
 const STOP = join(ROOT, "hooks", "stop.sh");
 
 const NO_PROGRAMS = "/nonexistent";
+const GMAIL = {
+  matcher: "mcp__.*__(search_threads|get_thread|get_message|download_gmail_attachment)",
+  hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/gmail.sh"' }],
+};
 
 // A PATH holding bun and nothing else: the hook may lean on no other program.
 function onlyBun(): string {
@@ -46,6 +50,8 @@ describe("the session-start hook", () => {
     expect(hooks).toEqual({
       SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"' }] }],
       PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/yes-gate.sh" claude' }] }],
+      PostToolUse: [GMAIL],
+      PostToolUseFailure: [GMAIL],
       Stop: [{ hooks: [{ type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh"' }] }],
     });
     expect(existsSync(SCRIPT)).toBe(true);

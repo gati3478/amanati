@@ -13,6 +13,7 @@ import {
   amazon,
   browser,
   forwarder,
+  gmailMailbox,
   installed,
   mailbox,
   mailConfig,
@@ -28,7 +29,7 @@ import {
 } from "./setup/checks.ts";
 import { parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { sourcesFor } from "./forwarders/parcel-sources.ts";
-import { loadProfile, ProfileError, type Profile } from "./core/profile.ts";
+import { loadProfile, overImap, ProfileError, type Profile } from "./core/profile.ts";
 
 const USAGE: Record<string, Shape> = { doctor: { args: [], flags: [] } };
 const ADD_FORWARDER = "`setup.ts add forwarder`";
@@ -99,9 +100,11 @@ async function main(): Promise<void> {
     const forwarders = Promise.all(sources.map(({ name, source }) => (signedIn ? forwarder(name, source) : notChecked(name, NO_MANAGER))));
 
     const mailWhy = !signedIn ? NO_MANAGER : installed("himalaya") ? null : "himalaya is not installed";
-    const config = mailWhy || !profile.mailboxes.length ? "" : mailConfig(profile);
+    const config = mailWhy || !profile.mailboxes.some(overImap) ? "" : mailConfig(profile);
     const mailboxes = Promise.all(
-      profile.mailboxes.map((m) => (mailWhy ? notChecked(m.name, mailWhy) : mailbox(config, m, profile.secrets))),
+      profile.mailboxes.map((m) =>
+        !overImap(m) ? gmailMailbox(m) : mailWhy ? notChecked(m.name, mailWhy) : mailbox(config, m, profile.secrets),
+      ),
     );
 
     const answers = web?.state === "ok";

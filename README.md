@@ -33,7 +33,7 @@ In daily use on macOS. On Linux it ran in a Debian 13 container on stand-in forw
 | [Bun](https://bun.com) (built on 1.4) | always: it runs the scripts | `curl -fsSL https://bun.com/install \| bash` | the same, once `curl` and `unzip` are installed (apt, dnf, pacman) |
 | `git` | to install: Claude Code's marketplace clones the repository | `xcode-select --install`; untested on a new Mac | `git` (apt, dnf, pacman) |
 | A password manager's CLI | always: every sign-in is read from it | `brew install proton-pass-cli`, `1password-cli` or `bitwarden-cli` | Proton's installer, 1Password's package, or Bitwarden's release binary |
-| [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox: it reads mail over IMAP | `brew install himalaya` | its release binary, into `~/.local/bin` |
+| [himalaya](https://github.com/pimalaya/himalaya) 3 or later | with a mailbox read over IMAP | `brew install himalaya` | its release binary, into `~/.local/bin` |
 | `pdftotext` | with a mailbox: it reads an invoice PDF | `brew install poppler` | `poppler-utils` (apt, dnf), `poppler` (pacman) |
 | Chrome, Brave, Edge or Chromium | with a mailbox, or for Amazon and Etsy | with none of the four, setup installs Google Chrome through Homebrew on one yes | `chromium` (apt, dnf, pacman), which setup names to paste for a mailbox |
 | `secret-tool` | Linux, for an access token: the keyring | not needed (Keychain) | `libsecret-tools` (apt), `libsecret` (dnf, pacman) |
@@ -66,6 +66,8 @@ Not supported: **Dashlane**, whose CLI reads unattended only with device keys th
 <summary><b>Mail</b></summary>
 
 Mail is optional: hand over the invoice PDF and no mailbox is needed. With one, it finds an order's mail itself, over IMAP with an app password kept in your password manager. Setup links the page that makes one.
+
+**Gmail already connected to Claude?** Under Claude Code, if your claude.ai account has the Gmail connector, setup finds it and offers it: no app password, and no himalaya to install. Claude then reads order mail only during a session, and its calls count toward your plan's usage: dozens in the first search, a few in each one after. What it reads for a search goes to the scripts, which keep the senders, subjects and order numbers and not the text; an invoice, or an answer too long to show, also stays in Claude Code's own folder for that session. It never archives an arrived order's mail, which IMAP can. Seen with two Gmail accounts on 02-01-2027.
 
 - **Gmail, iCloud, Proton Mail:** in use; Proton's through Proton Mail Bridge, on a paid plan.
 - **Yahoo, Fastmail:** their app-password pages linked, untested.

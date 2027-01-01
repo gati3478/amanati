@@ -4,7 +4,7 @@
 import { ParcelError } from "../core/errors.ts";
 import { emailText } from "./eml.ts";
 import { PassLocked } from "./mail-driver.ts";
-import { cacheKey, readIdCache, writeIdCache } from "./mail-ids.ts";
+import { cacheKey, type IdCache, readIdCache, writeIdCache } from "./mail-ids.ts";
 import { orderIdsIn, orderIdsInBody, senderHost, type Found } from "./mail-orders.ts";
 import type { Seen } from "./mail-search.ts";
 
@@ -17,6 +17,37 @@ export const TOLD_READS_A_RUN = 40;
 export type BodyIo = { read: (m: Found) => Promise<Uint8Array>; parse: (raw: Uint8Array, from: string) => string[] };
 
 export const parseBody = (raw: Uint8Array, from: string): string[] => orderIdsInBody(emailText(raw), senderHost(from));
+
+// The messages of `seen` whose body is still to be read, and those left for a later run; of each one the
+// cache holds, its ids. A message whose subject names an order, or that the user sent, is not read. Of
+// the messages only a mail's number found (`told`) the newest `toldReads` are read.
+export function unreadBodies(
+  ownAddresses: string[],
+  seen: Seen[],
+  cache: IdCache,
+  toldReads = TOLD_READS_A_RUN,
+): { known: Map<Found, string[]>; toRead: Seen[]; later: Seen[] } {
+  const own = new Set(ownAddresses.map((a) => a.trim().toLowerCase()));
+  const known = new Map<Found, string[]>();
+  const unread: Seen[] = [];
+  for (const s of seen) {
+    if (orderIdsIn(s.message.subject).length || own.has(s.message.from.trim().toLowerCase())) {
+      continue;
+    }
+
+    const hit = s.messageId ? cache.get(cacheKey(s.message.account, s.messageId)) : undefined;
+    if (hit) {
+      known.set(s.message, hit.ids);
+    } else {
+      unread.push(s);
+    }
+  }
+
+  // `seen` runs oldest first.
+  const told = unread.filter((s) => s.told);
+  const later = new Set(told.slice(0, Math.max(0, told.length - toldReads)));
+  return { known, toRead: unread.filter((s) => !later.has(s)), later: [...later] };
+}
 
 // Fills `bodyOrders` of each message whose subject names no order and whose sender is not the user:
 // from the cache by Message-ID, else by reading the body once (a message without a Message-ID is
@@ -35,28 +66,9 @@ export async function readBodies(
   io: BodyIo,
   env: Env,
 ): Promise<{ found: Found[]; unreadable: Map<string, number>; later: number; locked: boolean; cacheUnwritten: boolean }> {
-  const own = new Set(ownAddresses.map((a) => a.trim().toLowerCase()));
   const cache = readIdCache(env);
-  const bodies = new Map<Found, string[]>();
   const unreadable = new Map<string, number>();
-  const unread: Seen[] = [];
-
-  for (const s of seen) {
-    if (orderIdsIn(s.message.subject).length || own.has(s.message.from.trim().toLowerCase())) {
-      continue;
-    }
-
-    const hit = s.messageId ? cache.get(cacheKey(s.message.account, s.messageId)) : undefined;
-    if (hit) {
-      bodies.set(s.message, hit.ids);
-    } else {
-      unread.push(s);
-    }
-  }
-
-  // `seen` runs oldest first.
-  const later = new Set(unread.filter((s) => s.told).slice(0, -TOLD_READS_A_RUN));
-  const toRead = unread.filter((s) => !later.has(s));
+  const { known: bodies, toRead, later } = unreadBodies(ownAddresses, seen, cache);
 
   let read = 0;
   let stopped = false;
@@ -131,7 +143,7 @@ export async function readBodies(
   return {
     found: seen.map((s) => ({ ...s.message, bodyOrders: bodies.get(s.message) ?? [] })),
     unreadable,
-    later: later.size,
+    later: later.length,
     locked,
     cacheUnwritten,
   };

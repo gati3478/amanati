@@ -11,7 +11,7 @@
 import { parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { CredentialError, LOCKED_MARK } from "./managers/credentials.ts";
 import { ParcelError } from "./core/errors.ts";
-import { loadProfile } from "./core/profile.ts";
+import { loadProfile, overImap } from "./core/profile.ts";
 import { credentialSource, readSecret } from "./managers/secrets.ts";
 
 const USAGE: Record<string, Shape> = { password: { args: ["mailbox"], flags: [] } };
@@ -22,6 +22,10 @@ async function main(): Promise<void> {
   const mailbox = profile.mailboxes.find((m) => m.name === pos[0]);
   if (!mailbox) {
     throw new ParcelError(`${pos[0]} is no mailbox of the profile: ${profile.mailboxes.map((m) => m.name).join(", ")}`);
+  }
+
+  if (!overImap(mailbox)) {
+    throw new ParcelError(`mailbox ${mailbox.name} has no password: it is read through the session's own Gmail tools`);
   }
 
   try {

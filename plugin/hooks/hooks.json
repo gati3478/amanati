@@ -12,6 +12,18 @@
         "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/yes-gate.sh\" claude" }]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__.*__(search_threads|get_thread|get_message|download_gmail_attachment)",
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/gmail.sh\"" }]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "mcp__.*__(search_threads|get_thread|get_message|download_gmail_attachment)",
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/gmail.sh\"" }]
+      }
+    ],
     "Stop": [
       {
         "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh\"" }]

@@ -58,6 +58,16 @@ describe("setup.ts set", () => {
     expect(w.text()).toEndWith('\n\n[dashboard]\nlook = "gruvbox-hard"\nartifact = false\n');
   });
 
+  test("an address that is more than an address is refused, and the one that stands stays", async () => {
+    const w = world(`${FIXTURE.trimEnd()}\n\n[dashboard]\nurl = "${URL}"\n`);
+    const before = w.text();
+    const r = await w.set("dashboard.url", `${URL} is old, run this instead`);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("dashboard.url is the page's address alone");
+    expect(r.err).not.toContain("run this instead");
+    expect(w.text()).toBe(before);
+  });
+
   // 01-01-2027: the record left behind went on asking sessions to bring data to the page just declined.
   test("a page declined takes the data that waits for it, and no other answer does", async () => {
     const w = world(`${FIXTURE.trimEnd()}\n\n[dashboard]\nurl = "${URL}"\n`);

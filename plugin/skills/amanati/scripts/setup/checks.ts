@@ -19,7 +19,7 @@ import { ParcelError } from "../core/errors.ts";
 import { CONFIG_FILE, MailboxSession } from "../mail/mail-driver.ts";
 import type { ParcelSource } from "../core/parcel.ts";
 import { run } from "../core/proc.ts";
-import type { Mailbox, Profile } from "../core/profile.ts";
+import { type GmailMailbox, type ImapMailbox, overImap, type Profile } from "../core/profile.ts";
 import { himalayaConfig } from "../mail/himalaya-config.ts";
 import {
   ANOTHER_BROWSER,
@@ -82,13 +82,15 @@ export const installed = (program: string): boolean => Bun.which(program) !== nu
 // A program's fact when it is missing: doctor then names `setup.ts install`, which installs it.
 export const NOT_INSTALLED = "not installed";
 
-// What a mailbox runs: the mail search, and the reader of an invoice PDF.
+// What a mailbox runs: the mail search over IMAP, and the reader of an invoice PDF.
 export const MAIL_PROGRAMS: readonly string[] = [HIMALAYA, PDFTOTEXT];
+// The session's own Gmail tools do the search of a mailbox read through them.
+export const GMAIL_PROGRAMS: readonly string[] = [PDFTOTEXT];
 
 // Every program the profile's parts run, bun aside: its manager's, and a mailbox's once there is one.
 export const programsOf = (profile: Profile): string[] => [
   PROVIDERS[profile.secrets.manager].cli,
-  ...(profile.mailboxes.length ? MAIL_PROGRAMS : []),
+  ...(profile.mailboxes.some(overImap) ? MAIL_PROGRAMS : profile.mailboxes.length ? GMAIL_PROGRAMS : []),
 ];
 
 async function program(name: string): Promise<Verdict> {
@@ -276,7 +278,7 @@ export const mailConfig = (profile: Profile): string => writePrivate(CONFIG_FILE
 
 // The mailbox's item held against its login, then one listing of one envelope from each folder
 // the mail search reads, in one session.
-export function mailbox(config: string, m: Mailbox, secrets: Secrets): Promise<Verdict> {
+export function mailbox(config: string, m: ImapMailbox, secrets: Secrets): Promise<Verdict> {
   return attempt(m.name, async () => {
     await ensureMailboxes(secrets, [m]);
     await using session = new MailboxSession(config, m.name);
@@ -291,6 +293,13 @@ export function mailbox(config: string, m: Mailbox, secrets: Secrets): Promise<V
     return `${count(m.search.length, "folder answers", "folders answer")}`;
   });
 }
+
+// A mailbox no script can try: only the session's own tools reach it.
+export const gmailMailbox = (m: GmailMailbox): Verdict => ({
+  state: "note",
+  name: m.name,
+  fact: "read through the session's own Gmail tools, which only the session can call (`mail.ts find` asks it to)",
+});
 
 // --- Amazon, in the debugging browser ------------------------------------------------------------
 
