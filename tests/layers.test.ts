@@ -80,6 +80,7 @@ const LAYER: Record<string, Layer> = {
   "addon/addon-files": "driver",
   "core/proc": "driver",
   "core/state": "driver",
+  "dashboard/hand-over": "driver",
   "mail/mail-ids": "driver",
   "mail/mail-bodies": "driver",
   "mail/waiting-store": "driver",

@@ -7,13 +7,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Addon } from "../plugin/skills/amanati/scripts/addon/addon.ts";
 import { NO_EXTRAS } from "../plugin/skills/amanati/scripts/dashboard/dashboard-data.ts";
-import {
-  handed,
-  handOverLine,
-  readsOf,
-  writeDashboard,
-  type DashboardReads,
-} from "../plugin/skills/amanati/scripts/dashboard/dashboard-write.ts";
+import { handOverLine, readsOf, writeDashboard, type DashboardReads } from "../plugin/skills/amanati/scripts/dashboard/dashboard-write.ts";
+import { handed, keep, thisAccount, thisSession } from "../plugin/skills/amanati/scripts/dashboard/hand-over.ts";
 import type { Landing, ParcelSource, ParcelView } from "../plugin/skills/amanati/scripts/core/parcel.ts";
 import { loadProfile } from "../plugin/skills/amanati/scripts/core/profile.ts";
 import { readState } from "../plugin/skills/amanati/scripts/core/state.ts";
@@ -156,9 +151,11 @@ describe("the hand-over a written dashboard leaves while a page of the user's wa
     return writeDashboard(profile, [source], reads, { installed: [], opts: new Map(), out: tempDir() });
   };
 
-  test("a page of the user's: its moment, its data file and `update`, and the line that prints the moment", async () => {
-    const w = await write('[dashboard]\nurl = "https://example.test/d"\n');
-    expect(readFileSync(marker(), "utf8")).toBe(`${w.at}\n${w.file}\nupdate\n`);
+  const PAGE = '[dashboard]\nurl = "https://example.test/d"\n';
+
+  test("a page of the user's: its moment, its data file, `update` and the page, and the line that prints the moment", async () => {
+    const w = await write(PAGE);
+    expect(readFileSync(marker(), "utf8")).toBe(`${w.at}\n${w.file}\nupdate https://example.test/d\n`);
     expect(handOverLine(w)).toBe(`dashboard written ${w.at}, to hand over`);
   });
 
@@ -174,6 +171,40 @@ describe("the hand-over a written dashboard leaves while a page of the user's wa
     expect(existsSync(marker())).toBe(true);
     expect(handed(w.at)).toBe("handed");
     expect(existsSync(marker())).toBe(false);
+  });
+
+  // 01-01-2027: a session on the user's other account got `not found`, closed the hand-over, and the
+  // page stayed old with nothing left to say so.
+  test("keep leaves it, with each account or session that could not bring it, once; handed still ends it", async () => {
+    const w = await write(PAGE);
+    const left = readFileSync(marker(), "utf8");
+    expect(keep(w.at, "/home/me/.claude-work")).toBe("kept");
+    expect(keep(w.at, "/home/me/.claude-work")).toBe("kept");
+    expect(readFileSync(marker(), "utf8")).toBe(`${left}/home/me/.claude-work\n`);
+    expect(keep(w.at, "5bd6-session")).toBe("kept");
+    expect(readFileSync(marker(), "utf8")).toBe(`${left}/home/me/.claude-work\n5bd6-session\n`);
+    expect(handed(w.at)).toBe("handed");
+    expect(existsSync(marker())).toBe(false);
+  });
+
+  test("keep is for its own moment only, and a later write is everyone's to try again", async () => {
+    expect(keep("2026-12-14T00:00:00.000Z", "/home/me/.claude")).toBe("none");
+    expect(existsSync(marker())).toBe(false);
+    const first = await write(PAGE);
+    keep(first.at, "/home/me/.claude-work");
+    await Bun.sleep(2); // the next write's moment is another
+    const w = await write(PAGE);
+    const left = `${w.at}\n${w.file}\nupdate https://example.test/d\n`;
+    expect(readFileSync(marker(), "utf8")).toBe(left);
+    expect(keep(first.at, "/home/me/.claude-work")).toBe("newer");
+    expect(readFileSync(marker(), "utf8")).toBe(left);
+  });
+
+  test("an account is its config folder, the default one where none is named; a session is its id, its account where it has none", () => {
+    expect(thisAccount({ HOME: "/home/me", CLAUDE_CONFIG_DIR: "/home/me/.claude-work" })).toBe("/home/me/.claude-work");
+    expect(thisAccount({ HOME: "/home/me", CLAUDE_CONFIG_DIR: "" })).toBe("/home/me/.claude");
+    expect(thisSession({ HOME: "/home/me", CLAUDE_CODE_SESSION_ID: "5bd6-session" })).toBe("5bd6-session");
+    expect(thisSession({ HOME: "/home/me" })).toBe("/home/me/.claude");
   });
 
   test("a page declined: none, and one left from before is taken away", async () => {

@@ -12,6 +12,8 @@
 //   dashboard.ts refresh [--out <dir>]
 //   dashboard.ts page [--out <dir>]
 //   dashboard.ts handed <moment>   the data written at <moment> is on the user's page: nothing is left to hand over
+//   dashboard.ts unreached <moment>   this account cannot open the user's page: the data waits for a session of another
+//   dashboard.ts later <moment>   this session cannot bring the data: it waits for the next one
 //   --out: where the files go; the cache's `dashboard` folder when left out
 //   an add-on's own options of refresh follow, as its usage names them
 //
@@ -24,7 +26,8 @@ import { ensureCacheDir } from "./core/cache.ts";
 import { die, parseArgs, runMain, type Shape } from "./core/cli.ts";
 import { DATASETS, STALE_HOURS } from "./dashboard/dashboard-data.ts";
 import { withPanels } from "./dashboard/dashboard-page.ts";
-import { DASHBOARD_FOLDER, handed, handOverLine, readsOf, shipped, writeDashboard } from "./dashboard/dashboard-write.ts";
+import { handOverLine, readsOf, shipped, writeDashboard } from "./dashboard/dashboard-write.ts";
+import { DASHBOARD_FOLDER, handed, keep, thisAccount, thisSession } from "./dashboard/hand-over.ts";
 import { writeOwnerOnly } from "./core/files.ts";
 import { loadProfile } from "./core/profile.ts";
 import { sourcesFor } from "./forwarders/parcel-sources.ts";
@@ -37,12 +40,21 @@ async function main(): Promise<void> {
     refresh: { args: [], flags: [], options: Object.assign({ "--out": "dir" }, ...installed.map((a) => a.dashboard.options)) },
     page: { args: [], flags: [], options: { "--out": "dir" } },
     handed: { args: ["moment"], flags: [] },
+    unreached: { args: ["moment"], flags: [] },
+    later: { args: ["moment"], flags: [] },
   };
   const { cmd, pos, opts } = parseArgs(usage, process.argv.slice(2), import.meta.path);
-  if (cmd === "handed") {
-    const done = handed(pos[0]!);
+  if (cmd === "handed" || cmd === "unreached" || cmd === "later") {
+    const at = pos[0]!;
+    const done = cmd === "handed" ? handed(at) : keep(at, cmd === "unreached" ? thisAccount() : thisSession());
     if (done === "newer") {
-      console.log("a later dashboard waits to be handed over: its line names its moment");
+      console.log("a later dashboard has been written since and is not on the page yet: the page is still behind");
+    } else if (done === "kept") {
+      console.log(
+        cmd === "unreached"
+          ? "kept: this account is not asked again for this data; the next session on another Claude account is, where the user has one"
+          : "kept: this session is not asked again for this data; the user's next one is",
+      );
     }
 
     return;

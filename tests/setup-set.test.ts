@@ -2,8 +2,8 @@
 // record what the user answered it. The profile's reader checks the result before a byte is written.
 
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { runScript, tempDir } from "./harness.ts";
 
 const FIXTURE = readFileSync(join(import.meta.dir, "fixtures", "profile-proton.toml"), "utf8");
@@ -17,7 +17,8 @@ function world(text: string | null = FIXTURE) {
   }
 
   const set = (...args: string[]) => runScript("setup.ts", ["set", ...args], { PATH: dir, HOME: dir, AMANATI_PROFILE: profile });
-  return { profile, set, text: () => readFileSync(profile, "utf8") };
+  const handOver = join(dir, ".cache", "amanati", "dashboard", "hand-over");
+  return { profile, set, handOver, text: () => readFileSync(profile, "utf8") };
 }
 
 describe("setup.ts set", () => {
@@ -55,6 +56,17 @@ describe("setup.ts set", () => {
     const r = await w.set("dashboard.artifact", "false");
     expect(r.out.trim()).toBe(`dashboard.artifact = false written to ${w.profile}, and dashboard.url taken out`);
     expect(w.text()).toEndWith('\n\n[dashboard]\nlook = "gruvbox-hard"\nartifact = false\n');
+  });
+
+  // 01-01-2027: the record left behind went on asking sessions to bring data to the page just declined.
+  test("a page declined takes the data that waits for it, and no other answer does", async () => {
+    const w = world(`${FIXTURE.trimEnd()}\n\n[dashboard]\nurl = "${URL}"\n`);
+    mkdirSync(dirname(w.handOver), { recursive: true });
+    writeFileSync(w.handOver, `2026-12-14T18:18:40.123Z\n/x/dashboard.json\nupdate ${URL}\n/x/.claude-work\n`);
+    await w.set("dashboard.url", `${URL}d`);
+    expect(existsSync(w.handOver)).toBe(true);
+    await w.set("dashboard.artifact", "false");
+    expect(existsSync(w.handOver)).toBe(false);
   });
 
   test("true and false are written as TOML's, not as text", async () => {

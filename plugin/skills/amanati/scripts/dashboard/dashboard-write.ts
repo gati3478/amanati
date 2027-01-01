@@ -5,7 +5,7 @@
 // neither is written when free text in the data carries a full track code, a room code, a
 // mailbox's login or an email address.
 
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { addons, type Addon } from "../addon/addon.ts";
 import { ensureCacheDir } from "../core/cache.ts";
@@ -19,13 +19,13 @@ import type { LedgerEntry } from "../ledger/ledger-format.ts";
 import { readDismissals, readEndedFilings, readLedger, readRecordedDays } from "../ledger/ledger-store.ts";
 import type { Landing, ParcelSource, ParcelView } from "../core/parcel.ts";
 import { inAir } from "./flights.ts";
+import { DASHBOARD_FOLDER, drop, leave } from "./hand-over.ts";
 import { mergeLines, sourcesFor } from "../forwarders/parcel-sources.ts";
 import type { Profile } from "../core/profile.ts";
 import { readState, saveState } from "../core/state.ts";
 import { keptHandoffs } from "../core/status-items.ts";
 import { readWaiting } from "../mail/waiting-store.ts";
 
-export const DASHBOARD_FOLDER = "dashboard"; // in the cache: both files are rebuilt by the next write
 const DATA_FILE = "dashboard.json"; // one file for every dataset: one upload, and each dataset's loader picks its own part
 const PAGE_FILE = "dashboard.html";
 // The page's source, its look and the local page's `dash`, shipped beside the scripts.
@@ -34,13 +34,6 @@ export const shipped = (name: string): string => readFileSync(join(SHIPPED, name
 
 export type DashboardReads = { parcels: ParcelView[]; line: Line300; ledger: Map<string, LedgerEntry>; landings?: Landing[] };
 export type Written = { page: string; file: string; at: string; datasets: ReturnType<typeof buildDashboard>; handOver: boolean };
-
-// While a page of the user's waits for the data (the profile's [dashboard] url), or is still to be
-// made for them (no url, and none declined), the cache's dashboard folder holds this file: the
-// export's moment, its data file, and `update` or `make`. hooks/stop.sh reads it; `dashboard.ts
-// handed <moment>` takes it away.
-const HAND_OVER_FILE = "hand-over";
-const handOverPath = (): string => join(ensureCacheDir(), DASHBOARD_FOLDER, HAND_OVER_FILE);
 
 // The line a command prints after a write that leaves a hand-over: the moment in it is what the
 // Stop hook knows the session by.
@@ -134,30 +127,12 @@ export async function writeDashboard(
 
   const handOver = profile.dashboardUrl !== null || profile.dashboardOffer;
   if (handOver) {
-    writeOwnerOnly(handOverPath(), `${at}\n${file}\n${profile.dashboardUrl ? "update" : "make"}\n`);
+    leave(at, file, profile.dashboardUrl);
   } else {
-    rmSync(handOverPath(), { force: true });
+    drop();
   }
 
   return { page, file, at, datasets, handOver };
-}
-
-// The hand-over of the data written at `at` is done: its file goes, unless a later write left its own.
-export function handed(at: string): "handed" | "newer" | "none" {
-  const path = handOverPath();
-  let left: string;
-  try {
-    left = readFileSync(path, "utf8").split("\n")[0]!;
-  } catch {
-    return "none";
-  }
-
-  if (left !== at) {
-    return "newer";
-  }
-
-  rmSync(path, { force: true });
-  return "handed";
 }
 
 // After a ledger write that took the user's yes: the dashboard is written anew, from lists read

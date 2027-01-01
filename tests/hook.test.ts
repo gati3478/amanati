@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { install } from "../plugin/skills/amanati/scripts/setup/machine.ts";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fakeBin, PLUGIN_ROOT, runScript, tempDir } from "./harness.ts";
 
@@ -179,10 +179,13 @@ describe("the stop hook", () => {
     return { out: ran.stdout.toString(), err: ran.stderr.toString(), code: ran.exitCode };
   };
   const AT = "2026-12-14T18:18:40.123Z";
-  const leave = (cache: string, kind: string): string => {
+  const PAGE = "https://example.test/d";
+  const UPDATE = `update ${PAGE}`;
+  // `tried`: the accounts and sessions `dashboard.ts unreached` and `later` have added.
+  const leave = (cache: string, kind: string, tried: string[] = []): string => {
     const folder = join(cache, "amanati", "dashboard");
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "hand-over"), `${AT}\n${join(folder, "dashboard.json")}\n${kind}\n`);
+    writeFileSync(join(folder, "hand-over"), [AT, join(folder, "dashboard.json"), kind, ...tried, ""].join("\n"));
     return join(folder, "dashboard.json");
   };
   const transcript = (dir: string, text: string): string => {
@@ -193,14 +196,19 @@ describe("the stop hook", () => {
 
   test("a session that printed the moment is held once, told the job and the command that ends it, never a tool", () => {
     const home = tempDir();
-    const data = leave(join(home, ".cache"), "update");
+    const data = leave(join(home, ".cache"), UPDATE);
     const r = stop({ HOME: home }, ending(transcript(home, `dashboard written ${AT}, to hand over`)));
     expect([r.err, r.code]).toEqual(["", 0]);
     const { decision, reason } = JSON.parse(r.out);
     expect(decision).toBe("block");
     expect(reason).toContain(data);
     expect(reason).toContain(`${join(ROOT, "skills", "amanati", "scripts", "dashboard.ts")} handed ${AT}`);
-    expect(reason).toContain("harness/claude-code.md");
+    expect(reason).toContain(PAGE);
+    for (const verb of ["unreached", "later"]) {
+      expect(reason).toContain(`${join(ROOT, "skills", "amanati", "scripts", "dashboard.ts")} ${verb} ${AT}`);
+    }
+
+    expect(reason).toContain(join(ROOT, "skills", "amanati", "harness", "claude-code.md"));
     expect(reason).not.toMatch(/ArtifactData|upload_asset|db_write|Artifact tool/);
 
     expect(stop({ HOME: home }, ending(transcript(home, `dashboard written ${AT}, to hand over`), true))).toEqual({
@@ -226,7 +234,7 @@ describe("the stop hook", () => {
   test("another session's moment, no moment left, or no transcript: the turn ends as it would", () => {
     const home = tempDir();
     expect(stop({ HOME: home }, ending(transcript(home, AT)))).toEqual({ out: "", err: "", code: 0 });
-    leave(join(home, ".cache"), "update");
+    leave(join(home, ".cache"), UPDATE);
     expect(stop({ HOME: home }, ending(transcript(home, "dashboard written 2026-12-14T09:00:00.000Z, to hand over")))).toEqual({
       out: "",
       err: "",
@@ -234,6 +242,106 @@ describe("the stop hook", () => {
     });
     expect(stop({ HOME: home }, ending(join(home, "none.jsonl")))).toEqual({ out: "", err: "", code: 0 });
     expect(stop({ HOME: home }, { hook_event_name: "Stop", stop_hook_active: false })).toEqual({ out: "", err: "", code: 0 });
+    writeFileSync(join(home, ".cache", "amanati", "dashboard", "hand-over"), "");
+    expect(stop({ HOME: home }, ending(transcript(home, "what is the weather")))).toEqual({ out: "", err: "", code: 0 });
+  });
+
+  // 01-01-2027: an account that cannot see the page (`not found`), or a session that could not bring
+  // the data, leaves it behind, and the user's next session brings it.
+  describe("a hand-over a session could not make", () => {
+    const WORK = "/home/me/.claude-work";
+    const ONE = "session-one";
+    const ATTENDED = { CLAUDE_CODE_SESSION_ATTENDED: "1" };
+    const QUIET = { out: "", err: "", code: 0 };
+    const other = (home: string): Record<string, unknown> => ending(transcript(home, "what is the weather"));
+    const printed = (home: string): Record<string, unknown> => ending(transcript(home, `dashboard written ${AT}, to hand over`));
+
+    test("holds a session that never ran the skill, and tells it all it needs", () => {
+      const home = tempDir();
+      const data = leave(join(home, ".cache"), UPDATE, [WORK]);
+      const r = stop({ HOME: home, ...ATTENDED }, other(home));
+      expect([r.err, r.code]).toEqual(["", 0]);
+      const { decision, reason } = JSON.parse(r.out);
+      expect(decision).toBe("block");
+      const command = `${join(ROOT, "skills", "amanati", "scripts", "dashboard.ts")}`;
+      for (const said of [
+        data,
+        PAGE,
+        AT,
+        join(ROOT, "skills", "amanati", "harness", "claude-code.md"),
+        `${command} handed ${AT}`,
+        `not found, run \`${command} unreached ${AT}\``,
+        `${command} later ${AT}`,
+      ]) {
+        expect(reason).toContain(said);
+      }
+
+      expect(reason).not.toMatch(/ArtifactData|upload_asset|db_write|Artifact tool/);
+      expect(stop({ HOME: home, ...ATTENDED }, { ...other(home), stop_hook_active: true })).toEqual(QUIET);
+    });
+
+    // The reason of a hold is in the transcript, so a session held once holds the moment from then on.
+    test("says it the same way to a session whose transcript holds the moment, and only to one that is attended", () => {
+      const home = tempDir();
+      leave(join(home, ".cache"), UPDATE, [WORK]);
+      expect(JSON.parse(stop({ HOME: home, ...ATTENDED }, printed(home)).out).reason).not.toContain("this session wrote");
+      expect(stop({ HOME: home, CLAUDE_CODE_SESSION_ATTENDED: "0" }, printed(home))).toEqual(QUIET);
+    });
+
+    test("never holds an account that could not, though its transcript holds the moment", () => {
+      const home = tempDir();
+      leave(join(home, ".cache"), UPDATE, [WORK]);
+      expect(stop({ HOME: home, CLAUDE_CONFIG_DIR: WORK, ...ATTENDED }, printed(home))).toEqual(QUIET);
+      // The account whose folder is the default one, second in the list.
+      leave(join(home, ".cache"), UPDATE, [WORK, `${home}/.claude`]);
+      expect(stop({ HOME: home, ...ATTENDED }, printed(home))).toEqual(QUIET);
+      expect(stop({ HOME: home, CLAUDE_CONFIG_DIR: "", ...ATTENDED }, printed(home))).toEqual(QUIET);
+      expect(stop({ HOME: home, CLAUDE_CONFIG_DIR: "/home/me/.claude-third", ...ATTENDED }, other(home)).out).toContain("block");
+    });
+
+    test("never holds a session that could not, and holds the next one of its account", () => {
+      const home = tempDir();
+      leave(join(home, ".cache"), UPDATE, [ONE]);
+      expect(stop({ HOME: home, CLAUDE_CODE_SESSION_ID: ONE, ...ATTENDED }, printed(home))).toEqual(QUIET);
+      expect(stop({ HOME: home, CLAUDE_CODE_SESSION_ID: "session-two", ...ATTENDED }, other(home)).out).toContain("block");
+    });
+
+    // It may be about anything, so one that runs none of the commands (stopped by the user, or not
+    // allowed to) is not held again at each turn.
+    test("holds a session once for the same data, whatever it then does, and the next one after it", () => {
+      const home = tempDir();
+      const record = join(home, ".cache", "amanati", "dashboard", "hand-over");
+      leave(join(home, ".cache"), UPDATE, [WORK]);
+      const left = readFileSync(record, "utf8");
+      const one = { HOME: home, CLAUDE_CODE_SESSION_ID: ONE, ...ATTENDED };
+      expect(stop(one, other(home)).out).toContain("block");
+      expect(readFileSync(record, "utf8")).toBe(`${left}${ONE}\n`);
+      expect(stop(one, printed(home))).toEqual(QUIET);
+      expect(stop({ ...one, CLAUDE_CODE_SESSION_ID: "session-two" }, other(home)).out).toContain("block");
+    });
+
+    test("where it cannot note whom it asked, it asks nobody, in silence", () => {
+      const home = tempDir();
+      const record = join(home, ".cache", "amanati", "dashboard", "hand-over");
+      leave(join(home, ".cache"), UPDATE, [WORK]);
+      chmodSync(record, 0o444);
+      expect(stop({ HOME: home, CLAUDE_CODE_SESSION_ID: ONE, ...ATTENDED }, other(home))).toEqual(QUIET);
+    });
+
+    test("never holds a run nobody attends, such as `claude -p`, nor one that does not say", () => {
+      const home = tempDir();
+      leave(join(home, ".cache"), UPDATE, [WORK]);
+      expect(stop({ HOME: home, CLAUDE_CODE_SESSION_ATTENDED: "0" }, other(home))).toEqual(QUIET);
+      expect(stop({ HOME: home }, other(home))).toEqual(QUIET);
+    });
+
+    test("while no session has failed, or there is no page yet to bring up to date, another session is left alone", () => {
+      const home = tempDir();
+      leave(join(home, ".cache"), UPDATE);
+      expect(stop({ HOME: home, ...ATTENDED }, other(home))).toEqual(QUIET);
+      leave(join(home, ".cache"), "make", [WORK]);
+      expect(stop({ HOME: home, ...ATTENDED }, other(home))).toEqual(QUIET);
+    });
   });
 
   test("it looks where the scripts write: XDG_CACHE_HOME when absolute, else ~/.cache", () => {
@@ -242,7 +350,7 @@ describe("the stop hook", () => {
       [(h: string) => ({ HOME: h, XDG_CACHE_HOME: "relative" }), (h: string) => join(h, ".cache")],
     ] as const) {
       const home = tempDir();
-      leave(cache(home), "update");
+      leave(cache(home), UPDATE);
       expect(stop(env(home), ending(transcript(home, AT))).out).toContain('"decision":"block"');
     }
   });

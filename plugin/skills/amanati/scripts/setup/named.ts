@@ -11,6 +11,7 @@ import { addressParts } from "./setup-mail.ts";
 import { DECLARE_QUESTIONS } from "../forwarders/rulings.ts";
 import { PROVIDERS } from "../managers/managers.ts";
 import { type Env, type Registry, type Draft, INSTALL, MANAGER, atKey, parse, readsBack, said, save, type Toml, draft } from "./draft.ts";
+import { drop } from "../dashboard/hand-over.ts";
 import { andList, installStep, installWithBrowser } from "./install-step.ts";
 import { firstPrograms, ownSession, secretsStep } from "./secrets-step.ts";
 import { flagOf } from "./rulings-step.ts";
@@ -160,10 +161,14 @@ async function setOne(io: Io, d: Draft, key: string, value: string): Promise<boo
     await amazonLogin(proposed.secrets, value);
   }
 
-  // A page declined is a page deleted too (D18): its url goes with it, else a hand-over aims at it.
+  // A page declined is a page deleted too (D18): its url goes with it, and the data that waits for it.
   const declined = key === "dashboard.artifact" && typed === false && d.profile!.dashboardUrl !== null;
   save(d, (now) => (declined ? readsBack(d, setKey(edit(now), "[dashboard]", "url", null), "dashboard.url", undefined) : edit(now)));
   io.say(`${key.slice(0, -name.length)}${keyLine(name, typed)} written to ${d.path}${declined ? ", and dashboard.url taken out" : ""}`);
+  if (key === "dashboard.artifact") {
+    drop();
+  }
+
   if (key === AMAZON_LOGIN) {
     io.say("  --   Amazon: a browser signed in to it stays signed in as before — the user signs out there once");
   }

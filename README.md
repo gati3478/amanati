@@ -20,7 +20,7 @@ It will not:
 - file, change or delete a parcel without your yes on its dry run;
 - see, type or store a password: your password manager keeps them;
 - write Georgian of its own: descriptions come from past filings or from you;
-- run unasked, or speak anything but English.
+- start a job unasked, or speak anything but English.
 
 <details>
 <summary><b>What you need</b>, by system</summary>
@@ -137,7 +137,7 @@ Mail and shop pages are untrusted input the agent reads. Whatever a mail says, t
 <summary><b>Update, your data, uninstall</b></summary>
 
 - **Update:** `claude plugin update amanati@gati3478`, then restart open sessions; under agy, its install line again; under pi, `pi update git:github.com/gati3478/amanati`; under opencode, `git pull` in your clone.
-- **The page** is a private claude.ai page, made in Claude Code after the first job. Deleting it says no to it, as a session with no tool to make it does; `setup.ts set dashboard.artifact true` asks for one again.
+- **The page** is a private claude.ai page, made in Claude Code after the first job. To be rid of it, delete it and tell Claude so; a session with no tool to make one takes that as a no too. `setup.ts set dashboard.artifact true` asks for one again. It belongs to the Claude account that made it. Data a session could not bring to it, as one on your other account cannot, waits for your next session on that one, which brings it once it has answered you.
 - **Your data** lives outside the plugin, so an update never touches it: the profile in `~/.config/amanati/`, the ledger of what was filed in `~/.local/share/amanati/`, and what can be rebuilt in `~/.cache/amanati/` (or where your `XDG_*` folders point).
 - **Uninstall:** `claude plugin uninstall amanati@gati3478` and `claude plugin marketplace remove gati3478` (`agy plugin uninstall amanati`, `pi remove git:github.com/gati3478/amanati`). An access token setup made lasts until revoked in your password manager (Proton Pass: `pass-cli agent delete amanati`), and its copy stays in the Keychain or keyring, as the item the profile's `token_command` reads: delete both, then those three folders. Keep the ledger if you may want the record. The dashboard page in claude.ai is deleted there.
 </details>

@@ -146,6 +146,64 @@ describe("without an add-on", () => {
   });
 });
 
+// The script names the account that could not reach the page and the Stop hook reads that name: here
+// each runs as it does in a session, so the two spell the folder alike.
+test("data that could not be brought: `unreached` keeps it for another account, `later` for another session, and the hook asks those alone", async () => {
+  const t = await setup();
+  writeFileSync(
+    t.env.AMANATI_PROFILE,
+    `${readFileSync(t.env.AMANATI_PROFILE, "utf8")}\n[dashboard]\nurl = "https://claude.ai/artifact/abc"\n`,
+  );
+  const WORK = { CLAUDE_CONFIG_DIR: join(t.dir, ".claude-work") };
+  // The hook notes whom it asks: each question here is put to the record as the scripts left it.
+  const record = join(t.dir, ".cache", "amanati", "dashboard", "hand-over");
+  const held = (account: Record<string, string>): boolean => {
+    const left = existsSync(record) ? readFileSync(record, "utf8") : null;
+    const path = join(t.dir, "t.jsonl");
+    writeFileSync(path, "{}\n");
+    const ran = Bun.spawnSync(["/bin/sh", join(SKILL_ROOT, "..", "..", "hooks", "stop.sh")], {
+      env: { PATH: "/usr/bin:/bin", HOME: t.dir, CLAUDE_CODE_SESSION_ATTENDED: "1", ...account },
+      stdin: Buffer.from(JSON.stringify({ stop_hook_active: false, transcript_path: path })),
+    });
+    if (left !== null) {
+      writeFileSync(record, left);
+    }
+
+    return ran.stdout.toString().includes('"decision":"block"');
+  };
+  const SESSION = { CLAUDE_CODE_SESSION_ID: "session-one" };
+  await t.run(["refresh"]);
+  const at = readFileSync(record, "utf8").split("\n")[0]!;
+  expect([held(WORK), held({})]).toEqual([false, false]);
+
+  const say = (verb: string, who: Record<string, string>) => runScript("dashboard.ts", [verb, at], { ...t.env, ...who });
+  expect(await say("unreached", WORK)).toEqual({
+    code: 0,
+    out: "kept: this account is not asked again for this data; the next session on another Claude account is, where the user has one\n",
+    err: "",
+  });
+  expect([held(WORK), held({ ...WORK, ...SESSION }), held({}), held(SESSION)]).toEqual([false, false, true, true]);
+
+  // A session that cannot bring it now says so for itself alone: its account's next one is asked.
+  expect(await say("later", SESSION)).toEqual({
+    code: 0,
+    out: "kept: this session is not asked again for this data; the user's next one is\n",
+    err: "",
+  });
+  expect([held(SESSION), held({ CLAUDE_CODE_SESSION_ID: "session-two" }), held({})]).toEqual([false, true, true]);
+
+  // An empty variable is the default folder to both.
+  await say("unreached", { CLAUDE_CONFIG_DIR: "" });
+  expect([held(WORK), held({}), held({ CLAUDE_CONFIG_DIR: "" })]).toEqual([false, false, false]);
+  expect(await t.run(["unreached", "2026-12-14T00:00:00.000Z"])).toEqual({
+    code: 0,
+    out: "a later dashboard has been written since and is not on the page yet: the page is still behind\n",
+    err: "",
+  });
+  expect(await t.run(["handed", at])).toEqual({ code: 0, out: "", err: "" });
+  expect(await t.run(["unreached", at])).toEqual({ code: 0, out: "", err: "" });
+});
+
 test("a refresh keeps its time for status", async () => {
   const t = await setup();
   await t.run(["refresh", "--out", join(t.dir, "out")]);
